@@ -77,7 +77,10 @@ fn asleep() -> Duration {
 /// when a sleep is being prepared until it has woken (xe's
 /// `xe_pm_block_on_suspend`), app_server's frame with it.
 fn held_for_sleep(pid: i32) -> Option<String> {
-    let wchan = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/wchan")).ok()?;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let raw = u32::try_from(pid).ok()?;
+    let threads = ProcessInspector::threads(Pid(raw)).ok()?;
+    let wchan = threads.into_iter().find(|t| t.tid.0 == raw)?.wait_channel?;
     let held = ["suspend", "pm_block", "refrigerator", "freezer"].iter().any(|w| wchan.contains(w));
     held.then_some(wchan)
 }
@@ -102,11 +105,14 @@ pub fn layer_clients(path: &PathBuf) -> Option<Vec<(i32, String)>> {
 
 /// How long process `pid` has been running.
 pub fn age(pid: i32) -> Option<Duration> {
-    let started: f64 = crate::upgrade::start_time(pid)? as f64;
-    // SAFETY: sysconf has no preconditions.
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
-    let up: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
-    Some(Duration::from_secs_f64((up - started / hz).max(0.0)))
+    use olo_pal_core::{
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
+    let raw = u32::try_from(pid).ok()?;
+    let started = ProcessInspector::summary(Pid(raw)).ok()?.started_since_boot?;
+    let up = SystemTelemetry::uptime().ok()?;
+    Some(up.saturating_sub(started))
 }
 
 /// Ask over the IPC socket; true if it answered.

@@ -1,0 +1,16 @@
+[package]
+name = "olo-pal-core"
+description = "Platform-independent facade crate for Olo's core PAL (selects backend via cfg(target_os) and erases backend types behind #[repr(transparent)] wrappers)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+olo-pal-core-stub = { path = "../core-stub" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+olo-pal-core-linux = { path = "../core-linux" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(olo_pal_stub)'] }

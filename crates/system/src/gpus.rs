@@ -361,7 +361,10 @@ mod tests {
         assert_eq!(std::mem::size_of::<XeQuery>(), 40);
         assert_eq!(XE_DEVICE_QUERY, 0xc028_6440);
         // A file that is no DRM node is asked nothing.
-        let file = std::fs::File::open("/proc/self/status").unwrap();
+        let file = {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::open_current_executable().unwrap()
+        };
         assert_eq!(xe_highest_priority(std::os::fd::AsFd::as_fd(&file)), None);
     }
 

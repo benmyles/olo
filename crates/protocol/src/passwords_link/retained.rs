@@ -41,9 +41,11 @@ fn live_child(pid: i32) -> bool {
 }
 
 fn check(fd: &OwnedFd, pid: Pid, name: &str, expected: (u64, u64)) -> io::Result<()> {
+    use olo_pal_core::process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _};
     let peer = net::sockopt::socket_peercred(fd)?;
     let n = pid.as_raw_nonzero().get();
-    if peer.uid != getuid() || peer.pid != pid || !sibling(n, &[name]) || identity(Path::new(&format!("/proc/{n}/exe")))? != expected {
+    let exe_id = ProcessInspector::executable_identity(PalPid(n as u32)).map_err(|_| invalid())?;
+    if peer.uid != getuid() || peer.pid != pid || !sibling(n, &[name]) || (exe_id.device, exe_id.inode) != expected {
         return Err(invalid());
     }
     Ok(())
@@ -166,9 +168,13 @@ pub fn repair_path() -> io::Result<PathBuf> {
     if pid <= 1 {
         return Err(invalid());
     }
-    match fs::read_link(format!("/proc/{pid}/exe")) {
-        Ok(path) if sibling_path(&path, &["olo-session"]) => (),
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => (),
+    use olo_pal_core::{
+        PalError,
+        process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _},
+    };
+    match ProcessInspector::executable(PalPid(pid as u32)) {
+        Ok(info) if sibling_path(&info.path, &["olo-session"]) => (),
+        Err(PalError::PermissionDenied) => (),
         _ => return Err(invalid()),
     }
     Ok(path(parent, rustix::process::getpid())?.with_extension("join"))

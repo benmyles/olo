@@ -24,27 +24,19 @@ pub struct Device {
     pub product: u32,
 }
 
-/// Every FIDO (CTAPHID) interface plugged in, in hidraw order. Reads
-/// /sys only: nothing is opened.
+/// Every FIDO (CTAPHID) interface plugged in, resolved via `olo-pal-sys`.
 pub fn devices() -> Vec<Device> {
-    let mut out = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/sys/class/hidraw") else { return out };
-    for e in dir.flatten() {
-        let dev = e.path().join("device");
-        let Ok(rd) = std::fs::read(dev.join("report_descriptor")) else { continue };
-        if !is_fido(&rd) {
-            continue;
-        }
-        let uevent = std::fs::read_to_string(dev.join("uevent")).unwrap_or_default();
-        let field = |k: &str| uevent.lines().find_map(|l| l.strip_prefix(k)).map(str::to_owned);
-        // HID_ID=0003:00001050:00000407 (bus, vendor, product).
-        let ids = field("HID_ID=").and_then(|id| {
-            let mut p = id.split(':').skip(1);
-            Some((u32::from_str_radix(p.next()?, 16).ok()?, u32::from_str_radix(p.next()?, 16).ok()?))
-        });
-        let (vendor, product) = ids.unwrap_or((0, 0));
-        out.push(Device { path: PathBuf::from("/dev").join(e.file_name()), name: field("HID_NAME=").unwrap_or_default(), vendor, product });
-    }
+    use olo_pal_sys::devices::{SecurityKeyProvider, SecurityKeyProviderTrait as _};
+    let mut out: Vec<Device> = SecurityKeyProvider::list_keys()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|k| Device {
+            path: PathBuf::from("/dev").join(&k.id),
+            name: k.product,
+            vendor: u32::from(k.vendor_id),
+            product: u32::from(k.product_id),
+        })
+        .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }

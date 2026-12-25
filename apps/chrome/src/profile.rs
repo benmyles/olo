@@ -89,13 +89,13 @@ pub fn find_in(profiles: &[PathBuf], extension: &str, token: &str) -> Option<Pro
 /// open (Chrome keeps each's LevelDB `LOCK` open while the extension runs
 /// there).
 pub fn open_profiles(pid: u32, extension: &str) -> Vec<PathBuf> {
-    let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return Vec::new() };
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(fds) = ProcessInspector::open_files(Pid(pid)) else { return Vec::new() };
     let tail = Path::new("Local Extension Settings").join(extension).join("LOCK");
     let mut out: Vec<PathBuf> = Vec::new();
-    for fd in fds.flatten() {
-        if let Ok(target) = std::fs::read_link(fd.path())
-            && target.ends_with(&tail)
-            && let Some(profile) = target.ancestors().nth(3)
+    for fd in fds {
+        if fd.target.ends_with(&tail)
+            && let Some(profile) = fd.target.ancestors().nth(3)
             && !out.iter().any(|o| o == profile)
         {
             out.push(profile.to_owned());
@@ -134,9 +134,13 @@ fn pointer_escape(s: &str) -> String {
 /// command line, which Chrome may have made one string, spaces between),
 /// else the usual one.
 pub fn user_data_dir() -> Option<PathBuf> {
-    let parent = std::os::unix::process::parent_id();
-    let line = std::fs::read(format!("/proc/{parent}/cmdline")).unwrap_or_default();
-    let mut args: Vec<String> = line.split(|&c| c == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let parent = ProcessInspector::parent_pid();
+    let mut args: Vec<String> = ProcessInspector::command_line(parent)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     if let Some(joined) = args.first().filter(|a| a.contains(" --")).cloned() {
         args.extend(joined.split(" --").skip(1).map(|a| format!("--{a}")));
     }

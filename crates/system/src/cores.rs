@@ -99,7 +99,16 @@ pub fn online_in(dir: &Path) -> Vec<usize> {
 }
 
 pub fn online() -> Vec<usize> {
-    online_in(&cpu_dir())
+    if let Some(devices) = std::env::var_os("OLO_SYS_DEVICES") {
+        return online_in(&PathBuf::from(devices).join("system/cpu"));
+    }
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let mut cpus: Vec<usize> = SystemTelemetry::cpu_snapshot()
+        .map(|s| s.cores.into_iter().filter(|c| c.online).map(|c| c.index as usize).collect())
+        .unwrap_or_default();
+    cpus.sort_unstable();
+    cpus.dedup();
+    cpus
 }
 
 /// Where this computer's processors are described: `CPU_DIR`, or in the
@@ -149,7 +158,43 @@ pub fn kept_in(dir: &Path) -> Option<Vec<usize>> {
 }
 
 pub fn kept() -> Option<Vec<usize>> {
-    kept_in(&cpu_dir())
+    if let Some(devices) = std::env::var_os("OLO_SYS_DEVICES") {
+        return kept_in(&PathBuf::from(devices).join("system/cpu"));
+    }
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let snap = SystemTelemetry::cpu_snapshot().ok()?;
+    let online: Vec<usize> = snap.cores.iter().filter(|c| c.online).map(|c| c.index as usize).collect();
+    if online.len() < FEWEST {
+        return None;
+    }
+    if let Ok(chosen) = std::env::var("OLO_KEPT_CORE") {
+        let chosen: Vec<usize> = parse_list(&chosen).into_iter().filter(|c| online.contains(c) && *c != 0).collect();
+        return (!chosen.is_empty() && chosen.len() < online.len()).then_some(chosen);
+    }
+    let by_index: BTreeMap<usize, _> = snap.cores.iter().filter(|c| c.online).map(|c| (c.index as usize, c)).collect();
+    let mut best: Option<((u64, u64), Vec<usize>)> = None;
+    for (&cpu, info) in &by_index {
+        let mut siblings: Vec<usize> = if info.core_siblings.is_empty() {
+            vec![cpu]
+        } else {
+            info.core_siblings.iter().map(|&s| s as usize).filter(|s| by_index.contains_key(s)).collect()
+        };
+        siblings.sort_unstable();
+        siblings.dedup();
+        if siblings.first() != Some(&cpu) || siblings.contains(&0) {
+            continue;
+        }
+        let fastest = siblings
+            .iter()
+            .filter_map(|s| by_index.get(s))
+            .map(|c| (c.highest_perf.unwrap_or(0), c.max_frequency_khz.unwrap_or(0)))
+            .max()
+            .unwrap_or_default();
+        if best.as_ref().is_none_or(|(b, _)| fastest >= *b) {
+            best = Some((fastest, siblings));
+        }
+    }
+    best.map(|(_, cpus)| cpus).filter(|c| c.len() < online.len())
 }
 
 /// `cpus` by the numbers Activity Monitor has for them: the kernel counts
@@ -1067,20 +1112,23 @@ pub fn each_listed(mut list: impl FnMut() -> (Vec<i32>, bool), mut f: impl FnMut
     (seen, false)
 }
 
-/// The threads of `pid`, and whether the kernel listed them all (none of
+/// The threads of `pid`, and whether the OS listed them all (none of
 /// one that has ended).
 pub fn threads(pid: i32) -> (Vec<i32>, bool) {
     #[cfg(test)]
     if tests::UNLISTED.lock().unwrap().contains(&pid) {
         return (Vec::new(), false);
     }
-    let listing = match std::fs::read_dir(format!("/proc/{pid}/task")) {
-        Ok(listing) => listing,
-        Err(e) => return (Vec::new(), gone(&e)),
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
     };
-    let mut all = true;
-    let tids = listing.filter_map(|t| t.inspect_err(|_| all = false).ok()?.file_name().to_str()?.parse().ok()).collect();
-    (tids, all)
+    let Ok(pid) = u32::try_from(pid) else { return (Vec::new(), true) };
+    match ProcessInspector::threads(Pid(pid)) {
+        Ok(list) => (list.into_iter().map(|t| t.tid.0 as i32).collect(), true),
+        Err(PalError::NotFound) => (Vec::new(), true),
+        Err(_) => (Vec::new(), false),
+    }
 }
 
 /// Whether thread `tid` is a realtime one.
@@ -1094,7 +1142,16 @@ fn realtime(tid: i32) -> bool {
 
 /// Whether thread `tid` of `pid` has ended.
 fn thread_gone(pid: i32, tid: i32) -> bool {
-    std::fs::symlink_metadata(format!("/proc/{pid}/task/{tid}")).is_err_and(|e| gone(&e))
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    };
+    let (Ok(pid), Ok(tid)) = (u32::try_from(pid), u32::try_from(tid)) else { return true };
+    match ProcessInspector::threads(Pid(pid)) {
+        Ok(list) => !list.iter().any(|t| t.tid.0 == tid),
+        Err(PalError::NotFound) => true,
+        Err(_) => false,
+    }
 }
 
 /// Whether `e` says that the thread or process asked about has ended.
@@ -1220,29 +1277,23 @@ pub fn start_off(cmd: &mut std::process::Command, cpus: &[usize]) {
     }
 }
 
-/// The processes of the caller's user (their /proc directories its).
+/// The processes of the caller's user.
 pub fn mine() -> Vec<i32> {
-    use std::os::unix::fs::MetadataExt as _;
-    // SAFETY: getuid has no preconditions.
-    let me = unsafe { libc::getuid() };
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
-    dir.flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok().filter(|_| e.metadata().is_ok_and(|m| m.uid() == me))).collect()
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let me = ProcessInspector::current_uid();
+    ProcessInspector::list_pids()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&pid| ProcessInspector::summary(pid).is_ok_and(|s| s.uid == me))
+        .map(|pid| pid.as_i32())
+        .collect()
 }
 
-/// Whether process `pid` is one of the kernel's own threads (PF_KTHREAD:
-/// their affinity is the kernel's).
+/// Whether process `pid` is one of the kernel's own threads (their
+/// affinity is the kernel's).
 pub fn kernel_thread(pid: i32) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return true };
-    kernel_thread_stat(&stat)
-}
-
-/// Whether a `/proc/PID/stat` line is a kernel thread's: PF_KTHREAD in its
-/// flags. A line that doesn't parse is taken for one (left alone).
-fn kernel_thread_stat(stat: &str) -> bool {
-    // (After the name, which may hold spaces and parentheses: its flags
-    // are the seventh field on.)
-    let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { return true };
-    rest.split_whitespace().nth(6).and_then(|f| f.parse::<u64>().ok()).is_none_or(|flags| flags & 0x0020_0000 != 0)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    u32::try_from(pid).ok().and_then(|p| ProcessInspector::summary(Pid(p)).ok()).is_none_or(|s| s.is_kernel_thread)
 }
 
 /// What a sweep did.
@@ -1257,14 +1308,16 @@ pub struct Swept {
 /// Every thread of `pids` as `how` wants it, but threads `spare` (the
 /// kept core's own) and those already realtime. Kernel threads never.
 pub fn sweep(pids: &[i32], how: Sweep, spare: &[i32]) -> Swept {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let mut swept = Swept::default();
     for &pid in pids {
         if kernel_thread(pid) {
             continue;
         }
-        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { continue };
+        let Ok(pid_u32) = u32::try_from(pid) else { continue };
+        let Ok(tasks) = ProcessInspector::threads(Pid(pid_u32)) else { continue };
         let mut any = false;
-        for tid in tasks.flatten().filter_map(|t| t.file_name().to_str()?.parse::<i32>().ok()) {
+        for tid in tasks.into_iter().map(|t| t.tid.0 as i32) {
             if spare.contains(&tid) || crate::realtime::is_realtime(tid as u32) {
                 continue;
             }
@@ -1289,7 +1342,8 @@ pub fn sweep(pids: &[i32], how: Sweep, spare: &[i32]) -> Swept {
 /// thread's own (`plain` for [`Sweep`]); every processor online without
 /// one.
 pub fn plain() -> Vec<usize> {
-    let cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("0::").map(str::to_owned)));
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let cgroup = ProcessInspector::service_group(ProcessInspector::current_pid()).ok().flatten();
     if let Some(path) = cgroup {
         let mut at = PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/'));
         loop {
@@ -1391,21 +1445,22 @@ mod tests {
             let rest = rest.clone();
             std::thread::spawn(move || {
                 set_affinity(0, &[pin]).unwrap();
-                // (Read in one go: the kernel writes the file anew for each
-                // read, and a line read by itself can be missed.)
-                let mut cmd = std::process::Command::new("/usr/bin/cat");
-                cmd.arg("/proc/self/status");
+                let mut cmd = std::process::Command::new("sleep");
+                cmd.arg("30");
                 if start {
                     start_off(&mut cmd, &rest);
                 }
-                let status = String::from_utf8(cmd.output().unwrap().stdout).unwrap();
-                status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_owned()
+                let mut proc = cmd.spawn().unwrap();
+                let got = affinity(proc.id() as i32).unwrap();
+                let _ = proc.kill();
+                let _ = proc.wait();
+                got
             })
             .join()
             .unwrap()
         };
-        assert_eq!(child(false), pin.to_string(), "inherited, without it");
-        assert_eq!(parse_list(&child(true)), rest);
+        assert_eq!(child(false), vec![pin], "inherited, without it");
+        assert_eq!(child(true), rest);
     }
 
     #[test]
@@ -1451,12 +1506,20 @@ mod tests {
         // thread. In a PID namespace of its own, as every agent's session
         // on this host, PID 2 is a program's: the literal lines of
         // `a_kernel_thread_is_told_by_its_stat_line` carry it there.)
-        if std::fs::read_to_string("/proc/2/comm").is_ok_and(|comm| comm.trim_end() == "kthreadd") {
+        if {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::name(Pid(2)).is_ok_and(|comm| comm == "kthreadd")
+        } {
             assert!(kernel_thread(2), "kthreadd");
         } else {
             eprintln!("PID 2 isn't kthreadd here (a PID namespace of its own): a kernel thread is told on literal stat lines alone");
         }
         assert!(!kernel_thread(std::process::id() as i32));
+    }
+
+    fn kernel_thread_stat(stat: &str) -> bool {
+        let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { return true };
+        rest.split_whitespace().nth(6).and_then(|f| f.parse::<u64>().ok()).is_none_or(|flags| flags & 0x0020_0000 != 0)
     }
 
     /// A kernel thread is told by the flags in its stat line (PF_KTHREAD),

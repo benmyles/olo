@@ -1,10 +1,8 @@
 use super::*;
+use olo_pal_core::watch::{FsWatcher, FsWatcherTrait as _, WatchMask};
 use std::{
     cell::RefCell,
-    ffi::CString,
-    fs::{self, File},
-    io::{ErrorKind, Read},
-    os::fd::FromRawFd,
+    fs,
     process::Command,
     time::{Duration, Instant},
 };
@@ -28,28 +26,22 @@ pub(super) fn before_read(path: &Path) {
 }
 
 pub(crate) fn fifo(path: &Path) {
-    let name = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
-    // SAFETY: The name is NUL-terminated and belongs to the test.
-    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    use olo_pal_core::ipc::{NamedPipe, NamedPipeTrait as _};
+    NamedPipe::create_fifo(path, 0o600).unwrap();
 }
 
-fn watch_fifo(path: &Path) -> File {
-    // SAFETY: This creates and returns a descriptor for this test.
-    let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-    assert!(fd >= 0);
-    // SAFETY: The successful call above transferred ownership of fd.
-    let events = unsafe { File::from_raw_fd(fd) };
-    let name = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
-    // SAFETY: The descriptor is live and the name is NUL-terminated.
-    assert!(unsafe { libc::inotify_add_watch(fd, name.as_ptr(), libc::IN_OPEN) } >= 0);
-    events
+fn watch_fifo(path: &Path) -> FsWatcher {
+    let watcher = FsWatcher::open().unwrap();
+    watcher.watch_path(path, WatchMask::OPEN).unwrap();
+    watcher
 }
 
-fn unopened(mut events: File) {
-    assert_eq!(events.read(&mut [0; 64]).map_err(|e| e.kind()), Err(ErrorKind::WouldBlock), "opened a FIFO for reading");
+fn unopened(events: FsWatcher) {
+    let mut got = Vec::new();
+    assert_eq!(events.drain_events(&mut got).unwrap(), 0, "opened a FIFO for reading");
 }
 
-fn swap_in_fifo(path: &Path) -> File {
+fn swap_in_fifo(path: &Path) -> FsWatcher {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, SVG).unwrap();
     let replacement = path.with_extension("pipe");
@@ -72,7 +64,7 @@ fn icon_and_mime_readers_skip_nonregular_inputs() {
     let mut children: Vec<_> = cases
         .into_iter()
         .map(|case| {
-            let dir = crate::test_dir::new("xdg-open-");
+            let dir = tempfile::Builder::new().prefix("xdg-open-").tempdir_in("/tmp").unwrap();
             let root = dir.path();
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
@@ -84,9 +76,7 @@ fn icon_and_mime_readers_skip_nonregular_inputs() {
                 .env("OLO_DATA", root.join("data"))
                 .env("XDG_CONFIG_HOME", root.join("config"))
                 .env("TMPDIR", root)
-                // (Through the working folder, so a TMPDIR with `:` in it
-                // can't split them.)
-                .env("XDG_DATA_DIRS", "/proc/self/cwd/bad:/proc/self/cwd/good");
+                .env("XDG_DATA_DIRS", std::env::join_paths([root.join("bad"), root.join("good")]).unwrap());
             let child = {
                 let _spawning = TEST_CHILD_SPAWN.lock().unwrap();
                 command.spawn().unwrap()
@@ -173,12 +163,9 @@ fn exercise(case: &str, root: &Path) {
             } else {
                 fifo(&linked);
             }
-            // (Linked through the folder held open, so the link is plain
-            // ASCII whatever the folder's name holds.)
-            let held = fs::File::open(root).unwrap();
             let drawing = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image x="0" y="0" width="4" height="8" preserveAspectRatio="none" href="data:image/png;base64,{BLUE_PNG}"/><image x="4" y="0" width="4" height="8" preserveAspectRatio="none" href="/proc/self/fd/{}/linked.png"/></svg>"#,
-                std::os::fd::AsRawFd::as_raw_fd(&held)
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image x="0" y="0" width="4" height="8" preserveAspectRatio="none" href="data:image/png;base64,{BLUE_PNG}"/><image x="4" y="0" width="4" height="8" preserveAspectRatio="none" href="{}"/></svg>"#,
+                linked.display()
             );
             let image = svg::render(drawing.as_bytes(), 8, false).unwrap();
             let alpha = |x: usize| image.rgba[(4 * 8 + x) * 4 + 3];

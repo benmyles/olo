@@ -1,0 +1,17 @@
+[package]
+name = "olo-pal-ui"
+description = "Platform-independent facade crate for Olo's windowing, graphics, and compositor PAL"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+olo-pal-ui-api = { path = "../ui-api" }
+olo-pal-ui-stub = { path = "../ui-stub" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+olo-pal-ui-linux = { path = "../ui-linux" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(olo_pal_stub)'] }

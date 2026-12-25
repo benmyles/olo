@@ -454,13 +454,20 @@ pub fn forget_kept() {
 }
 
 pub fn stop(known: Option<i32>) -> Result<(), String> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     // (`tabula-termd` if it started before the rename and hasn't upgraded.)
-    let ours = |pid: &i32| std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| matches!(c.trim(), "olo-termd" | "tabula-termd"));
+    let ours = |pid: &i32| {
+        u32::try_from(*pid)
+            .ok()
+            .filter(|&p| p > 0)
+            .and_then(|p| ProcessInspector::name(Pid(p)).ok())
+            .is_some_and(|c| matches!(c.trim(), "olo-termd" | "tabula-termd"))
+    };
     let Some(pid) = std::fs::read_to_string(wire::lock_path()).ok().and_then(|p| p.trim().parse::<i32>().ok()).filter(ours).or(known.filter(ours)) else {
         // Nothing to stop.
         return Ok(());
     };
-    let gone = || std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(true, |c| !matches!(c.trim(), "olo-termd" | "tabula-termd"));
+    let gone = || !ours(&pid);
     // SAFETY: signalling our own olo-termd.
     unsafe { libc::kill(pid, libc::SIGTERM) };
     let deadline = Instant::now() + Duration::from_secs(2);

@@ -477,20 +477,13 @@ fn wait_child_until(child: &mut std::process::Child, deadline: Instant) -> Optio
     if rem.is_zero() {
         return None;
     }
-    #[cfg(target_os = "linux")]
     {
-        // SAFETY: `child` has not been reaped yet so its PID is valid and
-        // pinned until `try_wait()`/`wait()` completes.
-        let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0 as libc::c_uint) } as libc::c_int;
-        if pidfd >= 0 {
-            let mut pfd = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-            let ms = rem.as_millis().min(i32::MAX as u128) as libc::c_int;
-            let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
-            unsafe { libc::close(pidfd) };
-            if rc > 0 {
-                return child.try_wait().ok().flatten().or_else(|| child.wait().ok());
-            }
-            return None;
+        use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _, WaitOutcome};
+        if let Ok(handle) = ProcessHandle::open(Pid(child.id())) {
+            return match handle.wait_exit(Some(rem)) {
+                Ok(WaitOutcome::Exited) => child.try_wait().ok().flatten().or_else(|| child.wait().ok()),
+                _ => None,
+            };
         }
     }
     // Fallback if pidfd_open is unavailable: check once more after remaining budget.
@@ -1043,21 +1036,19 @@ impl Drop for Sandbox {
 /// is its client's home), less those of the folders in `except`. Never
 /// this process.
 fn running_under(dir: &Path, except: &[PathBuf]) -> Vec<i32> {
-    use std::os::unix::ffi::OsStrExt as _;
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
     let within = |path: &Path| path.starts_with(dir) && !except.iter().any(|kept| path.starts_with(kept));
-    let me = std::process::id() as i32;
+    let me = ProcessInspector::current_pid();
     let mut found = Vec::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()).filter(|pid| *pid > 1 && *pid != me) else { continue };
-        let by_program = std::fs::read_link(entry.path().join("exe")).is_ok_and(|exe| within(&exe));
+    for pid in ProcessInspector::list_pids().unwrap_or_default() {
+        if pid.as_raw() <= 1 || pid == me {
+            continue;
+        }
+        let by_program = ProcessInspector::executable(pid).is_ok_and(|exe| within(&exe.path));
         // (Another account's can't be read, and isn't ours to end.)
-        let by_environment = || {
-            std::fs::read(entry.path().join("environ")).is_ok_and(|env| {
-                env.split(|b| *b == 0).filter_map(|var| var.iter().position(|b| *b == b'=').map(|at| &var[at + 1..])).any(|value| within(Path::new(std::ffi::OsStr::from_bytes(value))))
-            })
-        };
+        let by_environment = || ProcessInspector::environment(pid).is_ok_and(|env| env.iter().any(|(_, value)| within(Path::new(value))));
         if by_program || by_environment() {
-            found.push(pid);
+            found.push(pid.as_i32());
         }
     }
     found
@@ -1578,8 +1569,9 @@ fn run_step(step: &Step, exe: &Path, env: &[(String, String)], work: &Path, port
 /// moment it exists (`olo_pty::open`): kept from every program the pool starts but the
 /// one given them, those another thread starts as it opens included.
 fn open_terminal(rows: u16, cols: u16) -> Result<(OwnedFd, OwnedFd), String> {
-    let ws = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
-    olo_pty::open(&ws).map_err(|e| e.to_string())
+    let ws = olo_pty::PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+    let (m, s) = olo_pty::open(ws).map_err(|e| e.to_string())?;
+    Ok((OwnedFd::from(m), OwnedFd::from(s)))
 }
 
 // ---------------------------------------------------------------------

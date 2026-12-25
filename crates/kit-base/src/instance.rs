@@ -194,29 +194,25 @@ pub fn running(app_id: &str) -> bool {
 /// The process of `app_id`'s copy running in this session (the one
 /// listening for launches), if there is one.
 pub fn running_pid(app_id: &str) -> Option<i32> {
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait as _, LocalSocketRef};
     use std::os::fd::AsRawFd as _;
+    struct RawSocket(i64);
+    impl LocalSocketRef for RawSocket {
+        fn raw_handle(&self) -> i64 {
+            self.0
+        }
+    }
     let s = UnixStream::connect(socket_path(app_id)).ok()?;
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: getsockopt into a ucred of the size given, on our socket.
-    let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &raw mut len) };
-    (r == 0 && cred.pid > 0).then_some(cred.pid)
+    LocalSocketCreds::peer_credentials(&RawSocket(s.as_raw_fd() as i64)).ok().and_then(|c| c.pid).map(|p| p.as_i32())
 }
 
 /// Return once process `pid` has ended (at once if it has): asleep on a
-/// pidfd till then, nothing polled.
+/// process handle till then, nothing polled.
 pub fn wait_for_exit(pid: i32) {
-    // SAFETY: pidfd_open makes a new descriptor, ours to close.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
-    if fd < 0 {
-        return;
-    }
-    let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: poll on the one pollfd above; closing our own descriptor.
-    unsafe {
-        while libc::poll(&raw mut p, 1, -1) < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
-        libc::close(fd);
-    }
+    use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+    let Ok(pid) = u32::try_from(pid) else { return };
+    let Ok(handle) = ProcessHandle::open(Pid(pid)) else { return };
+    let _ = handle.wait_exit(None);
 }
 
 /// Accept forwarded launches; each arrives in `App::message` as a
@@ -467,11 +463,19 @@ mod tests {
         };
 
         // Keep the copy alive until the kernel shows the waiter has its
-        // pidfd. A waiter that returns early can't pass by starting late.
+        // process handle. A waiter that returns early can't pass by starting late.
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let pidfd_count = || {
+            ProcessInspector::open_files(ProcessInspector::current_pid())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|f| f.target.to_string_lossy().contains("pidfd"))
+                .count()
+        };
+        let before = pidfd_count();
         let waiting = wait();
-        let target = format!("Pid:\t{pid}");
         let deadline = Instant::now() + HANG_GUARD;
-        while !std::fs::read_dir("/proc/self/fdinfo").unwrap().flatten().any(|fd| std::fs::read_to_string(fd.path()).is_ok_and(|info| info.lines().any(|line| line == target))) {
+        while pidfd_count() <= before {
             assert_eq!(waiting.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "wait returned while the copy was running");
             assert!(Instant::now() < deadline, "the waiter never opened the copy's pidfd");
             std::thread::sleep(Duration::from_millis(10));

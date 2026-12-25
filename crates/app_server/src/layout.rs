@@ -763,7 +763,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         let transient = Self::transient(window);
         // The app started again: its old process is gone.
         let restarted = |e: &Placement| {
-            !transient && age(e) < RESTART_KEEP.as_secs() && e.pid > 0 && owner.as_ref().is_some_and(|(pid, _)| e.pid != *pid) && !std::path::Path::new(&format!("/proc/{}", e.pid)).exists()
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            !transient
+                && age(e) < RESTART_KEEP.as_secs()
+                && e.pid > 0
+                && owner.as_ref().is_some_and(|(pid, _)| e.pid != *pid)
+                && !u32::try_from(e.pid).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p)))
         };
         // Over a window, only the place of one that was over that window:
         // by its id here, the id it came back from, or the slot it came

@@ -1819,7 +1819,8 @@ impl JobRunner {
         let ended: Vec<(HoldKind, String, String)> = kept
             .into_iter()
             .filter(|(_, _, holder)| {
-                holder_pid(holder).is_some_and(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists())
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                holder_pid(holder).is_some_and(|pid| !u32::try_from(pid).is_ok_and(|p| ProcessInspector::is_alive(Pid(p))))
                     // (A job that had ended as the daemon before went, its place not given back
                     // yet: saved ended, then given back, and the exec came between. Kept for it,
                     // nobody took it back, and those in turn waited 30 s.)
@@ -2051,12 +2052,11 @@ fn wait_closed(conn: &std::os::unix::net::UnixStream) {
     }
 }
 
-/// When process `pid` started (`/proc/PID/stat`'s 22nd field, clock ticks since boot), and
-/// its parent.
+/// When process `pid` started (clock ticks since boot), and its parent.
 fn proc_start(pid: i32) -> Option<(u64, i32)> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-    Some((fields.get(19)?.parse().ok()?, fields.get(1)?.parse().ok()?))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let summary = ProcessInspector::summary(Pid(u32::try_from(pid).ok()?)).ok()?;
+    Some((summary.token.start_id, summary.parent.map_or(0, Pid::as_i32)))
 }
 
 /// Whether `pid` is this process's child, the one that started at `started`.
@@ -3252,6 +3252,7 @@ mod tests {
         let fd = unsafe { libc::fcntl(held.as_raw_fd(), libc::F_DUPFD, 300) };
         assert!(fd >= 300);
         let listed = dir.join("fds");
+        // PAL-TODO: test shell probe lists inherited fds via /proc/self/fd/*.
         let script = format!("for f in /proc/self/fd/*; do echo ${{f##*/}}; done > {}", listed.display());
         let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, None, None, false, None).unwrap();
         let ended = runner.wait_job(&job.job_id, 10).unwrap();
@@ -3384,7 +3385,10 @@ mod tests {
         let ended = db.get_job("agents").unwrap().unwrap();
         assert_eq!(ended.status, JobStatus::Failed);
         assert!(how_it_ended(&ended).starts_with("ended as the daemon was updated"), "{}", how_it_ended(&ended));
-        assert!(!std::path::Path::new(&format!("/proc/{agents}")).exists(), "the agent's job was left running");
+        {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            assert!(!ProcessInspector::is_alive(Pid(agents as u32)), "the agent's job was left running");
+        }
         let waiting = runner.wait_job("waiting", HANG_GUARD_SECS).unwrap();
         assert_eq!(waiting.status, JobStatus::Succeeded, "{}", how_it_ended(&waiting));
         assert_eq!(lines(&waited), 1);
@@ -3826,8 +3830,11 @@ mod tests {
         let retried = mine(&retried.job_id);
         assert_eq!((retried.status, retried.retries), (JobStatus::Succeeded, 1), "{}", how_it_ended(&retried));
         assert_eq!(lines(&tries), 2, "its tries weren't two");
-        for pid in [late_pid, cancelled_pid] {
-            assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "{pid} was left a zombie");
+        {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            for pid in [late_pid, cancelled_pid] {
+                assert!(!ProcessInspector::is_alive(Pid(pid as u32)), "{pid} was left a zombie");
+            }
         }
     }
 

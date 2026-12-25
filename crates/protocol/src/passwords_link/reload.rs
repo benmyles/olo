@@ -159,9 +159,11 @@ impl Link {
         if self.connection != 0 || connection == 0 {
             return Err(invalid());
         }
-        let program = std::path::PathBuf::from(format!("/proc/{}/exe", self.peer.as_raw_nonzero()));
+        use olo_pal_core::process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _};
+        let supports = ProcessInspector::executable(PalPid(self.peer.as_raw_nonzero().get() as u32))
+            .is_ok_and(|info| olo_xdg::supports_reader(&info.path, REPAIR));
         // Every session with a verified priority witness speaks Lost.
-        if self.witnessed || olo_xdg::supports_reader(&program, REPAIR) {
+        if self.witnessed || supports {
             self.write(LOST, connection, REPAIR, None)?;
         }
         Ok(())

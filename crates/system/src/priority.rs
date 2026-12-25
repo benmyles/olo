@@ -8,8 +8,6 @@
 //! each asks for itself as it starts (`raise_self`), and the supervisor
 //! re-asserts them and shows them.
 
-use std::io::Read as _;
-
 use crate::Result;
 
 const RTKIT: &str = "org.freedesktop.RealtimeKit1";
@@ -48,12 +46,10 @@ pub fn min_nice() -> Option<i32> {
     i32::try_from(v).ok()
 }
 
-/// The nice of thread `tid` (its own process's for a pid), from /proc.
+/// The nice of thread `tid` (its own process's for a pid), via PAL.
 pub fn nice_of(tid: u32) -> Option<i32> {
-    let mut stat = String::new();
-    std::fs::File::open(format!("/proc/{tid}/stat")).ok()?.read_to_string(&mut stat).ok()?;
-    let after = &stat[stat.rfind(')')? + 1..];
-    after.split_whitespace().nth(16)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::summary(Pid(tid)).ok().map(|s| s.nice)
 }
 
 /// Why this program isn't raised above others (`raise_self`,
@@ -120,12 +116,16 @@ const AGAIN_EVERY: std::time::Duration = std::time::Duration::from_secs(7);
 const ROUNDS: u32 = 9;
 
 fn ask_again() {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let pid = std::process::id();
     loop {
         std::thread::sleep(AGAIN_EVERY);
+        let live: std::collections::HashSet<u32> = ProcessInspector::threads(Pid(pid))
+            .map(|ts| ts.into_iter().map(|t| t.tid.0).collect())
+            .unwrap_or_default();
         let mut waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner());
         let list = std::mem::take(&mut waiting.list);
-        waiting.list = round(list, |tid| std::path::Path::new(&format!("/proc/{pid}/task/{tid}")).exists(), |tid, nice| raise_thread(pid, tid, nice).is_ok());
+        waiting.list = round(list, |tid| live.contains(&tid), |tid, nice| raise_thread(pid, tid, nice).is_ok());
         if waiting.list.is_empty() {
             waiting.helper = false;
             return;
@@ -223,15 +223,15 @@ struct SchedAttr {
 /// Every thread of `pid` to `nice`, those above it; how many were raised,
 /// and the first error.
 pub fn raise_process(pid: u32, nice: i32) -> (usize, Option<String>) {
-    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return (0, Some("no such process".into())) };
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(tasks) = ProcessInspector::threads(Pid(pid)) else { return (0, Some("no such process".into())) };
     let mut raised = 0;
     let mut error = None;
-    for t in tasks.flatten() {
-        let Ok(tid) = t.file_name().to_string_lossy().parse::<u32>() else { continue };
-        if nice_of(tid).is_some_and(|n| n <= nice) {
+    for t in tasks {
+        if t.nice <= nice {
             continue;
         }
-        match raise_thread(pid, tid, nice) {
+        match raise_thread(pid, t.tid.0, nice) {
             Ok(_) => raised += 1,
             Err(e) => {
                 error.get_or_insert(e);

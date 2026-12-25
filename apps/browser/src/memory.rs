@@ -2,6 +2,7 @@
 //! session delegates memory. The Browser window stays in the desktop group.
 //! With no delegation we read our descendants on demand, never all of /proc.
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
 use olo_protocol::browser::MemoryLimits;
 use olo_system::session_groups;
 use std::{
@@ -64,31 +65,15 @@ fn field(lines: &str, key: &str) -> Option<u64> {
     lines.lines().find_map(|s| s.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok())?.checked_mul(1024)
 }
 
-fn stat(dir: &Path) -> Option<(u32, u64, u64, String)> {
-    let stat = fs::read_to_string(dir.join("stat")).ok()?;
-    let (name, data) = stat.rsplit_once(") ")?;
-    let mut fields = data.split_ascii_whitespace();
-    let parent = fields.nth(1)?.parse().ok()?;
-    let user: u64 = fields.nth(9)?.parse().ok()?;
-    let kernel: u64 = fields.next()?.parse().ok()?;
-    let born = fields.nth(6)?.parse().ok()?;
-    Some((parent, born, user.saturating_add(kernel), name.split_once('(')?.1.to_owned()))
+fn summary_info(pid: u32) -> Option<(u32, u64, u64, String, u64)> {
+    let s = ProcessInspector::summary(Pid(pid)).ok()?;
+    let hz = rustix::param::clock_ticks_per_second() as f64;
+    let ticks = (s.cpu_user.saturating_add(s.cpu_system).as_secs_f64() * hz).round() as u64;
+    Some((s.parent.map_or(0, |p| p.as_raw()), s.token.start_id, ticks, s.name, s.rss_bytes))
 }
 
 fn members(cgroup: &Path) -> BTreeSet<u32> {
     fs::read_to_string(cgroup.join("cgroup.procs")).unwrap_or_default().split_ascii_whitespace().filter_map(|p| p.parse().ok()).collect()
-}
-
-fn children(dir: &Path) -> Vec<u32> {
-    let mut result = Vec::new();
-    if let Ok(tasks) = fs::read_dir(dir.join("task")) {
-        for task in tasks.flatten() {
-            if let Ok(list) = fs::read_to_string(task.path().join("children")) {
-                result.extend(list.split_ascii_whitespace().filter_map(|s| s.parse::<u32>().ok()));
-            }
-        }
-    }
-    result
 }
 
 fn family(group: Option<&Path>, inspect: bool, charged: bool) -> BTreeMap<u32, Process> {
@@ -101,20 +86,24 @@ fn family(group: Option<&Path>, inspect: bool, charged: bool) -> BTreeMap<u32, P
         if result.contains_key(&pid) {
             continue;
         }
-        let dir = PathBuf::from(format!("/proc/{pid}"));
-        let Some((parent, born, ticks, name)) = stat(&dir) else { continue };
+        let Some((parent, born, ticks, name, summary_rss)) = summary_info(pid) else { continue };
         if expected.is_some_and(|p| p != parent) {
             continue;
         }
         // The content group's charge already includes all of its workers.
         // Only the task list needs their individual PSS in that case.
-        let rollup = if charged && !inspect && pid != process::id() { String::new() } else { fs::read_to_string(dir.join("smaps_rollup")).unwrap_or_default() };
+        // PAL-TODO: ProcessMemory lacks pss_bytes (smaps_rollup).
+        let rollup = if charged && !inspect && pid != process::id() { String::new() } else { fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).unwrap_or_default() };
         let pss = field(&rollup, "Pss:");
-        let rss = field(&rollup, "Rss:").or_else(|| field(&fs::read_to_string(dir.join("status")).ok()?, "VmRSS:")).unwrap_or_default();
-        let handles = if inspect { fs::read_dir(dir.join("fd")).ok().map(Iterator::count) } else { None };
-        let descendants = if group.is_none() { children(&dir) } else { Vec::new() };
+        let rss = field(&rollup, "Rss:").unwrap_or(summary_rss);
+        let handles = if inspect { ProcessInspector::open_file_count(Pid(pid)).ok() } else { None };
+        let descendants = if group.is_none() {
+            ProcessInspector::direct_children(Pid(pid)).unwrap_or_default().into_iter().map(|p| p.as_raw()).collect()
+        } else {
+            Vec::new()
+        };
         // A short-lived decoder may have exited while we were reading it.
-        if stat(&dir).is_none_or(|(p, b, ..)| (parent, born) != (p, b)) {
+        if summary_info(pid).is_none_or(|(p, b, ..)| (parent, born) != (p, b)) {
             continue;
         }
         result.insert(pid, Process { pid, parent, born, name, pss, rss, ticks, handles });

@@ -775,7 +775,10 @@ impl Watcher {
                         continue;
                     }
                     let w = seen.entry(*shell).or_default();
-                    let cwd = shared.foreground().or(shared.shell()).and_then(|pid| std::fs::read_link(format!("/proc/{pid}/cwd")).ok());
+                    let cwd = shared.foreground().or(shared.shell()).and_then(|pid| {
+                        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                        u32::try_from(pid).ok().filter(|&p| p > 0).and_then(|p| ProcessInspector::working_dir(Pid(p)).ok())
+                    });
                     // Read again only what may have changed.
                     let same = cwd == w.cwd
                         && match &w.reported {

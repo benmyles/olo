@@ -14,6 +14,7 @@ olo-kit.workspace = true
 olo-theme.workspace = true
 olo-protocol.workspace = true
 olo-system.workspace = true
+olo-pal-core.workspace = true
 olo-xdg.workspace = true
 tracing.workspace = true
 alacritty_terminal = "0.26"

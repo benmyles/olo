@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
 use olo_rex_link::agents::minder;
 use olo_rex_link::agents::wire::{Frame, Request, Response};
 use olo_rex_link::agents::{
@@ -44,16 +45,13 @@ fn still_stands(last: &SubagentEvent, now: &ScreenClassification, live_box_key: 
 /// answers that it has not.
 const STOPPED_WITHIN: Duration = Duration::from_secs(5);
 
-/// Whether the process `pid` that began at `began` (clock ticks after
-/// boot) still runs: there, the same one (its number given to another
-/// since isn't it), and not merely waiting to be collected by its
-/// parent (ended, to anyone but that parent).
+/// Whether the process `pid` that began at `began` (monotonic start token)
+/// still runs: there, the same one (its number given to another since isn't
+/// it), and not merely waiting to be collected by its parent (ended, to
+/// anyone but that parent).
 fn runs(pid: i32, began: u64) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
-    let Some((_, rest)) = stat.rsplit_once(')') else { return false };
-    let mut fields = rest.split_whitespace();
-    let state = fields.next().unwrap_or("Z");
-    !matches!(state, "Z" | "X") && fields.nth(18).and_then(|t| t.parse::<u64>().ok()) == Some(began)
+    let Ok(raw) = u32::try_from(pid) else { return false };
+    ProcessInspector::summary(Pid(raw)).is_ok_and(|s| !matches!(s.state, ProcessState::Zombie | ProcessState::Dead) && s.token.start_id == began)
 }
 
 /// Waits until none of `programs` (each a pid and when it began) runs
@@ -90,7 +88,7 @@ mod tests {
             let began = crate::panes::start_ticks(pid);
             let at = std::time::Instant::now();
             assert_eq!(still_running_after(&[(pid, began), (me, crate::panes::start_ticks(me))], Duration::from_millis(1200)).await, [false, true]);
-            assert!(std::path::Path::new(&format!("/proc/{pid}")).exists(), "ended and not collected: still listed, and not running");
+            assert!(ProcessInspector::is_alive(Pid(pid as u32)), "ended and not collected: still listed, and not running");
             assert!(at.elapsed() >= Duration::from_millis(1200), "the other was waited for to its end: {:?}", at.elapsed());
             let at = std::time::Instant::now();
             assert_eq!(still_running_after(&[(pid, began)], Duration::from_secs(5)).await, [false]);
@@ -414,15 +412,17 @@ fn percent_decoded(s: &str) -> String {
 /// or one of its family above it, is that server. What such a process
 /// says of its pane (`REX_BLOCK`) is the server's, the pane of whichever
 /// window started it, not the pane of the session that asks. Reads
-/// `/proc`: call it off the async threads.
+/// process metadata: call it off the async threads.
 fn through_shared_server(pid: i32) -> bool {
     let (mut at, mut seen) = (pid, 0);
     while at > 1 && seen < 64 {
-        let dir = std::path::PathBuf::from(format!("/proc/{at}"));
-        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
-        let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
-        let args: Vec<String> =
-            std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        let Ok(raw) = u32::try_from(at) else { break };
+        let cur = Pid(raw);
+        let comm = ProcessInspector::name(cur).unwrap_or_default();
+        let exe = ProcessInspector::executable(cur).map(|e| e.path.display().to_string()).unwrap_or_default();
+        let args: Vec<String> = ProcessInspector::command_line(cur)
+            .map(|a| a.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
         if olo_agent_screen::shared_server(comm.trim(), &exe, &args) {
             return true;
         }
@@ -435,23 +435,20 @@ fn through_shared_server(pid: i32) -> bool {
 /// The coding agent running in pane `block`, told from this host's
 /// processes: one whose environment names the pane (`REX_BLOCK`, which Rex
 /// gives every program in it) and whose program is an agent's
-/// (`olo_agent_screen::identify`). Reads `/proc`: call it off the async
-/// threads.
+/// (`olo_agent_screen::identify`). Reads process metadata: call it off
+/// the async threads.
 fn agent_in_pane(block: &str) -> Option<olo_agent_screen::Agent> {
-    let wanted = format!("REX_BLOCK=block:{}", block.trim_start_matches("block:"));
-    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-        let dir = entry.path();
-        if !entry.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+    let wanted = format!("block:{}", block.trim_start_matches("block:"));
+    for pid in ProcessInspector::list_pids().ok()? {
+        let Ok(env) = ProcessInspector::environment(pid) else { continue };
+        if !env.iter().any(|(k, v)| k == "REX_BLOCK" && v == wanted.as_str()) {
             continue;
         }
-        let Ok(env) = std::fs::read(dir.join("environ")) else { continue };
-        if !env.split(|&b| b == 0).any(|var| var == wanted.as_bytes()) {
-            continue;
-        }
-        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
-        let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
-        let args: Vec<String> =
-            std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        let comm = ProcessInspector::name(pid).unwrap_or_default();
+        let exe = ProcessInspector::executable(pid).map(|e| e.path.display().to_string()).unwrap_or_default();
+        let args: Vec<String> = ProcessInspector::command_line(pid)
+            .map(|a| a.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
         if let Some(agent) = olo_agent_screen::identify(comm.trim(), &exe, &args) {
             return Some(agent);
         }

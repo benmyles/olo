@@ -37,14 +37,15 @@
 //! ([`Watch::add`], [`Watch::remove`]); [`Watch::set`] looks only at what
 //! differs from what it followed.
 
+use olo_pal_core::{
+    PalError,
+    fs::{PinnedPath, PinnedPathTrait as _},
+    watch::{FsWatcher, FsWatcherTrait as _, WatchEvent, WatchEventKind, WatchMask, WatchToken},
+};
 use olo_sync::Mutex;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    ffi::{CString, OsStr},
-    os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::ffi::OsStrExt,
-    },
+    ffi::OsStr,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::{Duration, Instant},
@@ -55,12 +56,24 @@ const GATHER: Duration = Duration::from_millis(25);
 
 /// Events that say a file's contents changed, or that it went or was
 /// replaced (its link count dropping: a rename over it).
-const FILE_MASK: u32 = libc::IN_MODIFY | libc::IN_ATTRIB | libc::IN_CLOSE_WRITE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
-
-const ENTRY_CHANGES: u32 = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO;
+const FILE_MASK: WatchMask = WatchMask::MODIFY
+    .union(WatchMask::ATTRIB)
+    .union(WatchMask::CLOSE_WRITE)
+    .union(WatchMask::DELETE_SELF)
+    .union(WatchMask::MOVE_SELF);
 
 /// Events that say a folder's items (or a file's contents) changed.
-const MASK: u32 = ENTRY_CHANGES | libc::IN_MODIFY | libc::IN_ATTRIB | libc::IN_CLOSE_WRITE | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_ONLYDIR | libc::IN_EXCL_UNLINK;
+const MASK: WatchMask = WatchMask::CREATE
+    .union(WatchMask::DELETE)
+    .union(WatchMask::MOVED_FROM)
+    .union(WatchMask::MOVED_TO)
+    .union(WatchMask::MODIFY)
+    .union(WatchMask::ATTRIB)
+    .union(WatchMask::CLOSE_WRITE)
+    .union(WatchMask::DELETE_SELF)
+    .union(WatchMask::MOVE_SELF)
+    .union(WatchMask::ONLY_DIR)
+    .union(WatchMask::EXCL_UNLINK);
 
 type Changed = Arc<dyn Fn(&[PathBuf]) + Send + Sync>;
 
@@ -302,7 +315,7 @@ struct Told {
     /// names nothing once it's let go. (A file written while its folder
     /// heard it by name went untold when the folder was then swapped.)
     /// The kernel gives each watch a number of its own.
-    heard_by: [Option<i32>; 2],
+    heard_by: [Option<WatchToken>; 2],
 }
 
 #[cfg(test)]
@@ -400,7 +413,7 @@ fn inode(p: &Path) -> (u64, u64) {
 /// the kernel refused), which one that watches, and how many paths want
 /// it.
 struct Dir {
-    wd: Option<i32>,
+    wd: Option<WatchToken>,
     /// The device and inode of the file under the watch; None where
     /// that isn't known (a watch made by path: [`add_watch`]).
     ino: Option<(u64, u64)>,
@@ -408,7 +421,7 @@ struct Dir {
 }
 
 struct State {
-    fd: OwnedFd,
+    watcher: Arc<FsWatcher>,
     next: u64,
     watchers: HashMap<u64, Watcher>,
     /// Every path followed, in order: what's under a folder is a range.
@@ -416,7 +429,7 @@ struct State {
     dirs: HashMap<PathBuf, Dir>,
     /// Each watch's folder: its names (two paths can name one folder,
     /// by a link, and share its watch).
-    by_wd: HashMap<i32, Vec<PathBuf>>,
+    by_wd: HashMap<WatchToken, Vec<PathBuf>>,
     /// What each followed link names, and the links that name it, in
     /// order: what's under a folder that came or went is a range. (A
     /// burst looks up what it moved here, not every path followed.)
@@ -645,7 +658,7 @@ impl State {
                 (None, false)
             }
         };
-        let made = add_watch(&self.fd, d);
+        let made = add_watch(&self.watcher, d);
         let new = made.map(|(wd, _)| wd);
         if new != old {
             if let Some(wd) = old {
@@ -665,13 +678,12 @@ impl State {
 
     /// Name `d` is no longer watch `wd`'s: the watch removed with its last
     /// name.
-    fn forget(&mut self, wd: i32, d: &Path) {
+    fn forget(&mut self, wd: WatchToken, d: &Path) {
         if let Some(names) = self.by_wd.get_mut(&wd) {
             names.retain(|n| n != d);
             if names.is_empty() {
                 self.by_wd.remove(&wd);
-                // SAFETY: valid fd; a stale wd just fails.
-                unsafe { libc::inotify_rm_watch(self.fd.as_raw_fd(), wd) };
+                let _ = self.watcher.unwatch(wd);
             }
         }
     }
@@ -691,7 +703,7 @@ impl State {
 
     /// The watch `wd` is no more (its folder removed, or moved away):
     /// its folders are unwatched until looked at again.
-    fn lost(&mut self, wd: i32) -> Vec<PathBuf> {
+    fn lost(&mut self, wd: WatchToken) -> Vec<PathBuf> {
         let names = self.by_wd.remove(&wd).unwrap_or_default();
         for n in &names {
             // (Not one already watching what has its name now.)
@@ -712,86 +724,69 @@ impl State {
     /// Read every event waiting into `burst`.
     fn read(&mut self, burst: &mut Burst) {
         let track_entries = self.watchers.values().any(|w| w.entry_files.is_some());
-        let mut buf = [0u8; 16 * 1024];
-        loop {
-            // SAFETY: reading into our own buffer from a non-blocking fd.
-            let n = unsafe { libc::read(self.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-            if n <= 0 {
-                return;
+        let mut events: Vec<WatchEvent> = Vec::new();
+        let _ = self.watcher.drain_events(&mut events);
+        for ev in events {
+            if ev.kind == WatchEventKind::QueueOverflow {
+                burst.overflow = true;
+                continue;
             }
-            let mut at = 0;
-            while at + std::mem::size_of::<libc::inotify_event>() <= n as usize {
-                // SAFETY: the kernel writes whole events; read_unaligned
-                // copes with where they fall.
-                let ev: libc::inotify_event = unsafe { std::ptr::read_unaligned(buf[at..].as_ptr().cast()) };
-                let name_at = at + std::mem::size_of::<libc::inotify_event>();
-                let raw = &buf[name_at..name_at + ev.len as usize];
-                let name = &raw[..raw.iter().position(|&b| b == 0).unwrap_or(raw.len())];
-                at = name_at + ev.len as usize;
-                if ev.mask & libc::IN_Q_OVERFLOW != 0 {
-                    burst.overflow = true;
-                    continue;
-                }
-                if ev.mask & (libc::IN_IGNORED | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF) != 0 {
-                    // The folder itself went (or was swapped for another):
-                    // what has its path now, if anything, is looked at.
-                    let names = if ev.mask & (libc::IN_IGNORED | libc::IN_MOVE_SELF) != 0 {
-                        if ev.mask & libc::IN_MOVE_SELF != 0 {
-                            // (Moved, its watch would follow it elsewhere.)
-                            // SAFETY: valid fd; a gone wd just fails.
-                            unsafe { libc::inotify_rm_watch(self.fd.as_raw_fd(), ev.wd) };
-                        }
-                        self.lost(ev.wd)
-                    } else {
-                        self.by_wd.get(&ev.wd).cloned().unwrap_or_default()
-                    };
-                    for n in names {
-                        if track_entries {
-                            burst.listings.insert(n.clone());
-                        }
-                        burst.touched.insert(n.clone());
-                        burst.went.insert(n.clone());
-                        burst.moved.push(n);
+            if matches!(ev.kind, WatchEventKind::WatchRemoved | WatchEventKind::SelfDeleted | WatchEventKind::SelfMoved) {
+                // The folder itself went (or was swapped for another):
+                // what has its path now, if anything, is looked at.
+                let names = if matches!(ev.kind, WatchEventKind::WatchRemoved | WatchEventKind::SelfMoved) {
+                    if ev.kind == WatchEventKind::SelfMoved {
+                        // (Moved, its watch would follow it elsewhere.)
+                        let _ = self.watcher.unwatch(ev.token);
                     }
-                    continue;
-                }
-                let Some(names) = self.by_wd.get(&ev.wd) else { continue };
-                for dir in names {
-                    // (A file watched itself: its contents, or its link
-                    // count dropping as a file is renamed over it, which is
-                    // looked at again.)
-                    if name.is_empty() {
-                        burst.touched.insert(dir.clone());
-                        if ev.mask & libc::IN_ATTRIB != 0 {
-                            if track_entries {
-                                burst.listings.insert(dir.clone());
-                            }
-                            burst.moved.push(dir.clone());
-                        }
-                        continue;
+                    self.lost(ev.token)
+                } else {
+                    self.by_wd.get(&ev.token).cloned().unwrap_or_default()
+                };
+                for n in names {
+                    if track_entries {
+                        burst.listings.insert(n.clone());
                     }
-                    let item = dir.join(OsStr::from_bytes(name));
-                    if ev.mask & ENTRY_CHANGES != 0 {
+                    burst.touched.insert(n.clone());
+                    burst.went.insert(n.clone());
+                    burst.moved.push(n);
+                }
+                continue;
+            }
+            let Some(names) = self.by_wd.get(&ev.token) else { continue };
+            let entry_change = matches!(
+                ev.kind,
+                WatchEventKind::Created | WatchEventKind::Deleted | WatchEventKind::MovedFrom | WatchEventKind::MovedTo
+            );
+            for dir in names {
+                // (A file watched itself: its contents, or its link
+                // count dropping as a file is renamed over it, which is
+                // looked at again.)
+                let Some(name) = ev.name.as_deref() else {
+                    burst.touched.insert(dir.clone());
+                    if ev.kind == WatchEventKind::MetadataChanged {
                         if track_entries {
                             burst.listings.insert(dir.clone());
                         }
-                        // (A path followed, by its own name: a link made,
-                        // pointed elsewhere, or a file in its place, whose
-                        // own watch is on what it named before; told to a
-                        // watcher of its folder's items too, which the
-                        // folder now named holds. Or what a link names, or
-                        // a folder on the way to it, come or gone.)
-                        let followed = self.paths.contains_key(&item);
-                        if followed && track_entries {
-                            burst.listings.insert(item.clone());
-                        }
-                        if ev.mask & libc::IN_ISDIR != 0 || followed || self.names_at_or_under(&item) {
-                            burst.moved.push(item.clone());
-                        }
+                        burst.moved.push(dir.clone());
                     }
-                    burst.touched.insert(item);
-                    burst.touched.insert(dir.clone());
+                    continue;
+                };
+                let item = dir.join(name);
+                if entry_change {
+                    if track_entries {
+                        burst.listings.insert(dir.clone());
+                    }
+                    let followed = self.paths.contains_key(&item);
+                    if followed && track_entries {
+                        burst.listings.insert(item.clone());
+                    }
+                    if ev.is_dir || followed || self.names_at_or_under(&item) {
+                        burst.moved.push(item.clone());
+                    }
                 }
+                burst.touched.insert(item);
+                burst.touched.insert(dir.clone());
             }
         }
     }
@@ -866,40 +861,32 @@ impl State {
     }
 }
 
-/// Watches the file `d` names now, and says the watch and that file's
-/// device and inode. The watch is made through a handle to the file
-/// (O_PATH, `/proc/self/fd/N`), so the inode said is the file watched:
-/// looked up by a `stat` and again by the watch, a path swapped between
-/// (or away and back) left the watch on one file and the inode of
-/// another. With no handle (every descriptor in use), or no /proc,
-/// `d` is watched by path, which needs none, and no inode is said.
-fn add_watch(fd: &OwnedFd, d: &Path) -> Option<(i32, Option<(u64, u64)>)> {
-    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-    let watch = |path: &Path, mask: u32| -> std::io::Result<i32> {
-        let c = CString::new(path.as_os_str().as_bytes())?;
-        // SAFETY: valid fd and NUL-terminated path.
-        let wd = unsafe { libc::inotify_add_watch(fd.as_raw_fd(), c.as_ptr(), mask) };
-        if wd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(wd) }
-    };
+/// Watches the file `d` names now through a pinned handle (`PinnedPath`) so
+/// the device/inode identity matches the watched target atomically. Falls back
+/// to watching by path if pinning fails for a reason other than `NotFound`.
+fn add_watch(watcher: &FsWatcher, d: &Path) -> Option<(WatchToken, Option<(u64, u64)>)> {
     let by_path = || {
         let mask = if d.is_dir() { MASK } else { FILE_MASK };
         #[cfg(test)]
         step(d, When::Watching);
-        // (Added to what a watch of the same file has: `d` named another
-        // file just now, perhaps, a folder watched for another path,
-        // whose items went unheard once its mask was a file's.)
-        watch(d, mask | libc::IN_MASK_ADD).map(|wd| (wd, None))
+        watcher.watch_path(d, mask.union(WatchMask::MASK_ADD)).map(|wd| (wd, None))
     };
-    let made = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(d) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(e),
+    let made = match PinnedPath::open_following(d) {
+        Err(PalError::NotFound) => Err(PalError::NotFound),
         Err(_) => by_path(),
-        Ok(file) => file.metadata().and_then(|m| {
-            let mask = if m.is_dir() { MASK } else { FILE_MASK };
+        Ok(pinned) => pinned.identity().and_then(|id| {
+            let mask = if pinned.is_regular_file().unwrap_or(false) {
+                FILE_MASK
+            } else if d.is_dir() {
+                MASK
+            } else {
+                FILE_MASK
+            };
             #[cfg(test)]
             step(d, When::Watching);
-            match watch(Path::new(&format!("/proc/self/fd/{}", file.as_raw_fd())), mask) {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => by_path(),
-                wd => wd.map(|wd| (wd, Some((m.dev(), m.ino())))),
+            match watcher.watch_pinned(&pinned, mask) {
+                Err(PalError::NotFound) => by_path(),
+                wd => wd.map(|wd| (wd, Some((id.device, id.inode)))),
             }
         }),
     };
@@ -908,21 +895,17 @@ fn add_watch(fd: &OwnedFd, d: &Path) -> Option<(i32, Option<(u64, u64)>)> {
 
 struct Service {
     state: Mutex<State>,
-    /// Writing here wakes the thread (a watch added or changed).
-    wake: OwnedFd,
+    watcher: Arc<FsWatcher>,
 }
 
 impl Service {
     fn wake(&self) {
-        // SAFETY: one byte to our own non-blocking pipe.
-        unsafe { libc::write(self.wake.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
+        let _ = self.watcher.wake();
     }
 }
 
-/// The program's one inotify instance and its thread, made by the first
-/// watch. A refusal isn't kept: the next watch tries again (a program
-/// started while the account's instances were all in use, the kernel's
-/// 128, never followed a file for the rest of its life, 2026-11-18).
+/// The program's one watcher instance and its thread, made by the first
+/// watch. A refusal isn't kept: the next watch tries again.
 fn service() -> Option<&'static Service> {
     static SERVICE: OnceLock<&'static Service> = OnceLock::new();
     static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -939,29 +922,16 @@ fn service() -> Option<&'static Service> {
 }
 
 fn make_service() -> Option<&'static Service> {
-    // SAFETY: plain syscalls; the fds are owned from here on.
-    let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-    if fd < 0 {
-        let e = std::io::Error::last_os_error();
-        if e.raw_os_error() == Some(libc::EMFILE) {
-            tracing::warn!(
-                "can't follow files as they change ({e}): this account's inotify instances are all in use (fs.inotify.max_user_instances: Olo Doctor raises it), or this program's open files; the next watch tries again"
-            );
-        } else {
-            tracing::warn!("inotify unavailable: {e}");
+    let watcher = match FsWatcher::open() {
+        Ok(w) => Arc::new(w),
+        Err(e) => {
+            tracing::warn!("filesystem watcher unavailable: {e}");
+            return None;
         }
-        return None;
-    }
-    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-    let mut pipe = [0; 2];
-    if unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
-        return None;
-    }
-    let (woken, wake) = unsafe { (OwnedFd::from_raw_fd(pipe[0]), OwnedFd::from_raw_fd(pipe[1])) };
-    let ino = fd.as_raw_fd();
+    };
     let s: &'static Service = Box::leak(Box::new(Service {
         state: Mutex::new(State {
-            fd,
+            watcher: watcher.clone(),
             next: 0,
             watchers: HashMap::new(),
             paths: BTreeMap::new(),
@@ -971,38 +941,27 @@ fn make_service() -> Option<&'static Service> {
             to_look: Vec::new(),
             to_tell: HashSet::new(),
         }),
-        wake,
+        watcher: watcher.clone(),
     }));
-    std::thread::Builder::new().name("kit-watch".into()).spawn(move || run(s, ino, woken)).ok()?;
+    std::thread::Builder::new().name("kit-watch".into()).spawn(move || run(s, watcher)).ok()?;
     Some(s)
 }
 
-fn run(s: &'static Service, ino: i32, woken: OwnedFd) {
+fn run(s: &'static Service, watcher: Arc<FsWatcher>) {
     let mut since: Option<Instant> = None;
     loop {
         // Idle: asleep until the kernel has an event (or a watch is
         // added). Gathering: asleep for the rest of the moment, the burst
         // read whole at its end (one wakeup, not one per event).
-        let mut fds = [libc::pollfd { fd: woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: ino, events: libc::POLLIN, revents: 0 }];
-        match since {
-            // (Rounded up: a timeout of 0 for the last fraction of a
-            // millisecond would spin.)
-            Some(t) => unsafe { libc::poll(fds.as_mut_ptr(), 1, GATHER.saturating_sub(t.elapsed()).as_micros().div_ceil(1000) as i32) },
-            // SAFETY: polling our own fds.
-            None => unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) },
+        let ready = match since {
+            Some(t) => watcher.wait_ready(Some(GATHER.saturating_sub(t.elapsed())), true).unwrap_or_default(),
+            None => watcher.wait_ready(None, false).unwrap_or_default(),
         };
-        if fds[0].revents != 0 {
-            let mut b = [0u8; 64];
-            // SAFETY: draining our own pipe.
-            while unsafe { libc::read(woken.as_raw_fd(), b.as_mut_ptr().cast(), b.len()) } > 0 {}
-            // (Drained before looking: what's owed after this is woken
-            // for again, as callers wake once they let the lock go.)
-            if since.is_none() && s.state.lock().unwrap_or_else(|e| e.into_inner()).owed() {
-                since = Some(Instant::now());
-                continue;
-            }
+        if ready.woken && since.is_none() && s.state.lock().unwrap_or_else(|e| e.into_inner()).owed() {
+            since = Some(Instant::now());
+            continue;
         }
-        if since.is_none() && fds[1].revents != 0 {
+        if since.is_none() && ready.events_ready {
             since = Some(Instant::now());
             continue;
         }

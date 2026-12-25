@@ -217,9 +217,10 @@ fn note(what: &str) {
 /// Note the start (for which program), and the end if a signal brings
 /// it (written from the handler: a fixed line, then exit).
 fn note_life() {
-    let ppid = std::os::unix::process::parent_id();
-    let parent = std::fs::read_to_string(format!("/proc/{ppid}/comm")).unwrap_or_default();
-    note(&format!("started for {} (pid {ppid}), version {}", parent.trim(), env!("CARGO_PKG_VERSION")));
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let ppid = ProcessInspector::parent_pid();
+    let parent = ProcessInspector::name(ppid).unwrap_or_default();
+    note(&format!("started for {} (pid {}), version {}", parent.trim(), ppid.as_raw(), env!("CARGO_PKG_VERSION")));
     static LOG: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
     static LINE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let Ok(f) = std::fs::OpenOptions::new().append(true).open(log_path()) else { return };

@@ -56,7 +56,8 @@ fn of_a_test(given: &str) -> Vec<Receiver> {
 
 /// What a receiver lists this computer as.
 pub fn our_name() -> String {
-    let host = std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_owned()).unwrap_or_default();
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let host = SystemTelemetry::host_identity().map(|h| h.hostname).unwrap_or_default();
     if host.is_empty() { "Olo".into() } else { format!("Olo on {host}") }
 }
 

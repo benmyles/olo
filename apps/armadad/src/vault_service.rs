@@ -2,10 +2,9 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::linux::net::SocketAddrExt;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener, UnixStream};
+use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -24,7 +23,10 @@ pub fn provision(daemon_user: &str) -> io::Result<()> {
     if unsafe { libc::geteuid() } != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "An administrator must approve setting up the Vault service."));
     }
-    let source = File::open("/proc/self/exe")?;
+    let source = {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_current_executable().map_err(|e| io::Error::other(e.to_string()))?
+    };
     let meta = source.metadata()?;
     if !meta.is_file() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Set Up needs the root-owned Armada host program to install the Vault service."));
@@ -184,12 +186,31 @@ pub fn run() -> Result<(), String> {
 }
 
 fn notify_ready() -> io::Result<()> {
+    use std::os::fd::AsRawFd as _;
     let Some(path) = std::env::var_os("NOTIFY_SOCKET") else { return Ok(()) };
-    let address = match path.as_bytes().strip_prefix(b"@") {
-        Some(name) => SocketAddr::from_abstract_name(name)?,
-        None => SocketAddr::from_pathname(path)?,
-    };
-    UnixDatagram::unbound()?.send_to_addr(b"READY=1", &address)?;
+    let sock = UnixDatagram::unbound()?;
+    if let Some(name) = path.as_bytes().strip_prefix(b"@") {
+        // SAFETY: zeroed sockaddr_un with AF_UNIX and leading NUL byte for an abstract socket.
+        let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        let max_name = addr.sun_path.len().saturating_sub(1);
+        if name.is_empty() || name.len() > max_name {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid abstract NOTIFY_SOCKET name"));
+        }
+        // SAFETY: name.len() <= sun_path.len() - 1; sun_path[0] remains 0.
+        unsafe {
+            std::ptr::copy_nonoverlapping(name.as_ptr().cast::<libc::c_char>(), addr.sun_path.as_mut_ptr().add(1), name.len());
+        }
+        let addr_len = (std::mem::offset_of!(libc::sockaddr_un, sun_path) + 1 + name.len()) as libc::socklen_t;
+        const PAYLOAD: &[u8] = b"READY=1";
+        // SAFETY: valid unbound UnixDatagram fd, payload buffer, and initialized sockaddr_un.
+        let sent = unsafe { libc::sendto(sock.as_raw_fd(), PAYLOAD.as_ptr().cast(), PAYLOAD.len(), 0, (&raw const addr).cast::<libc::sockaddr>(), addr_len) };
+        if sent < 0 {
+            return Err(io::Error::last_os_error());
+        }
+    } else {
+        sock.send_to(b"READY=1", path)?;
+    }
     Ok(())
 }
 

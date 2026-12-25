@@ -27,9 +27,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt::Display,
-    fs::File,
     io::Read,
-    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
     path::Path,
     sync::{
         Arc, Mutex, OnceLock, RwLock,
@@ -143,12 +141,13 @@ fn text_of(code: &'static str) -> &'static str {
 }
 
 fn read_catalog_file(path: &Path) -> Option<String> {
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait as _};
     // Inspect the inode without invoking a device's open routine.
-    let pinned = File::options().read(true).custom_flags(libc::O_PATH).open(path).ok()?;
-    if !pinned.metadata().ok()?.is_file() {
+    let pinned = PinnedPath::open_following(path).ok()?;
+    if !pinned.is_regular_file().ok()? {
         return None;
     }
-    let mut file = File::options().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", pinned.as_raw_fd())).ok()?;
+    let mut file = pinned.reopen_read(true).ok()?;
     drop(pinned);
     let mut text = String::new();
     file.read_to_string(&mut text).ok()?;

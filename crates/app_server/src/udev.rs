@@ -571,7 +571,10 @@ fn pointing_stick(name: &str, scroll_on_button: bool, sysname: &str) -> bool {
         return true;
     }
     let phys = std::fs::read_to_string(format!("/sys/class/input/{sysname}/device/phys")).unwrap_or_default();
-    let thinkpad = std::fs::read_to_string("/sys/class/dmi/id/product_version").unwrap_or_default().contains("ThinkPad");
+    let thinkpad = {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::host_identity().ok().and_then(|h| h.machine_model).is_some_and(|m| m.contains("ThinkPad"))
+    };
     name.starts_with("PS/2 ") && phys.starts_with("isa0060/serio1") && thinkpad
 }
 

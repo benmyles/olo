@@ -1878,16 +1878,17 @@ fn live_mock_api_a_minder_has_its_one_command_and_nothing_else() {
 /// The conversation a process holds open, as its own files say (Antigravity's `conversations/ID.db`,
 /// `presence/ID.lock`, `brain/ID/…`): what `cli_session_id` must be, read here from the process itself.
 fn agy_conversations_held(pid: i64) -> HashSet<String> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let mut held = HashSet::new();
-    let mut pids = vec![pid];
+    let Ok(root) = u32::try_from(pid) else { return held };
+    let mut pids = vec![Pid(root)];
     // (And its own children: the same reading the service's is checked against.)
-    if let Ok(tasks) = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")) {
-        pids.extend(tasks.split_whitespace().filter_map(|p| p.parse::<i64>().ok()));
+    if let Ok(kids) = ProcessInspector::direct_children(Pid(root)) {
+        pids.extend(kids);
     }
     for p in pids {
-        for fd in std::fs::read_dir(format!("/proc/{p}/fd")).into_iter().flatten().flatten() {
-            let Ok(target) = std::fs::read_link(fd.path()) else { continue };
-            let t = target.to_string_lossy();
+        for fd in ProcessInspector::open_files(p).unwrap_or_default() {
+            let t = fd.target.to_string_lossy();
             if !t.contains("/antigravity") {
                 continue;
             }
@@ -1945,18 +1946,18 @@ fn live_mock_api_a_new_agents_conversation_is_its_own_or_none() {
         for _ in 0..3 {
             let second = rig.run_olo_json(&["agent", "status", "second", "--json"]).await;
             if std::env::var_os("OLO_AGENTS_SHOW_FDS").is_some() {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
                 for who in ["first", "second"] {
                     let pid = rig.run_olo_json(&["agent", "status", who, "--json"]).await["pid"].as_i64().unwrap();
-                    let mut open: Vec<String> = std::fs::read_dir(format!("/proc/{pid}/fd"))
+                    let raw = Pid(pid as u32);
+                    let mut open: Vec<String> = ProcessInspector::open_files(raw)
+                        .unwrap_or_default()
                         .into_iter()
-                        .flatten()
-                        .flatten()
-                        .filter_map(|f| std::fs::read_link(f.path()).ok())
-                        .map(|t| t.to_string_lossy().into_owned())
+                        .map(|f| f.target.to_string_lossy().into_owned())
                         .filter(|t| t.contains("antigravity"))
                         .collect();
                     open.sort();
-                    eprintln!("{who} (pid {pid}, {}) holds:\n  {}", std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().trim(), open.join("\n  "));
+                    eprintln!("{who} (pid {pid}, {}) holds:\n  {}", ProcessInspector::name(raw).unwrap_or_default().trim(), open.join("\n  "));
                 }
             }
             let held = agy_conversations_held(second["pid"].as_i64().unwrap());
@@ -2087,7 +2088,10 @@ fn live_mock_api_an_agents_own_background_shell_is_listed() {
         assert!(wrote <= now && now - wrote < 60_000, "written just now: {wrote} against {now}");
         // The shell is a process under the agent's own.
         let pid = shell["pid"].as_i64().unwrap();
-        let parent: i64 = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap().rsplit_once(')').unwrap().1.split_whitespace().nth(1).unwrap().parse().unwrap();
+        let parent: i64 = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            i64::from(ProcessInspector::summary(Pid(pid as u32)).unwrap().parent.unwrap().as_raw())
+        };
         assert_eq!(parent, status["pid"].as_i64().unwrap(), "{status}");
         rig.run_olo_json(&["agent", "stop", "waiter", "--force", "--json"]).await;
     });

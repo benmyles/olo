@@ -299,7 +299,13 @@ fn wireless(ip: IpAddr) -> bool {
     }
     match found {
         Some(name) if name == "lo" => false,
-        Some(name) => std::path::Path::new("/sys/class/net").join(&name).join("wireless").exists() || std::path::Path::new("/sys/class/net").join(&name).join("phy80211").exists(),
+        Some(name) => {
+            use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+            NetTopologyProvider::list_interfaces()
+                .unwrap_or_default()
+                .into_iter()
+                .any(|i| i.name == name && i.is_wireless)
+        }
         None => true,
     }
 }

@@ -141,7 +141,10 @@ export PATH=".:$HOME/other::relative:$PATH"
     let find = || crate::agy_auth::find_program(&dir, CliKind::Pi);
     assert_eq!(find(), Some(pi.clone()));
     let pid: i32 = fs::read_to_string(dir.join("child")).unwrap().trim().parse().unwrap();
-    until("the probe's child exited", 5, &|| !Path::new(&format!("/proc/{pid}")).exists());
+    until("the probe's child exited", 5, &|| {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        !ProcessInspector::is_alive(Pid(pid as u32))
+    });
     assert_eq!(find(), Some(pi));
     let path = crate::account_path::path(&dir, None, None);
     assert!(std::env::split_paths(&path).all(|p| p.is_absolute()));

@@ -25,6 +25,7 @@ olo-token-pool.workspace = true
 olo-armada-proto.workspace = true
 # (Which processes hold the gateway's port: `listening`.)
 olo-system.workspace = true
+olo-pal-core.workspace = true
 serde_json.workspace = true
 # (A host's pool, watched and asked over the caller's connection: `remote`.)
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }

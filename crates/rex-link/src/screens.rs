@@ -88,6 +88,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
 use olo_rex_link::screen_wire::{EXIT_STALE, ExpectedScreen, GuardedAction, GuardedVerb, LifecycleCliAction, PROTO, ScreenOwner, classify_lifecycle_cli_args, valid_screen_name};
 use serde::Deserialize;
 use serde_json::json;
@@ -567,7 +568,8 @@ pub(crate) fn root_unmapped_owner(path: &Path, owner: u32) -> bool {
         if map.lines().any(|l| l.split_whitespace().next() == Some("0")) {
             return None;
         }
-        Some(std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(65534))
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait};
+        Some(SystemTelemetry::system_limits().ok().and_then(|l| l.overflow_uid).unwrap_or(65534))
     });
     *unmapped == Some(owner)
 }
@@ -1437,7 +1439,7 @@ pub(crate) fn is_controller_pid_alive_with_ticks(pid: i32, expected_ticks: Optio
     if expected_ticks.is_some_and(|want| actual != want) {
         return false;
     }
-    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| is_controller_exe(&exe))
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::executable(Pid(raw)).ok()).is_some_and(|exe| is_controller_exe(&exe.path))
 }
 
 /// Read the active controller `(pid, expected_ticks)` from `NAME.control` and
@@ -2061,7 +2063,10 @@ fn verify_session_process_from(name: &str, rt_dir_fd: &OwnedFd, rt_path: &Path, 
         let settings_path = Path::new(std::ffi::OsStr::from_bytes(settings));
         let absolute;
         let settings_path = if settings_path.is_relative() {
-            let Ok(cwd) = std::fs::read_link(format!("/proc/{pid}/cwd")) else {
+            let Ok(raw) = u32::try_from(pid) else {
+                return PidVerify::Unverifiable(format!("couldn't resolve session pid {pid}'s settings directory"));
+            };
+            let Ok(cwd) = ProcessInspector::working_dir(Pid(raw)) else {
                 return PidVerify::Unverifiable(format!("couldn't resolve session pid {pid}'s settings directory"));
             };
             absolute = cwd.join(settings_path);
@@ -2447,7 +2452,10 @@ fn send_home_best_effort_until(rt_parent: &Path, s: &RuntimeScreen, deadline: In
             .flatten()
             .filter(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                name.strip_prefix("olo-wlproxy-").and_then(|n| n.strip_suffix(".sock")).and_then(|p| p.parse::<u32>().ok()).is_some_and(|pid| Path::new(&format!("/proc/{pid}")).exists())
+                name.strip_prefix("olo-wlproxy-")
+                    .and_then(|n| n.strip_suffix(".sock"))
+                    .and_then(|p| p.parse::<u32>().ok())
+                    .is_some_and(|pid| ProcessInspector::is_alive(Pid(pid)))
             })
             .map(|e| e.path())
             .collect();
@@ -2480,8 +2488,9 @@ fn send_home_best_effort_until(rt_parent: &Path, s: &RuntimeScreen, deadline: In
         if Instant::now() >= deadline {
             return;
         }
-        let Ok(env_bytes) = std::fs::read(format!("/proc/{pid}/environ")) else { continue };
-        let Some(home_raw) = env_bytes.split(|b| *b == 0).find_map(|kv| kv.strip_prefix(b"OLO_HOME=")) else {
+        use std::os::unix::ffi::OsStrExt as _;
+        let Ok(env_entries) = ProcessInspector::environment(Pid(pid)) else { continue };
+        let Some(home_raw) = env_entries.iter().find_map(|(k, v)| (k == "OLO_HOME").then(|| v.as_os_str().as_bytes())) else {
             continue;
         };
         let Ok(home_val) = serde_json::from_slice::<serde_json::Value>(home_raw) else {
@@ -2525,23 +2534,16 @@ fn send_home_best_effort(rt_parent: &Path, s: &RuntimeScreen) {
     send_home_best_effort_until(rt_parent, s, Instant::now() + Duration::from_secs(3));
 }
 
-/// Parse `(state, ppid, start_ticks)` from `/proc/<pid>/stat`.
-fn parse_proc_stat(stat: &[u8]) -> Option<(u8, i32, u64)> {
-    // Linux comm can contain arbitrary bytes and closing parentheses.
-    let end = stat.iter().rposition(|&byte| byte == b')')?;
-    let mut fields = stat[end + 1..].split(|byte| byte.is_ascii_whitespace()).filter(|field| !field.is_empty());
-    let [state] = fields.next()? else { return None };
-    if !state.is_ascii_alphabetic() {
-        return None;
-    }
-    let ppid = std::str::from_utf8(fields.next()?).ok()?.parse::<i32>().ok()?;
-    let start_ticks = std::str::from_utf8(fields.nth(17)?).ok()?.parse::<u64>().ok()?;
-    Some((*state, ppid, start_ticks))
-}
-
 fn read_proc_stat(pid: i32) -> io::Result<(u8, i32, u64)> {
-    let stat = std::fs::read(format!("/proc/{pid}/stat"))?;
-    parse_proc_stat(&stat).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed process stat"))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let raw = u32::try_from(pid).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid pid"))?;
+    let summary = ProcessInspector::summary(Pid(raw)).map_err(|e| match e {
+        olo_pal_core::PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        olo_pal_core::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        olo_pal_core::PalError::Io(err) => err,
+        other => io::Error::other(other.to_string()),
+    })?;
+    Ok((summary.state.code() as u8, summary.parent.map_or(0, Pid::as_i32), summary.token.start_id))
 }
 
 fn proc_state_ppid_start(pid: i32) -> Option<(u8, i32, u64)> {
@@ -2549,12 +2551,7 @@ fn proc_state_ppid_start(pid: i32) -> Option<(u8, i32, u64)> {
 }
 
 fn read_proc_parent(pid: i32) -> io::Result<i32> {
-    let status = std::fs::read(format!("/proc/{pid}/status"))?;
-    status
-        .split(|&byte| byte == b'\n')
-        .find_map(|line| line.strip_prefix(b"PPid:"))
-        .and_then(|value| std::str::from_utf8(value).ok()?.trim().parse().ok())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing process parent"))
+    read_proc_stat(pid).map(|(_, ppid, _)| ppid)
 }
 
 struct ProcSnapshot {
@@ -2592,9 +2589,16 @@ fn live_proc_field(pid: i32, pin: &OwnedFd, field: &str) -> Result<Option<Vec<u8
 }
 
 fn child_settings_directory(pid: i32, settings: &[u8]) -> io::Result<(u64, u64)> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     use std::os::unix::ffi::OsStrExt as _;
     let settings = Path::new(std::ffi::OsStr::from_bytes(settings));
-    let path = if settings.is_relative() { PathBuf::from(format!("/proc/{pid}/cwd")).join(settings) } else { settings.to_owned() };
+    let path = if settings.is_relative() {
+        let raw = u32::try_from(pid).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid pid"))?;
+        let cwd = ProcessInspector::working_dir(Pid(raw)).map_err(|e| io::Error::other(e.to_string()))?;
+        cwd.join(settings)
+    } else {
+        settings.to_owned()
+    };
     let parent = path.parent().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "settings file has no parent directory"))?;
     let metadata = std::fs::metadata(parent)?;
     if !metadata.is_dir() {
@@ -2619,12 +2623,10 @@ fn collect_verified_session_descendants_with_stat(
     session_pidfd: &OwnedFd,
     read_stat: impl Fn(i32) -> io::Result<(u8, i32, u64)>,
 ) -> Result<Vec<(i32, OwnedFd)>, String> {
-    let rd = std::fs::read_dir("/proc").map_err(|e| format!("couldn't scan /proc to verify session children: {e}"))?;
+    let pids = ProcessInspector::list_pids().map_err(|e| format!("couldn't list processes to verify session children: {e}"))?;
     let mut proc_map = std::collections::HashMap::new();
-    for entry in rd {
-        let entry = entry.map_err(|error| format!("couldn't read /proc entry: {error}"))?;
-        let Ok(s) = entry.file_name().into_string() else { continue };
-        let Ok(pid) = s.parse::<i32>() else { continue };
+    for raw_pid in pids {
+        let Ok(pid) = i32::try_from(raw_pid.as_raw()) else { continue };
         if pid <= 1 {
             continue;
         }
@@ -3437,8 +3439,11 @@ fn parent_and_start(pid: i32) -> Option<(i32, u64)> {
 /// What a process was started with for `REX_BLOCK`: the Rex tab's pane
 /// it is in.
 fn block_of(pid: i32) -> Option<Vec<u8>> {
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    environ.split(|b| *b == 0).find_map(|var| var.strip_prefix(b"REX_BLOCK=")).filter(|v| !v.is_empty()).map(<[u8]>::to_vec)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    use std::os::unix::ffi::OsStrExt as _;
+    let raw = u32::try_from(pid).ok()?;
+    let environ = ProcessInspector::environment(Pid(raw)).ok()?;
+    environ.into_iter().find_map(|(k, v)| (k == "REX_BLOCK").then(|| v.as_os_str().as_bytes().to_vec())).filter(|v| !v.is_empty())
 }
 
 /// The program of the Rex tab this was run from: the furthest of our
@@ -3718,51 +3723,47 @@ fn default(args: &[String]) -> ! {
 /// and opened through the descriptor: every read is of the folder that was
 /// opened, whatever its path names a moment later.
 struct Folder {
-    fd: OwnedFd,
+    dir: olo_pal_core::fs::PinnedPath,
     path: PathBuf,
 }
 
 impl Folder {
-    const AS_FOLDER: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-
     /// The folder at `path`, or None where there is none. A link there, or
     /// anything else that is no folder, is an error: only a folder that
     /// isn't there is known to hold no screens. (The folders `path` leads
     /// through may be links, as an account's runtime folder can be.)
     fn open(path: &Path) -> Result<Option<Folder>, String> {
-        use std::os::unix::ffi::OsStrExt as _;
-        let name = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| format!("{} is no path", path.display()))?;
-        // SAFETY: a NUL-terminated path, opened to read.
-        let raw = unsafe { libc::open(name.as_ptr(), Self::AS_FOLDER) };
-        Self::opened(raw, io::Error::last_os_error(), path.to_path_buf())
+        use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
+        Self::opened(PinnedPath::open_dir(path), path.to_path_buf())
     }
 
     /// The folder `name` in this one, as [`Folder::open`] opens one.
     fn child(&self, name: &std::ffi::OsStr) -> Result<Option<Folder>, String> {
-        use std::os::unix::ffi::OsStrExt as _;
+        use olo_pal_core::fs::PinnedPathTrait;
         let path = self.path.join(name);
-        let name = std::ffi::CString::new(name.as_bytes()).map_err(|_| format!("{} is no path", path.display()))?;
-        // SAFETY: this folder's descriptor and a NUL-terminated name, opened to read.
-        let raw = unsafe { libc::openat(self.fd.raw(), name.as_ptr(), Self::AS_FOLDER) };
-        Self::opened(raw, io::Error::last_os_error(), path)
-    }
-
-    fn opened(raw: libc::c_int, failed: io::Error, path: PathBuf) -> Result<Option<Folder>, String> {
-        if raw >= 0 {
-            return Ok(Some(Folder { fd: OwnedFd::new(raw), path }));
-        }
-        match failed.raw_os_error() {
-            Some(libc::ENOENT) => Ok(None),
-            // (`ENOTDIR` is Linux's answer for a link too, opened so.)
-            Some(libc::ENOTDIR | libc::ELOOP) => Err(format!("{} is not a folder", path.display())),
-            _ => Err(format!("{}: {failed}", path.display())),
+        let Some(folder) = Self::opened(self.dir.open_child(name), path.clone())? else { return Ok(None) };
+        // `open_child` opens without `O_DIRECTORY`; verify it is a real directory (not a symlink or file).
+        match folder.dir.read_dir_names() {
+            Ok(_) => Ok(Some(folder)),
+            Err(e) if e.is_not_found() => Ok(None),
+            Err(olo_pal_core::PalError::Io(err)) if matches!(err.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)) => Err(format!("{} is not a folder", path.display())),
+            Err(e) => Err(format!("{}: {e}", path.display())),
         }
     }
 
-    /// What is in it, listed through its descriptor.
-    fn entries(&self) -> Result<Vec<std::fs::DirEntry>, String> {
-        let said = |e: io::Error| format!("{}: {e}", self.path.display());
-        std::fs::read_dir(format!("/proc/self/fd/{}", self.fd.raw())).map_err(said)?.collect::<Result<_, _>>().map_err(said)
+    fn opened(res: olo_pal_core::PalResult<olo_pal_core::fs::PinnedPath>, path: PathBuf) -> Result<Option<Folder>, String> {
+        match res {
+            Ok(dir) => Ok(Some(Folder { dir, path })),
+            Err(e) if e.is_not_found() => Ok(None),
+            Err(olo_pal_core::PalError::Io(err)) if matches!(err.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)) => Err(format!("{} is not a folder", path.display())),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    }
+
+    /// What is in it, listed through its pinned directory handle.
+    fn entries(&self) -> Result<Vec<std::ffi::OsString>, String> {
+        use olo_pal_core::fs::PinnedPathTrait;
+        self.dir.read_dir_names().map_err(|e| format!("{}: {e}", self.path.display()))
     }
 
     /// The bytes of the screen's record `name` in it, or None where it went
@@ -3770,25 +3771,18 @@ impl Folder {
     /// `read_bounded_regular` opens a file, so a link is never followed and
     /// a FIFO never waited on, and with the same limit of 64 KiB.
     fn record(&self, name: &std::ffi::OsStr) -> Result<Option<Vec<u8>>, String> {
-        use std::os::fd::FromRawFd as _;
-        use std::os::unix::ffi::OsStrExt as _;
+        use olo_pal_core::fs::PinnedPathTrait;
         const MOST: u64 = 64 * 1024;
         let path = self.path.join(name);
         let said = |e: io::Error| format!("{}: {e}", path.display());
         let large = || format!("{} is larger than a screen's record", path.display());
-        let name = std::ffi::CString::new(name.as_bytes()).map_err(|_| format!("{} is no path", path.display()))?;
-        // SAFETY: this folder's descriptor and a NUL-terminated name, opened to read.
-        let raw = unsafe { libc::openat(self.fd.raw(), name.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
-        if raw < 0 {
-            let failed = io::Error::last_os_error();
-            return match failed.raw_os_error() {
-                Some(libc::ENOENT) => Ok(None),
-                Some(libc::ELOOP) => Err(format!("{} is a link, not a file", path.display())),
-                _ => Err(said(failed)),
-            };
-        }
-        // SAFETY: a descriptor opened just above, owned by nothing else.
-        let file = unsafe { std::fs::File::from_raw_fd(raw) };
+        let file = match self.dir.open_file_read(name, true) {
+            Ok(file) => file,
+            Err(e) if e.is_not_found() => return Ok(None),
+            Err(olo_pal_core::PalError::Io(err)) if err.raw_os_error() == Some(libc::ELOOP) => return Err(format!("{} is a link, not a file", path.display())),
+            Err(olo_pal_core::PalError::Io(err)) => return Err(said(err)),
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
         let meta = file.metadata().map_err(said)?;
         if !meta.file_type().is_file() {
             return Err(format!("{} is not a file", path.display()));
@@ -3819,14 +3813,13 @@ fn running_in(folder: &Folder) -> Result<Vec<String>, String> {
         pid: i32,
     }
     let mut found = Vec::new();
-    for entry in folder.entries()? {
+    for file in folder.entries()? {
         // (A record is `NAME.json`, and no name has a dot in it. So an
         // owner's record (`NAME.owner.json`), a screen's commands
         // (`NAME-settings.commands.json`) and a file being written
         // (`NAME.new.…`) are none. Screen NAME's settings
         // (`NAME-settings.json`) are looked at, since a screen's whole
         // name can end that way.)
-        let file = entry.file_name();
         let Some(stem) = file.to_str().and_then(|f| f.strip_suffix(".json")) else { continue };
         let settings = stem.strip_suffix("-settings").is_some_and(valid_name);
         if !settings && !valid_name(stem) {
@@ -3874,17 +3867,17 @@ fn running_in(folder: &Folder) -> Result<Vec<String>, String> {
 /// `olo-app-server` under an agent's screen. Read as [`running_in`] reads a
 /// folder. A run that is a link is an error: the daemon makes none.
 fn running_agent_screens_in(agents_root: &Path) -> Result<Vec<String>, String> {
+    use olo_pal_core::fs::PinnedPathTrait;
     let mut found = Vec::new();
     let Some(runs) = Folder::open(&agents_root.join("r"))? else { return Ok(found) };
-    for entry in runs.entries()? {
-        let name = entry.file_name();
+    for name in runs.entries()? {
         // (A plain file is no run. Anything else is opened as a folder,
         // which a link is not. A run that went with its agent has no
         // screens.)
-        match entry.file_type() {
-            Ok(kind) if kind.is_file() => continue,
+        match runs.dir.open_child(&name) {
+            Ok(child) if child.is_regular_file().unwrap_or(false) => continue,
             Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) if e.is_not_found() => continue,
             Err(e) => return Err(format!("{}: {e}", runs.path.join(&name).display())),
         }
         let Some(run) = runs.child(&name)? else { continue };
@@ -4591,13 +4584,14 @@ wait
         let until = Instant::now() + Duration::from_secs(3);
         while !scratch.join("unreadable-ready").is_file()
             || pins.0.iter().enumerate().any(|(index, (pid, _))| {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
                 let expected = match index {
-                    0 | 2 => b"tabula-session".as_slice(),
-                    5 => b"olo-session".as_slice(),
-                    1 | 3 | 6 => b"/usr/bin/sleep".as_slice(),
+                    0 | 2 => "tabula-session",
+                    5 => "olo-session",
+                    1 | 3 | 6 => "/usr/bin/sleep",
                     _ => return false,
                 };
-                std::fs::read(format!("/proc/{pid}/cmdline")).ok().and_then(|cmd| cmd.split(|&byte| byte == 0).next().map(<[u8]>::to_vec)).as_deref() != Some(expected)
+                ProcessInspector::command_line(Pid(*pid as u32)).ok().and_then(|cmd| cmd.into_iter().next()).as_deref() != Some(std::ffi::OsStr::new(expected))
             })
         {
             assert!(Instant::now() < until, "nested fixtures didn't exec");
@@ -4639,12 +4633,14 @@ wait
                     assert!(Instant::now() < until, "non-dumpable fixture didn't start");
                     std::thread::sleep(Duration::from_millis(10));
                 }
-                if std::fs::read(format!("/proc/{pid}/environ")).is_ok() {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                if ProcessInspector::environment(Pid(pid as u32)).is_ok() {
                     // A test runner with ptrace privileges can inspect this child.
                     continue;
                 }
             } else {
-                while !std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|cmd| cmd.starts_with(b"olo-session\0")) {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                while !ProcessInspector::command_line(Pid(pid as u32)).is_ok_and(|cmd| cmd.first().is_some_and(|a| a == "olo-session")) {
                     assert!(Instant::now() < until, "settings fixture didn't exec");
                     std::thread::sleep(Duration::from_millis(10));
                 }
@@ -4810,9 +4806,12 @@ wait
         let ticks = proc_start_ticks(supervisor_pid).unwrap();
         let pids = history_fixture_report(&report, 4);
         let pins: Vec<_> = pids.iter().map(|&pid| pidfd_open_result(pid).unwrap()).collect();
-        let expected: [&[u8]; 4] = [b"tabula-session", b"tabula-session", b"olo-session", b"/usr/bin/sleep"];
+        let expected = ["tabula-session", "tabula-session", "olo-session", "/usr/bin/sleep"];
         let ready = Instant::now() + Duration::from_secs(2);
-        while !pids.iter().zip(expected).all(|(pid, wanted)| std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|cmd| cmd.split(|&byte| byte == 0).next() == Some(wanted))) {
+        while !pids.iter().zip(expected).all(|(pid, wanted)| {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            ProcessInspector::command_line(Pid(*pid as u32)).is_ok_and(|cmd| cmd.first().is_some_and(|a| a == wanted))
+        }) {
             assert!(Instant::now() < ready, "fixture children did not exec");
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -6197,20 +6196,27 @@ wait
                 }
             }
         }
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        use std::os::unix::ffi::OsStrExt as _;
         let mut unready = Unready(child, true);
-        let (wanted, pid) = (format!("OLO_SCREEN={screen}"), unready.0.id());
-        let said = |file: &str| match std::fs::read(format!("/proc/{pid}/{file}")) {
-            Ok(said) => said,
-            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Vec::new(),
-            Err(e) => panic!("/proc/{pid}/{file}: {e}"),
-        };
+        let pid = unready.0.id();
         let hang_guard = Instant::now() + Duration::from_secs(60);
         loop {
             if let Some(ended) = unready.0.try_wait().expect("the stand-in's state") {
                 panic!("the stand-in for screen {screen} ended ({ended})");
             }
-            let (cmdline, environ) = (said("cmdline"), said("environ"));
-            if cmdline.ends_with(&[0]) && is_session_cmdline(&cmdline) && environ.ends_with(&[0]) && environ.split(|b| *b == 0).any(|v| v == wanted.as_bytes()) {
+            let cmdline = match ProcessInspector::command_line(Pid(pid)) {
+                Ok(args) => args,
+                Err(e) if e.is_not_found() => Vec::new(),
+                Err(e) => panic!("command_line({pid}): {e}"),
+            };
+            let environ = match ProcessInspector::environment(Pid(pid)) {
+                Ok(vars) => vars,
+                Err(e) if e.is_not_found() => Vec::new(),
+                Err(e) => panic!("environment({pid}): {e}"),
+            };
+            let is_session = cmdline.first().is_some_and(|a| matches!(a.as_bytes().rsplit(|b| *b == b'/').next(), Some(b"olo-session" | b"tabula-session")));
+            if is_session && environ.iter().any(|(k, v)| k == "OLO_SCREEN" && v == screen) {
                 unready.1 = false;
                 return;
             }
@@ -6436,11 +6442,11 @@ wait
         use PidVerify::{Alive, DeadOrUnrelated, Unverifiable};
         use std::os::unix::ffi::OsStrExt as _;
         let scratch = tempfile::tempdir().unwrap();
-        let rt = Folder::open(scratch.path()).unwrap().unwrap();
+        let rt_fd = open_verified_owned_dir(scratch.path(), false).unwrap();
         // What is read of process 7: its name, state and flags in `stat`,
         // its command line, and its environment, which may be cut short.
         let seen = |comm: &[u8], state: &str, flags: &str, cmdline: &[u8], environ: &[u8], may_be_cut: bool| {
-            verify_session_process_from("work", &rt.fd, &rt.path, 7, |file| match file {
+            verify_session_process_from("work", &rt_fd, scratch.path(), 7, |file| match file {
                 "stat" => Ok(Some(([b"7 (".as_slice(), comm, format!(") {state} 1 7 7 0 -1 {flags} 0 0").as_bytes()].concat(), false))),
                 "cmdline" => Ok(Some((cmdline.to_vec(), false))),
                 "environ" => Ok(Some((environ.to_vec(), may_be_cut))),

@@ -633,21 +633,15 @@ fn stop_waits(wake: &mut mpsc::UnboundedReceiver<Wake>) -> bool {
 }
 
 /// A session's app_server socket in `runtime` that something listens on
-/// (`/proc/net/unix`: a socket left by one that crashed has no listener),
-/// and its display.
+/// (a socket left by one that crashed has no listener), and its display.
 pub fn live_socket(runtime: &Path) -> Option<(PathBuf, String)> {
-    use std::os::unix::ffi::OsStrExt as _;
-    // (Bytes: another program's socket may have a name that isn't UTF-8.)
-    let listening = std::fs::read("/proc/net/unix").ok()?;
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let sockets = SystemTelemetry::open_unix_sockets().ok()?;
     std::fs::read_dir(runtime).ok()?.flatten().find_map(|entry| {
         let path = entry.path();
         let display = rd::display_of(&path)?;
-        let name = path.as_os_str().as_bytes();
-        // (Flags 00010000: a listening socket. Its path ends the line.)
-        let live = listening.split(|&b| b == b'\n').any(|l| {
-            let flags = l.split(|&b| b == b' ').filter(|f| !f.is_empty()).nth(3);
-            flags == Some(b"00010000".as_slice()) && l.strip_suffix(name).is_some_and(|head| head.ends_with(b" "))
-        });
+        let wanted = path.to_string_lossy();
+        let live = sockets.iter().any(|s| s.is_listening && s.path.as_deref() == Some(wanted.as_ref()));
         live.then_some((path, display))
     })
 }

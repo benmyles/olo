@@ -184,9 +184,9 @@ impl Places {
         self.at("/run/olo-fans/curves")
     }
 
-    /// `/proc`, where the process the pid names is looked for.
+    #[cfg(test)]
     fn proc(&self) -> PathBuf {
-        self.at("/proc")
+        self.at("proc")
     }
 }
 
@@ -248,7 +248,16 @@ pub fn instance(dir: &Path, pid: u32) -> Option<String> {
 
 fn live(places: &Places, id: &str) -> Option<String> {
     let pid = id.split_once(' ')?.0.parse::<u32>().ok()?;
-    let dir = places.proc().join(pid.to_string());
+    if !places.stand_in() {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        if ProcessInspector::name(Pid(pid)).ok()?.trim() != "olo-fans" {
+            return None;
+        }
+        let token = ProcessInspector::token(Pid(pid)).ok()?;
+        let actual = format!("{pid} {}", token.start_id);
+        return (actual == id.trim()).then_some(actual);
+    }
+    let dir = places.at("proc").join(pid.to_string());
     if std::fs::read_to_string(dir.join("comm")).ok()?.trim() != "olo-fans" {
         return None;
     }
@@ -276,7 +285,12 @@ fn old_service_running(places: &Places) -> bool {
 /// A disappearing controller can still have fans awaiting recovery.
 /// Show the warning even when there is no longer a profile to choose.
 pub fn look(places: &Places) -> Option<State> {
-    let thinkpad = places.fan().exists();
+    let thinkpad = if places.stand_in() {
+        places.fan().exists()
+    } else {
+        use olo_pal_core::hardware::{ThermalFanControl, ThermalFanControlTrait as _};
+        ThermalFanControl::status().ok().flatten().is_some()
+    };
     let curves = !thinkpad && places.curves().is_some();
     let pending = marked(&places.marker());
     if !thinkpad && !curves && pending.as_ref().is_ok_and(Pending::is_empty) {
@@ -284,7 +298,12 @@ pub fn look(places: &Places) -> Option<State> {
     }
     let installed = places.program().is_file() && places.unit().is_file();
     let chosen = std::fs::read_to_string(places.profile()).ok().and_then(|w| Profile::parse(&w));
-    let control = curves || std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
+    let control = curves || if places.stand_in() {
+        std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"))
+    } else {
+        use olo_pal_core::hardware::{ThermalFanControl, ThermalFanControlTrait as _};
+        ThermalFanControl::is_supported()
+    };
     let control_kept = std::fs::read_to_string(places.modprobe()).ok().as_deref() == Some(CONF);
     let pid = std::fs::read_to_string(places.pid());
     let legacy = thinkpad && installed && pid.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && old_service_running(places);

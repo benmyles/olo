@@ -327,8 +327,9 @@ pub fn bbr_info(socket: &impl AsRawFd) -> io::Result<Option<BbrInfo>> {
 /// there's no "bbr" to choose (not built in, and its module not loaded:
 /// only root's choosing it would load it, and this never does).
 pub fn kernels_bbr_version() -> Option<u8> {
-    let available = std::fs::read_to_string("/proc/sys/net/ipv4/tcp_available_congestion_control").ok()?;
-    if !available.split_whitespace().any(|n| n == "bbr") {
+    use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+    let available = NetTopologyProvider::available_congestion_controls().ok()?;
+    if !available.iter().any(|n| n == "bbr") {
         return None;
     }
     // SAFETY: socket(2); the descriptor is owned by the OwnedFd made of it.

@@ -282,9 +282,13 @@ fn keeper() -> std::process::ExitCode {
         // Our children running olo-pool (others given to us, a client's
         // daemon, are only reaped).
         let children = || -> Vec<i32> {
-            let me = std::process::id();
-            let list = std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default();
-            list.split_whitespace().filter_map(|p| p.parse::<i32>().ok()).filter(|&p| olo_system::listening::program(std::path::Path::new("/"), p).as_deref() == Some("olo-pool")).collect()
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::direct_children(ProcessInspector::current_pid())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| p.as_i32())
+                .filter(|&p| olo_system::listening::program(std::path::Path::new("/"), p).as_deref() == Some("olo-pool"))
+                .collect()
         };
         let mut last = 0;
         loop {

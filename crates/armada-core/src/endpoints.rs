@@ -299,22 +299,28 @@ pub fn wake_old_waiters(path: &Path, file: (u64, u64)) {
 /// the path is longer than a socket's may be, it is bound through a handle on `dir`. (A build
 /// before may have made the run by a shorter path, from the folder the daemon runs in.)
 fn bind_socket(dir: &Path, file: &str) -> Result<(UnixListener, (u64, u64)), String> {
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
     use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
     let path = dir.join(file);
     let held = HeldDir::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let at = if path.as_os_str().len() > SOCKET_PATH_MAX { PathBuf::from(format!("/proc/self/fd/{}/{file}", held.0.as_raw_fd())) } else { path.clone() };
-    let listener = UnixListener::bind(at).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pinned_dir = PinnedPath::open_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let listener = if path.as_os_str().len() > SOCKET_PATH_MAX {
+        pinned_dir.bind_unix_listener(std::ffi::OsStr::new(file)).map_err(|e| format!("{}: {e}", path.display()))?
+    } else {
+        UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?
+    };
     let handle = held.at(file, libc::O_PATH, 0).map_err(|e| format!("{}: {e}", path.display()))?;
-    let proc = PathBuf::from(format!("/proc/self/fd/{}", handle.as_raw_fd()));
-    let meta = std::fs::metadata(&proc).map_err(|e| format!("{}: {e}", path.display()))?;
+    let meta = std::fs::File::from(handle).metadata().map_err(|e| format!("{}: {e}", path.display()))?;
     if !meta.file_type().is_socket() {
         return Err(format!("{} isn't the socket just made there", path.display()));
     }
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        // (Through the handle: the file it names, whatever is at its path by now.)
-        std::fs::set_permissions(&proc, std::fs::Permissions::from_mode(0o600)).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pinned = pinned_dir.open_child(std::ffi::OsStr::new(file)).map_err(|e| format!("{}: {e}", path.display()))?;
+    let id = pinned.identity().map_err(|e| format!("{}: {e}", path.display()))?;
+    if (id.device, id.inode) != (meta.dev(), meta.ino()) {
+        return Err(format!("{} isn't the socket just made there", path.display()));
     }
+    // (Through the handle: the file it names, whatever is at its path by now.)
+    pinned.set_mode(0o600).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((listener, (meta.dev(), meta.ino())))
 }
 
@@ -1384,6 +1390,7 @@ struct Remade {
 fn seen_by_run(engine: &Arc<ArmadaEngine>, ep: &Endpoint, paths: &[PathBuf; 2], files: &[Option<(u64, u64)>; 2]) -> Option<bool> {
     use std::os::unix::fs::MetadataExt as _;
     let pid = engine.ptys.get(&ep.tree_id, &ep.handle).filter(|s| olo_armada_pty::pty::same_run(s.run, ep.spawn)).map(|s| s.pid)?;
+    // PAL-TODO: ProcessInspector::root_dir(pid) (inspect paths in another process's mount namespace).
     let root = PathBuf::from(format!("/proc/{pid}/root"));
     std::fs::read_link(&root).ok()?;
     let mut seen = true;
@@ -1397,15 +1404,24 @@ fn seen_by_run(engine: &Arc<ArmadaEngine>, ep: &Endpoint, paths: &[PathBuf; 2], 
     Some(seen)
 }
 
+struct UnixStreamRef<'a>(&'a UnixStream);
+
+impl olo_pal_core::ipc::LocalSocketRef for UnixStreamRef<'_> {
+    fn raw_handle(&self) -> i64 {
+        self.0.as_raw_fd() as i64
+    }
+}
+
 /// The process at the other end of `stream` (the one that connected), where it is this
 /// account's: the account's alone may use the daemon's sockets (their folders are the
 /// account's alone; this says so again). None: another account's, or not known.
 pub fn peer_of_mine(stream: &UnixStream) -> Option<i32> {
-    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: 0 };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: SO_PEERCRED into a ucred of ours; geteuid has no preconditions.
-    let mine = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) == 0 && cred.uid == libc::geteuid() };
-    mine.then_some(cred.pid)
+    use olo_pal_core::{
+        ipc::{LocalSocketCreds, LocalSocketCredsTrait},
+        process::{ProcessInspector, ProcessInspectorTrait},
+    };
+    let cred = LocalSocketCreds::peer_credentials(&UnixStreamRef(stream)).ok()?;
+    (cred.uid == ProcessInspector::effective_uid()).then_some(cred.pid.map_or(0, |p| p.as_i32()))
 }
 
 /// The process at the other end of `stream`, as it connected (`SO_PEERPIDFD`, Linux 6.5),
@@ -1421,15 +1437,12 @@ pub fn peer_pidfd(stream: &UnixStream) -> Option<olo_armada_proto::Asker> {
 }
 
 /// The process at the other end of `stream` and its user, as the kernel says them for its
-/// connection (`SO_PEERCRED`): its pid in the daemon's own pid namespace. Every kernel says
-/// it; a pid can be taken again once its process has ended, where a pidfd ([`peer_pidfd`])
-/// can't.
+/// connection: its pid in the daemon's own pid namespace. A pid can be taken again once its
+/// process has ended, where a pidfd ([`peer_pidfd`]) can't.
 pub fn peer_cred(stream: &UnixStream) -> Option<(u32, u32)> {
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: SO_PEERCRED into a ucred of ours, its length given.
-    let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
-    (r == 0 && cred.pid > 0).then_some((cred.pid as u32, cred.uid))
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait};
+    let cred = LocalSocketCreds::peer_credentials(&UnixStreamRef(stream)).ok()?;
+    Some((cred.pid?.as_raw(), cred.uid.as_raw()))
 }
 
 /// Whose a process asking on one of the daemon's sockets is: what the daemon started that

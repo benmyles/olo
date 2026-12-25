@@ -72,12 +72,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FAN: &str = "/proc/acpi/ibm/fan";
+use olo_pal_core::{
+    hardware::{FanControlMode, ThermalFanControl, ThermalFanControlTrait as _},
+    process::{ProcessInspector, ProcessInspectorTrait as _},
+};
+
 const PROFILE: &str = "/etc/olo/fans";
 const STATUS: &str = "/run/olo-fans/status";
-/// Whether thinkpad_acpi takes levels (`Y`): its `fan_control`, set as
-/// it's loaded and not after.
-const CONTROL: &str = "/sys/module/thinkpad_acpi/parameters/fan_control";
 /// What tells it to, at its next loading (olo_system::fans::CONF and
 /// Olo Doctor's helper write the same).
 const MODPROBE: &str = "/etc/modprobe.d/olo-fans.conf";
@@ -88,6 +89,7 @@ const AGAIN: Duration = Duration::from_secs(30);
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// Seconds without a word from us after which the firmware takes the
 /// fans back.
+#[cfg(test)]
 const WATCHDOG: u32 = 30;
 /// How often a held level is said again (the watchdog's food).
 const KEEP: Duration = Duration::from_secs(8);
@@ -450,10 +452,27 @@ fn report_heat(level: u8) {
     }
 }
 
+enum FanTarget {
+    Pal,
+    #[cfg(test)]
+    File(PathBuf),
+}
+
+fn pal_to_io(e: olo_pal_core::PalError) -> std::io::Error {
+    match e {
+        olo_pal_core::PalError::Io(io) => io,
+        other => std::io::Error::other(other.to_string()),
+    }
+}
+
+fn thinkpad_available() -> bool {
+    matches!(ThermalFanControl::status(), Ok(Some(_)))
+}
+
 /// The fans, as they were last set.
 struct Fans {
-    /// thinkpad_acpi's fan file, and where what's being done is said.
-    file: PathBuf,
+    /// Fan control backend, and where what's being done is said.
+    target: FanTarget,
     status: PathBuf,
     instance: String,
     level: Level,
@@ -471,9 +490,9 @@ struct Fans {
 }
 
 impl Fans {
-    fn new(file: &Path, status: &Path, instance: &str, now: Instant) -> Fans {
+    fn new(status: &Path, instance: &str, now: Instant) -> Fans {
         Fans {
-            file: file.to_owned(),
+            target: FanTarget::Pal,
             status: status.to_owned(),
             instance: instance.to_owned(),
             level: AUTO,
@@ -486,8 +505,48 @@ impl Fans {
         }
     }
 
-    fn say(&self, command: &str) -> std::io::Result<()> {
-        std::fs::OpenOptions::new().write(true).open(&self.file)?.write_all(command.as_bytes())
+    #[cfg(test)]
+    fn with_file(file: &Path, status: &Path, instance: &str, now: Instant) -> Fans {
+        Fans { target: FanTarget::File(file.to_owned()), ..Self::new(status, instance, now) }
+    }
+
+    fn apply_level(&self, level: Level) -> std::io::Result<()> {
+        match &self.target {
+            FanTarget::Pal => {
+                let mode = match level {
+                    AUTO => FanControlMode::Auto,
+                    FULL => FanControlMode::FullSpeed,
+                    n => FanControlMode::Level(n),
+                };
+                ThermalFanControl::set_mode(mode).map_err(pal_to_io)
+            }
+            #[cfg(test)]
+            FanTarget::File(file) => {
+                let say = |command: &str| std::fs::OpenOptions::new().write(true).open(file)?.write_all(command.as_bytes());
+                if level != AUTO && self.level == AUTO {
+                    say(&format!("watchdog {WATCHDOG}"))?;
+                }
+                say(&format!("level {}", level_word(level)))?;
+                if level == AUTO {
+                    say("watchdog 0")?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn release(&self) {
+        match &self.target {
+            FanTarget::Pal => {
+                let _ = ThermalFanControl::set_mode(FanControlMode::Auto);
+            }
+            #[cfg(test)]
+            FanTarget::File(file) => {
+                let say = |command: &str| std::fs::OpenOptions::new().write(true).open(file).and_then(|mut f| f.write_all(command.as_bytes()));
+                let _ = say("level auto");
+                let _ = say("watchdog 0");
+            }
+        }
     }
 
     /// What the service is doing, for whoever asks (Activity Monitor,
@@ -497,13 +556,7 @@ impl Fans {
     }
 
     fn set(&mut self, level: Level, why: &str, now: Instant) -> std::io::Result<()> {
-        if level != AUTO && self.level == AUTO {
-            self.say(&format!("watchdog {WATCHDOG}"))?;
-        }
-        self.say(&format!("level {}", level_word(level)))?;
-        if level == AUTO {
-            self.say("watchdog 0")?;
-        }
+        self.apply_level(level)?;
         if level != self.level {
             if level < self.level {
                 self.came_down = Some(now);
@@ -526,8 +579,7 @@ impl Fans {
     /// seconds if not), which is said, once for each thing that went
     /// wrong, and the service goes on: tried again [`AGAIN`] later.
     fn refuse(&mut self, wanted: Level, e: &std::io::Error, now: Instant) {
-        let _ = self.say("level auto");
-        let _ = self.say("watchdog 0");
+        self.release();
         self.level = AUTO;
         self.changed = now;
         self.refused = Some(now);
@@ -541,6 +593,7 @@ impl Fans {
 }
 
 /// Whether the driver takes levels at all (`control`: its `fan_control`).
+#[cfg(test)]
 fn takes_levels(control: &Path) -> bool {
     read_trim(control).is_some_and(|v| v == "Y" || v == "1")
 }
@@ -583,7 +636,7 @@ fn wait_for(inotify: i32, signals: i32, wait: Option<Duration>) -> Option<bool> 
 }
 
 fn status() {
-    if !Path::new(FAN).exists()
+    if !thinkpad_available()
         && let Some(dir) = olo_system::fans::Places::system().curves()
     {
         use olo_system::fans::{curve_fans, earlier, read_curve};
@@ -631,7 +684,20 @@ fn status() {
         Profile::Auto => 2,
     };
     println!("profile: {chosen:?} ({PROFILE})");
-    println!("fans: {}", std::fs::read_to_string(FAN).unwrap_or_default().lines().take(3).map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", "));
+    let fan_line = match ThermalFanControl::status().ok().flatten() {
+        Some(st) => {
+            let mut parts = Vec::new();
+            if let Some(rpm) = st.rpm {
+                parts.push(format!("speed: {rpm}"));
+            }
+            if let Some(level) = st.level {
+                parts.push(format!("level: {level}"));
+            }
+            parts.join(", ")
+        }
+        None => String::new(),
+    };
+    println!("fans: {fan_line}");
     if let Some(said) = read_trim(Path::new(STATUS)) {
         println!("the service: {said}");
     }
@@ -826,7 +892,8 @@ impl Pid {
         let places = olo_system::fans::Places::system();
         std::fs::create_dir_all(places.running())?;
         let path = places.pid();
-        let id = olo_system::fans::instance(Path::new("/proc/self"), std::process::id()).ok_or_else(|| std::io::Error::other("cannot read this process’s start time"))?;
+        let token = ProcessInspector::token(ProcessInspector::current_pid()).map_err(|_| std::io::Error::other("cannot read this process’s start time"))?;
+        let id = format!("{} {}", token.pid.as_raw(), token.start_id);
         std::fs::write(&path, format!("{id}\n"))?;
         Ok(Pid { path, id })
     }
@@ -858,12 +925,12 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    if !Path::new(FAN).exists() {
+    if !thinkpad_available() {
         if let Some(dir) = olo_system::fans::Places::system().curves() {
             curves(&dir, &pid.id);
             return std::process::ExitCode::SUCCESS;
         }
-        eprintln!("olo-fans: no {FAN} and no ASUS fan curves: not a ThinkPad, or thinkpad_acpi isn't loaded");
+        eprintln!("olo-fans: no ThinkPad fan control and no ASUS fan curves: not a ThinkPad, or thinkpad_acpi isn't loaded");
         return std::process::ExitCode::SUCCESS;
     }
     let (inotify, signals) = watchers();
@@ -872,7 +939,7 @@ fn main() -> std::process::ExitCode {
     let mut power = Power::new();
     eprintln!("olo-fans: watching {} sensors{}", list.len(), if power.file.is_some() { " and the processor's power" } else { "" });
     let start = Instant::now();
-    let mut fans = Fans::new(Path::new(FAN), Path::new(STATUS), &pid.id, start);
+    let mut fans = Fans::new(Path::new(STATUS), &pid.id, start);
     let mut current = None;
     let mut heat = Heat::default();
     // Whether the driver was last seen not to take levels (said once).
@@ -911,7 +978,7 @@ fn main() -> std::process::ExitCode {
             // is loaded again told to (the computer's next start, by the
             // file kept here). Said once, and looked at again now and
             // then, for a driver loaded again by hand.
-            Profile::Cool(_) if !takes_levels(Path::new(CONTROL)) => {
+            Profile::Cool(_) if !ThermalFanControl::is_supported() => {
                 if !untaken {
                     heat = Heat::default();
                     report_heat(0);
@@ -979,8 +1046,7 @@ fn main() -> std::process::ExitCode {
         }
     }
     // The fans are the firmware's again.
-    let _ = fans.say("level auto");
-    let _ = fans.say("watchdog 0");
+    fans.release();
     let _ = std::fs::remove_file(STATUS);
     let _ = std::fs::remove_file(PRESSURE);
     eprintln!("olo-fans: ending; the fans are the firmware's again");
@@ -1063,7 +1129,7 @@ mod tests {
         let dir = scratch.path();
         // (A fan file that can't be written: a folder.)
         let now = Instant::now();
-        let mut fans = Fans::new(dir, &dir.join("status"), "77 32", now);
+        let mut fans = Fans::with_file(dir, &dir.join("status"), "77 32", now);
         fans.note("");
         assert_eq!(std::fs::read_to_string(dir.join("status")).unwrap(), "level=auto why=\n77 32\n");
         let e = fans.set(5, "19 W", now).unwrap_err();
@@ -1073,7 +1139,7 @@ mod tests {
         assert!(said.starts_with("level=auto why=the fans didn't take level 5: "), "{said}");
         // A fan file that takes what's written.
         std::fs::write(dir.join("fan"), "").unwrap();
-        fans.file = dir.join("fan");
+        fans.target = FanTarget::File(dir.join("fan"));
         fans.set(5, "19 W", now + AGAIN).unwrap();
         assert_eq!((fans.level, fans.refused), (5, None));
         assert_eq!(std::fs::read_to_string(dir.join("status")).unwrap(), "level=5 why=19 W\n77 32\n");

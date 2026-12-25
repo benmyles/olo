@@ -306,11 +306,12 @@ fn lock_install(root: &Path) -> io::Result<fs::File> {
     let file = match fs::File::options().write(true).create_new(true).mode(0o600).open(&path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            let pinned = fs::File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(&path)?;
-            if !pinned.metadata()?.is_file() {
+            use olo_pal_core::fs::{PinnedPath, PinnedPathTrait as _};
+            let pinned = PinnedPath::open_entry(&path).map_err(|err| io::Error::other(err.to_string()))?;
+            if !pinned.is_regular_file().map_err(|err| io::Error::other(err.to_string()))? {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
-            fs::File::options().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))?
+            pinned.reopen_write(false).map_err(|err| io::Error::other(err.to_string()))?
         }
         Err(e) => return Err(e),
     };

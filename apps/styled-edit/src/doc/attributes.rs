@@ -121,59 +121,41 @@ pub(super) fn set_raw(file: &File, name: &str, value: &[u8]) -> io::Result<()> {
     if testing::refuses(file) {
         return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
     }
-    let key = std::ffi::CString::new(name)?;
-    // SAFETY: the descriptor, name and buffer are valid for the call.
-    if unsafe { libc::fsetxattr(file.as_raw_fd(), key.as_ptr(), value.as_ptr().cast(), value.len(), 0) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+    use olo_pal_core::{PalError, fs::{ExtendedAttrs, ExtendedAttrsTrait as _}};
+    ExtendedAttrs::set_file(file, name, value).map_err(|err| match err {
+        PalError::Io(e) => e,
+        PalError::Unsupported(_) => io::Error::from_raw_os_error(libc::EOPNOTSUPP),
+        other => io::Error::other(other),
+    })
 }
 
 pub(super) fn raw(file: &File, name: &str) -> io::Result<Option<Vec<u8>>> {
-    let key = std::ffi::CString::new(name)?;
-    // SAFETY: the descriptor and name are valid. A null buffer asks for the size.
-    let size = unsafe { libc::fgetxattr(file.as_raw_fd(), key.as_ptr(), std::ptr::null_mut(), 0) };
-    if size < 0 {
-        let e = io::Error::last_os_error();
-        return match e.raw_os_error() {
-            Some(libc::ENODATA | libc::EOPNOTSUPP) => Ok(None),
-            _ => Err(e),
-        };
+    use olo_pal_core::{PalError, fs::{ExtendedAttrs, ExtendedAttrsTrait as _}};
+    match ExtendedAttrs::get_file(file, name) {
+        Ok(Some(bytes)) if bytes.is_empty() => Ok(None),
+        Ok(Some(bytes)) if bytes.len() > 65536 => Err(ErrorKind::InvalidData.into()),
+        Ok(opt) => Ok(opt),
+        Err(PalError::Unsupported(_)) => Ok(None),
+        Err(PalError::Io(e)) => Err(e),
+        Err(other) => Err(io::Error::other(other)),
     }
-    if size == 0 {
-        return Ok(None);
-    }
-    if size > 65536 {
-        return Err(ErrorKind::InvalidData.into());
-    }
-    let mut bytes = vec![0; size as usize];
-    // SAFETY: bytes has room for the requested size.
-    let read = unsafe { libc::fgetxattr(file.as_raw_fd(), key.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len()) };
-    if read < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    if read != size {
-        return Err(ErrorKind::InvalidData.into());
-    }
-    Ok(Some(bytes))
 }
 
 pub(super) fn names(file: &File) -> io::Result<Vec<u8>> {
-    let mut names = vec![0; 512];
-    loop {
-        // SAFETY: the descriptor and buffer are valid. Linux lists at most 64 KiB of names.
-        let len = unsafe { libc::flistxattr(file.as_raw_fd(), names.as_mut_ptr().cast(), names.len()) };
-        if len >= 0 {
-            names.truncate(len as usize);
-            return Ok(names);
-        }
-        let e = io::Error::last_os_error();
-        match e.raw_os_error() {
-            Some(libc::EOPNOTSUPP) => return Ok(Vec::new()),
-            Some(libc::ERANGE) if names.len() < 65536 => names.resize(65536, 0),
-            _ => return Err(e),
-        }
+    use olo_pal_core::{PalError, fs::{ExtendedAttrs, ExtendedAttrsTrait as _}};
+    let keys = match ExtendedAttrs::list_file(file) {
+        Ok(keys) => keys,
+        Err(PalError::Unsupported(_)) => return Ok(Vec::new()),
+        Err(PalError::Io(e)) => return Err(e),
+        Err(other) => return Err(io::Error::other(other)),
+    };
+    let mut out = Vec::new();
+    for k in keys {
+        out.extend_from_slice(b"user.");
+        out.extend_from_slice(k.as_bytes());
+        out.push(0);
     }
+    Ok(out)
 }
 
 pub(super) fn get<T: serde::de::DeserializeOwned>(file: &File, names: &[u8], name: &str) -> io::Result<Option<T>> {

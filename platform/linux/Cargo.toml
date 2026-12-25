@@ -1,0 +1,60 @@
+# Standalone workspace for strictly Linux-kernel-only modules, root services,
+# and Fedora installer tools. Excluded from the root cross-platform workspace
+# so BSD and other non-Linux targets never pull these crates into their build.
+
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+olo-pal-core = { path = "../../pal/core" }
+olo-pal-sys = { path = "../../pal/sys" }
+olo-pal-ui = { path = "../../pal/ui" }
+olo-protocol = { path = "../../crates/protocol" }
+olo-kit-base = { path = "../../crates/kit-base" }
+olo-color = { path = "../../crates/color" }
+olo-sync = { path = "../../crates/sync" }
+olo-watch = { path = "../../crates/watch" }
+olo-files = { path = "../../crates/files" }
+olo-app = { path = "../../crates/app" }
+olo-interface = { path = "../../crates/interface" }
+olo-kit = { path = "../../crates/kit" }
+olo-net = { path = "../../crates/net" }
+olo-crash = { path = "../../crates/crash" }
+olo-kmod = { path = "crates/kmod" }
+olo-theme = { path = "../../crates/theme" }
+olo-xdg = { path = "../../crates/xdg" }
+olo-system = { path = "../../crates/system" }
+olo-boot-gpu = { path = "../../crates/boot-gpu" }
+olo-images = { path = "../../crates/images" }
+olo-hvif = { path = "../../crates/hvif" }
+olo-pacman = { path = "../../crates/pacman" }
+olo-pqc = { path = "../../crates/pqc" }
+olo-release = { path = "../../crates/release" }
+olo-keychain = { path = "../../crates/keychain" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2"
+anyhow = "1"
+
+[patch.crates-io]
+rav1d = { path = "../../vendor/rav1d" }
+blade-graphics = { path = "../../vendor/blade-graphics" }
+matroska-demuxer = { path = "../../vendor/matroska-demuxer" }
+blocking = { path = "../../vendor/blocking" }
+russh = { path = "../../vendor/russh" }
+hayro = { path = "../../vendor/hayro" }
+brush-interactive = { path = "../../vendor/brush-interactive" }
+rust_h265 = { path = "../../vendor/rust_h265" }
+velato = { path = "../../vendor/velato" }
+mp4 = { path = "../../vendor/mp4" }
+taffy = { path = "../../vendor/taffy" }
+xkbcommon = { path = "../../vendor/xkbcommon" }
+pulseaudio = { path = "../../vendor/pulseaudio" }

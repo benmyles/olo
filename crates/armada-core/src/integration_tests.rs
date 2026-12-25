@@ -740,11 +740,11 @@ test "$reply" = 'http://127.0.0.1:1/callback?state=sample&code=demo'
         }
         let held = Held::open(&deep).unwrap();
         let most = || {
-            let status = fs::read_to_string("/proc/self/status").unwrap();
-            let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:")).unwrap();
-            line.trim().trim_end_matches(" kB").parse::<usize>().unwrap()
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+            (ProcessInspector::memory(ProcessInspector::current_pid()).unwrap().peak_rss_bytes.unwrap() / 1024) as usize
         };
         // (The most it has had in memory, from now on.)
+        // PAL-TODO: ProcessInspector::reset_peak_rss() (/proc/self/clear_refs).
         fs::write("/proc/self/clear_refs", "5").unwrap();
         let before = most();
         let (home, mut args) = (dir.join("account"), vec!["codex".into()]);

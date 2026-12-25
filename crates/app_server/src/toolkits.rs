@@ -218,20 +218,52 @@ impl Folder {
     fn stamp(&self, name: &OsStr) -> io::Result<Option<Stamp>> {
         Ok(self.pin(name)?.map(|(_, stamp)| stamp))
     }
+
+    /// Pin `name` inside this folder for TOCTOU-safe reading via `PinnedPath`.
+    fn pin_for_read(&self, at: &Path, name: &OsStr) -> io::Result<Option<(olo_pal_core::fs::PinnedPath, Stamp)>> {
+        use olo_pal_core::{
+            PalError,
+            fs::{PinnedPath, PinnedPathTrait as _},
+        };
+        let Some((_, stamp)) = self.pin(name)? else {
+            return Ok(None);
+        };
+        let dir = PinnedPath::open_following(at).map_err(pal_to_io)?;
+        let id = dir.identity().map_err(pal_to_io)?;
+        if (id.device, id.inode) != self.id {
+            return Err(io::Error::other("changed as it was read"));
+        }
+        let child = match dir.open_child(name) {
+            Ok(c) => c,
+            Err(PalError::NotFound) => return Ok(None),
+            Err(e) => return Err(pal_to_io(e)),
+        };
+        let cid = child.identity().map_err(pal_to_io)?;
+        if (cid.device, cid.inode) != (stamp.dev, stamp.ino) {
+            return Err(io::Error::other("changed as it was read"));
+        }
+        Ok(Some((child, stamp)))
+    }
 }
 
-/// The text of the file `pinned` holds (`Folder::pin`), if it is the
+fn pal_to_io(e: olo_pal_core::PalError) -> io::Error {
+    match e {
+        olo_pal_core::PalError::Io(io) => io,
+        other => io::Error::other(other.to_string()),
+    }
+}
+
+/// The text of the file `pinned` holds (`Folder::pin_for_read`), if it is the
 /// regular file `stamp` is of, up to `TEXT_MOST` long. It is opened for
 /// reading through the pin, never by its name again, so whatever was put
 /// at the name meanwhile is never opened, and nothing else is.
-fn read_pinned(pinned: &std::fs::File, stamp: &Stamp) -> io::Result<String> {
+fn read_pinned(pinned: &olo_pal_core::fs::PinnedPath, stamp: &Stamp) -> io::Result<String> {
+    use olo_pal_core::fs::PinnedPathTrait as _;
     use std::io::Read as _;
-    use std::os::fd::AsRawFd as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
     if !stamp.regular() {
         return Err(io::Error::new(ErrorKind::InvalidInput, "not a regular file"));
     }
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))?;
+    let file = pinned.reopen_read(true).map_err(pal_to_io)?;
     if Stamp::of(&file.metadata()?) != *stamp {
         return Err(io::Error::other("changed as it was read"));
     }
@@ -260,7 +292,7 @@ impl UsersCss {
         let target = if linked { std::fs::canonicalize(path).inspect_err(|e| left_alone("its link leads nowhere", e)).ok()? } else { path.to_path_buf() };
         let name = target.file_name()?.to_owned();
         let (folder, at, missing) = Folder::find(target.parent()?).inspect_err(|e| left_alone("its folder can't be opened", e)).ok()?;
-        let pin = if missing.is_empty() { folder.pin(&name).inspect_err(|e| left_alone("unread", e)).ok()? } else { None };
+        let pin = if missing.is_empty() { folder.pin_for_read(&at, &name).inspect_err(|e| left_alone("unread", e)).ok()? } else { None };
         pinned();
         let stamp = pin.as_ref().map(|(_, stamp)| *stamp);
         let text = match &pin {

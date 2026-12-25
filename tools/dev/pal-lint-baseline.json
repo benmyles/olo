@@ -1,0 +1,433 @@
+{
+  "os_deps": {
+    "apps/activity": [
+      "libc",
+      "nvml-wrapper"
+    ],
+    "apps/airpods": [
+      "libc",
+      "pipewire"
+    ],
+    "apps/armada": [
+      "libc"
+    ],
+    "apps/armadad": [
+      "libc"
+    ],
+    "apps/browser": [
+      "rustix",
+      "zbus"
+    ],
+    "apps/camera": [
+      "libc"
+    ],
+    "apps/camera-key": [
+      "libc"
+    ],
+    "apps/chime": [
+      "libc"
+    ],
+    "apps/chrome": [
+      "libc",
+      "rustix",
+      "zbus"
+    ],
+    "apps/complete": [
+      "libc"
+    ],
+    "apps/dconf": [
+      "zbus"
+    ],
+    "apps/deskbar": [
+      "libc",
+      "zbus"
+    ],
+    "apps/disk-usage": [
+      "libc"
+    ],
+    "apps/diskbackup": [
+      "libc"
+    ],
+    "apps/doctor": [
+      "libc"
+    ],
+    "apps/fans": [
+      "libc"
+    ],
+    "apps/kache": [
+      "libc"
+    ],
+    "apps/login": [
+      "libc"
+    ],
+    "apps/logs": [
+      "libc"
+    ],
+    "apps/mail": [
+      "libc"
+    ],
+    "apps/notifications": [
+      "libc",
+      "zbus"
+    ],
+    "apps/op": [
+      "libc"
+    ],
+    "apps/palette": [
+      "libc"
+    ],
+    "apps/passwords": [
+      "libc"
+    ],
+    "apps/pb": [
+      "libc"
+    ],
+    "apps/phone": [
+      "libc"
+    ],
+    "apps/pool": [
+      "libc"
+    ],
+    "apps/portal": [
+      "gbm",
+      "libc",
+      "pipewire",
+      "wayland-client",
+      "wayland-protocols",
+      "zbus"
+    ],
+    "apps/preferences": [
+      "libc"
+    ],
+    "apps/rescue": [
+      "libc"
+    ],
+    "apps/rex": [
+      "libc"
+    ],
+    "apps/screen": [
+      "libc",
+      "zbus"
+    ],
+    "apps/screenshot": [
+      "libc"
+    ],
+    "apps/secrets": [
+      "libc",
+      "zbus"
+    ],
+    "apps/speedtest": [
+      "libc"
+    ],
+    "apps/styled-edit": [
+      "libc"
+    ],
+    "apps/supervisor": [
+      "libc"
+    ],
+    "apps/terminal": [
+      "libc"
+    ],
+    "apps/tracker": [
+      "libc",
+      "zbus"
+    ],
+    "apps/updates": [
+      "libc"
+    ],
+    "apps/voice": [
+      "libc",
+      "pipewire"
+    ],
+    "crates/airplay": [
+      "libc",
+      "pipewire"
+    ],
+    "crates/app": [
+      "libc"
+    ],
+    "crates/app_server": [
+      "input",
+      "libc",
+      "rustix",
+      "wayland-scanner",
+      "xkbcommon"
+    ],
+    "crates/appimage": [
+      "libc"
+    ],
+    "crates/archive": [
+      "libc"
+    ],
+    "crates/armada-core": [
+      "libc"
+    ],
+    "crates/armada-elevation-wire": [
+      "libc"
+    ],
+    "crates/armada-proto": [
+      "libc"
+    ],
+    "crates/armada-pty": [
+      "libc"
+    ],
+    "crates/browser-engine": [
+      "rustix"
+    ],
+    "crates/bus": [
+      "libc",
+      "rustix",
+      "zbus"
+    ],
+    "crates/camera": [
+      "libc",
+      "rustix",
+      "v4l"
+    ],
+    "crates/capture": [
+      "gbm",
+      "libc",
+      "wayland-client",
+      "wayland-protocols",
+      "wayland-scanner"
+    ],
+    "crates/complete": [
+      "libc"
+    ],
+    "crates/crash": [
+      "libc"
+    ],
+    "crates/diskbackup": [
+      "libc"
+    ],
+    "crates/face": [
+      "libc",
+      "zbus"
+    ],
+    "crates/fakesound": [
+      "pulseaudio"
+    ],
+    "crates/fido": [
+      "libc"
+    ],
+    "crates/files": [
+      "libc"
+    ],
+    "crates/folder-view": [
+      "libc"
+    ],
+    "crates/fuzz": [
+      "libc"
+    ],
+    "crates/greet": [
+      "libc"
+    ],
+    "crates/images": [
+      "libc"
+    ],
+    "crates/interface": [
+      "ashpd",
+      "libc",
+      "wayland-backend",
+      "wayland-client",
+      "wayland-cursor",
+      "wayland-protocols",
+      "wayland-protocols-plasma",
+      "wayland-protocols-wlr",
+      "wayland-scanner",
+      "xkbcommon"
+    ],
+    "crates/keychain": [
+      "libc"
+    ],
+    "crates/kit": [
+      "libc"
+    ],
+    "crates/kit-base": [
+      "libc",
+      "wayland-client",
+      "wayland-protocols",
+      "zbus"
+    ],
+    "crates/login-key": [
+      "libc"
+    ],
+    "crates/net": [
+      "libc"
+    ],
+    "crates/ocr": [
+      "libc"
+    ],
+    "crates/pacman": [
+      "libc"
+    ],
+    "crates/pam-face": [
+      "libc",
+      "zbus"
+    ],
+    "crates/pam-keyring": [
+      "libc"
+    ],
+    "crates/pool": [
+      "libc"
+    ],
+    "crates/preview": [
+      "libc",
+      "pulseaudio"
+    ],
+    "crates/protocol": [
+      "libc",
+      "rustix"
+    ],
+    "crates/release": [
+      "rustix"
+    ],
+    "crates/remote-desktop": [
+      "libc"
+    ],
+    "crates/rex": [
+      "libc"
+    ],
+    "crates/rex-link": [
+      "libc"
+    ],
+    "crates/rex-sync": [
+      "libc"
+    ],
+    "crates/rex-term": [
+      "libc"
+    ],
+    "crates/screen-codec": [
+      "rustix"
+    ],
+    "crates/screen-pane": [
+      "libc",
+      "zbus"
+    ],
+    "crates/session": [
+      "libc"
+    ],
+    "crates/system": [
+      "libc",
+      "nvml-wrapper",
+      "pulseaudio",
+      "zbus"
+    ],
+    "crates/vaapi": [
+      "libc"
+    ],
+    "crates/video": [
+      "libc"
+    ],
+    "crates/wlproxy": [
+      "libc",
+      "rustix",
+      "wayland-backend",
+      "wayland-client",
+      "wayland-protocols",
+      "wayland-protocols-misc",
+      "wayland-protocols-wlr"
+    ],
+    "crates/xdg": [
+      "libc",
+      "rustix",
+      "zbus"
+    ]
+  },
+  "os_linux_hits": {},
+  "proc_hits": {
+    "apps/activity": 5,
+    "apps/airpods": 1,
+    "apps/armada": 13,
+    "apps/armadad": 5,
+    "apps/browser": 4,
+    "apps/camera": 1,
+    "apps/chrome": 2,
+    "apps/deskbar": 2,
+    "apps/disk-usage": 1,
+    "apps/doctor": 14,
+    "apps/kache": 2,
+    "apps/logs": 3,
+    "apps/notifications": 2,
+    "apps/op": 1,
+    "apps/passwords": 1,
+    "apps/phone": 2,
+    "apps/polkit-agent": 1,
+    "apps/pool": 1,
+    "apps/preferences": 5,
+    "apps/rex": 1,
+    "apps/screen": 3,
+    "apps/styled-edit": 2,
+    "apps/supervisor": 3,
+    "apps/tracker": 3,
+    "apps/updates": 1,
+    "apps/viewer": 1,
+    "apps/voice": 3,
+    "crates/agent-context": 1,
+    "crates/app": 2,
+    "crates/app_server": 7,
+    "crates/appimage": 2,
+    "crates/archive": 1,
+    "crates/armada-core": 23,
+    "crates/armada-proto": 3,
+    "crates/armada-pty": 4,
+    "crates/browser-engine": 1,
+    "crates/bus": 1,
+    "crates/camera": 1,
+    "crates/capture": 1,
+    "crates/crash": 3,
+    "crates/diskbackup": 3,
+    "crates/files": 2,
+    "crates/folder-view": 1,
+    "crates/fuzz": 16,
+    "crates/images": 1,
+    "crates/interface": 1,
+    "crates/keychain": 2,
+    "crates/kit": 3,
+    "crates/net": 3,
+    "crates/ocr": 2,
+    "crates/onepassword": 3,
+    "crates/pacman": 1,
+    "crates/pam-face": 2,
+    "crates/pool": 10,
+    "crates/preview": 2,
+    "crates/protocol": 7,
+    "crates/remote-desktop": 2,
+    "crates/rex": 6,
+    "crates/rex-link": 22,
+    "crates/rex-sync": 1,
+    "crates/rex-vt": 1,
+    "crates/screen-codec": 1,
+    "crates/screen-pane": 7,
+    "crates/session": 4,
+    "crates/system": 18,
+    "crates/video": 2,
+    "crates/watch": 2,
+    "crates/xdg": 2
+  },
+  "sys_hits": {
+    "apps/activity": 6,
+    "apps/armadad": 1,
+    "apps/camera-key": 1,
+    "apps/chime": 1,
+    "apps/doctor": 28,
+    "apps/fans": 3,
+    "apps/rex": 1,
+    "crates/app_server": 18,
+    "crates/camera": 1,
+    "crates/face": 1,
+    "crates/fuzz": 2,
+    "crates/interface": 1,
+    "crates/rex-link": 1,
+    "crates/system": 44
+  },
+  "target_os_hits": {
+    "apps/armada": 14,
+    "crates/armada-core": 1,
+    "crates/armada-elevation-wire": 1,
+    "crates/interface": 107,
+    "crates/kit-base": 8,
+    "crates/screen-codec": 1,
+    "crates/xdg": 6
+  }
+}

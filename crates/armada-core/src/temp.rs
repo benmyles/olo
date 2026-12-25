@@ -924,6 +924,7 @@ mod tests {
     /// where there is none: this host's `/var/tmp` and `/home` are `noatime`, where no
     /// listing moves a time, so a walk that moves one can't be seen there.
     fn keeps_read_times(what: &str) -> Option<crate::engine::tests::TestDir> {
+        // PAL-TODO: MountEntry does not expose mount options (e.g. noatime/relatime).
         let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
         let shm = mounts.lines().map(|l| l.split(' ').collect::<Vec<_>>()).find(|f| f.get(4) == Some(&"/dev/shm"))?;
         if shm.get(5).is_some_and(|o| o.split(',').any(|o| o == "noatime")) {

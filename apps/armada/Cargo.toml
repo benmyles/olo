@@ -10,6 +10,7 @@ name = "olo-armada"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 # (The host's Token Manager: its own window and what puts it on a host, shared with Olo Rex Client.)
 olo-pool.workspace = true
 olo-token-pool.workspace = true

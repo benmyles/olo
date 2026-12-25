@@ -1,0 +1,9 @@
+[package]
+name = "olo-pal-core-stub"
+description = "Fallback Unsupported backend for Olo's core PAL (enables cross-target compilation verification)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }

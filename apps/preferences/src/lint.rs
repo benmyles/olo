@@ -1402,10 +1402,10 @@ fn ui_lint_settings_index() {
 
 /// A drawing asks whether the Language box needs Reset. Only a change
 /// the person makes may replace LANGUAGE for programs started later.
-#[cfg(target_os = "linux")]
 #[test]
 fn opening_language_leaves_other_programs_alone() {
-    use std::{fs, io::Read, os::fd::FromRawFd, path::PathBuf, process::Command};
+    use olo_pal_core::watch::{FsWatcher, FsWatcherTrait as _, WatchMask};
+    use std::{fs, path::PathBuf, process::Command, time::Duration};
 
     const CHILD: &str = "OLO_TEST_LANGUAGE_HOME";
     const BEFORE: &str = "LANG=it_IT.UTF-8\nLANGUAGE=fr_FR:fr\n";
@@ -1436,17 +1436,15 @@ fn opening_language_leaves_other_programs_alone() {
     assert_eq!(std::env::var_os("XDG_CONFIG_HOME").unwrap(), config);
     let path = config.join("locale.conf");
     assert_eq!(fs::read_to_string(&path).unwrap(), BEFORE);
-    let dir = std::ffi::CString::new(config.as_os_str().as_encoded_bytes()).unwrap();
-    // SAFETY: this child runs one test. The watch takes a terminated path
-    // and the File owns the new descriptor until the test ends.
-    let mut watch = unsafe {
-        libc::alarm(HANG_GUARD);
-        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
-        assert!(fd >= 0);
-        let watch = fs::File::from_raw_fd(fd);
-        assert!(libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CREATE | libc::IN_MODIFY | libc::IN_MOVED_TO | libc::IN_DELETE) >= 0);
-        watch
-    };
+    // SAFETY: arming a child-process hang guard alarm.
+    unsafe { libc::alarm(HANG_GUARD) };
+    let mut watch = FsWatcher::open().unwrap();
+    watch
+        .watch_path(
+            &config,
+            WatchMask::CREATE.union(WatchMask::MODIFY).union(WatchMask::MOVED_TO).union(WatchMask::DELETE),
+        )
+        .unwrap();
     let mut lint = Lint::new();
     fresh();
     let panel = Panel::Language;
@@ -1454,12 +1452,12 @@ fn opening_language_leaves_other_programs_alone() {
     let options = WindowOptions::new(panel.title(), w, h).fits_content();
     let trees = lint.trees(&options, move |cx| PanelView::new(panel, Settings::default(), cx));
     assert!(trees.iter().flat_map(|(_, nodes)| nodes).any(|n| n.role == "ComboBox"));
-    let mut events = [0; 4096];
-    assert!(matches!(watch.read(&mut events), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "opening Language & Region wrote to the config folder");
+    let mut events = Vec::new();
+    assert_eq!(watch.wait_events(Some(Duration::ZERO), &mut events).unwrap(), 0, "opening Language & Region wrote to the config folder");
     assert_eq!(fs::read_to_string(&path).unwrap(), BEFORE);
 
     crate::prefs().edit(|s| s.language = "de".into());
-    assert!(watch.read(&mut events).unwrap() > 0);
+    assert!(watch.wait_events(Some(Duration::from_millis(200)), &mut events).unwrap() > 0);
     assert_eq!(fs::read_to_string(&path).unwrap(), "LANG=it_IT.UTF-8\nLANGUAGE=\"de_DE:de\"\n");
 
     let settings = crate::prefs().settings.clone().unwrap();
@@ -1470,6 +1468,5 @@ fn opening_language_leaves_other_programs_alone() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "LANG=it_IT.UTF-8\nLANGUAGE=\"en_US:en\"\n");
 }
 
-#[cfg(target_os = "linux")]
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;

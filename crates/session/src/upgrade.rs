@@ -826,25 +826,32 @@ impl Watcher {
         replaced(exe, &self.to)
     }
 
+    /// Whether the PAL-resolved executable `info` is one of ours from the
+    /// install directory that has since been replaced on disk.
+    pub fn replaced_info_here(&self, info: &olo_pal_core::process::ExecutableInfo) -> bool {
+        replaced_info(info, &self.to)
+    }
+
     /// Screens' sessions (headless olo-sessions) still running an
     /// olo-session replaced here: those from before screens followed an
     /// upgrade by themselves (`Session::follow_install`), by pid.
     pub fn old_screens(&self) -> Vec<i32> {
-        let uid = unsafe { libc::getuid() };
-        let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let uid = ProcessInspector::current_uid();
+        let Ok(pids) = ProcessInspector::list_pids() else { return Vec::new() };
         let mut out = Vec::new();
-        for e in dir.flatten() {
-            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-            if std::fs::metadata(e.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok() != Some(uid) {
+        for pid in pids {
+            let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+            if summary.uid != uid {
                 continue;
             }
-            let Ok(exe) = std::fs::read_link(e.path().join("exe")) else { continue };
-            if !exe.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("olo-session")) || !self.replaced_here(&exe) {
+            let Ok(exe) = ProcessInspector::executable(pid) else { continue };
+            if !exe.path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("olo-session")) || !self.replaced_info_here(&exe) {
                 continue;
             }
-            let Ok(args) = std::fs::read(e.path().join("cmdline")) else { continue };
-            if args.split(|&b| b == 0).any(|a| a == b"--headless") {
-                out.push(pid);
+            let Ok(args) = ProcessInspector::command_line(pid) else { continue };
+            if args.iter().any(|a| a == "--headless") {
+                out.push(pid.as_i32());
             }
         }
         out
@@ -854,20 +861,23 @@ impl Watcher {
     /// install directory (the kit re-executes them in place, with their
     /// windows). Leaves out `skip` (us and app_server).
     pub fn nudge(&self, skip: &[i32]) {
-        // SAFETY: getuid cannot fail.
-        let uid = unsafe { libc::getuid() };
-        let Ok(dir) = std::fs::read_dir("/proc") else { return };
-        for e in dir.flatten() {
-            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-            if skip.contains(&pid) || std::fs::metadata(e.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok() != Some(uid) {
+        use olo_pal_core::process::{ProcessControl, ProcessControlTrait as _, ProcessInspector, ProcessInspectorTrait as _, Signal};
+        let uid = ProcessInspector::current_uid();
+        let Ok(pids) = ProcessInspector::list_pids() else { return };
+        for pid in pids {
+            let raw = pid.as_i32();
+            if skip.contains(&raw) {
                 continue;
             }
-            if let Ok(exe) = std::fs::read_link(e.path().join("exe"))
-                && replaced(&exe, &self.to)
+            let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+            if summary.uid != uid {
+                continue;
+            }
+            if let Ok(exe) = ProcessInspector::executable(pid)
+                && replaced_info(&exe, &self.to)
             {
-                crate::log(format!("asking {} (pid {pid}) to upgrade", exe.display()));
-                // SAFETY: SIGURG (ignored unless handled) to our own program.
-                unsafe { libc::kill(pid, libc::SIGURG) };
+                crate::log(format!("asking {} (pid {raw}) to upgrade", exe.path.display()));
+                let _ = ProcessControl::send_signal(pid, Signal::Urg);
             }
         }
     }
@@ -876,25 +886,29 @@ impl Watcher {
     /// running a binary of ours that was replaced, by pid and name, but
     /// for `skip`: what an upgrade left behind (`Session::check_stale`).
     pub fn stale(&self, skip: &[i32], display: &str) -> Vec<(i32, String)> {
-        let uid = unsafe { libc::getuid() };
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let uid = ProcessInspector::current_uid();
         let mut out = Vec::new();
-        let Ok(dir) = std::fs::read_dir("/proc") else { return out };
-        for e in dir.flatten() {
-            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-            if skip.contains(&pid) || std::fs::metadata(e.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok() != Some(uid) {
+        let Ok(pids) = ProcessInspector::list_pids() else { return out };
+        for pid in pids {
+            let raw = pid.as_i32();
+            if skip.contains(&raw) {
                 continue;
             }
-            let Ok(exe) = std::fs::read_link(e.path().join("exe")) else { continue };
-            if !replaced(&exe, &self.to) {
+            let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+            if summary.uid != uid {
                 continue;
             }
-            let Ok(env) = std::fs::read(e.path().join("environ")) else { continue };
-            let wanted = format!("WAYLAND_DISPLAY={display}");
-            if !env.split(|&b| b == 0).any(|v| v == wanted.as_bytes()) {
+            let Ok(exe) = ProcessInspector::executable(pid) else { continue };
+            if !replaced_info(&exe, &self.to) {
                 continue;
             }
-            let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or_default().trim_end_matches(" (deleted)").to_owned();
-            out.push((pid, name));
+            let Ok(env) = ProcessInspector::environment(pid) else { continue };
+            if !env.iter().any(|(k, v)| k == "WAYLAND_DISPLAY" && v == display) {
+                continue;
+            }
+            let name = exe.path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+            out.push((raw, name));
         }
         out.sort();
         out
@@ -921,48 +935,65 @@ pub fn leftovers(runtime: &Path, skip: &[i32]) -> Vec<(i32, u64, String)> {
 
 /// [`leftovers`] at least `min_age` seconds old.
 fn leftovers_aged(runtime: &Path, skip: &[i32], min_age: f64) -> Vec<(i32, u64, String)> {
-    let uid = unsafe { libc::getuid() };
+    use olo_pal_core::{
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
+    let uid = ProcessInspector::current_uid();
     let mut out = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return out };
-    let uptime = std::fs::read_to_string("/proc/uptime").ok().and_then(|u| u.split_whitespace().next()?.parse::<f64>().ok()).unwrap_or(0.0);
-    // SAFETY: sysconf can't fail for this.
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
-    for e in dir.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        if skip.contains(&pid) || std::fs::metadata(e.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok() != Some(uid) {
+    let Ok(pids) = ProcessInspector::list_pids() else { return out };
+    let uptime = SystemTelemetry::uptime().unwrap_or_default().as_secs_f64();
+    for pid in pids {
+        let raw = pid.as_i32();
+        if skip.contains(&raw) {
             continue;
         }
-        let Ok(exe) = std::fs::read_link(e.path().join("exe")) else { continue };
-        let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or_default().trim_end_matches(" (deleted)").to_owned();
+        let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+        if summary.uid != uid {
+            continue;
+        }
+        let Ok(exe) = ProcessInspector::executable(pid) else { continue };
+        let name = exe.path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
         if !(name.starts_with("olo-") || name.starts_with("tabula-")) {
             continue;
         }
-        let Some(started) = start_time(pid) else { continue };
-        if uptime - started as f64 / hz < min_age {
+        let started_secs = summary.started_since_boot.unwrap_or_default().as_secs_f64();
+        if uptime - started_secs < min_age {
             continue;
         }
-        let Ok(env) = std::fs::read(e.path().join("environ")) else { continue };
-        let Some(display) = env.split(|&b| b == 0).find_map(|v| v.strip_prefix(b"WAYLAND_DISPLAY=")).map(|d| String::from_utf8_lossy(d).into_owned()).filter(|d| !d.is_empty()) else { continue };
+        let Ok(env) = ProcessInspector::environment(pid) else { continue };
+        let Some(display) = env.iter().find_map(|(k, v)| (k == "WAYLAND_DISPLAY").then(|| v.to_string_lossy().into_owned())).filter(|d| !d.is_empty()) else {
+            continue;
+        };
         let socket = if display.starts_with('/') { PathBuf::from(&display) } else { runtime.join(&display) };
         if socket.exists() {
             continue;
         }
-        out.push((pid, started, format!("{name} (pid {pid}): its display {display} has gone")));
+        out.push((raw, summary.token.start_id, format!("{name} (pid {raw}): its display {display} has gone")));
     }
     out.sort();
     out
 }
 
-/// When process `pid` started (clock ticks after boot), to know it again.
+/// Platform-monotonic start token of process `pid`, to guard against PID reuse.
 pub fn start_time(pid: i32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::token(Pid(raw)).ok().map(|t| t.start_id)
 }
 
 /// The program that started `pid`, if it isn't one of ours: such a
 /// process is left alone (the rule, and why, in olo-system, which Olo
 /// Doctor goes by too).
 pub use olo_system::procs::started_by_another;
+
+fn replaced_info(info: &olo_pal_core::process::ExecutableInfo, dir: &Path) -> bool {
+    if !info.deleted {
+        return false;
+    }
+    let Some(name) = info.path.file_name().and_then(|n| n.to_str()) else { return false };
+    (name.starts_with("olo-") || name.starts_with("tabula-")) && info.path.parent().is_some_and(|p| same_dir(p, dir))
+}
 
 /// Was the program at `exe` (as /proc shows it) one of ours in `dir`
 /// whose file has since been replaced?
@@ -1739,7 +1770,8 @@ mod tests {
         let by = started_by_another(child.id() as i32);
         let _ = child.kill();
         let _ = child.wait();
-        let own = std::fs::read_to_string("/proc/self/comm").unwrap().trim().to_owned();
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let own = ProcessInspector::name(ProcessInspector::current_pid()).unwrap();
         assert_eq!(by.as_deref(), Some(own.as_str()));
         // Gone: nothing to say.
         assert_eq!(started_by_another(i32::MAX), None);

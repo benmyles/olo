@@ -26,7 +26,7 @@
 //! without that; the place for it is the driver's own suspend
 //! (docs/TODO.md, "The NVIDIA card can never again be left stuck").
 
-use std::{io::Write as _, time::Duration};
+use std::time::Duration;
 
 /// Calls `told` each time programs have been held for memory for
 /// `stall` or more within `window` (the kernel says so once a window at
@@ -34,23 +34,19 @@ use std::{io::Write as _, time::Duration};
 /// It ends when `told` says false. Err where the kernel has no pressure
 /// information, or doesn't take the trigger (not root).
 pub fn watch(stall: Duration, window: Duration, told: impl Fn() -> bool + Send + 'static) -> std::io::Result<()> {
-    use std::os::{fd::AsRawFd as _, unix::fs::OpenOptionsExt as _};
-    let mut file = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open("/proc/pressure/memory")?;
-    file.write_all(format!("some {} {}\0", stall.as_micros(), window.as_micros()).as_bytes())?;
+    use olo_pal_core::{
+        PalError,
+        telemetry::{PressureWatcher, PressureWatcherTrait as _},
+    };
+    let watcher = PressureWatcher::watch_memory(stall, window).map_err(|err| match err {
+        PalError::Io(e) => e,
+        PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        PalError::NotFound => std::io::Error::from(std::io::ErrorKind::NotFound),
+        other => std::io::Error::other(other),
+    })?;
     std::thread::Builder::new().name("memory-pressure".into()).spawn(move || {
-        loop {
-            let mut fd = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLPRI, revents: 0 };
-            // SAFETY: one pollfd of ours, for as long as the call.
-            let n = unsafe { libc::poll(&mut fd, 1, -1) };
-            if n < 0 {
-                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                break;
-            }
-            // (An error, a hang-up or a file that is no more: the trigger
-            // is gone, and waiting on would spin.)
-            if fd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 || (fd.revents & libc::POLLPRI != 0 && !told()) {
+        while let Ok(triggered) = watcher.wait_trigger(None) {
+            if triggered && !told() {
                 break;
             }
         }

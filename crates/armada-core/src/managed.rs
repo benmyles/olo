@@ -391,6 +391,7 @@ pub(crate) fn process(pid: i32) -> io::Result<OwnedFd> {
 }
 
 fn using(pid: i32, root: &Path, key: &str) -> io::Result<Option<OwnedFd>> {
+    // PAL-TODO: ProcessInspector::environment() is neither bounded nor Zeroizing and drops io::Error granularity needed for Uncertain vs NotFound/ESRCH.
     let dir = PathBuf::from(format!("/proc/{pid}"));
     // SAFETY: geteuid has no preconditions.
     if fs::metadata(&dir)?.uid() != unsafe { libc::geteuid() } {
@@ -700,8 +701,10 @@ pub(crate) fn processes(roots: &[i32]) -> Result<Vec<i32>> {
         pids.extend(olo_armada_pty::tree::descendants(pid).into_iter().map(|(child, _)| child));
     }
     let known = pids.iter().copied().collect::<std::collections::HashSet<_>>();
-    for entry in fs::read_dir("/proc").map_err(|_| Uncertain)? {
-        if let Ok(pid) = entry.map_err(|_| Uncertain)?.file_name().to_string_lossy().parse::<i32>() && !known.contains(&pid) {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    for pid in ProcessInspector::list_pids().map_err(|_| Uncertain)? {
+        let pid = pid.as_i32();
+        if !known.contains(&pid) {
             pids.push(pid);
         }
     }
@@ -919,6 +922,7 @@ pub(crate) fn can_move(m: &olo_armada_proto::AgentManifest) -> bool {
 
 // Linux hides exe for processes that disallow dumps. Only the first
 // argument names the program. Its other arguments may name any client.
+#[cfg(test)]
 fn matches_client(dir: &Path, cli: CliKind, program: &fs::Metadata, executable: io::Result<fs::Metadata>) -> io::Result<bool> {
     match executable {
         Ok(exe) => Ok((program.dev(), program.ino()) == (exe.dev(), exe.ino())),
@@ -932,26 +936,47 @@ fn matches_client(dir: &Path, cli: CliKind, program: &fs::Metadata, executable: 
     }
 }
 
+#[cfg(not(test))]
+fn matches_client_pal(pid: olo_pal_core::process::Pid, cli: CliKind, program: &fs::Metadata) -> olo_pal_core::PalResult<bool> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    match ProcessInspector::executable_identity(pid) {
+        Ok(exe) => Ok((program.dev(), program.ino()) == (exe.device, exe.inode)),
+        Err(olo_pal_core::PalError::PermissionDenied) => {
+            let cmdline = ProcessInspector::command_line(pid)?;
+            let first = cmdline.first().map(|s| s.as_bytes()).unwrap_or_default();
+            Ok(first.rsplit(|b| *b == b'/').next() == Some(cli.as_str().as_bytes()))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 // A personal client can be between requests when the proxy is drained.
 // Wait on its process descriptor even when the pool reports no traffic.
 #[cfg(not(test))]
 pub(crate) fn other_clients(bin: &Path, cli: CliKind, owned: &std::collections::HashSet<i32>) -> Result<Vec<i32>> {
+    use olo_pal_core::{
+        PalError, PalResult,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait},
+    };
     let mut clients = Vec::new();
     let program = fs::metadata(bin).map_err(|_| Incomplete)?;
-    // SAFETY: geteuid has no preconditions.
-    let user = unsafe { libc::geteuid() };
+    let user = ProcessInspector::effective_uid();
+    let me = ProcessInspector::current_pid().as_i32();
     for pid in processes(&[])? {
-        if owned.contains(&pid) || pid == std::process::id() as i32 { continue }
-        let dir = PathBuf::from(format!("/proc/{pid}"));
-        let inspect = || -> io::Result<bool> {
-            if dir.metadata()?.uid() != user { return Ok(false) }
-            if fs::read_to_string(dir.join("comm"))?.trim() == cli.as_str() { return Ok(true) }
-            matches_client(&dir, cli, &program, fs::metadata(dir.join("exe")))
+        if owned.contains(&pid) || pid == me { continue }
+        let Ok(pid_u32) = u32::try_from(pid) else { continue };
+        let p = Pid(pid_u32);
+        let inspect = || -> PalResult<bool> {
+            let summary = ProcessInspector::summary(p)?;
+            if summary.uid != user { return Ok(false) }
+            if summary.name == cli.as_str() { return Ok(true) }
+            matches_client_pal(p, cli, &program)
         };
         match inspect() {
             Ok(true) => clients.push(pid),
             Ok(false) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => {}
+            Err(PalError::NotFound) => {}
+            Err(PalError::Io(e)) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => {}
             Err(_) => return Err(Uncertain),
         }
     }

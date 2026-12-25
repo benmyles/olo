@@ -359,8 +359,9 @@ impl ArmadaEngine {
             return Err("This host cannot run the installer.");
         }
         if cli == CliKind::Claude {
-            let free = fs::read_to_string("/proc/meminfo").ok().and_then(|text| text.lines().find_map(|line| line.strip_prefix("MemAvailable:")?.split_whitespace().next()?.parse::<u64>().ok()));
-            if free.is_some_and(|kib| kib < 512 * 1024) {
+            use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait};
+            let free = SystemTelemetry::memory_snapshot().ok().map(|m| m.available_bytes).filter(|&b| b > 0);
+            if free.is_some_and(|bytes| bytes < 512 * 1024 * 1024) {
                 return Err("Free 512 MB of memory on this host before installing Claude Code.");
             }
         }

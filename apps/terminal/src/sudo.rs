@@ -12,7 +12,7 @@ use std::{
         fd::AsRawFd,
         unix::net::{UnixListener, UnixStream},
     },
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -144,21 +144,28 @@ pub fn listen(proxy: Proxy) {
     }
 }
 
+struct UnixStreamRef<'a>(&'a UnixStream);
+
+impl olo_pal_core::ipc::LocalSocketRef for UnixStreamRef<'_> {
+    fn raw_handle(&self) -> i64 {
+        i64::from(self.0.as_raw_fd())
+    }
+}
+
 /// The peer's pid, if it is olo-sudo run by this user.
 fn peer(s: &UnixStream) -> Option<i32> {
-    // SAFETY: a zeroed ucred is valid; getsockopt fills it.
-    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: cred and len are valid for getsockopt to write.
-    let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
-    // SAFETY: getuid can't fail.
-    if r != 0 || cred.uid != unsafe { libc::getuid() } {
+    use olo_pal_core::{
+        ipc::{LocalSocketCreds, LocalSocketCredsTrait as _},
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+    };
+    let cred = LocalSocketCreds::peer_credentials(&UnixStreamRef(s)).ok()?;
+    if cred.uid != ProcessInspector::current_uid() {
         return None;
     }
-    let exe = std::fs::read_link(format!("/proc/{}/exe", cred.pid)).ok()?;
-    let exe = exe.to_string_lossy();
-    let name = Path::new(exe.strip_suffix(" (deleted)").unwrap_or(&exe)).file_name()?.to_owned();
-    (name == "olo-sudo").then_some(cred.pid)
+    let pid = cred.pid?;
+    let exe = ProcessInspector::executable(pid).ok()?;
+    let name = exe.path.file_name()?;
+    (name == "olo-sudo").then_some(pid.as_i32())
 }
 
 fn serve(proxy: Proxy, conn: u64, pid: i32, s: UnixStream) {
@@ -221,12 +228,16 @@ fn touch_first() -> bool {
 
 /// `pid`'s parents, nearest first.
 pub fn ancestors(pid: i32) -> Vec<i32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let mut out = Vec::new();
     let mut p = pid;
     while out.len() < 64 {
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{p}/stat")) else { break };
-        // After the name, which is in brackets and may hold anything.
-        let Some(ppid) = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse::<i32>().ok()) else { break };
+        let Ok(raw) = u32::try_from(p) else { break };
+        if raw == 0 {
+            break;
+        }
+        let Ok(summary) = ProcessInspector::summary(Pid(raw)) else { break };
+        let Some(ppid) = summary.parent.map(|pp| pp.as_i32()) else { break };
         if ppid <= 1 {
             break;
         }

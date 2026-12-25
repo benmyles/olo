@@ -9,6 +9,7 @@ name = "olo-styled-edit"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 getrandom = "0.4"
 olo-crash.workspace = true
 olo-net = { workspace = true, features = ["ureq"] }

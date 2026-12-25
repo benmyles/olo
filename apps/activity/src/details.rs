@@ -5,6 +5,12 @@
 
 use std::{collections::HashMap, path::Path};
 
+use olo_pal_core::{
+    PalError,
+    process::{Pid, ProcessInspector, ProcessInspectorTrait, Tid},
+    sched::{SchedulePolicy, ThreadScheduler, ThreadSchedulerTrait},
+    telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -86,6 +92,7 @@ fn link(p: impl AsRef<Path>) -> Option<String> {
 }
 
 /// The limits /proc/PID/limits names, and the resource each is.
+#[cfg(test)]
 const LIMITS: &[(&str, &str)] = &[
     ("Max cpu time", "cpu"),
     ("Max file size", "fsize"),
@@ -130,6 +137,7 @@ pub fn resource(name: &str) -> Option<libc::__rlimit_resource_t> {
 
 /// /proc/PID/limits: fixed columns (26, 21, 21 wide), "unlimited" or a
 /// number, then units.
+#[cfg(test)]
 fn limits(text: &str) -> Vec<Limit> {
     text.lines()
         .skip(1)
@@ -167,30 +175,39 @@ fn file_kind(target: &str, sockets: &HashMap<u64, String>) -> (String, String) {
     ("File".into(), target.into())
 }
 
+fn format_socket_addr(addr: std::net::SocketAddr) -> String {
+    match addr {
+        std::net::SocketAddr::V4(v4) => v4.to_string(),
+        std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => format!("{v4}:{}", v6.port()),
+            None => v6.to_string(),
+        },
+    }
+}
+
 /// Socket inode → what it is ("TCP 127.0.0.1:80 → 1.2.3.4:5000").
 fn sockets() -> HashMap<u64, String> {
     let mut out = HashMap::new();
-    for (file, proto) in [("tcp", "TCP"), ("tcp6", "TCP"), ("udp", "UDP"), ("udp6", "UDP")] {
-        for l in read(format!("/proc/net/{file}")).unwrap_or_default().lines().skip(1) {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if f.len() < 10 {
-                continue;
-            }
-            let Ok(inode) = f[9].parse::<u64>() else { continue };
-            let local = crate::sample::socket_address(f[1]);
-            let remote = crate::sample::socket_address(f[2]);
-            let text = if remote.ends_with(":0") { format!("{proto} {local} (listening)") } else { format!("{proto} {local} → {remote}") };
-            out.insert(inode, text);
-        }
+    for sock in SystemTelemetry::open_sockets().unwrap_or_default() {
+        let proto = match sock.proto {
+            SocketProto::Tcp4 | SocketProto::Tcp6 => "TCP",
+            SocketProto::Udp4 | SocketProto::Udp6 => "UDP",
+        };
+        let local = format_socket_addr(sock.local);
+        let remote = format_socket_addr(sock.remote);
+        let text = if sock.remote.port() == 0 {
+            format!("{proto} {local} (listening)")
+        } else {
+            format!("{proto} {local} → {remote}")
+        };
+        out.insert(sock.socket_id, text);
     }
-    for l in read("/proc/net/unix").unwrap_or_default().lines().skip(1) {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() >= 7
-            && let Ok(inode) = f[6].parse::<u64>()
-        {
-            let path = f.get(7).copied().unwrap_or("");
-            out.insert(inode, if path.is_empty() { olo_kit::words::tr("Unix socket").into() } else { olo_kit::tr!("Unix socket {}", path) });
-        }
+    for sock in SystemTelemetry::open_unix_sockets().unwrap_or_default() {
+        let text = match sock.path.as_deref() {
+            Some(p) if !p.is_empty() => olo_kit::tr!("Unix socket {}", p),
+            _ => olo_kit::words::tr("Unix socket").into(),
+        };
+        out.insert(sock.socket_id, text);
     }
     out
 }
@@ -237,37 +254,73 @@ pub fn affinity(pid: i32) -> Option<Vec<usize>> {
 }
 
 fn policy(pid: i32) -> String {
-    // SAFETY: sched_getscheduler takes a pid and has no memory effects.
-    match unsafe { libc::sched_getscheduler(pid) } {
-        libc::SCHED_OTHER => "Normal",
-        libc::SCHED_BATCH => "Batch",
-        libc::SCHED_IDLE => "Idle",
-        libc::SCHED_FIFO => "Real-time (first in, first out)",
-        libc::SCHED_RR => "Real-time (round-robin)",
-        -1 => "",
-        _ => "Other",
+    let Ok(tid) = u32::try_from(pid).map(Tid) else { return String::new() };
+    match ThreadScheduler::get_policy(tid) {
+        Ok(SchedulePolicy::Normal) => "Normal",
+        Ok(SchedulePolicy::Batch) => "Batch",
+        Ok(SchedulePolicy::Idle) => "Idle",
+        Ok(SchedulePolicy::Fifo { .. }) => "Real-time (first in, first out)",
+        Ok(SchedulePolicy::RoundRobin { .. }) => "Real-time (round-robin)",
+        Ok(SchedulePolicy::Deadline) => "Other",
+        Err(_) => "",
     }
     .into()
 }
 
+fn limits_from_pal(lim: olo_pal_core::process::ProcessLimits) -> Vec<Limit> {
+    let fmt = |v: Option<u64>| match v {
+        Some(u64::MAX) => Some("unlimited".to_owned()),
+        Some(n) => Some(n.to_string()),
+        None => None,
+    };
+    let mut out = Vec::new();
+    for (name, resource, soft, hard, units) in [
+        ("Max processes", "nproc", lim.max_processes_soft, lim.max_processes_hard, "processes"),
+        ("Max open files", "nofile", lim.open_files_soft, lim.open_files_hard, "files"),
+        ("Max locked memory", "memlock", lim.locked_memory_soft, lim.locked_memory_hard, "bytes"),
+    ] {
+        if let (Some(soft), Some(hard)) = (fmt(soft), fmt(hard)) {
+            out.push(Limit { name: name.into(), resource: Some(resource.into()), soft, hard, units: units.into() });
+        }
+    }
+    out
+}
+
 /// Everything about `pid` this process may see.
 pub fn read_details(pid: i32) -> Result<Details, String> {
+    let pal_pid = u32::try_from(pid).map(Pid).map_err(|_| olo_kit::words::tr("The process has quit.").to_owned())?;
+    let ctxt = ProcessInspector::context_switches(pal_pid).map_err(|_| olo_kit::words::tr("The process has quit.").to_owned())?;
     let dir = Path::new("/proc").join(pid.to_string());
-    let status = read(dir.join("status")).ok_or_else(|| olo_kit::words::tr("The process has quit.").to_owned())?;
     let mut d = Details {
         pid,
-        exe: link(dir.join("exe")),
-        cwd: link(dir.join("cwd")),
-        command: read(dir.join("cmdline")).unwrap_or_default().split('\0').filter(|a| !a.is_empty()).map(str::to_owned).collect(),
-        cgroup: read(dir.join("cgroup")).unwrap_or_default().lines().find_map(|l| l.strip_prefix("0::")).unwrap_or("").to_owned(),
-        status: status.lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect(),
-        limits: limits(&read(dir.join("limits")).unwrap_or_default()),
+        exe: ProcessInspector::executable(pal_pid).ok().map(|e| {
+            if e.deleted {
+                format!("{} (deleted)", e.path.to_string_lossy())
+            } else {
+                e.path.to_string_lossy().into_owned()
+            }
+        }),
+        cwd: ProcessInspector::working_dir(pal_pid).ok().map(|p| p.to_string_lossy().into_owned()),
+        command: ProcessInspector::command_line(pal_pid)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| !a.is_empty())
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect(),
+        cgroup: ProcessInspector::service_group(pal_pid).ok().flatten().unwrap_or_default(),
+        status: vec![
+            ("voluntary_ctxt_switches".into(), ctxt.voluntary.to_string()),
+            ("nonvoluntary_ctxt_switches".into(), ctxt.nonvoluntary.to_string()),
+        ],
+        limits: ProcessInspector::limits(pal_pid).map(limits_from_pal).unwrap_or_default(),
         affinity: affinity(pid),
+        // PAL-TODO: ProcessInspector lacks oom_score (0..1000).
         oom_score: read(dir.join("oom_score")).and_then(|v| v.trim().parse().ok()),
-        oom_adjust: read(dir.join("oom_score_adj")).and_then(|v| v.trim().parse().ok()),
+        oom_adjust: ProcessInspector::oom_score_adj(pal_pid).ok().flatten(),
         policy: policy(pid),
         ..Default::default()
     };
+    // PAL-TODO: ProcessMemory lacks smaps_rollup breakdown (Pss, Shared/Private Clean/Dirty, Locked).
     d.memory = read(dir.join("smaps_rollup")).map(|t| {
         t.lines()
             .skip(1)
@@ -277,64 +330,66 @@ pub fn read_details(pid: i32) -> Result<Details, String> {
             })
             .collect()
     });
-    d.io = read(dir.join("io")).map(|t| t.lines().filter_map(|l| l.split_once(':')).filter_map(|(k, v)| Some((k.trim().to_owned(), v.trim().parse().ok()?))).collect());
-    for e in std::fs::read_dir(dir.join("task")).into_iter().flatten().flatten() {
-        let Some(tid) = e.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue };
-        let stat = read(e.path().join("stat")).unwrap_or_default();
-        let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')')) else { continue };
-        let f: Vec<&str> = stat[close + 1..].split_whitespace().collect();
-        if f.len() < 37 {
-            continue;
-        }
-        let num = |i: usize| f[i].parse::<u64>().unwrap_or(0);
+    d.io = ProcessInspector::io(pal_pid).ok().map(|io| {
+        vec![
+            ("rchar".into(), io.syscr_bytes),
+            ("wchar".into(), io.syscw_bytes),
+            ("read_bytes".into(), io.read_bytes),
+            ("write_bytes".into(), io.write_bytes),
+        ]
+    });
+    // SAFETY: sysconf has no preconditions.
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+    for t in ProcessInspector::threads(pal_pid).unwrap_or_default() {
+        let cpu_secs = t.cpu_user.saturating_add(t.cpu_system).as_secs_f64();
         d.threads.push(Thread {
-            tid,
-            name: stat[open + 1..close].to_owned(),
-            state: f[0].chars().next().unwrap_or('?'),
-            ticks: num(11) + num(12),
-            nice: f[16].parse().unwrap_or(0),
-            core: f[36].parse().unwrap_or(-1),
+            tid: t.tid.0 as i32,
+            name: t.name,
+            state: t.state.code(),
+            ticks: (cpu_secs * hz).round() as u64,
+            nice: t.nice,
+            core: t.last_cpu.map_or(-1, |c| c as i32),
         });
     }
     d.threads.sort_by_key(|t| t.tid);
-    if let Ok(rd) = std::fs::read_dir(dir.join("fd")) {
-        let socks = sockets();
-        let mut denied = false;
-        let mut files: Vec<OpenFile> = rd
-            .flatten()
-            .filter_map(|e| {
-                let fd: i32 = e.file_name().to_str()?.parse().ok()?;
-                let target = match std::fs::read_link(e.path()) {
-                    Ok(path) => path.to_string_lossy().into_owned(),
-                    Err(e) => {
-                        denied |= e.kind() == std::io::ErrorKind::PermissionDenied;
-                        return None;
-                    }
-                };
-                let flags =
-                    read(dir.join("fdinfo").join(fd.to_string())).and_then(|t| t.lines().find_map(|l| l.strip_prefix("flags:")).and_then(|v| u32::from_str_radix(v.trim(), 8).ok())).unwrap_or(0);
-                let mode = match flags & 3 {
-                    0 => "r",
-                    1 => "w",
-                    _ => "rw",
-                };
-                let (kind, target) = file_kind(&target, &socks);
-                Some(OpenFile { fd, kind, target, mode: mode.into() })
-            })
-            .collect();
-        files.sort_by_key(|f| f.fd);
-        if !denied || !files.is_empty() {
+    match ProcessInspector::open_files(pal_pid) {
+        Ok(open_files) => {
+            let socks = sockets();
+            let mut files: Vec<OpenFile> = open_files
+                .into_iter()
+                .map(|of| {
+                    let target = of.target.to_string_lossy().into_owned();
+                    // PAL-TODO: OpenFileInfo lacks open mode flags (r/w/rw) from /proc/{pid}/fdinfo.
+                    let flags = read(dir.join("fdinfo").join(of.fd.to_string()))
+                        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("flags:")).and_then(|v| u32::from_str_radix(v.trim(), 8).ok()))
+                        .unwrap_or(0);
+                    let mode = match flags & 3 {
+                        0 => "r",
+                        1 => "w",
+                        _ => "rw",
+                    };
+                    let (kind, target) = file_kind(&target, &socks);
+                    OpenFile { fd: of.fd, kind, target, mode: mode.into() }
+                })
+                .collect();
+            files.sort_by_key(|f| f.fd);
             d.files = Some(files);
         }
+        Err(PalError::PermissionDenied) | Err(_) => {}
     }
+    // PAL-TODO: ProcessInspector lacks memory mappings (/proc/{pid}/maps).
     d.regions = read(dir.join("maps")).filter(|m| !m.is_empty() || d.exe.is_some()).map(|m| regions(&m));
-    d.environment = std::fs::read(dir.join("environ")).ok().map(|b| {
-        let mut env: Vec<(String, String)> = String::from_utf8_lossy(&b).split('\0').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
-        env.sort();
-        env
+    d.environment = ProcessInspector::environment(pal_pid).ok().map(|env| {
+        let mut out: Vec<(String, String)> = env
+            .into_iter()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned()))
+            .collect();
+        out.sort();
+        out
     });
     // Namespaces that differ from this process's own (a container, a
     // sandbox).
+    // PAL-TODO: ProcessInspector lacks process namespaces (/proc/{pid}/ns/*).
     let ns = |p: &Path, kind: &str| link(p.join("ns").join(kind));
     let me = Path::new("/proc/self");
     for kind in ["mnt", "net", "pid", "user", "uts", "ipc", "cgroup"] {

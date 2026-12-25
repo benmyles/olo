@@ -53,12 +53,11 @@ pub enum Subject {
 }
 
 impl Subject {
-    /// `pid` as a polkit subject (its start time from /proc).
+    /// `pid` as a polkit subject (its start token via PAL).
     pub fn process(pid: u32) -> Option<Subject> {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        // Field 22, counting after the parenthesised command name.
-        let start_time = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
-        Some(Subject::Process { pid, start_time })
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let token = ProcessInspector::token(Pid(pid)).ok()?;
+        Some(Subject::Process { pid, start_time: token.start_id })
     }
 
     fn to_dbus(&self) -> (&'static str, HashMap<&'static str, Value<'_>>) {

@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Architecture boundary linter for Olo's Platform Abstraction Layer (PAL).
+
+Enforces:
+1. Hard rules (zero exceptions):
+   - Platform-independent crates (crates/*, apps/*, pal/*-api) may NEVER depend
+     directly on any platform backend crate (olo-pal-*-linux / olo-pal-*-stub).
+     Only the matching facade crate (olo-pal-core / olo-pal-sys / olo-pal-ui)
+     may import its backend crates.
+   - No platform-independent crate may depend on crates under platform/linux/*.
+2. Ratchet rules (against tools/dev/pal-lint-baseline.json):
+   - No platform-independent crate may add direct OS-specific crate dependencies
+     (libc, rustix, zbus, udev, drm, gbm, input, wayland-*, v4l, pulseaudio,
+     pipewire, nvml-wrapper, ashpd, xkbcommon, olo-kmod).
+   - No platform-independent crate may add new /proc, /sys, std::os::linux, or
+     cfg(target_os = ...) occurrences.
+
+Run with `--update-baseline` after a migration phase reduces violations.
+"""
+
+import argparse
+import collections
+import glob
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASELINE_PATH = os.path.join(ROOT, "tools", "dev", "pal-lint-baseline.json")
+
+OS_CRATE_PREFIXES = (
+    "libc",
+    "rustix",
+    "zbus",
+    "udev",
+    "drm",
+    "gbm",
+    "input",
+    "wayland",
+    "v4l",
+    "pulseaudio",
+    "pipewire",
+    "nvml-wrapper",
+    "ashpd",
+    "xkbcommon",
+    "olo-kmod",
+)
+
+BACKEND_CRATE_RE = re.compile(r"^olo-pal-(?:core|sys|ui)-(?:linux|macos|freebsd|openbsd|netbsd|windows|stub)$")
+FACADE_ALLOWED_BACKENDS = {
+    "pal/core": {"olo-pal-core-linux", "olo-pal-core-stub"},
+    "pal/sys": {"olo-pal-sys-linux", "olo-pal-sys-stub"},
+    "pal/ui": {"olo-pal-ui-linux", "olo-pal-ui-macos", "olo-pal-ui-stub"},
+}
+
+FACADE_PKGS = {"pal/core", "pal/sys", "pal/ui"}
+BACKEND_PKGS_PREFIXES = (
+    "pal/core-linux",
+    "pal/core-stub",
+    "pal/sys-linux",
+    "pal/sys-stub",
+    "pal/ui-linux",
+    "pal/ui-macos",
+    "pal/ui-stub",
+    "platform/linux",
+)
+
+PROC_RE = re.compile(r'["\'`]/proc(?:/|["\'`])')
+SYS_RE = re.compile(r'["\'`]/sys(?:/|["\'`])')
+OS_LINUX_RE = re.compile(r"\bstd::os::linux\b")
+TARGET_OS_RE = re.compile(r'target_os\s*=\s*"')
+
+
+def is_platform_specific_pkg(rel_pkg: str) -> bool:
+    return any(rel_pkg == p or rel_pkg.startswith(p + "/") for p in BACKEND_PKGS_PREFIXES)
+
+
+def parse_direct_deps(cargo_toml_path: str) -> list[str]:
+    deps = []
+    in_deps = False
+    with open(cargo_toml_path, "r", encoding="utf-8", errors="ignore") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("["):
+                header = line.strip("[]").strip()
+                in_deps = (
+                    header == "dependencies"
+                    or header.endswith(".dependencies")
+                ) and "dev-dependencies" not in header and "build-dependencies" not in header
+                continue
+            if in_deps and "=" in line:
+                key = line.split("=", 1)[0].strip().split(".", 1)[0].strip()
+                if key:
+                    deps.append(key)
+    return deps
+
+
+def scan_workspace():
+    hard_errors = []
+    ratchet = {
+        "os_deps": {},
+        "proc_hits": {},
+        "sys_hits": {},
+        "os_linux_hits": {},
+        "target_os_hits": {},
+    }
+
+    pkg_roots = []
+    for base in ("pal", "crates", "apps"):
+        for toml in sorted(glob.glob(os.path.join(ROOT, base, "*", "Cargo.toml"))):
+            rel_pkg = os.path.relpath(os.path.dirname(toml), ROOT).replace(os.sep, "/")
+            pkg_roots.append((rel_pkg, os.path.dirname(toml), toml))
+
+    for rel_pkg, pkg_dir, toml in pkg_roots:
+        if is_platform_specific_pkg(rel_pkg):
+            continue
+
+        deps = parse_direct_deps(toml)
+        allowed_backends = FACADE_ALLOWED_BACKENDS.get(rel_pkg, set())
+
+        os_deps = set()
+        for dep in deps:
+            if BACKEND_CRATE_RE.match(dep) and dep not in allowed_backends:
+                hard_errors.append(
+                    f"[HARD] {rel_pkg}: directly imports platform backend crate `{dep}` (must import facade crate instead)"
+                )
+            if rel_pkg not in FACADE_PKGS:
+                for pref in OS_CRATE_PREFIXES:
+                    if dep == pref or dep.startswith(pref + "-"):
+                        os_deps.add(dep)
+        if os_deps:
+            ratchet["os_deps"][rel_pkg] = sorted(os_deps)
+
+        # Scan source files (skip facade cfg(target_os) check on facade crates)
+        proc_cnt = 0
+        sys_cnt = 0
+        os_linux_cnt = 0
+        target_os_cnt = 0
+        for rs in glob.glob(os.path.join(pkg_dir, "**", "*.rs"), recursive=True):
+            with open(rs, "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    s = line.strip()
+                    if s.startswith("//") or s.startswith("//!"):
+                        continue
+                    proc_cnt += len(PROC_RE.findall(line))
+                    sys_cnt += len(SYS_RE.findall(line))
+                    os_linux_cnt += len(OS_LINUX_RE.findall(line))
+                    if rel_pkg not in FACADE_PKGS:
+                        target_os_cnt += len(TARGET_OS_RE.findall(line))
+
+        if proc_cnt:
+            ratchet["proc_hits"][rel_pkg] = proc_cnt
+        if sys_cnt:
+            ratchet["sys_hits"][rel_pkg] = sys_cnt
+        if os_linux_cnt:
+            ratchet["os_linux_hits"][rel_pkg] = os_linux_cnt
+        if target_os_cnt:
+            ratchet["target_os_hits"][rel_pkg] = target_os_cnt
+
+    return hard_errors, ratchet
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Check Olo PAL architectural boundaries.")
+    ap.add_argument("--update-baseline", action="store_true", help="Write current scan results as baseline")
+    ap.add_argument("--summary", action="store_true", help="Print summary metrics")
+    args = ap.parse_args()
+
+    hard_errors, current = scan_workspace()
+    if hard_errors:
+        for e in hard_errors:
+            print(e, file=sys.stderr)
+        return 1
+
+    if args.update_baseline:
+        with open(BASELINE_PATH, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"Updated baseline at {BASELINE_PATH}")
+        print(
+            f"  os_deps pkgs={len(current['os_deps'])}, "
+            f"proc={sum(current['proc_hits'].values())} ({len(current['proc_hits'])} pkgs), "
+            f"sys={sum(current['sys_hits'].values())} ({len(current['sys_hits'])} pkgs), "
+            f"std::os::linux={sum(current['os_linux_hits'].values())}, "
+            f"target_os={sum(current['target_os_hits'].values())}"
+        )
+        return 0
+
+    if not os.path.exists(BASELINE_PATH):
+        print(f"Missing baseline {BASELINE_PATH}; run with --update-baseline", file=sys.stderr)
+        return 1
+
+    with open(BASELINE_PATH, "r", encoding="utf-8") as f:
+        baseline = json.load(f)
+
+    regressions = []
+    for pkg, deps in current["os_deps"].items():
+        base_deps = set(baseline.get("os_deps", {}).get(pkg, []))
+        added = sorted(set(deps) - base_deps)
+        if added:
+            regressions.append(f"[RATCHET] {pkg}: added forbidden OS deps {added}")
+
+    for key in ("proc_hits", "sys_hits", "os_linux_hits", "target_os_hits"):
+        base_map = baseline.get(key, {})
+        for pkg, cnt in current[key].items():
+            allowed = base_map.get(pkg, 0)
+            if cnt > allowed:
+                regressions.append(f"[RATCHET] {pkg}: {key} increased from {allowed} to {cnt}")
+
+    if regressions:
+        for r in regressions:
+            print(r, file=sys.stderr)
+        return 1
+
+    if args.summary:
+        print(
+            f"pal-lint OK | os_deps pkgs={len(current['os_deps'])} | "
+            f"proc={sum(current['proc_hits'].values())} ({len(current['proc_hits'])} pkgs) | "
+            f"sys={sum(current['sys_hits'].values())} ({len(current['sys_hits'])} pkgs) | "
+            f"std::os::linux={sum(current['os_linux_hits'].values())} | "
+            f"target_os={sum(current['target_os_hits'].values())}"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

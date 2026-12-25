@@ -52,6 +52,7 @@ impl Program {
     }
 
     pub fn path(&self) -> PathBuf {
+        // PAL-TODO: PAL exec-from-fd (fexecve) for spawning a verified open binary fd.
         PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd()))
     }
 }

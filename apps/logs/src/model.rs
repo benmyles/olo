@@ -482,9 +482,10 @@ impl Now {
     }
 }
 
-/// This boot's id (`/proc/sys/kernel/random/boot_id`, as the journal keeps it).
+/// This boot's identifier via PAL.
 pub fn current_boot() -> Option<[u8; 16]> {
-    let text = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let text = SystemTelemetry::host_identity().ok()?.boot_id?;
     let hex: String = text.trim().chars().filter(|c| *c != '-').collect();
     let mut out = [0u8; 16];
     for (i, b) in out.iter_mut().enumerate() {

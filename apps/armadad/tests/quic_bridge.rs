@@ -305,16 +305,14 @@ fn the_largest_copy_a_terminal_keeps_reaches_an_app_over_the_socket_and_quic() {
     }
 }
 
-/// Every process under `pid`, its children's and theirs, as /proc has them.
+/// Every process under `pid`, its children's and theirs.
 fn descendants(pid: u32) -> Vec<u32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let (mut found, mut todo) = (Vec::new(), vec![pid]);
     while let Some(p) = todo.pop() {
-        let Ok(tasks) = std::fs::read_dir(format!("/proc/{p}/task")) else { continue };
-        for task in tasks.flatten() {
-            for kid in std::fs::read_to_string(task.path().join("children")).unwrap_or_default().split_whitespace().filter_map(|k| k.parse().ok()) {
-                found.push(kid);
-                todo.push(kid);
-            }
+        for kid in ProcessInspector::direct_children(Pid(p)).unwrap_or_default() {
+            found.push(kid.as_raw());
+            todo.push(kid.as_raw());
         }
     }
     found
@@ -976,13 +974,12 @@ fn helm_preview_bridges_stamp_the_operator_and_preserve_the_watch() {
 #[test]
 fn a_bridge_falls_back_when_an_older_daemon_rejects_bridge_rpc() {
     use olo_armada_proto::{AuthLevel, CallerContext, Request, RpcEnvelope, UserIdentity};
-    use std::os::fd::AsRawFd as _;
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
     use std::os::unix::net::{UnixListener, UnixStream};
 
     let dir = tempfile::Builder::new().prefix("q").rand_bytes(4).tempdir_in(std::env::temp_dir()).unwrap();
-    let dir_fd = std::fs::File::open(dir.path()).unwrap();
-    let bind_sock = std::path::PathBuf::from(format!("/proc/self/fd/{}/d.sock", dir_fd.as_raw_fd()));
-    let daemon = UnixListener::bind(&bind_sock).unwrap();
+    let pinned_dir = PinnedPath::open_dir(dir.path()).unwrap();
+    let daemon = pinned_dir.bind_unix_listener(std::ffi::OsStr::new("d.sock")).unwrap();
     daemon.set_nonblocking(true).unwrap();
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
@@ -1050,7 +1047,7 @@ fn a_bridge_falls_back_when_an_older_daemon_rejects_bridge_rpc() {
     drop(app_in);
     let _ = child.kill();
     let _ = child.wait();
-    drop(dir_fd);
+    drop(pinned_dir);
 }
 
 /// Real-daemon `BRIDGE_RPC` security & persistence enforcement:
@@ -1286,11 +1283,10 @@ fn bridge_rpc_stale_reconnect_no_double_execute_and_handshake_eof() {
         atomic::{AtomicUsize, Ordering},
     };
 
-    use std::os::fd::AsRawFd as _;
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
     let dir = tempfile::Builder::new().prefix("q").rand_bytes(4).tempdir_in(std::env::temp_dir()).unwrap();
-    let dir_fd = std::fs::File::open(dir.path()).unwrap();
-    let bind_sock = std::path::PathBuf::from(format!("/proc/self/fd/{}/d.sock", dir_fd.as_raw_fd()));
-    let listener = std::os::unix::net::UnixListener::bind(&bind_sock).unwrap();
+    let pinned_dir = PinnedPath::open_dir(dir.path()).unwrap();
+    let listener = pinned_dir.bind_unix_listener(std::ffi::OsStr::new("d.sock")).unwrap();
     let bridge_handshakes = Arc::new(AtomicUsize::new(0));
     let id3_execs = Arc::new(AtomicUsize::new(0));
     let hs_srv = bridge_handshakes.clone();
@@ -1493,11 +1489,10 @@ fn bridge_rpc_rejects_truncated_reply_without_newline_on_both_transports() {
         atomic::{AtomicUsize, Ordering},
     };
 
-    use std::os::fd::AsRawFd as _;
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
     let dir = tempfile::Builder::new().prefix("t").rand_bytes(4).tempdir_in(std::env::temp_dir()).unwrap();
-    let dir_fd = std::fs::File::open(dir.path()).unwrap();
-    let bind_sock = std::path::PathBuf::from(format!("/proc/self/fd/{}/d.sock", dir_fd.as_raw_fd()));
-    let listener = std::os::unix::net::UnixListener::bind(&bind_sock).unwrap();
+    let pinned_dir = PinnedPath::open_dir(dir.path()).unwrap();
+    let listener = pinned_dir.bind_unix_listener(std::ffi::OsStr::new("d.sock")).unwrap();
     let trunc_execs = Arc::new(AtomicUsize::new(0));
     let exec_srv = trunc_execs.clone();
 

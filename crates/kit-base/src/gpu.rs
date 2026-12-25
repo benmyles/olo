@@ -11,15 +11,18 @@
 //! they draw on (blade's `direct`), and a headless app_server Mesa's EGL
 //! library alone (`mesa_egl_alone`). Read from sysfs only.
 
+#[cfg(test)]
 use std::path::Path;
 
 /// Is a separate proprietary NVIDIA ICD unnecessary on this seat? Only
 /// where the preferred GPU (`olo_boot_gpu`) is a non-NVIDIA PCI
 /// device with a render node and a separate NVIDIA card is present.
 pub fn nvidia_beside_another() -> bool {
-    beside(Path::new("/sys"))
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    GpuSelector::nvidia_beside_another()
 }
 
+#[cfg(test)]
 fn beside(sys: &Path) -> bool {
     let Some(boot) = olo_boot_gpu::started_on(sys) else { return false };
     if boot.gpu.is_nvidia() || boot.gpu.vendor == 0 || boot.gpu.render_node().is_none() {
@@ -47,8 +50,8 @@ fn mesa_egl_vendor() -> Option<String> {
     if set("__EGL_VENDOR_LIBRARY_FILENAMES") || set("__EGL_VENDOR_LIBRARY_DIRS") {
         return None;
     }
-    let paths = ["/etc/glvnd/egl_vendor.d/50_mesa.json", "/usr/share/glvnd/egl_vendor.d/50_mesa.json"];
-    paths.iter().find(|p| Path::new(p).is_file()).map(|p| (*p).to_owned())
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    GpuSelector::mesa_egl_vendor_file().map(|p| p.to_string_lossy().into_owned())
 }
 
 /// The variables to start a program with so it leaves NVIDIA's GPU asleep
@@ -82,7 +85,8 @@ pub fn asleep_env() -> Vec<(&'static str, String)> {
 /// is there and has no connector at all is known to drive none (a card
 /// whose driver hasn't made its device yet may still bring some).
 pub fn mesa_egl_alone(drives_displays: bool) -> Option<String> {
-    if !nvidia_beside_another() || gpu_chosen() || (drives_displays && !nvidia_drives_nothing(Path::new("/sys"))) {
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    if !nvidia_beside_another() || gpu_chosen() || (drives_displays && !GpuSelector::nvidia_drives_no_displays()) {
         return None;
     }
     mesa_egl_vendor()
@@ -90,6 +94,7 @@ pub fn mesa_egl_alone(drives_displays: bool) -> Option<String> {
 
 /// Every graphics card of NVIDIA's has its DRM device, and none has a
 /// connector.
+#[cfg(test)]
 fn nvidia_drives_nothing(sys: &Path) -> bool {
     let Ok(pci) = std::fs::read_dir(sys.join("bus/pci/devices")) else { return false };
     let mut cards = 0;

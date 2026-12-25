@@ -102,23 +102,17 @@ fn setup_signals() -> Option<OwnedFd> {
 /// True if any live (non-zombie) process other than `leader_pid` still belongs
 /// to process group `leader_pid`.
 fn pgid_has_other_live_member(leader_pid: i32) -> bool {
-    let Ok(rd) = std::fs::read_dir("/proc") else { return false };
-    for entry in rd.flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
-        if pid == leader_pid {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait, ProcessState};
+    let Ok(pids) = ProcessInspector::list_pids() else { return false };
+    for pid in pids {
+        if pid.as_i32() == leader_pid {
             continue;
         }
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        let Some((_, rest)) = stat.rsplit_once(')') else { continue };
-        let mut fields = rest.split_whitespace();
-        let Some(state) = fields.next() else { continue };
-        if matches!(state.as_bytes().first().copied(), Some(b'Z' | b'X' | b'x')) {
+        let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+        if matches!(summary.state, ProcessState::Zombie | ProcessState::Dead) {
             continue;
         }
-        let _ppid = fields.next();
-        if let Some(pgrp) = fields.next().and_then(|s| s.parse::<i32>().ok())
-            && pgrp == leader_pid
-        {
+        if summary.pgrp.as_i32() == leader_pid {
             return true;
         }
     }
@@ -127,11 +121,15 @@ fn pgid_has_other_live_member(leader_pid: i32) -> bool {
 
 /// True if `child` has exited (without reaping it, keeping its PID/PGID pinned).
 fn leader_has_exited(leader_pid: i32, child_pidfd: Option<&OwnedFd>) -> bool {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
     if let Some(fd) = child_pidfd {
         return pidfd_exited(fd);
     }
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{leader_pid}/stat")) else { return true };
-    stat.rsplit_once(')').and_then(|(_, rest)| rest.trim_start().as_bytes().first().copied()).is_some_and(|s| matches!(s, b'Z' | b'X' | b'x'))
+    let Ok(raw) = u32::try_from(leader_pid) else { return true };
+    match ProcessInspector::summary(Pid(raw)) {
+        Ok(summary) => matches!(summary.state, ProcessState::Zombie | ProcessState::Dead),
+        Err(_) => true,
+    }
 }
 
 /// Terminate the export child's ENTIRE process group cleanly while the leader

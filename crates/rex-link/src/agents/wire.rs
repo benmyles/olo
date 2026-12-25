@@ -329,11 +329,11 @@ mod tests {
     /// nobody given another home reaches or starts the account's service.
     #[test]
     fn the_socket_and_what_is_kept_are_found_from_the_same_home() {
-        use std::os::unix::fs::MetadataExt as _;
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
         if std::env::var_os("OLO_REX_AGENTS_DIR").is_some() {
             return;
         }
-        let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
+        let uid = ProcessInspector::current_uid().as_raw();
         let server = Path::new("/run/user/1/rex/server.sock");
         let Some(own) = account_home(uid) else { return };
         let mine = Paths::of(server, &own, uid);

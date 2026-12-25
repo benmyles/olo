@@ -117,7 +117,7 @@ pub const SHORT_TURNS_LINES: &str = "# Olo: short turns on the processors (Prefe
 
 /// The kernel series Olo's BBRv3 module has passed its self-check on
 /// (kernel/bbr3/CHECKED: "7.2", "7.3").
-const BBR3_CHECKED: &str = include_str!("../../../kernel/bbr3/CHECKED");
+const BBR3_CHECKED: &str = include_str!("../../../platform/linux/kernel/bbr3/CHECKED");
 
 /// A kernel release's series ("7.2.15-300.fc45.x86_64" → "7.2").
 pub fn series(release: &str) -> String {
@@ -320,10 +320,17 @@ pub fn kept_in_boot_files(root: &Path) -> Option<String> {
     line
 }
 
-/// When the computer started, in seconds since 1970 (/proc/stat's
-/// `btime`).
+/// When the computer started, in seconds since 1970.
 fn started_at(places: &Places) -> Option<u64> {
-    read(&places.at("/proc/stat"))?.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())
+    if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return SystemTelemetry::boot_time()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs());
+    }
+    read(&places.at("proc/stat"))?.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())
 }
 
 /// The kernel's preemption.
@@ -397,7 +404,13 @@ fn built(places: &Places) -> Option<String> {
 /// None where this kernel has one way only.
 pub fn preemption(places: &Places) -> Option<Preemption> {
     let built = built(places)?;
-    let started = read(&places.at("/proc/cmdline")).and_then(|l| argument(&l, PREEMPT_KEY));
+    let cmdline = if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::kernel_cmdline().ok()
+    } else {
+        read(&places.at("proc/cmdline"))
+    };
+    let started = cmdline.and_then(|l| argument(&l, PREEMPT_KEY));
     // (Where the next start's command line is kept nowhere anyone can
     // read, it's taken to be as this start's was.)
     let (kept, kept_at) = match kept_command_line(places) {
@@ -413,10 +426,20 @@ pub fn preemption(places: &Places) -> Option<Preemption> {
     Some(Preemption { built, started, kept, switched, live, lost })
 }
 
+/// The running kernel's release string, via PAL on the live system or
+/// from the stand-in fixture tree in tests.
+fn kernel_release(places: &Places) -> Option<String> {
+    if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return SystemTelemetry::host_identity().ok().map(|h| h.os_release).filter(|s| !s.is_empty());
+    }
+    read(&places.at("proc/sys/kernel/osrelease"))
+}
+
 /// The kernel's build options for the running kernel, where they're
 /// kept beside its modules or in /boot.
 fn build_options(places: &Places) -> Option<String> {
-    let release = read(&places.at("/proc/sys/kernel/osrelease"))?;
+    let release = kernel_release(places)?;
     read(&places.at("/lib/modules").join(&release).join("config")).or_else(|| read(&places.at("/boot").join(format!("config-{release}"))))
 }
 
@@ -460,7 +483,14 @@ impl Turns {
 /// None where there is nothing to shorten: one processor (the kernel's
 /// own turn is the short one), or no processors to count.
 pub fn turns(places: &Places) -> Option<Turns> {
-    let count = processors(&read(&places.at("/sys/devices/system/cpu/online"))?);
+    let count = if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        let n = SystemTelemetry::cpu_snapshot().ok()?.cores.iter().filter(|c| c.online).count() as u32;
+        if n == 0 { return None; }
+        n
+    } else {
+        processors(&read(&places.at("sys/devices/system/cpu/online"))?)
+    };
     // (The kernel's own sum: `1 + ilog2(min(processors, 8))` times its
     // base, `SCHED_TUNABLESCALING_LOG`.)
     let built_ns = SHORT_TURN_NS * (1 + count.clamp(1, 8).ilog2() as u64);
@@ -597,9 +627,13 @@ impl DirtyWriteback {
     }
 }
 
-/// Total RAM from `/proc/meminfo` (`MemTotal: N kB`), in bytes.
+/// Total RAM in bytes.
 fn mem_total(places: &Places) -> Option<u64> {
-    let text = read(&places.at("/proc/meminfo"))?;
+    if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return Some(SystemTelemetry::memory_snapshot().ok()?.total_bytes);
+    }
+    let text = read(&places.at("proc/meminfo"))?;
     let kb: u64 = text.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse().ok())?;
     Some(kb.saturating_mul(1024))
 }
@@ -787,7 +821,7 @@ impl Bbr3 {
 /// ask): lines of "control state rtt_us sent sent_again" in
 /// `proc/net/olo-flows`.
 fn stand_in_flows(places: &Places) -> Option<Vec<crate::netdiag::Flow>> {
-    let text = read(&places.at("/proc/net/olo-flows"))?;
+    let text = read(&places.at("proc/net/olo-flows"))?;
     Some(
         text.lines()
             .filter_map(|l| {
@@ -813,7 +847,12 @@ pub fn bbr3(places: &Places) -> Option<Bbr3> {
 /// whole table of connections (4 ms of its time on a computer of 64 GB),
 /// and they change slowly.
 fn bbr3_with(places: &Places, before: Option<Option<OnIt>>) -> Option<Bbr3> {
-    let control = read(&places.at("/proc/sys/net/ipv4/tcp_congestion_control"))?;
+    let control = if !places.stand_in {
+        use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+        NetTopologyProvider::active_congestion_control().ok()??
+    } else {
+        read(&places.at("proc/sys/net/ipv4/tcp_congestion_control"))?
+    };
     let loaded = places.at("/sys/module/tcp_bbr3").is_dir();
     let kept = places.at("/etc/systemd/system/olo-bbr3.service").is_file() && std::fs::symlink_metadata(places.at("/etc/systemd/system/multi-user.target.wants/olo-bbr3.service")).is_ok();
     let said = read(&places.at("/run/olo-bbr3/status")).filter(|s| !s.is_empty());
@@ -827,7 +866,7 @@ fn bbr3_with(places: &Places, before: Option<Option<OnIt>>) -> Option<Bbr3> {
             flows.map(|f| on_it(&f, name))
         }
     };
-    let series = series(&read(&places.at("/proc/sys/kernel/osrelease")).unwrap_or_default());
+    let series = series(&kernel_release(places).unwrap_or_default());
     let checked = bbr3_checked_on(&series);
     Some(Bbr3 { control, loaded, kept, said, on_it, series, checked })
 }
@@ -864,7 +903,7 @@ pub fn graphics_memory(places: &Places) -> Option<GraphicsMemory> {
 
 /// The kernel builds Olo's module `olo_gpu_pages` was checked on, and
 /// is loaded into (kernel/gpu-pages/QUALIFIED: `olo_kmod::builds`).
-pub const GRAPHICS_PAGES_QUALIFIED: &str = include_str!("../../../kernel/gpu-pages/QUALIFIED");
+pub const GRAPHICS_PAGES_QUALIFIED: &str = include_str!("../../../platform/linux/kernel/gpu-pages/QUALIFIED");
 
 /// Whether the module is offered where it isn't in already (Olo
 /// Doctor's suggestion, the Kernel tab's switch). Not yet: what it
@@ -948,8 +987,10 @@ pub fn graphics_pages_where(places: &Places, offered: bool) -> Option<GraphicsPa
     if !here && !(offered && places.at("/sys/module/xe").is_dir()) {
         return None;
     }
-    let release = read(&places.at("/proc/sys/kernel/osrelease")).unwrap_or_default();
-    let checked = olo_kmod::builds::running(&places.at("/"), "ttm").is_some_and(|b| olo_kmod::builds::listed(GRAPHICS_PAGES_QUALIFIED, &release, &b));
+    use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+    let release = kernel_release(places).unwrap_or_default();
+    let checked = KernelModuleDiagnostics::running_build_ids(&places.at("/"), "ttm")
+        .is_some_and(|b| KernelModuleDiagnostics::is_qualified_build(GRAPHICS_PAGES_QUALIFIED, &release, &b));
     let changed = read(&parameters.join("changed")).and_then(|c| c.parse().ok());
     let said = read(&places.at("/run/olo-gpu-pages/status")).filter(|s| !s.is_empty());
     Some(GraphicsPages { loaded, offered, in_force, kept, checked, changed, said, kernel: release })
@@ -1233,8 +1274,9 @@ mod tests {
             std::fs::write(places.at(path), bytes).unwrap();
         });
         let words: Vec<&str> = line.split_whitespace().collect();
-        write("sys/kernel/notes", olo_kmod::builds::notes_for_tests(words[1]));
-        write("sys/module/ttm/notes/.note.gnu.build-id", olo_kmod::builds::notes_for_tests(words[2]));
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        write("sys/kernel/notes", KernelModuleDiagnostics::notes_for_tests(words[1]));
+        write("sys/module/ttm/notes/.note.gnu.build-id", KernelModuleDiagnostics::notes_for_tests(words[2]));
         assert!(!graphics_pages_where(&places, false).unwrap().checked, "another release");
         put(&places, "proc/sys/kernel/osrelease", &format!("{}\n", words[0]));
         assert!(graphics_pages_where(&places, false).unwrap().checked);

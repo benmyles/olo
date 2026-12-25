@@ -227,12 +227,11 @@ fn answer_prompt(master: &mut File, prompt: &str, answer: &[u8]) {
 #[test]
 fn adding_an_account_keeps_the_terminal_out_of_json_and_reattaches_before_saving() {
     for cancel in [false, true] {
-        let size = libc::winsize { ws_col: 80, ws_row: 24, ws_xpixel: 0, ws_ypixel: 0 };
-        let (master, slave) = olo_pty::open(&size).unwrap();
-        let mut master = File::from(master);
+        let size = olo_pty::PtySize { cols: 80, rows: 24, pixel_width: 0, pixel_height: 0 };
+        let (mut master, slave) = olo_pty::open(size).unwrap();
         let mut presence = None;
         let mut connections = 0;
-        let out = run(&["account", "add", "codex", "--json"], Some(File::from(slave)), |line, mut sock| {
+        let out = run(&["account", "add", "codex", "--json"], Some(slave), |line, mut sock| {
             if line.starts_with('{') {
                 return rpc(line, sock, |req| {
                     assert!(matches!(req, Request::ProviderAccounts(Ask::List { revision: REVISION })));

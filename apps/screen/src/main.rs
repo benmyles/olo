@@ -532,11 +532,13 @@ fn direct_root_unmapped_owner(path: &std::path::Path, owner: u32) -> bool {
     static UNMAPPED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     let unmapped = UNMAPPED.get_or_init(|| {
         // (`INSIDE OUTSIDE COUNT` a line: root is mapped when a range inside starts at 0.)
+        // PAL-TODO: PAL lacks user-namespace uid_map inspection (/proc/self/uid_map).
         let map = std::fs::read_to_string("/proc/self/uid_map").ok()?;
         if map.lines().any(|l| l.split_whitespace().next() == Some("0")) {
             return None;
         }
-        Some(std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(65534))
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        Some(SystemTelemetry::system_limits().ok().and_then(|l| l.overflow_uid).unwrap_or(65534))
     });
     *unmapped == Some(owner)
 }
@@ -1597,7 +1599,11 @@ fn run_command(args: &[String], at: u64) -> Option<Result<(), String>> {
                 if g.as_ref().is_some_and(|g| g.recording) {
                     break;
                 }
-                if g.is_none() && !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+                let alive = {
+                    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                    u32::try_from(pid).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p)))
+                };
+                if g.is_none() && !alive {
                     return Err("the recording didn't start (olo-screenshot's log on the screen says why)".into());
                 }
                 if std::time::Instant::now() > until {

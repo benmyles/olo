@@ -298,11 +298,11 @@ fn peer(stream: &UnixStream) -> Option<(u32, i32)> {
     (got == 0).then_some((cred.uid, cred.pid))
 }
 
-/// `pid`'s parent, from `/proc/PID/stat` (its name may hold spaces and
-/// parentheses: the fields after the last `)`).
+/// `pid`'s parent process ID.
 fn parent_of(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::summary(Pid(raw)).ok()?.parent.map(|p| p.as_i32())
 }
 
 /// Whether the process at the other end may enter the remote state: the
@@ -322,10 +322,10 @@ fn may_connect(allowed: &Allowed, stream: &UnixStream) -> bool {
     let program = match allowed {
         Allowed::Login => false,
         Allowed::Service => olo_protocol::passwords_link::sibling(pid, &[rd::PROGRAM]),
-        Allowed::Test(path) => std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| {
-            let exe = exe.to_string_lossy();
-            *exe.strip_suffix(" (deleted)").unwrap_or(&exe) == *path.to_string_lossy()
-        }),
+        Allowed::Test(path) => {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            u32::try_from(pid).ok().and_then(|p| ProcessInspector::executable(Pid(p)).ok()).is_some_and(|exe| exe.path == *path)
+        }
     };
     // (An app_server whose session has gone is init's child, as every
     // orphan is: no sibling then.)

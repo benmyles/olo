@@ -473,16 +473,17 @@ pub(crate) struct Machine {
 
 impl Machine {
     fn this() -> Self {
-        // SAFETY: getpid has no preconditions.
-        let me = unsafe { libc::getpid() };
-        let cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|line| line.lines().find_map(|l| l.strip_prefix("0::")).map(|p| p.trim().to_owned()));
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        let me_pid = ProcessInspector::current_pid();
+        let me = me_pid.as_i32();
+        let cgroup = ProcessInspector::service_group(me_pid).ok().flatten();
+        // PAL-TODO: ProcessInspector / service_group_members for listing cgroup.procs.
         let members = cgroup.as_ref().and_then(|path| std::fs::read_to_string(PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')).join("cgroup.procs")).ok());
-        let children = std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default().split_whitespace().filter_map(|c| c.parse::<i32>().ok()).collect();
-        // SAFETY: getppid has no preconditions.
-        let parent = unsafe { libc::getppid() };
+        let children = ProcessInspector::direct_children(me_pid).unwrap_or_default().into_iter().map(Pid::as_i32).collect();
+        let parent = ProcessInspector::parent_pid();
         // (Its name, not its number: in a PID namespace of its own (a container's, an older
         // build's sandbox) the first process has the number 1 too.)
-        let parent_is_systemd = std::fs::read_to_string(format!("/proc/{parent}/comm")).is_ok_and(|name| name.trim_end() == "systemd");
+        let parent_is_systemd = ProcessInspector::name(parent).is_ok_and(|name| name == "systemd");
         Self { cgroup, members, invocation_id: std::env::var_os("INVOCATION_ID").is_some_and(|v| !v.is_empty()), parent_is_systemd, me, children }
     }
 
@@ -522,12 +523,12 @@ pub(crate) enum Ended {
 
 /// Every process in session `sid` (a terminal's, by its first process).
 fn session_members(sid: i32) -> Vec<i32> {
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
-    dir.flatten()
-        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
-        .filter(|pid| {
-            std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|stat| stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(3)?.parse::<i32>().ok())) == Some(sid)
-        })
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    ProcessInspector::list_pids()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&pid| ProcessInspector::summary(pid).ok().is_some_and(|s| s.session.as_i32() == sid))
+        .map(Pid::as_i32)
         .collect()
 }
 

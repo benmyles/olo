@@ -15,10 +15,24 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use olo_kit::style;
+use olo_pal_core::{
+    fs::{MountEntry, MountKind, MountTableProvider, MountTableProviderTrait},
+    hardware::{
+        BatteryInfo, BatteryState, BlockDeviceProvider, BlockDeviceProviderTrait,
+        PowerSupplyProvider, PowerSupplyProviderTrait, SensorKind, SensorProvider,
+        SensorProviderTrait, SensorReading,
+    },
+    net::{NetTopologyProvider, NetTopologyProviderTrait},
+    process::{ProcessInspector, ProcessInspectorTrait},
+    telemetry::{
+        CpuSnapshot, CpuTimes as PalCpuTimes, HostIdentity, LoadAverage, MemorySnapshot,
+        PressureResource, PressureSnapshot, SocketProto, SystemTelemetry, SystemTelemetryTrait,
+    },
+};
 use olo_system::procs::{Before, Known, gpu_clients, processes, socket_owners, traffic};
 pub use olo_system::procs::{GpuClient, Proc, users};
 use olo_theme::Hue;
@@ -256,6 +270,7 @@ fn fan_state(state: Option<&olo_system::fans::State>) -> (String, String, String
 
 fn cooling() -> Cooling {
     let (profile, level, why, amiss) = fan_state(olo_system::fans::look(&olo_system::fans::Places::here()).as_ref());
+    // PAL-TODO: SystemTelemetry::cpu_snapshot() exposes core_throttle_count, not package_throttle_count / package_throttle_total_time_ms.
     let count = |name: &str| read(format!("/sys/devices/system/cpu/cpu0/thermal_throttle/{name}")).trim().parse().ok();
     Cooling { profile, level, why, amiss, throttled: count("package_throttle_count"), throttled_ms: count("package_throttle_total_time_ms") }
 }
@@ -409,14 +424,35 @@ pub fn tunable_description(key: &str) -> &'static str {
 }
 
 pub fn sysctl_path(name: &str) -> PathBuf {
+    // PAL-TODO: PAL lacks generic sysctl read/write API for TUNABLES.
     Path::new("/proc/sys").join(name.replace('.', "/"))
 }
 
-/// A sensor in /sys/class/hwmon.
+/// Identifies a sensor returned by `SensorProvider::read_all()`.
 struct Sensor {
-    path: PathBuf,
-    /// Multiply the raw reading by this.
-    scale: f64,
+    chip: String,
+    label: String,
+    kind: SensorKind,
+    occurrence: usize,
+}
+
+fn sensor_kind_ord(kind: SensorKind) -> u8 {
+    match kind {
+        SensorKind::TemperatureCelsius => 0,
+        SensorKind::PowerWatts => 1,
+        SensorKind::FanRpm => 2,
+        SensorKind::VoltageVolts => 3,
+        SensorKind::CurrentAmps => 4,
+    }
+}
+
+fn sort_sensors(readings: &mut [SensorReading]) {
+    readings.sort_by(|a, b| {
+        a.chip
+            .cmp(&b.chip)
+            .then_with(|| a.label.cmp(&b.label))
+            .then_with(|| sensor_kind_ord(a.kind).cmp(&sensor_kind_ord(b.kind)))
+    });
 }
 
 /// Everything the machine can report, found once at start.
@@ -426,9 +462,11 @@ struct Probe {
     /// offline is missing, and the others keep theirs.
     cpus: Vec<usize>,
     sensors: Vec<Sensor>,
-    battery: Option<PathBuf>,
-    /// Where each of those that says it says how fast it runs.
-    freq: Vec<(usize, PathBuf)>,
+    has_battery: bool,
+    /// Online processors that report a frequency.
+    freq: Vec<usize>,
+    psi_some: Vec<PressureResource>,
+    psi_full: Vec<PressureResource>,
     disks: Vec<String>,
     interfaces: Vec<String>,
     gpus: Vec<crate::gpus::Probe>,
@@ -436,15 +474,24 @@ struct Probe {
 
 /// Network interfaces worth showing: not loopback or virtual bridges.
 fn interfaces() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("/sys/class/net")
+    let mut v: Vec<String> = NetTopologyProvider::list_interfaces()
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n != "lo" && !n.starts_with("veth") && !n.starts_with("docker") && !n.starts_with("virbr"))
+        .filter(|i| !i.is_loopback && i.name != "lo" && !i.name.starts_with("veth") && !i.name.starts_with("docker") && !i.name.starts_with("virbr"))
+        .map(|i| i.name)
         .collect();
     v.sort();
     v
+}
+
+/// True for whole physical disks (not loop, RAM, zram, device-mapper or tiny namespaces).
+fn is_physical_disk(d: &olo_pal_core::hardware::BlockDeviceInfo) -> bool {
+    d.size_bytes >= (1 << 30)
+        && !d.name.starts_with("loop")
+        && !d.name.starts_with("ram")
+        && !d.name.starts_with("zram")
+        && !d.name.starts_with("dm-")
+        && !d.name.starts_with("md")
 }
 
 fn probe() -> Probe {
@@ -454,8 +501,9 @@ fn probe() -> Probe {
     let mut add = |key: &str, name: &str, unit: Unit, color: Hue, max: Option<f64>, group: Group| {
         sources.push(Source { key: key.into(), name: name.into(), unit, color, max, group });
     };
-    let mem_total = mem_kb(&read("/proc/meminfo"), "MemTotal:") as f64 * 1024.0;
-    let swap_total = mem_kb(&read("/proc/meminfo"), "SwapTotal:") as f64 * 1024.0;
+    let mem_snap = SystemTelemetry::memory_snapshot().unwrap_or_default();
+    let mem_total = mem_snap.total_bytes as f64;
+    let swap_total = mem_snap.swap_total_bytes as f64;
     add("cpu", tr("CPU usage"), Unit::Percent, Hue::Blue, Some(100.0), Group::Main);
     add("cpu-user", tr("User time"), Unit::Percent, Hue::Green, Some(100.0), Group::Main);
     add("cpu-system", tr("System time"), Unit::Percent, Hue::Red, Some(100.0), Group::Main);
@@ -474,18 +522,16 @@ fn probe() -> Probe {
     add("threads", tr("Threads"), Unit::Count, Hue::Blue, None, Group::Main);
     add("load", tr("Load average"), Unit::Load, Hue::Purple, None, Group::Main);
 
-    let cpus: Vec<usize> = cpu_lines(&read("/proc/stat")).into_keys().flatten().collect();
-    let freq: Vec<(usize, PathBuf)> = cpus.iter().map(|&n| (n, PathBuf::from(format!("/sys/devices/system/cpu/cpu{n}/cpufreq/scaling_cur_freq")))).filter(|(_, p)| p.exists()).collect();
+    let cpu_snap = SystemTelemetry::cpu_snapshot().unwrap_or_default();
+    let mut cpus: Vec<usize> = cpu_snap.cores.iter().filter(|c| c.online).map(|c| c.index as usize).collect();
+    cpus.sort_unstable();
+    let mut freq: Vec<usize> = cpu_snap.cores.iter().filter(|c| c.online && c.frequency_khz.is_some()).map(|c| c.index as usize).collect();
+    freq.sort_unstable();
     if !freq.is_empty() {
         add("cpu-freq", tr("CPU frequency"), Unit::Megahertz, Hue::Orange, None, Group::Main);
     }
-    let battery = std::fs::read_dir("/sys/class/power_supply")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| read(p.join("type")).trim() == "Battery" && p.join("capacity").exists() && read(p.join("scope")).trim() != "Device");
-    if battery.is_some() {
+    let has_battery = PowerSupplyProvider::battery().ok().flatten().is_some();
+    if has_battery {
         add("battery", tr("Battery charge"), Unit::Percent, Hue::Green, Some(100.0), Group::Main);
         add("battery-power", tr("Battery power"), Unit::Watts, Hue::Yellow, None, Group::Main);
     }
@@ -495,30 +541,38 @@ fn probe() -> Probe {
     for &n in &cpus {
         add(&format!("cpu{n}"), &format!("CPU {}", n + 1), Unit::Percent, SPREAD[n % SPREAD.len()], Some(100.0), Group::Cpus);
     }
-    for (n, _) in &freq {
+    for &n in &freq {
         add(&format!("freq{n}"), &olo_kit::tr!("CPU {} frequency", n + 1), Unit::Megahertz, SPREAD[n % SPREAD.len()], None, Group::Frequencies);
     }
-    for (res, name, hue) in [("cpu", "CPU pressure", Hue::Blue), ("memory", "Memory pressure", Hue::Red), ("io", "I/O pressure", Hue::Orange)] {
-        if Path::new("/proc/pressure").join(res).exists() {
+    let mut psi_some = Vec::new();
+    for (res, pal_res, name, hue) in [
+        ("cpu", PressureResource::Cpu, "CPU pressure", Hue::Blue),
+        ("memory", PressureResource::Memory, "Memory pressure", Hue::Red),
+        ("io", PressureResource::Io, "I/O pressure", Hue::Orange),
+    ] {
+        if matches!(SystemTelemetry::pressure(pal_res), Ok(Some(_))) {
             add(&format!("psi-{res}"), tr(name), Unit::Percent, hue, Some(100.0), Group::Pressure);
+            psi_some.push(pal_res);
         }
     }
-    for (res, name, hue) in [("memory", "Memory stalled (all)", Hue::Purple), ("io", "I/O stalled (all)", Hue::Brown)] {
-        if Path::new("/proc/pressure").join(res).exists() {
+    let mut psi_full = Vec::new();
+    for (res, pal_res, name, hue) in [
+        ("memory", PressureResource::Memory, "Memory stalled (all)", Hue::Purple),
+        ("io", PressureResource::Io, "I/O stalled (all)", Hue::Brown),
+    ] {
+        if matches!(SystemTelemetry::pressure(pal_res), Ok(Some(_))) {
             add(&format!("psi-{res}-full"), tr(name), Unit::Percent, hue, Some(100.0), Group::Pressure);
+            psi_full.push(pal_res);
         }
     }
 
     // Whole physical disks (not partitions, loop or RAM devices; zram is
     // in Memory).
-    let mut disks: Vec<String> = std::fs::read_dir("/sys/block")
+    let mut disks: Vec<String> = BlockDeviceProvider::list_block_devices()
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().join("device").exists())
-        // Not a controller's own tiny namespaces (Apple's SSD has two).
-        .filter(|e| num(&read(e.path().join("size"))) * 512 >= 1 << 30)
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(is_physical_disk)
+        .map(|d| d.name)
         .collect();
     disks.sort();
     for (i, d) in disks.iter().enumerate() {
@@ -571,41 +625,40 @@ fn probe() -> Probe {
     }
 
     let mut sensors = Vec::new();
-    let mut hwmons: Vec<PathBuf> = std::fs::read_dir(olo_system::fans::Places::here().hwmon()).into_iter().flatten().flatten().map(|e| e.path()).collect();
-    hwmons.sort_by_key(|h| h.file_name().and_then(|n| n.to_str()?.strip_prefix("hwmon")?.parse::<u32>().ok()).unwrap_or(u32::MAX));
+    let mut raw_sensors = SensorProvider::read_all().unwrap_or_default();
+    sort_sensors(&mut raw_sensors);
     let mut seen: HashMap<String, usize> = HashMap::new();
-    for h in hwmons {
-        let chip = read(h.join("name")).trim().to_owned();
-        let mut inputs: Vec<PathBuf> =
-            std::fs::read_dir(&h).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_input"))).collect();
-        inputs.sort();
-        for input in inputs {
-            let file = input.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let stem = file.trim_end_matches("_input");
-            let (unit, scale) = if stem.starts_with("temp") {
-                (Unit::Celsius, 0.001)
-            } else if stem.starts_with("power") {
-                (Unit::Watts, 0.000_001)
-            } else if stem.starts_with("fan") {
-                (Unit::Rpm, 1.0)
-            } else {
-                continue;
-            };
-            let label = read(h.join(format!("{stem}_label"))).trim().to_owned();
-            let mut name = sensor_name(&chip, stem, &label);
-            // Several chips of a kind (speaker amps) report the same names.
-            let n = seen.entry(name.clone()).or_default();
-            *n += 1;
-            if *n > 1 {
-                name = format!("{name} {n}");
-            }
-            let key = format!("hwmon:{chip}:{}:{stem}", h.file_name().unwrap_or_default().to_string_lossy());
-            let color = SPREAD[sensors.len() % SPREAD.len()];
-            sources.push(Source { key, name, unit, color, max: None, group: Group::Sensors });
-            sensors.push(Sensor { path: input, scale });
+    let mut occ: HashMap<(String, String, SensorKind), usize> = HashMap::new();
+    for r in raw_sensors {
+        let (unit, kind_prefix) = match r.kind {
+            SensorKind::TemperatureCelsius => (Unit::Celsius, "temp"),
+            SensorKind::PowerWatts => (Unit::Watts, "power"),
+            SensorKind::FanRpm => (Unit::Rpm, "fan"),
+            _ => continue,
+        };
+        let is_raw_stem = r.label.starts_with(kind_prefix)
+            && !r.label[kind_prefix.len()..].is_empty()
+            && r.label[kind_prefix.len()..].chars().all(|c| c.is_ascii_digit());
+        let (stem, label) = if is_raw_stem { (r.label.as_str(), "") } else { (kind_prefix, r.label.as_str()) };
+        let mut name = sensor_name(&r.chip, stem, label);
+        // Several chips of a kind (speaker amps) report the same names.
+        let n = seen.entry(name.clone()).or_default();
+        *n += 1;
+        if *n > 1 {
+            name = format!("{name} {n}");
         }
+        let occurrence = {
+            let entry = occ.entry((r.chip.clone(), r.label.clone(), r.kind)).or_insert(0);
+            let cur = *entry;
+            *entry += 1;
+            cur
+        };
+        let key = format!("hwmon:{}:{}:{kind_prefix}:{occurrence}", r.chip, r.label);
+        let color = SPREAD[sensors.len() % SPREAD.len()];
+        sources.push(Source { key, name, unit, color, max: None, group: Group::Sensors });
+        sensors.push(Sensor { chip: r.chip, label: r.label, kind: r.kind, occurrence });
     }
-    Probe { sources, cpus, sensors, battery, freq, disks, interfaces: ifaces, gpus }
+    Probe { sources, cpus, sensors, has_battery, freq, psi_some, psi_full, disks, interfaces: ifaces, gpus }
 }
 
 /// A sensor's name for people: the driver's label, or what the chip is.
@@ -627,10 +680,6 @@ fn sensor_name(chip: &str, stem: &str, label: &str) -> String {
     }
 }
 
-fn mem_kb(meminfo: &str, key: &str) -> u64 {
-    meminfo.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.split_whitespace().next()).map_or(0, num)
-}
-
 /// Counters that become rates.
 #[derive(Default, Clone)]
 struct Counters {
@@ -642,7 +691,7 @@ struct Counters {
     faults: u64,
     switches: u64,
     interrupts: u64,
-    /// Per disk: sectors read, written, ms busy, requests, ms waiting.
+    /// Per disk: bytes read, bytes written, ms busy, requests, ms waiting.
     disks: HashMap<String, [u64; 5]>,
     /// Per interface: bytes in, out.
     ifaces: HashMap<String, (u64, u64)>,
@@ -664,7 +713,7 @@ struct Counters {
     idle: Vec<u64>,
 }
 
-/// A CPU line of /proc/stat: busy, total, and the kinds of time.
+/// CPU time breakdown: busy, total, and the kinds of time.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct CpuTimes {
     busy: u64,
@@ -677,6 +726,25 @@ struct CpuTimes {
 /// Each processor's line by its number, and by None that of them all.
 type CpuLines = BTreeMap<Option<usize>, CpuTimes>;
 
+fn cpu_lines_from_snapshot(snap: &CpuSnapshot) -> CpuLines {
+    let conv = |t: &PalCpuTimes| CpuTimes {
+        busy: t.busy_ns(),
+        total: t.total_ns(),
+        user: t.user_ns.saturating_add(t.nice_ns),
+        system: t.system_ns.saturating_add(t.irq_ns).saturating_add(t.softirq_ns),
+        iowait: t.iowait_ns,
+    };
+    let mut lines = CpuLines::new();
+    lines.insert(None, conv(&snap.total));
+    for core in &snap.cores {
+        if core.online {
+            lines.insert(Some(core.index as usize), conv(&core.times));
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
 fn cpu_lines(stat: &str) -> CpuLines {
     stat.lines()
         .filter_map(|l| {
@@ -699,7 +767,47 @@ fn cpu_share(now: &CpuLines, before: Option<&CpuLines>, which: Option<usize>, ki
     if all == 0 { 0.0 } else { kind(now).saturating_sub(kind(before)) as f64 / all as f64 * 100.0 }
 }
 
-/// `\040`-style escapes in /proc/self/mounts.
+/// File systems on devices and the network (not the kernel's own: proc,
+/// sysfs, cgroups, tmpfs), one a device (Fedora mounts one btrfs at / and
+/// /home: it is listed once, at both).
+fn volumes_from_mounts(mounts: &[MountEntry]) -> Vec<Volume> {
+    let mut out: Vec<Volume> = Vec::new();
+    for m in mounts {
+        let mount = m.mount_point.to_string_lossy().into_owned();
+        let remote = matches!(m.kind, MountKind::Remote | MountKind::Fuse);
+        if !m.source.starts_with("/dev/") && !remote {
+            continue;
+        }
+        if m.source.starts_with("/dev/loop") || mount.starts_with("/var/lib/snapd") {
+            continue;
+        }
+        if let Some(v) = out.iter_mut().find(|v| v.device == m.source) {
+            if !v.mount.split(", ").any(|existing| existing == mount) {
+                v.mount = format!("{}, {mount}", v.mount);
+            }
+            continue;
+        }
+        let (size, free) = if remote {
+            (None, None)
+        } else {
+            MountTableProvider::space_info(&m.mount_point)
+                .ok()
+                .map_or((None, None), |info| (Some(info.total_bytes), Some(info.available_bytes)))
+        };
+        out.push(Volume {
+            mount,
+            device: m.source.clone(),
+            kind: m.fs_type.clone(),
+            size,
+            free,
+            read_only: m.read_only,
+        });
+    }
+    out
+}
+
+/// `\040`-style escapes in mount tables.
+#[cfg(test)]
 fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -716,45 +824,35 @@ fn unescape(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// File systems on devices and the network (not the kernel's own: proc,
-/// sysfs, cgroups, tmpfs), one a device (Fedora mounts one btrfs at / and
-/// /home: it is listed once, at both).
+#[cfg(test)]
 fn volumes(mounts: &str) -> Vec<Volume> {
     let network = ["nfs", "nfs4", "cifs", "smb3", "sshfs", "9p", "ceph", "glusterfs", "davfs"];
-    let mut out: Vec<Volume> = Vec::new();
-    for l in mounts.lines() {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() < 4 {
-            continue;
-        }
-        let (device, mount, kind) = (unescape(f[0]), unescape(f[1]), f[2]);
-        let remote = network.contains(&kind) || kind.starts_with("fuse");
-        if !device.starts_with("/dev/") && !remote {
-            continue;
-        }
-        if device.starts_with("/dev/loop") || mount.starts_with("/var/lib/snapd") {
-            continue;
-        }
-        if let Some(v) = out.iter_mut().find(|v| v.device == device) {
-            v.mount = format!("{}, {mount}", v.mount);
-            continue;
-        }
-        let (size, free) = if remote { (None, None) } else { statvfs(&mount).map_or((None, None), |(s, f)| (Some(s), Some(f))) };
-        out.push(Volume { mount, device, kind: kind.into(), size, free, read_only: f[3].split(',').any(|o| o == "ro") });
-    }
-    out
-}
-
-/// A file system's size and what is free of it for users.
-fn statvfs(path: &str) -> Option<(u64, u64)> {
-    let c = std::ffi::CString::new(path).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: a NUL-terminated path and a statvfs to fill.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let frag = st.f_frsize as u64;
-    Some((st.f_blocks as u64 * frag, st.f_bavail as u64 * frag))
+    let entries: Vec<MountEntry> = mounts
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 4 {
+                return None;
+            }
+            let (source, mount, fs_type) = (unescape(f[0]), unescape(f[1]), f[2].to_owned());
+            let kind = if fs_type.starts_with("fuse") {
+                MountKind::Fuse
+            } else if network.contains(&fs_type.as_str()) {
+                MountKind::Remote
+            } else {
+                MountKind::Local
+            };
+            Some(MountEntry {
+                mount_point: PathBuf::from(mount),
+                source,
+                fs_type,
+                kind,
+                read_only: f[3].split(',').any(|o| o == "ro"),
+                device_id: None,
+            })
+        })
+        .collect();
+    volumes_from_mounts(&entries)
 }
 
 /// "1.2.3.4:80" from /proc/net's hex for v4 or v6.
@@ -838,93 +936,80 @@ fn connections_of(sockets: &[crate::netdiag::Socket], owner: &HashMap<u64, i32>,
         .collect()
 }
 
-/// Each interface's counters: from netlink, else /proc/net/dev.
+fn pal_tcp_state(state: &str) -> &'static str {
+    match state {
+        "ESTABLISHED" => "Established",
+        "SYN_SENT" => "SYN sent",
+        "SYN_RECV" => "SYN received",
+        "FIN_WAIT1" => "FIN wait 1",
+        "FIN_WAIT2" => "FIN wait 2",
+        "TIME_WAIT" => "Time wait",
+        "CLOSE" => "Closed",
+        "CLOSE_WAIT" => "Close wait",
+        "LAST_ACK" => "Last ACK",
+        "LISTEN" => "Listening",
+        "CLOSING" => "Closing",
+        _ => "",
+    }
+}
+
+fn format_socket_addr(addr: std::net::SocketAddr) -> String {
+    match addr {
+        std::net::SocketAddr::V4(v4) => v4.to_string(),
+        std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => format!("{v4}:{}", v6.port()),
+            None => v6.to_string(),
+        },
+    }
+}
+
+/// Each interface's counters: from netlink, else PAL `net_dev_counters`.
 fn links() -> Vec<crate::netdiag::Link> {
     if let Ok(l) = crate::netdiag::interfaces() {
         return l;
     }
-    read("/proc/net/dev")
-        .lines()
-        .skip(2)
-        .filter_map(|l| {
-            let (iface, rest) = l.split_once(':')?;
-            let f: Vec<u64> = rest.split_whitespace().map(num).collect();
-            let g = |i: usize| f.get(i).copied().unwrap_or(0);
-            Some(crate::netdiag::Link { name: iface.trim().to_owned(), received: g(0), sent: g(8), errors: g(2) + g(10), drops: g(3) + g(11) })
+    SystemTelemetry::net_dev_counters()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| crate::netdiag::Link {
+            name: d.interface,
+            received: d.rx_bytes,
+            sent: d.tx_bytes,
+            errors: d.rx_errors.saturating_add(d.tx_errors),
+            drops: d.rx_drops.saturating_add(d.tx_drops),
         })
         .collect()
 }
 
-/// Every connection read from /proc/net, if netlink can't be had.
+/// Every connection via PAL `open_sockets`, if netlink can't be had.
 fn connections(procs: &[Proc]) -> Vec<Connection> {
     let (owner, _) = socket_owners(procs);
     let names: HashMap<i32, &str> = procs.iter().map(|p| (p.pid, p.name.as_str())).collect();
-    let mut out = Vec::new();
-    for (file, proto) in [("tcp", "TCP"), ("tcp6", "TCP"), ("udp", "UDP"), ("udp6", "UDP")] {
-        for l in read(format!("/proc/net/{file}")).lines().skip(1) {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if f.len() < 10 {
-                continue;
-            }
-            let inode: u64 = f[9].parse().unwrap_or(0);
-            let pid = owner.get(&inode).copied();
-            let state = if proto == "UDP" { if f[3] == "07" { "" } else { "Connected" } } else { tcp_state(f[3]) };
-            out.push(Connection {
-                proto: proto.into(),
-                local: socket_address(f[1]),
-                remote: socket_address(f[2]),
+    SystemTelemetry::open_sockets()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| {
+            let is_udp = matches!(s.proto, SocketProto::Udp4 | SocketProto::Udp6);
+            let pid = s.owner_pid.map(|p| p.as_i32()).or_else(|| owner.get(&s.socket_id).copied());
+            let state = if is_udp {
+                if s.state == "CLOSE" { "" } else { "Connected" }
+            } else {
+                pal_tcp_state(&s.state)
+            };
+            Connection {
+                proto: if is_udp { "UDP" } else { "TCP" }.into(),
+                local: format_socket_addr(s.local),
+                remote: format_socket_addr(s.remote),
                 state: state.into(),
                 pid,
                 process: pid.and_then(|p| names.get(&p).map(|n| (*n).to_owned())).unwrap_or_default(),
-            });
-        }
-    }
-    out
-}
-
-/// Each interface's addresses (getifaddrs).
-fn addresses() -> HashMap<String, Vec<String>> {
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: getifaddrs fills `head` with a list we free below.
-    if unsafe { libc::getifaddrs(&mut head) } != 0 {
-        return out;
-    }
-    let mut cur = head;
-    while !cur.is_null() {
-        // SAFETY: `cur` is a node of the list getifaddrs gave.
-        let ifa = unsafe { &*cur };
-        cur = ifa.ifa_next;
-        if ifa.ifa_addr.is_null() || ifa.ifa_name.is_null() {
-            continue;
-        }
-        // SAFETY: a NUL-terminated name from the kernel.
-        let name = unsafe { std::ffi::CStr::from_ptr(ifa.ifa_name) }.to_string_lossy().into_owned();
-        // SAFETY: the address's family says which struct it is.
-        let family = unsafe { (*ifa.ifa_addr).sa_family } as i32;
-        let text = match family {
-            libc::AF_INET => {
-                // SAFETY: an AF_INET address is a sockaddr_in.
-                let a = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in) };
-                Some(std::net::Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)).to_string())
             }
-            libc::AF_INET6 => {
-                // SAFETY: an AF_INET6 address is a sockaddr_in6.
-                let a = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in6) };
-                Some(std::net::Ipv6Addr::from(a.sin6_addr.s6_addr).to_string())
-            }
-            _ => None,
-        };
-        if let Some(t) = text {
-            out.entry(name).or_default().push(t);
-        }
-    }
-    // SAFETY: the list getifaddrs made.
-    unsafe { libc::freeifaddrs(head) };
-    out
+        })
+        .collect()
 }
 
 /// "some avg10=0.02 avg60=… total=…" lines of a pressure file.
+#[cfg(test)]
 fn pressure(text: &str) -> (Option<[f64; 3]>, Option<[f64; 3]>) {
     let line = |kind: &str| {
         let l = text.lines().find(|l| l.starts_with(kind))?;
@@ -935,6 +1020,7 @@ fn pressure(text: &str) -> (Option<[f64; 3]>, Option<[f64; 3]>) {
 }
 
 fn policies() -> Vec<Policy> {
+    // PAL-TODO: CpuSnapshot lacks cpufreq policy clusters (policy id, related_cpus, available_governors).
     let mut v: Vec<Policy> = std::fs::read_dir("/sys/devices/system/cpu/cpufreq")
         .into_iter()
         .flatten()
@@ -965,14 +1051,14 @@ pub fn apple_chip(model: &str) -> Option<String> {
     words.into_iter().find(|w| w.len() >= 2 && w.starts_with('M') && w[1..].chars().next().is_some_and(|c| c.is_ascii_digit())).map(str::to_owned)
 }
 
-/// The CPU's name: /proc/cpuinfo's model name, else (Apple's) the chip
+/// The CPU's name: PAL `CpuSnapshot::model_name`, else (Apple's) the chip
 /// and its kinds of core, from the device tree ("Apple M2 Max: 4
 /// Blizzard and 8 Avalanche cores").
-fn cpu_model() -> String {
-    let info = read("/proc/cpuinfo");
-    if let Some(m) = info.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.trim().to_owned())) {
-        return m;
+fn cpu_model(pal_model: Option<&str>, model: &str) -> String {
+    if let Some(m) = pal_model.filter(|m| !m.is_empty()) {
+        return m.to_owned();
     }
+    // PAL-TODO: CpuSnapshot::model_name does not yet parse Apple Silicon devicetree CPU core kinds.
     let mut kinds: Vec<(String, usize)> = Vec::new();
     let mut nodes: Vec<PathBuf> =
         std::fs::read_dir("/sys/firmware/devicetree/base/cpus").into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("cpu@")).map(|e| e.path()).collect();
@@ -991,44 +1077,102 @@ fn cpu_model() -> String {
         }
     }
     let cores = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(" and ");
-    match apple_chip(&machine_model()) {
+    match apple_chip(model) {
         Some(chip) if !cores.is_empty() => format!("Apple {chip}: {cores} cores"),
         Some(chip) => format!("Apple {chip}"),
         None => cores,
     }
 }
 
-/// The machine's name, as the device tree or DMI says.
-fn machine_model() -> String {
-    let dt = read("/sys/firmware/devicetree/base/model").trim_end_matches('\0').trim().to_owned();
-    if !dt.is_empty() {
-        return dt;
+/// The machine's name, from PAL `HostIdentity`.
+fn machine_model(host: &HostIdentity) -> String {
+    [host.machine_vendor.as_deref(), host.machine_model.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn battery_from_pal(info: &BatteryInfo) -> Battery {
+    let status = match info.state {
+        BatteryState::Charging => "Charging",
+        BatteryState::Discharging => "Discharging",
+        BatteryState::Full => "Full",
+        BatteryState::NotCharging => "Not charging",
+        BatteryState::Unknown => "Unknown",
     }
-    let vendor = read("/sys/class/dmi/id/sys_vendor").trim().to_owned();
-    let product = read("/sys/class/dmi/id/product_name").trim().to_owned();
-    [vendor, product].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+    .to_owned();
+    Battery {
+        status,
+        capacity: info.percent as f64,
+        health: info.health_percent.map(|h| format!("{h}%")).unwrap_or_default(),
+        cycles: info.cycle_count.unwrap_or(0) as u64,
+        energy: f64::from(info.energy_wh.unwrap_or(0.0)),
+        full: f64::from(info.full_wh.unwrap_or(0.0)),
+        design: f64::from(info.design_wh.unwrap_or(0.0)),
+        watts: f64::from(info.power_watts.unwrap_or(0.0)),
+        volts: f64::from(info.voltage_v.unwrap_or(0.0)),
+        model: info.model_name.clone().unwrap_or_default(),
+    }
+}
+
+fn memory_counters_fallback(mem: &MemorySnapshot) -> Vec<(String, u64)> {
+    vec![
+        ("MemTotal".into(), mem.total_bytes),
+        ("MemFree".into(), mem.free_bytes),
+        ("MemAvailable".into(), mem.available_bytes),
+        ("Buffers".into(), mem.buffers_bytes),
+        ("Cached".into(), mem.cached_bytes),
+        ("SwapCached".into(), mem.swap_cached_bytes),
+        ("Active".into(), mem.active_bytes),
+        ("Inactive".into(), mem.inactive_bytes),
+        ("SwapTotal".into(), mem.swap_total_bytes),
+        ("SwapFree".into(), mem.swap_free_bytes),
+        ("Dirty".into(), mem.dirty_bytes),
+        ("Shmem".into(), mem.shmem_bytes),
+        ("SReclaimable".into(), mem.slab_reclaimable_bytes),
+        ("SUnreclaim".into(), mem.slab_unreclaimable_bytes),
+    ]
 }
 
 /// What isn't a series, read now.
-fn system(probe: &Probe, mi: &str, static_disks: &[Disk], disk_rates: &HashMap<String, (f64, f64)>, links: &[crate::netdiag::Link]) -> System {
+#[allow(clippy::too_many_arguments)]
+fn system(
+    probe: &Probe,
+    cpu_snap: &CpuSnapshot,
+    mem_snap: &MemorySnapshot,
+    la: LoadAverage,
+    psi: &[(PressureResource, PressureSnapshot)],
+    battery_info: Option<&BatteryInfo>,
+    mi: &str,
+    static_disks: &[Disk],
+    disk_rates: &HashMap<String, (f64, f64)>,
+    links: &[crate::netdiag::Link],
+) -> System {
+    let host_id = SystemTelemetry::host_identity().unwrap_or_default();
+    let model = machine_model(&host_id);
+    let uptime = SystemTelemetry::uptime().map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let now_unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+    let boot = SystemTelemetry::boot_time()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or_else(|| (now_unix - uptime).max(0.0).round() as u64, |d| d.as_secs());
     let mut s = System {
         // SAFETY: geteuid has no preconditions.
         privileged: unsafe { libc::geteuid() } == 0,
-        host: read("/proc/sys/kernel/hostname").trim().into(),
-        kernel: read("/proc/sys/kernel/osrelease").trim().into(),
-        model: machine_model(),
-        uptime: read("/proc/uptime").split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
-        boot: read("/proc/stat").lines().find_map(|l| l.strip_prefix("btime ")).map_or(0, num),
+        host: host_id.hostname,
+        kernel: host_id.os_release,
+        model: model.clone(),
+        uptime,
+        boot,
+        load: [la.one, la.five, la.fifteen],
         cores: probe.cpus.len(),
         ..Default::default()
     };
-    let load: Vec<f64> = read("/proc/loadavg").split_whitespace().take(3).filter_map(|v| v.parse().ok()).collect();
-    if load.len() == 3 {
-        s.load = [load[0], load[1], load[2]];
-    }
     s.policies = policies();
-    s.cpu_model = cpu_model();
-    s.memory = mi
+    s.cpu_model = cpu_model(cpu_snap.model_name.as_deref(), &model);
+    let raw_mem: Vec<(String, u64)> = mi
         .lines()
         .filter_map(|l| {
             let (k, v) = l.split_once(':')?;
@@ -1036,30 +1180,29 @@ fn system(probe: &Probe, mi: &str, static_disks: &[Disk], disk_rates: &HashMap<S
             Some((k.trim().to_owned(), if v.contains("kB") { kb * 1024 } else { kb }))
         })
         .collect();
-    for e in std::fs::read_dir("/sys/block").into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("zram") {
-            continue;
-        }
-        let mm: Vec<u64> = read(e.path().join("mm_stat")).split_whitespace().map(num).collect();
-        let algorithm = read(e.path().join("comp_algorithm")).split_whitespace().find(|a| a.starts_with('[')).map(|a| a.trim_matches(['[', ']']).to_owned()).unwrap_or_default();
-        s.zram.push(Zram {
-            name,
-            algorithm,
-            original: mm.first().copied().unwrap_or(0),
-            compressed: mm.get(1).copied().unwrap_or(0),
-            used: mm.get(2).copied().unwrap_or(0),
-            disk_size: num(&read(e.path().join("disksize"))),
-        });
-    }
-    for res in ["cpu", "memory", "io", "irq"] {
-        let text = read(format!("/proc/pressure/{res}"));
-        if text.is_empty() {
-            continue;
-        }
-        let (some, full) = pressure(&text);
+    s.memory = if raw_mem.is_empty() { memory_counters_fallback(mem_snap) } else { raw_mem };
+    s.zram = mem_snap
+        .zram
+        .iter()
+        .map(|z| Zram {
+            name: z.name.clone(),
+            algorithm: z.algorithm.clone(),
+            original: z.original_bytes,
+            compressed: z.compressed_bytes,
+            used: z.mem_used_bytes,
+            disk_size: z.disk_size_bytes,
+        })
+        .collect();
+    for (res, snap) in psi {
+        let name = match res {
+            PressureResource::Cpu => "cpu",
+            PressureResource::Memory => "memory",
+            PressureResource::Io => "io",
+            PressureResource::Irq => "irq",
+        };
         // (The CPU's "full" line is all zero by definition.)
-        s.pressure.push(Pressure { resource: res.into(), some: some.unwrap_or_default(), full: if res == "cpu" { None } else { full } });
+        let full = if *res == PressureResource::Cpu { None } else { snap.full.map(|f| [f.avg10, f.avg60, f.avg300]) };
+        s.pressure.push(Pressure { resource: name.into(), some: [snap.some.avg10, snap.some.avg60, snap.some.avg300], full });
     }
     s.disks = static_disks
         .iter()
@@ -1068,36 +1211,28 @@ fn system(probe: &Probe, mi: &str, static_disks: &[Disk], disk_rates: &HashMap<S
             Disk { iops, latency_ms, ..d.clone() }
         })
         .collect();
-    let addrs = addresses();
+    let pal_ifaces: HashMap<String, _> = NetTopologyProvider::list_interfaces()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| (i.name.clone(), i))
+        .collect();
     for n in &probe.interfaces {
-        let d = Path::new("/sys/class/net").join(n);
+        let info = pal_ifaces.get(n);
         let l = links.iter().find(|l| l.name == *n).cloned().unwrap_or_default();
         s.interfaces.push(Interface {
             name: n.clone(),
-            up: read(d.join("operstate")).trim() == "up",
-            mac: read(d.join("address")).trim().into(),
-            mtu: num(&read(d.join("mtu"))),
-            addresses: addrs.get(n).cloned().unwrap_or_default(),
+            up: info.is_some_and(|i| i.is_up && i.carrier != Some(false)),
+            mac: info.and_then(|i| i.mac_address.clone()).unwrap_or_default(),
+            mtu: info.and_then(|i| i.mtu).map_or(0, u64::from),
+            addresses: info.map(|i| i.addresses.iter().map(ToString::to_string).collect()).unwrap_or_default(),
             received: l.received,
             sent: l.sent,
             errors: l.errors,
             drops: l.drops,
         });
     }
-    if let Some(b) = &probe.battery {
-        let f = |k: &str| num(&read(b.join(k))) as f64;
-        s.battery = Some(Battery {
-            status: read(b.join("status")).trim().into(),
-            capacity: f("capacity"),
-            health: read(b.join("health")).trim().into(),
-            cycles: f("cycle_count") as u64,
-            energy: f("energy_now") / 1e6,
-            full: f("energy_full") / 1e6,
-            design: f("energy_full_design") / 1e6,
-            watts: f("power_now") / 1e6,
-            volts: f("voltage_now") / 1e6,
-            model: read(b.join("model_name")).trim().into(),
-        });
+    if let Some(info) = battery_info {
+        s.battery = Some(battery_from_pal(info));
     }
     for g in &probe.gpus {
         use crate::gpus::Kind;
@@ -1127,14 +1262,15 @@ fn system(probe: &Probe, mi: &str, static_disks: &[Disk], disk_rates: &HashMap<S
     }
     s.cooling = cooling();
     s.tunables = TUNABLES.iter().map(|(k, _)| ((*k).to_owned(), read(sysctl_path(k)).trim().to_owned())).filter(|(_, v)| !v.is_empty()).collect();
-    let nr: Vec<u64> = read("/proc/sys/fs/file-nr").split_whitespace().map(num).collect();
-    s.open_files = (nr.first().copied().unwrap_or(0), nr.get(2).copied().unwrap_or(0));
+    let lim = SystemTelemetry::system_limits().unwrap_or_default();
+    s.open_files = (lim.open_files_allocated.unwrap_or(0), lim.open_files_max.unwrap_or(0));
     s
 }
 
 /// The idle states the first processor has: (index, name, what it is, wake
 /// latency µs).
 fn idle_states(cpus: &[usize]) -> Vec<(usize, String, String, u64)> {
+    // PAL-TODO: SystemTelemetry lacks cpuidle states and residency times.
     let Some(first) = cpus.first() else { return Vec::new() };
     (0..16)
         .map(|i| (i, PathBuf::from(format!("/sys/devices/system/cpu/cpu{first}/cpuidle/state{i}"))))
@@ -1150,18 +1286,23 @@ fn idle_time(cpus: &[usize], i: usize) -> u64 {
 
 /// The disks' fixed facts (model, size, kind).
 fn disk_facts(disks: &[String]) -> Vec<Disk> {
+    let by_name: HashMap<String, _> = BlockDeviceProvider::list_block_devices()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| (d.name.clone(), d))
+        .collect();
     disks
         .iter()
-        .map(|d| {
-            let b = Path::new("/sys/block").join(d);
-            Disk {
+        .map(|d| match by_name.get(d) {
+            Some(info) => Disk {
                 name: d.clone(),
-                model: read(b.join("device/model")).trim().into(),
-                size: num(&read(b.join("size"))) * 512,
-                rotational: read(b.join("queue/rotational")).trim() == "1",
-                removable: read(b.join("removable")).trim() == "1",
+                model: info.model.clone().unwrap_or_default(),
+                size: info.size_bytes,
+                rotational: info.rotational,
+                removable: info.removable,
                 ..Default::default()
-            }
+            },
+            None => Disk { name: d.clone(), ..Default::default() },
         })
         .collect()
 }
@@ -1205,8 +1346,8 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                     _ => f64::NAN,
                 };
 
-                let stat = read("/proc/stat");
-                c.cpu = cpu_lines(&stat);
+                let cpu_snap = SystemTelemetry::cpu_snapshot().unwrap_or_default();
+                c.cpu = cpu_lines_from_snapshot(&cpu_snap);
                 let lines = c.cpu.clone();
                 let share = |which: Option<usize>, kind: fn(&CpuTimes) -> u64| cpu_share(&lines, p.map(|p| &p.cpu), which, kind);
                 values.push(share(None, |t| t.busy));
@@ -1214,12 +1355,17 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 values.push(share(None, |t| t.system));
                 values.push(share(None, |t| t.iowait));
 
+                let mem_snap = SystemTelemetry::memory_snapshot().unwrap_or_default();
+                // PAL-TODO: MemorySnapshot covers structured fields, not the full raw /proc/meminfo counter table ("Every Counter" card).
                 let mi = read("/proc/meminfo");
-                let kb = |k| mem_kb(&mi, k) as f64 * 1024.0;
-                let cached = kb("Cached:") + kb("Buffers:") + kb("SReclaimable:") - kb("Shmem:").min(kb("Cached:"));
-                values.push(kb("MemTotal:") - kb("MemAvailable:"));
-                values.push(cached.max(0.0));
-                values.push(kb("SwapTotal:") - kb("SwapFree:"));
+                let cached = mem_snap
+                    .cached_bytes
+                    .saturating_add(mem_snap.buffers_bytes)
+                    .saturating_add(mem_snap.slab_reclaimable_bytes)
+                    .saturating_sub(mem_snap.shmem_bytes.min(mem_snap.cached_bytes));
+                values.push(mem_snap.total_bytes.saturating_sub(mem_snap.available_bytes) as f64);
+                values.push(cached as f64);
+                values.push(mem_snap.swap_total_bytes.saturating_sub(mem_snap.swap_free_bytes) as f64);
 
                 let links = links();
                 for l in links.iter().filter(|l| l.name != "lo") {
@@ -1230,23 +1376,30 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 values.push(rate(c.rx, p.map(|p| p.rx)));
                 values.push(rate(c.tx, p.map(|p| p.tx)));
 
-                for l in read("/proc/diskstats").lines() {
-                    let f: Vec<&str> = l.split_whitespace().collect();
-                    if f.len() > 13 && probe.disks.iter().any(|d| d == f[2]) {
-                        c.read += num(f[5]) * 512;
-                        c.written += num(f[9]) * 512;
-                        // Sectors read and written, ms busy, requests, ms they waited.
-                        c.disks.insert(f[2].to_owned(), [num(f[5]), num(f[9]), num(f[12]), num(f[3]) + num(f[7]), num(f[6]) + num(f[10])]);
+                for d in SystemTelemetry::disk_io_counters().unwrap_or_default() {
+                    if probe.disks.iter().any(|name| name == &d.device) {
+                        c.read = c.read.saturating_add(d.read_bytes);
+                        c.written = c.written.saturating_add(d.write_bytes);
+                        c.disks.insert(
+                            d.device,
+                            [
+                                d.read_bytes,
+                                d.write_bytes,
+                                d.io_time_ms,
+                                d.reads_completed.saturating_add(d.writes_completed),
+                                d.read_time_ms.saturating_add(d.write_time_ms),
+                            ],
+                        );
                     }
                 }
                 values.push(rate(c.read, p.map(|p| p.read)));
                 values.push(rate(c.written, p.map(|p| p.written)));
 
-                c.faults = read("/proc/vmstat").lines().find_map(|l| l.strip_prefix("pgfault ")).map_or(0, num);
+                c.faults = mem_snap.page_faults_total.unwrap_or(0);
                 values.push(rate(c.faults, p.map(|p| p.faults)));
-                c.switches = stat.lines().find_map(|l| l.strip_prefix("ctxt ")).map_or(0, num);
+                c.switches = cpu_snap.context_switches.unwrap_or(0);
                 values.push(rate(c.switches, p.map(|p| p.switches)));
-                c.interrupts = stat.lines().find_map(|l| l.strip_prefix("intr ")).and_then(|r| r.split_whitespace().next()).map_or(0, num);
+                c.interrupts = cpu_snap.interrupts.unwrap_or(0);
                 values.push(rate(c.interrupts, p.map(|p| p.interrupts)));
 
                 let mut processes = if control.want_processes.load(Ordering::Relaxed) {
@@ -1259,49 +1412,56 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 } else {
                     None
                 };
-                // (How many: the list's, where it's read; /proc read
-                // twice was 1.8 ms of a sample's 27.)
                 let procs = match &processes {
                     Some(list) => list.len(),
-                    None => std::fs::read_dir("/proc").map(|rd| rd.flatten().filter(|e| e.file_name().to_str().is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))).count()).unwrap_or(0),
+                    None => ProcessInspector::list_pids().map_or(0, |pids| pids.len()),
                 };
                 values.push(procs as f64);
-                // "running/total" scheduling entities: the total is threads.
-                let loadavg = read("/proc/loadavg");
-                let threads = loadavg.split_whitespace().nth(3).and_then(|s| s.split_once('/')).map_or(0, |(_, t)| num(t));
+                let la = SystemTelemetry::load_average().unwrap_or_default();
+                let threads: u64 = match &processes {
+                    Some(list) => list.iter().map(|pr| pr.threads as u64).sum(),
+                    None => la.total_threads.map_or(0, u64::from),
+                };
                 values.push(threads as f64);
-                values.push(loadavg.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(f64::NAN));
+                values.push(la.one);
 
                 // (One that has gone offline since says nothing.)
-                let freqs: Vec<f64> = probe.freq.iter().map(|(_, f)| read(f).trim().parse::<f64>().map_or(f64::NAN, |khz| khz / 1000.0)).collect();
+                let core_freqs: HashMap<usize, u64> = cpu_snap.cores.iter().filter_map(|core| Some((core.index as usize, core.frequency_khz?))).collect();
+                let freqs: Vec<f64> = probe.freq.iter().map(|n| core_freqs.get(n).map_or(f64::NAN, |&khz| khz as f64 / 1000.0)).collect();
                 if !freqs.is_empty() {
-                    let now: Vec<f64> = freqs.iter().copied().filter(|f| f.is_finite()).collect();
-                    values.push(now.iter().sum::<f64>() / now.len() as f64);
+                    let now_f: Vec<f64> = freqs.iter().copied().filter(|f| f.is_finite()).collect();
+                    values.push(now_f.iter().sum::<f64>() / now_f.len() as f64);
                 }
-                if let Some(b) = &probe.battery {
-                    values.push(num(&read(b.join("capacity"))) as f64);
-                    values.push(num(&read(b.join("power_now"))) as f64 / 1e6);
+                let battery_info = if probe.has_battery { PowerSupplyProvider::battery().ok().flatten() } else { None };
+                if probe.has_battery {
+                    if let Some(ref b) = battery_info {
+                        values.push(b.percent as f64);
+                        values.push(b.power_watts.unwrap_or(0.0) as f64);
+                    } else {
+                        values.push(f64::NAN);
+                        values.push(f64::NAN);
+                    }
                 }
                 for &n in &probe.cpus {
                     values.push(share(Some(n), |t| t.busy));
                 }
                 values.extend(freqs.iter().copied());
-                for res in ["cpu", "memory", "io"] {
-                    if Path::new("/proc/pressure").join(res).exists() {
-                        values.push(pressure(&read(format!("/proc/pressure/{res}"))).0.map_or(f64::NAN, |v| v[0]));
-                    }
+                let psi: Vec<(PressureResource, PressureSnapshot)> = [PressureResource::Cpu, PressureResource::Memory, PressureResource::Io, PressureResource::Irq]
+                    .into_iter()
+                    .filter_map(|res| SystemTelemetry::pressure(res).ok().flatten().map(|s| (res, s)))
+                    .collect();
+                for &res in &probe.psi_some {
+                    values.push(psi.iter().find(|(r, _)| *r == res).map_or(f64::NAN, |(_, s)| s.some.avg10));
                 }
-                for res in ["memory", "io"] {
-                    if Path::new("/proc/pressure").join(res).exists() {
-                        values.push(pressure(&read(format!("/proc/pressure/{res}"))).1.map_or(f64::NAN, |v| v[0]));
-                    }
+                for &res in &probe.psi_full {
+                    values.push(psi.iter().find(|(r, _)| *r == res).and_then(|(_, s)| s.full).map_or(f64::NAN, |f| f.avg10));
                 }
                 let mut disk_rates = HashMap::new();
                 for d in &probe.disks {
                     let now_d = c.disks.get(d).copied().unwrap_or_default();
                     let was = p.and_then(|p| p.disks.get(d).copied());
-                    values.push(rate(now_d[0] * 512, was.map(|w| w[0] * 512)));
-                    values.push(rate(now_d[1] * 512, was.map(|w| w[1] * 512)));
+                    values.push(rate(now_d[0], was.map(|w| w[0])));
+                    values.push(rate(now_d[1], was.map(|w| w[1])));
                     values.push(match (was, elapsed) {
                         (Some(w), Some(e)) => (now_d[2].saturating_sub(w[2]) as f64 / (e * 1000.0) * 100.0).min(100.0),
                         _ => f64::NAN,
@@ -1374,9 +1534,21 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                         },
                     }
                 }
-                for s in &probe.sensors {
-                    let raw = read(&s.path);
-                    values.push(raw.trim().parse::<f64>().map_or(f64::NAN, |v| v * s.scale));
+                if !probe.sensors.is_empty() {
+                    let mut raw_sensors = SensorProvider::read_all().unwrap_or_default();
+                    sort_sensors(&mut raw_sensors);
+                    let mut occ: HashMap<(String, String, SensorKind), usize> = HashMap::new();
+                    let mut by_key: HashMap<(String, String, SensorKind, usize), f64> = HashMap::new();
+                    for r in raw_sensors {
+                        let entry = occ.entry((r.chip.clone(), r.label.clone(), r.kind)).or_insert(0);
+                        let cur = *entry;
+                        *entry += 1;
+                        by_key.insert((r.chip, r.label, r.kind, cur), r.value);
+                    }
+                    for s in &probe.sensors {
+                        let val = by_key.get(&(s.chip.clone(), s.label.clone(), s.kind, s.occurrence)).copied().unwrap_or(f64::NAN);
+                        values.push(val);
+                    }
                 }
                 debug_assert_eq!(values.len(), probe.sources.len());
 
@@ -1406,11 +1578,12 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 if want_connections && connections.is_none() {
                     connections = processes.as_deref().map(self::connections);
                 }
-                let mut system = Box::new(system(&probe, &mi, &facts, &disk_rates, &links));
+                let mut system = Box::new(system(&probe, &cpu_snap, &mem_snap, la, &psi, battery_info.as_ref(), &mi, &facts, &disk_rates, &links));
                 // Volumes every few seconds: they change rarely, and a
                 // slow disk can make statvfs wait.
                 if volumes_at.as_ref().is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(5)) {
-                    volumes_at = Some((now, volumes(&read("/proc/self/mounts"))));
+                    let mounts = MountTableProvider::list_mounts().unwrap_or_default();
+                    volumes_at = Some((now, volumes_from_mounts(&mounts)));
                 }
                 system.volumes = volumes_at.as_ref().map(|(_, v)| v.clone()).unwrap_or_default();
                 // Disks' health once a minute: it changes slowly.

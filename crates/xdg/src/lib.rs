@@ -894,31 +894,55 @@ pub(crate) fn beside(path: &Path, mut make: impl FnMut(&Path) -> std::io::Result
 }
 
 /// A file held open, whatever takes its name meanwhile.
-pub(crate) struct Held(std::fs::File);
+pub(crate) struct Held(olo_pal_core::fs::PinnedPath);
 
 /// The file at `path` and the text in it. None: nothing is there, or no plain
 /// text file. A link is none, wherever it leads, and nor is a FIFO, which
 /// isn't waited for.
 pub(crate) fn hold(path: &Path) -> std::io::Result<Option<(Held, String)>> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let held = match std::fs::File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        held => Held(held?),
+    use olo_pal_core::{
+        PalError,
+        fs::{PinnedPath, PinnedPathTrait as _},
     };
-    Ok(reference::read_text(&held.itself(), desktop_entry::LARGEST).map(|text| (held, text)))
+    use std::io::Read as _;
+    let to_io = |err: PalError| match err {
+        PalError::Io(e) => e,
+        PalError::NotFound => std::io::Error::from(std::io::ErrorKind::NotFound),
+        PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        other => std::io::Error::other(other),
+    };
+    let pinned = match PinnedPath::open_entry(path) {
+        Err(PalError::NotFound) => return Ok(None),
+        Err(e) => return Err(to_io(e)),
+        Ok(p) => p,
+    };
+    if !pinned.is_regular_file().unwrap_or(false) {
+        return Ok(None);
+    }
+    let Ok(file) = pinned.reopen_read(true) else { return Ok(None) };
+    if file.metadata().map_or(true, |m| m.len() > desktop_entry::LARGEST) {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    if file.take(desktop_entry::LARGEST.saturating_add(1)).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > desktop_entry::LARGEST {
+        return Ok(None);
+    }
+    let Ok(text) = String::from_utf8(bytes) else { return Ok(None) };
+    Ok(Some((Held(pinned), text)))
 }
 
 impl Held {
-    fn itself(&self) -> PathBuf {
-        use std::os::fd::AsRawFd as _;
-        PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd()))
-    }
-
     /// To change this file in place. One that has taken its name isn't
     /// touched, and has the name all along: no system call removes a name only
     /// while it is still a certain file's.
     pub(crate) fn to_write(&self) -> std::io::Result<std::fs::File> {
-        std::fs::File::options().write(true).open(self.itself())
+        use olo_pal_core::{PalError, fs::PinnedPathTrait as _};
+        self.0.reopen_write(false).map_err(|err| match err {
+            PalError::Io(e) => e,
+            PalError::NotFound => std::io::Error::from(std::io::ErrorKind::NotFound),
+            PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            other => std::io::Error::other(other),
+        })
     }
 }
 

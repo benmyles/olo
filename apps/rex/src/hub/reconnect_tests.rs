@@ -689,7 +689,11 @@ async fn key_probe(hub: &Arc<RexHub>, link: &Link, server: &Server) {
     remote.session_view(&remote_pane.session_id).await.unwrap();
 
     assert_eq!(unsafe { libc::kill(server.child.id() as i32, libc::SIGSTOP) }, 0);
-    until("silent fixture", || std::fs::read_to_string(format!("/proc/{}/status", server.child.id())).ok()?.lines().any(|l| l.starts_with("State:\tT")).then_some(())).await;
+    until("silent fixture", || {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        ProcessInspector::summary(Pid(server.child.id())).ok().is_some_and(|s| s.state == ProcessState::Stopped).then_some(())
+    })
+    .await;
     let start = Instant::now();
     hub.send_input(&local_pane, b"y".to_vec());
     hub.send_input(&remote_pane, b"y".to_vec());
@@ -875,7 +879,11 @@ async fn network_change(hub: &Arc<RexHub>, server: &Server) {
     hub.add_and_connect_host("loopback".into(), "Remote fixture".into(), format!("http://{address}"), false);
     let remote = until("remote connection", || hub.state.lock().unwrap().hosts.get("loopback")?.control.clone()).await;
     assert_eq!(unsafe { libc::kill(server.child.id() as i32, libc::SIGSTOP) }, 0);
-    until("silent fixture", || std::fs::read_to_string(format!("/proc/{}/status", server.child.id())).ok()?.lines().any(|l| l.starts_with("State:\tT")).then_some(())).await;
+    until("silent fixture", || {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        ProcessInspector::summary(Pid(server.child.id())).ok().is_some_and(|s| s.state == ProcessState::Stopped).then_some(())
+    })
+    .await;
     let start = Instant::now();
     olo_net::pretend_change(true, None);
     let found = timeout(Duration::from_secs(8), remote.disconnected()).await;
@@ -1086,7 +1094,8 @@ async fn claimed_once(hub: &Arc<RexHub>, link: &Link, server: &Server) {
 /// Count descriptors only. Process-wide workers outlive both runtimes,
 /// and a Tokio thread can still appear in /proc after shutdown.
 fn descriptors() -> usize {
-    std::fs::read_dir("/proc/self/fd").unwrap().count()
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    ProcessInspector::open_file_count(ProcessInspector::current_pid()).unwrap()
 }
 
 /// Two panes lose their connection five times. After each cut the app
@@ -1301,7 +1310,11 @@ async fn network_gone(hub: &Arc<RexHub>, server: &Server) {
     hub.add_and_connect_host("loopback".into(), "Remote fixture".into(), format!("http://{address}"), false);
     let remote = until("remote connection", || hub.state.lock().unwrap().hosts.get("loopback")?.control.clone()).await;
     assert_eq!(unsafe { libc::kill(server.child.id() as i32, libc::SIGSTOP) }, 0);
-    until("silent fixture", || std::fs::read_to_string(format!("/proc/{}/status", server.child.id())).ok()?.lines().any(|l| l.starts_with("State:\tT")).then_some(())).await;
+    until("silent fixture", || {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        ProcessInspector::summary(Pid(server.child.id())).ok().is_some_and(|s| s.state == ProcessState::Stopped).then_some(())
+    })
+    .await;
     olo_net::pretend_change(false, None);
     let found = timeout(Duration::from_secs(8), remote.disconnected()).await;
     assert_eq!(unsafe { libc::kill(server.child.id() as i32, libc::SIGCONT) }, 0);

@@ -109,12 +109,12 @@ fn session_child(conn: &Conn, name: &str) -> bool {
     // The session launches both programs itself. A second invocation
     // of the same executable, including a self-test, is not its agent.
     let Some(session) = olo_xdg::session::display_session_pid() else { return false };
-    // SAFETY: getppid and getuid have no preconditions.
-    if unsafe { libc::getppid() != session || libc::getuid() == 0 } {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    if ProcessInspector::parent_pid().as_i32() != session || ProcessInspector::current_uid().as_raw() == 0 {
         return false;
     }
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
-    stat.rsplit_once(')').and_then(|(_, fields)| fields.split_whitespace().nth(1)?.parse::<i32>().ok()) == Some(session)
+    let Some(raw) = u32::try_from(pid).ok() else { return false };
+    ProcessInspector::summary(Pid(raw)).ok().and_then(|s| s.parent.map(|p| p.as_i32())) == Some(session)
 }
 
 impl AutoApprove {

@@ -82,10 +82,24 @@ pub fn waiting(proc: &Path) -> u32 {
         .count() as u32
 }
 
-/// This moment, read from /proc.
+/// How many kernel workers are running an EC query's handler and blocked,
+/// queried through PAL.
+fn waiting_now() -> u32 {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, ProcessState};
+    let Ok(pids) = ProcessInspector::list_pids() else { return 0 };
+    pids.into_iter()
+        .filter(|&pid| {
+            ProcessInspector::summary(pid).is_ok_and(|s| {
+                s.state == ProcessState::DiskSleep && s.name.starts_with("kworker/") && s.name.contains("+kec_query")
+            })
+        })
+        .count() as u32
+}
+
+/// This moment, read from the host.
 pub fn read() -> Option<Reading> {
     let interrupts = interrupts(&std::fs::read_to_string("/proc/interrupts").ok()?)?;
-    Some(Reading { interrupts, waiting: waiting(Path::new("/proc")), at: Instant::now() })
+    Some(Reading { interrupts, waiting: waiting_now(), at: Instant::now() })
 }
 
 /// Whether `before` and `after` (a few seconds apart) are a storm: the

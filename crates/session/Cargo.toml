@@ -21,6 +21,7 @@ path = "src/old_name.rs"
 test = false
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-xdg.workspace = true
 olo-system.workspace = true

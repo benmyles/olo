@@ -1,7 +1,6 @@
-use std::{
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
+
+use olo_pal_core::ipc::RuntimePathsTrait as _;
 
 pub(crate) fn absolute_dir(key: &str) -> Option<PathBuf> {
     std::env::var_os(key).map(PathBuf::from).filter(|path| path.is_absolute())
@@ -9,14 +8,17 @@ pub(crate) fn absolute_dir(key: &str) -> Option<PathBuf> {
 
 /// Resolve the runtime directory used by Olo protocol services.
 pub fn dir() -> PathBuf {
-    dir_under(Path::new("/run/user"))
+    olo_pal_core::ipc::RuntimePaths::runtime_dir()
 }
 
-fn dir_under(users: &Path) -> PathBuf {
+#[cfg(test)]
+fn dir_under(users: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    use olo_pal_core::process::ProcessInspectorTrait as _;
     if let Some(path) = absolute_dir("XDG_RUNTIME_DIR") {
         return path;
     }
-    let uid = rustix::process::getuid().as_raw();
+    let uid = olo_pal_core::process::ProcessInspector::current_uid().as_raw();
     let standard = users.join(uid.to_string());
     if standard.metadata().is_ok_and(|m| m.is_dir() && m.uid() == uid) { standard } else { absolute_dir("TMPDIR").unwrap_or_else(|| PathBuf::from("/tmp")) }
 }
@@ -29,7 +31,7 @@ pub(crate) fn state_dir() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, process::Command};
+    use std::{env, path::Path, process::Command};
 
     use super::*;
 

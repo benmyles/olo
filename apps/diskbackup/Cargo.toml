@@ -10,6 +10,7 @@ name = "olo-diskbackup"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-diskbackup.workspace = true
 olo-diskbackup-ui.workspace = true

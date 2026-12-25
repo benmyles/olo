@@ -127,7 +127,10 @@ impl Terminal {
         let Some(Win::Term(t)) = self.windows.get(&win) else { return None };
         let tab = t.tab();
         let shared = &tab.session.shared;
-        let comm = |pid: libc::pid_t| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let comm = |pid: libc::pid_t| {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            u32::try_from(pid).ok().filter(|&p| p > 0).and_then(|p| ProcessInspector::name(Pid(p)).ok()).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+        };
         let selected = tab.session.selected_text().filter(|s| !s.trim().is_empty());
         Some(about_text(shared.shell().and_then(comm).as_deref(), tab_folder(tab).as_deref(), tab.session.foreground().as_deref(), selected.as_deref()))
     }

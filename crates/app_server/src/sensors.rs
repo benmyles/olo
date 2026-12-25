@@ -77,6 +77,7 @@ pub struct Sensors {
 
 /// Whether a device in `/proc/bus/input/devices` has a tablet switch
 /// (`SW_TABLET_MODE`, bit 1 of its switches).
+#[cfg(test)]
 fn tablet_switch(devices: &str) -> bool {
     devices.lines().filter_map(|l| l.strip_prefix("B: SW=")).any(|bits| u64::from_str_radix(bits.split_whitespace().last().unwrap_or("0"), 16).is_ok_and(|b| b & 2 != 0))
 }
@@ -96,7 +97,10 @@ impl Sensors {
 
     /// What this computer has.
     pub fn find() -> Sensors {
-        let switch = std::fs::read_to_string("/proc/bus/input/devices").is_ok_and(|d| tablet_switch(&d));
+        let switch = {
+            use olo_pal_ui::compositor::{CompositorHostBackend, CompositorHostBackendTrait as _};
+            CompositorHostBackend::has_tablet_mode_switch().unwrap_or(false)
+        };
         let s = Sensors { tilt: olo_system::tilt::sensor().filter(|_| switch), light: olo_system::light::sensor(), ..Default::default() };
         if s.tilt.is_some() || s.light.is_some() {
             info!(tilt = ?s.tilt, light = ?s.light, "the built-in display's sensors");

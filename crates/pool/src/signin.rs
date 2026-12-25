@@ -618,6 +618,7 @@ fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
     // at one that only becomes itself.)
     let read = |what: &str, most: usize| {
         let mut b = vec![0u8; most];
+        // PAL-TODO: ProcessInspector::environment_raw() (single-read raw bytes preserving malformed entries without '=' during shell startup).
         let n = std::fs::File::open(format!("/proc/{pid}/{what}")).and_then(|mut f| f.read(&mut b)).unwrap_or(0);
         b.truncate(n);
         b

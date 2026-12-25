@@ -27,7 +27,18 @@ fn read(path: impl AsRef<Path>) -> String {
 /// (olo-session's `check_stale`), and Olo Doctor doesn't offer to quit
 /// it (its `stale`): one rule for both, here.
 pub fn started_by_another(pid: i32) -> Option<String> {
-    started_by_another_in(Path::new("/"), pid)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = u32::try_from(pid).ok().map(Pid)?;
+    let summary = ProcessInspector::summary(pid).ok()?;
+    let ppid = summary.parent?;
+    if ppid.as_raw() <= 1 {
+        return None;
+    }
+    let comm = ProcessInspector::name(ppid).ok()?;
+    let exe = ProcessInspector::executable(ppid).ok()?;
+    let name = exe.path.file_name()?.to_str()?;
+    let ours = name.starts_with("olo-") || name.starts_with("tabula-") || name == "app_server";
+    (!ours && comm != "systemd").then_some(comm)
 }
 
 /// [`started_by_another`], with `/proc` under `root` (a test's own).
@@ -169,7 +180,7 @@ pub struct Known {
 
 struct Seen {
     start: u64,
-    arguments: [u64; 2],
+    cmdline: Vec<std::ffi::OsString>,
     name: String,
     command: String,
     program: Program,
@@ -180,51 +191,41 @@ struct Seen {
     io_hidden: bool,
 }
 
-/// Processes, and their counters now: CPU ticks, and bytes read and
-/// written, by pid.
+/// Processes, and their counters now: CPU time (nanoseconds), and bytes
+/// read and written, by pid.
 pub type Counted = (Vec<Proc>, HashMap<i32, u64>, HashMap<i32, (u64, u64)>);
 
 /// Every process: its counters now, and how it looked.
-pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, page: u64, hz: f64, known: &mut Known) -> Counted {
+pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, _page: u64, _hz: f64, known: &mut Known) -> Counted {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
     let mut list = Vec::new();
     let mut ticks = HashMap::new();
     let mut io = HashMap::new();
-    let (mut stat_buf, mut io_buf) = (Vec::new(), Vec::new());
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue };
-        let dir = e.path();
-        let Some(n) = read_record(&dir.join("stat"), &mut stat_buf) else { continue };
-        // (A name needn't be UTF-8.)
-        let stat = String::from_utf8_lossy(&stat_buf[..n]);
-        // "pid (comm) state ..." — comm may hold spaces and parentheses.
-        let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')')) else { continue };
-        let comm = &stat[open + 1..close];
-        let f: Vec<&str> = stat[close + 1..].split_whitespace().collect();
-        if f.len() < 22 {
-            continue;
-        }
-        let state = f[0].chars().next().unwrap_or('?');
-        let ppid = f[1].parse().unwrap_or(0);
-        let t = num(f[11]) + num(f[12]);
-        let nice = f[16].parse().unwrap_or(0);
-        let threads = num(f[17]) as u32;
-        let started = num(f[19]) as f64 / hz;
-        let rss = num(f[21]) * page;
-        ticks.insert(pid, t);
-        let cpu = before.ticks.get(&pid).map_or(0.0, |&p| t.saturating_sub(p) as f64 / hz / elapsed * 100.0);
-        let start_ticks = num(f[19]);
+    for p in ProcessInspector::list_pids().unwrap_or_default() {
+        let pid = p.as_i32();
+        let Ok(summary) = ProcessInspector::summary(p) else { continue };
+        let state = summary.state.code();
+        let ppid = summary.parent.map_or(0, |parent| parent.as_i32());
+        let cpu_dur = summary.cpu_user + summary.cpu_system;
+        let t_ns = cpu_dur.as_nanos().min(u64::MAX as u128) as u64;
+        let nice = summary.nice;
+        let threads = summary.threads;
+        let started = summary.started_since_boot.map_or(0.0, |d| d.as_secs_f64());
+        let rss = summary.rss_bytes;
+        ticks.insert(pid, t_ns);
+        let cpu = before.ticks.get(&pid).map_or(0.0, |&prev| t_ns.saturating_sub(prev) as f64 / 1e9 / elapsed * 100.0);
+        let start_ticks = summary.token.start_id;
         // As it was when last seen: the same process, running the same
-        // program (one that starts another in its place keeps its pid: the
-        // kernel's name for it says so, or where its arguments are does).
-        let arguments = olo_protocol::program::arguments_at(&f);
-        let kept = known.by_pid.get_mut(&pid).filter(|k| k.start == start_ticks && k.name.starts_with(comm) && (k.arguments == arguments || state == 'Z'));
+        // program (one that starts another in its place keeps its pid: its
+        // name or command line changes).
+        let cmd_parts = ProcessInspector::command_line(p).unwrap_or_default();
+        let kept = known
+            .by_pid
+            .get_mut(&pid)
+            .filter(|k| k.start == start_ticks && k.name.starts_with(&summary.name) && (k.cmdline == cmd_parts || state == 'Z'));
         // Its I/O, where it may be read.
         let io_tried = before.with_io && !kept.as_ref().is_some_and(|k| k.io_hidden);
-        let counted = io_tried.then(|| read_record(&dir.join("io"), &mut io_buf)).flatten().map(|n| {
-            let s = std::str::from_utf8(&io_buf[..n]).unwrap_or_default();
-            let field = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)).map_or(0, num);
-            (field("read_bytes:"), field("write_bytes:"))
-        });
+        let counted = io_tried.then(|| ProcessInspector::io(p).ok()).flatten().map(|i| (i.read_bytes, i.write_bytes));
         let io_hidden = io_tried && counted.is_none();
         let (read_rate, write_rate) = match (counted, before.io.get(&pid)) {
             (Some((r, w)), Some(&(r0, w0))) => (Some(r.saturating_sub(r0) as f64 / elapsed), Some(w.saturating_sub(w0) as f64 / elapsed)),
@@ -240,21 +241,24 @@ pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, pag
                 (k.name.clone(), k.command.clone(), k.program.clone(), k.uid)
             }
             None => {
-                let cmd = read(dir.join("cmdline"));
-                let command = cmd.trim_end_matches('\0').replace('\0', " ");
+                let args: Vec<String> = cmd_parts.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+                let command = args.join(" ");
                 // comm is cut at 15 bytes; the program's file name isn't.
-                let mut name = comm.to_owned();
+                let mut name = summary.name.clone();
                 if name.len() >= 15
-                    && let Some(arg0) = cmd.split('\0').next()
+                    && let Some(arg0) = args.first()
                     && let Some(base) = Path::new(arg0).file_name().map(|b| b.to_string_lossy().into_owned())
                     && base.starts_with(&name)
                 {
                     name = base;
                 }
-                let uid = std::fs::metadata(&dir).map_or(0, |m| std::os::unix::fs::MetadataExt::uid(&m));
-                let exe = std::fs::read_link(dir.join("exe")).ok();
-                let program = Program::new(comm, exe.as_deref(), &olo_protocol::program::arguments(cmd.as_bytes()));
-                known.by_pid.insert(pid, Seen { start: start_ticks, arguments, name: name.clone(), command: command.clone(), program: program.clone(), uid, io_hidden });
+                let uid = summary.uid.as_raw();
+                let exe = ProcessInspector::executable(p).ok().map(|e| e.path);
+                let program = Program::new(&summary.name, exe.as_deref(), &args);
+                known.by_pid.insert(
+                    pid,
+                    Seen { start: start_ticks, cmdline: cmd_parts, name: name.clone(), command: command.clone(), program: program.clone(), uid, io_hidden },
+                );
                 (name, command, program, uid)
             }
         };
@@ -270,7 +274,7 @@ pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, pag
             threads,
             state,
             nice,
-            cpu_time: t as f64 / hz,
+            cpu_time: cpu_dur.as_secs_f64(),
             started,
             start: start_ticks,
             read: read_rate,
@@ -338,19 +342,20 @@ pub fn gpu_clients(gpus: &[crate::gpu_load::Probe], pids: &[(i32, String)], befo
             }
         }
     }
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let mut out: Vec<GpuClient> = Vec::new();
     let mut busy = HashMap::new();
     for (pid, name) in pids {
-        let Ok(rd) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        let Ok(pid_u32) = u32::try_from(*pid) else { continue };
+        let Ok(open) = ProcessInspector::open_files(Pid(pid_u32)) else { continue };
         let mut seen = std::collections::HashSet::new();
         let mut clients: HashMap<usize, GpuClient> = HashMap::new();
-        for fd in rd.flatten() {
-            let Ok(target) = std::fs::read_link(fd.path()) else { continue };
-            if !target.starts_with("/dev/dri/") {
+        for f in open {
+            if !f.target.starts_with("/dev/dri/") {
                 continue;
             }
-            let Some(&gpu) = std::fs::metadata(&target).ok().and_then(|m| nodes.get(&m.rdev())) else { continue };
-            let info = read(format!("/proc/{pid}/fdinfo/{}", fd.file_name().to_string_lossy()));
+            let Some(&gpu) = std::fs::metadata(&f.target).ok().and_then(|m| nodes.get(&m.rdev())) else { continue };
+            let info = read(format!("/proc/{pid}/fdinfo/{}", f.fd));
             let field = |k: &str| info.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
             let Some(id) = field("drm-client-id:").and_then(|v| v.parse::<u64>().ok()) else { continue };
             if !seen.insert((gpu, id)) {
@@ -429,14 +434,14 @@ pub fn gpu_clients(gpus: &[crate::gpu_load::Probe], pids: &[(i32, String)], befo
 /// Socket inode → the process that has it open, and the processes whose
 /// open files could be seen.
 pub fn socket_owners(procs: &[Proc]) -> (HashMap<u64, i32>, std::collections::HashSet<i32>) {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let (mut owner, mut seen) = (HashMap::new(), std::collections::HashSet::new());
     for p in procs {
-        let Ok(rd) = std::fs::read_dir(format!("/proc/{}/fd", p.pid)) else { continue };
+        let Ok(pid) = u32::try_from(p.pid) else { continue };
+        let Ok(files) = ProcessInspector::open_files(Pid(pid)) else { continue };
         seen.insert(p.pid);
-        for fd in rd.flatten() {
-            if let Ok(target) = std::fs::read_link(fd.path())
-                && let Some(inode) = target.to_str().and_then(|t| t.strip_prefix("socket:[")).and_then(|t| t.strip_suffix(']')).and_then(|t| t.parse().ok())
-            {
+        for f in files {
+            if let Some(inode) = f.socket_id {
                 owner.insert(inode, p.pid);
             }
         }
@@ -664,9 +669,9 @@ mod tests {
         // spent waiting for a processor doesn't advance its counters.
         const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
         let ticks = || {
-            let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
-            let fields = stat.rsplit_once(')').unwrap().1.split_whitespace();
-            fields.skip(11).take(2).map(num).sum::<u64>()
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+            let s = ProcessInspector::summary(ProcessInspector::current_pid()).unwrap();
+            s.cpu_user + s.cpu_system
         };
         let first = ticks();
         let start = Instant::now();

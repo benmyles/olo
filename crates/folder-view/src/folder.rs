@@ -4540,7 +4540,10 @@ mod tests {
             std::fs::write(&notes, "x").unwrap();
             let remote = PathBuf::from(format!("rex://dev-box/home/dev/{}", here.file_name().unwrap().to_string_lossy()));
             let dests = [here.clone(), remote.clone()];
-            let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+            let host = {
+                use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+                SystemTelemetry::host_identity().map(|h| h.hostname).unwrap_or_default()
+            };
             let foreign = format!("not-{}", host.trim());
             assert!(!olo_xdg::open::is_this_computer(&foreign), "{foreign} is this computer");
             let notes_uri = olo_kit_base::files::file_uri(&notes);

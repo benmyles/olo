@@ -15,6 +15,12 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use olo_pal_core::{
+    PalError,
+    fs::{PinnedPath, PinnedPathTrait as _},
+    process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+};
 use olo_protocol::{Chord, Client, ImageFormat, Reply, Request, Settings, SyntheticEvent, WindowInfo};
 use serde::{Deserialize, Serialize};
 
@@ -335,13 +341,11 @@ fn lifecycle_lock_in(dir: &Path, name: &str, mode: libc::c_int) -> Result<std::f
     Ok(file)
 }
 
-/// Read `/proc/{pid}/stat`'s 22nd field (process start time in clock ticks) to
-/// detect PID reuse when validating `.control` or session identity.
+/// Read process start token (clock ticks on Linux) to detect PID reuse when
+/// validating `.control` or session identity.
 pub fn proc_start_ticks(pid: i32) -> Option<u64> {
-    if pid <= 0 {
-        return None;
-    }
-    started_ticks(&std::fs::read(format!("/proc/{pid}/stat")).ok()?)
+    let raw = u32::try_from(pid).ok().filter(|&p| p > 0)?;
+    ProcessInspector::token(Pid(raw)).ok().map(|t| t.start_id)
 }
 
 fn parse_control_lock_meta(bytes: &[u8]) -> Option<(i32, Option<u64>)> {
@@ -361,7 +365,7 @@ fn is_controller_alive(pid: i32, expected_ticks: Option<u64>) -> bool {
     {
         return false;
     }
-    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| is_controller_exe(&exe))
+    u32::try_from(pid).ok().and_then(|p| ProcessInspector::executable(Pid(p)).ok()).is_some_and(|exe| is_controller_exe(&exe.path))
 }
 
 /// Exclusive advisory lock (`flock`) on a running screen's Take Control lease.
@@ -691,11 +695,34 @@ fn runtime_from_environ(environ: &[u8]) -> Option<PathBuf> {
     environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(b"XDG_RUNTIME_DIR=")).filter(|d| !d.is_empty()).map(|d| PathBuf::from(std::ffi::OsStr::from_bytes(d)))
 }
 
+fn listed_in_env(environ: &[(std::ffi::OsString, std::ffi::OsString)], here: &Path) -> bool {
+    let theirs = environ
+        .iter()
+        .find_map(|(k, v)| (k == "XDG_RUNTIME_DIR" && !v.is_empty()).then(|| PathBuf::from(v)))
+        .unwrap_or_else(fallback_runtime_dir);
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_owned());
+    real(&theirs) == real(here)
+}
+
 /// The screen a process is the session of, if it's a screen's session
 /// (the name from its launch environment).
 fn screen_of(pid: i32) -> Option<String> {
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
+    use std::os::unix::ffi::OsStrExt as _;
+    let pid = Pid(u32::try_from(pid).ok()?);
+    let args = ProcessInspector::command_line(pid).ok()?;
+    let env = ProcessInspector::environment(pid).ok()?;
+    let mut cmdline = Vec::new();
+    for arg in &args {
+        cmdline.extend_from_slice(arg.as_bytes());
+        cmdline.push(0);
+    }
+    let mut environ = Vec::new();
+    for (k, v) in &env {
+        environ.extend_from_slice(k.as_bytes());
+        environ.push(b'=');
+        environ.extend_from_slice(v.as_bytes());
+        environ.push(0);
+    }
     let name = std::str::from_utf8(olo_rex_link::screen_session_name(&cmdline, &environ)?).ok()?;
     valid_name(name).then(|| name.to_owned())
 }
@@ -911,12 +938,6 @@ fn process_exited(pid: i32) -> bool {
     }
 }
 
-fn read_process_field(pid: i32, field: &str) -> std::io::Result<Vec<u8>> {
-    #[cfg(test)]
-    tests::before_process_read(pid, field)?;
-    std::fs::read(format!("/proc/{pid}/{field}"))
-}
-
 /// Shared session identity check in this process's runtime directory: true iff
 /// `pid` is a live `olo-session` (or `tabula-session`) process whose environment
 /// declares this screen name under this runtime directory.
@@ -939,15 +960,15 @@ pub(crate) fn stat_tail(stat: &[u8]) -> Option<&str> {
 /// How long ago process `pid` started.
 fn age(pid: i32) -> Option<Duration> {
     let ticks = proc_start_ticks(pid)?;
-    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
+    let uptime = SystemTelemetry::uptime().ok()?.as_secs_f64();
     // SAFETY: sysconf has no preconditions.
     let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
     Some(Duration::from_secs_f64((uptime - ticks as f64 / hz).max(0.0)))
 }
 
 fn parent(pid: i32) -> Option<i32> {
-    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
-    stat_tail(&stat)?.split_ascii_whitespace().nth(1)?.parse().ok()
+    let pid = Pid(u32::try_from(pid).ok()?);
+    Some(ProcessInspector::summary(pid).ok()?.parent.map_or(0, |p| p.as_i32()))
 }
 
 struct StrayCandidate {
@@ -987,19 +1008,19 @@ fn strays(rt_dir: &Path, name: &str) -> Vec<StrayCandidate> {
         false
     };
     let mut out = Vec::new();
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else { continue };
-        if std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(true, |c| !c.trim().ends_with("-session")) {
+    for pid in ProcessInspector::list_pids().unwrap_or_default() {
+        let pid_i32 = pid.as_i32();
+        if ProcessInspector::name(pid).map_or(true, |c| !c.trim().ends_with("-session")) {
             continue;
         }
-        let start_ticks = proc_start_ticks(pid);
-        let Some(screen) = screen_of(pid) else { continue };
-        if !std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|e| listed_in(&e, here)) {
+        let start_ticks = proc_start_ticks(pid_i32);
+        let Some(screen) = screen_of(pid_i32) else { continue };
+        if !ProcessInspector::environment(pid).is_ok_and(|e| listed_in_env(&e, here)) {
             continue;
         }
-        let old = age(pid).is_some_and(|a| a > Duration::from_secs(120));
-        if (screen == name || old) && !in_a_screen(pid) {
-            out.push(StrayCandidate { pid, name: screen, start_ticks });
+        let old = age(pid_i32).is_some_and(|a| a > Duration::from_secs(120));
+        if (screen == name || old) && !in_a_screen(pid_i32) {
+            out.push(StrayCandidate { pid: pid_i32, name: screen, start_ticks });
         }
     }
     out
@@ -1834,37 +1855,35 @@ fn check_legacy_settings_owner(dir: &Path, owner: &str) -> Result<(), String> {
         return Err(busy());
     }
 
-    // SAFETY: geteuid has no preconditions.
-    let uid = unsafe { libc::geteuid() };
-    for entry in std::fs::read_dir("/proc").map_err(|_| unverifiable())? {
-        let entry = entry.map_err(|_| unverifiable())?;
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
-        let have_comm = match read_process_field(pid, "comm") {
-            Ok(comm) if matches!(comm.strip_suffix(b"\n").unwrap_or(&comm), b"olo-session" | b"tabula-session") => true,
+    let uid = ProcessInspector::effective_uid();
+    for pal_pid in ProcessInspector::list_pids().map_err(|_| unverifiable())? {
+        let pid = pal_pid.as_i32();
+        let comm_res = (|| -> std::io::Result<String> {
+            #[cfg(test)]
+            tests::before_process_read(pid, "comm")?;
+            ProcessInspector::name(pal_pid).map_err(|e| std::io::Error::other(e.to_string()))
+        })();
+        let have_comm = match comm_res {
+            Ok(comm) if matches!(comm.as_str(), "olo-session" | "tabula-session") => true,
             Ok(_) => continue,
             Err(_) if process_exited(pid) => continue,
             Err(_) => false,
         };
-        let status = match read_process_field(pid, "status") {
-            Ok(status) => status,
+        let summary_res = (|| -> std::io::Result<olo_pal_core::process::ProcessSummary> {
+            #[cfg(test)]
+            tests::before_process_read(pid, "status")?;
+            ProcessInspector::summary(pal_pid).map_err(|e| std::io::Error::other(e.to_string()))
+        })();
+        let summary = match summary_res {
+            Ok(s) => s,
             Err(_) if process_exited(pid) => continue,
             Err(_) => return Err(unverifiable()),
         };
-        let status = String::from_utf8_lossy(&status);
-        let effective_uid = status.lines().find_map(|line| line.strip_prefix("Uid:")).and_then(|uids| uids.split_ascii_whitespace().nth(1)).and_then(|uid| uid.parse::<u32>().ok());
-        match effective_uid {
-            Some(candidate) if candidate == uid => {}
-            Some(_) => continue,
-            None if process_exited(pid) => continue,
-            None => return Err(unverifiable()),
+        if summary.effective_uid != uid {
+            continue;
         }
-        if !have_comm {
-            match status.lines().find_map(|line| line.strip_prefix("Name:").map(str::trim)) {
-                Some("olo-session" | "tabula-session") => {}
-                Some(_) => continue,
-                None if process_exited(pid) => continue,
-                None => return Err(unverifiable()),
-            }
+        if !have_comm && !matches!(summary.name.as_str(), "olo-session" | "tabula-session") {
+            continue;
         }
         if claims(pid, None)? {
             return Err(busy());
@@ -1895,7 +1914,12 @@ fn legacy_settings_claim(owner: &str, file: &Path, pid: i32, ticks: Option<u64>)
     if path.file_name() != file.file_name() {
         return Ok(false);
     }
-    let normalized = if path.is_absolute() { path.to_owned() } else { std::fs::read_link(format!("/proc/{pid}/cwd"))?.join(path) };
+    let normalized = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        let pid_u32 = u32::try_from(pid).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+        ProcessInspector::working_dir(Pid(pid_u32)).map_err(pal_to_io)?.join(path)
+    };
     let settings_parent = normalized.parent().ok_or(std::io::ErrorKind::InvalidInput)?.canonicalize()?;
     Ok(Some(settings_parent.as_path()) == file.parent())
 }
@@ -2421,15 +2445,14 @@ impl Drop for Removed {
 /// runtime folder is memory (six stopped screens' frames were there,
 /// 31 MB, 2026-11-18).
 fn sweep_recorder_frames(rt_dir: &Path, held_name: &str) {
-    use olo_screen_codec::history_files::{recorder_capture_screen, remove_recorder_capture};
-    use std::os::fd::{AsFd as _, AsRawFd as _};
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let Ok(views) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(rt_dir.join("views")) else { return };
-    let Ok(rd) = std::fs::read_dir(format!("/proc/self/fd/{}", views.as_raw_fd())) else { return };
+    use olo_screen_codec::history_files::recorder_capture_screen;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+    let Ok(views) = PinnedPath::open_dir(&rt_dir.join("views")) else { return };
+    let Ok(entries) = views.read_dir_names() else { return };
     let history = crate::history::root_dir();
     let mut captures = std::collections::BTreeMap::<String, Vec<_>>::new();
-    for entry in rd.flatten() {
-        let file = entry.file_name();
+    for file in entries {
         if let Some(name) = recorder_capture_screen(&file) {
             captures.entry(name.to_owned()).or_default().push(file);
         }
@@ -2447,7 +2470,13 @@ fn sweep_recorder_frames(rt_dir: &Path, held_name: &str) {
         let Ok(_recorder) = lock_recorder_if_present(&history, &name) else { continue };
         if matches!(inspect_screen_in(rt_dir, &name), InspectScreen::Stopped) {
             for file in files {
-                let _ = remove_recorder_capture(views.as_fd(), &file);
+                if file.as_bytes().ends_with(b".rgba") || file.as_bytes().ends_with(b".rgba.part") {
+                    let _ = views.unlink(&file, false);
+                } else if let Ok(capture) = views.open_child(&file) {
+                    let _ = capture.unlink(OsStr::new("picture.rgba"), false);
+                    let _ = capture.unlink(OsStr::new("picture.rgba.part"), false);
+                    let _ = views.unlink(&file, true);
+                }
             }
         }
     }
@@ -2549,10 +2578,24 @@ fn signal_pidfd(pidfd: &std::os::fd::OwnedFd, sig: i32, flags: u32) -> std::io::
     if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
+fn pal_to_io(err: PalError) -> std::io::Error {
+    match err {
+        PalError::NotFound => std::io::ErrorKind::NotFound.into(),
+        PalError::PermissionDenied => std::io::ErrorKind::PermissionDenied.into(),
+        PalError::AlreadyExists => std::io::ErrorKind::AlreadyExists.into(),
+        PalError::WouldBlock => std::io::ErrorKind::WouldBlock.into(),
+        PalError::Busy => std::io::ErrorKind::TimedOut.into(),
+        PalError::Unsupported(s) => std::io::Error::new(std::io::ErrorKind::Unsupported, s),
+        PalError::InvalidInput(s) => std::io::Error::new(std::io::ErrorKind::InvalidInput, s),
+        PalError::Io(e) => e,
+        PalError::Backend(s) => std::io::Error::other(s),
+    }
+}
+
 fn process_group_and_ticks(pid: i32) -> Option<(i32, u64)> {
-    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
-    let group = stat_tail(&stat)?.split_ascii_whitespace().nth(2)?.parse().ok()?;
-    Some((group, started_ticks(&stat)?))
+    let pid = Pid(u32::try_from(pid).ok()?);
+    let summary = ProcessInspector::summary(pid).ok()?;
+    Some((summary.pgrp.as_i32(), summary.token.start_id))
 }
 
 fn kill_pinned_group(leader: &std::os::fd::OwnedFd, pgid: i32) {
@@ -2564,8 +2607,8 @@ fn kill_pinned_group(leader: &std::os::fd::OwnedFd, pgid: i32) {
     // across discovery so the numeric group is never used as a signal target.
     let mut members = Vec::new();
     if !pidfd_is_exited(leader) && process_group_and_ticks(pgid).is_some_and(|(group, _)| group == pgid) {
-        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-            let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
+        for pid in ProcessInspector::list_pids().unwrap_or_default() {
+            let pid = pid.as_i32();
             if pid == pgid {
                 continue;
             }
@@ -3159,7 +3202,10 @@ mod tests {
         let logs_path = dir().join("logs");
         std::fs::write(&logs_path, b"not a directory").unwrap();
         let program = get("qa").unwrap().run(&["/usr/bin/sleep".into(), "3".into()]).unwrap();
-        let output = |pid| [1, 2].map(|fd| std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).ok());
+        let output = |pid: u32| {
+            let files = ProcessInspector::open_files(Pid(pid)).unwrap_or_default();
+            [1, 2].map(|fd| files.iter().find(|f| f.fd == fd).map(|f| f.target.clone()))
+        };
         let program_fds = output(program);
         let script = PathBuf::from("./recorder-fixture");
         std::fs::write(&script, "#!/bin/sh\necho $$ > recorder.pid\nexec /usr/bin/sleep 3\n").unwrap();

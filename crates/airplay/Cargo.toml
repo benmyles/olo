@@ -22,6 +22,7 @@ default = ["show"]
 show = ["dep:olo-capture", "dep:olo-video", "dep:olo-system", "dep:fast_image_resize", "dep:pipewire"]
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-xdg.workspace = true
 olo-protocol.workspace = true

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 libc = "0.2"
 

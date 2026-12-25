@@ -72,8 +72,15 @@ pub struct Asker {
 }
 
 pub fn asker(pid: i32) -> Asker {
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    let mut args: Vec<String> = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pal_pid = u32::try_from(pid).ok().map(Pid);
+    let mut args: Vec<String> = pal_pid
+        .and_then(|p| ProcessInspector::command_line(p).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| !a.is_empty())
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     if let Some(first) = args.first_mut() {
         *first = first.rsplit('/').next().unwrap_or(first).to_string();
     }
@@ -81,10 +88,12 @@ pub fn asker(pid: i32) -> Asker {
     if command.chars().count() > 120 {
         command = command.chars().take(119).collect::<String>() + "…";
     }
-    let ppid = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s[s.rfind(')')? + 2..].split_whitespace().nth(1)?.parse::<i32>().ok());
-    let parent = ppid.and_then(|p| std::fs::read_to_string(format!("/proc/{p}/comm")).ok()).map(|s| s.trim().to_string());
+    let parent = pal_pid
+        .and_then(|p| ProcessInspector::summary(p).ok()?.parent)
+        .and_then(|ppid| ProcessInspector::name(ppid).ok())
+        .map(|s| s.trim().to_string());
     let home = std::env::var("HOME").unwrap_or_default();
-    let cwd = std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| {
+    let cwd = pal_pid.and_then(|p| ProcessInspector::working_dir(p).ok()).map(|p| {
         let p = p.to_string_lossy().into_owned();
         match p.strip_prefix(&home) {
             Some(rest) if !home.is_empty() => format!("~{rest}"),

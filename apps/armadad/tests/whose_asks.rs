@@ -591,12 +591,14 @@ fn an_agents_open_job_wait_gets_the_end_across_an_update() {
     check_holds(&daemon, true);
     let pids = written(&daemon.dir, "waits");
     let reading = |pid: &str| {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        let Ok(pid_num) = pid.parse::<u32>() else { return false };
         let Ok(call) = std::fs::read_to_string(format!("/proc/{pid}/syscall")) else { return false };
         let mut fields = call.split_whitespace();
         let Some(op) = fields.next().and_then(|s| s.parse::<libc::c_long>().ok()) else { return false };
         let Some(fd) = fields.next().and_then(|s| i32::from_str_radix(s.trim_start_matches("0x"), 16).ok()) else { return false };
         (op == libc::SYS_read || op == libc::SYS_recvfrom)
-            && std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).is_ok_and(|p| p.as_os_str().as_encoded_bytes().starts_with(b"socket:"))
+            && ProcessInspector::open_files(Pid(pid_num)).is_ok_and(|fds| fds.iter().any(|f| f.fd == fd && f.socket_id.is_some()))
     };
     let hang_guard = Instant::now() + Duration::from_secs(75);
     while !daemon.dir.join("tty-started").exists() || !daemon.dir.join("pipe-started").exists() || !pids.split_whitespace().all(reading) {

@@ -149,12 +149,13 @@ fn the_waiting_hook_ends_as_its_claude_code_goes() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
     let mut pid = String::new();
     std::io::BufRead::read_line(&mut std::io::BufReader::new(claude.stdout.take().unwrap()), &mut pid).unwrap();
-    let waiter = format!("/proc/{}/stat", pid.trim());
+    let waiter_pid = Pid(pid.trim().parse::<u32>().unwrap());
     let (_conn, _) = listener.accept().unwrap();
     // (At rest, it wakes for nothing.)
-    let switches = || std::fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap().lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:").map(|n| n.trim().parse::<u64>().unwrap())).unwrap();
+    let switches = || ProcessInspector::context_switches(waiter_pid).unwrap().voluntary;
     std::thread::sleep(Duration::from_millis(300));
     let before = switches();
     std::thread::sleep(Duration::from_secs(2));
@@ -163,7 +164,7 @@ fn the_waiting_hook_ends_as_its_claude_code_goes() {
     let _ = claude.wait();
     let ended = Instant::now();
     // (Ended, or a zombie its new parent hasn't reaped yet.)
-    while std::fs::read_to_string(&waiter).is_ok_and(|stat| !stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('Z'))) {
+    while ProcessInspector::summary(waiter_pid).is_ok_and(|s| s.state != ProcessState::Zombie) {
         assert!(ended.elapsed() < Duration::from_secs(5), "it outlived its Claude Code");
         std::thread::sleep(Duration::from_millis(50));
     }

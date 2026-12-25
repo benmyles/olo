@@ -53,16 +53,18 @@ fn tool(bus: &str, args: &[&str], input: Option<&str>) -> (bool, String) {
 
 /// The private GNOME Keyring's daemons (by their environment).
 fn keyring_daemons() -> Vec<u32> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let expected = format!("{DIR}/run");
+    let expected = std::ffi::OsStr::new(&expected);
     let mut out = Vec::new();
-    for e in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else { continue };
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    for pid in ProcessInspector::list_pids().unwrap_or_default() {
+        let Ok(comm) = ProcessInspector::name(pid) else { continue };
         if !comm.starts_with("gnome-keyring") {
             continue;
         }
-        let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-        if env.split(|b| *b == 0).any(|kv| kv == format!("XDG_RUNTIME_DIR={DIR}/run").as_bytes()) {
-            out.push(pid);
+        let Ok(env) = ProcessInspector::environment(pid) else { continue };
+        if env.iter().any(|(k, v)| k == "XDG_RUNTIME_DIR" && v.as_os_str() == expected) {
+            out.push(pid.as_raw());
         }
     }
     out
@@ -127,9 +129,8 @@ impl Drop for Secrets {
 }
 
 fn join_new_session_keyring() {
-    // SAFETY: KEYCTL_JOIN_SESSION_KEYRING with no name: a new anonymous one
-    // (what olo-secrets keeps for the login never reaches the person's).
-    assert!(unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) } > 0);
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    SessionKeyBridge::join_private_session_keyring().unwrap();
 }
 
 #[ignore = "live: secrets, a private bus daemon"]

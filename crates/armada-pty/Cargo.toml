@@ -10,6 +10,7 @@ test-snapshot = []
 
 [dependencies]
 olo-armada-proto.workspace = true
+olo-pal-core.workspace = true
 olo-rex-vt.workspace = true
 olo-sync.workspace = true
 olo-pty.workspace = true

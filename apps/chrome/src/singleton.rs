@@ -28,11 +28,15 @@ const PLACEMENT_PATIENCE: Duration = Duration::from_millis(500);
 /// The pid of the Chrome that has profile folder `dir` open on this
 /// computer, if one is running.
 pub fn holder(dir: &Path) -> Option<u32> {
+    use olo_pal_core::{
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
     let lock = std::fs::read_link(dir.join("SingletonLock")).ok()?;
     let (host, pid) = lock.to_str()?.rsplit_once('-')?;
     let pid: u32 = pid.parse().ok()?;
-    let ours = std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?;
-    (host == ours.trim() && Path::new(&format!("/proc/{pid}")).exists()).then_some(pid)
+    let ours = SystemTelemetry::host_identity().ok()?.hostname;
+    (host == ours.trim() && ProcessInspector::is_alive(Pid(pid))).then_some(pid)
 }
 
 /// What a second Chrome writes: `START`, the folder it was started in,
@@ -217,7 +221,8 @@ mod tests {
         // Nothing running: no.
         assert!(!hand_over(&dir, &["chrome".into()], None, false));
         // A Chrome (this process) holding the folder, and its socket.
-        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        let host = SystemTelemetry::host_identity().unwrap().hostname;
         std::os::unix::fs::symlink(format!("{}-{}", host.trim(), std::process::id()), dir.join("SingletonLock")).unwrap();
         let listener = std::os::unix::net::UnixListener::bind(dir.join("SingletonSocket")).unwrap();
         let chrome = std::thread::spawn(move || {

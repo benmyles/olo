@@ -847,17 +847,19 @@ fn facts(room: usize, shell: Option<&str>) -> Vec<String> {
     let gib = |bytes: f64| if bytes >= 99.5 * GIB { format!("{:.0}", bytes / GIB) } else { format!("{:.1}", bytes / GIB) };
     let mut lines = Vec::with_capacity(RING / 2);
 
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let identity = SystemTelemetry::host_identity().unwrap_or_default();
     let user = std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default();
-    let host = read("/proc/sys/kernel/hostname");
+    let host = identity.hostname;
     lines.push(format!("\x1b[1;34m{}\x1b[0;33m@\x1b[1;34m{}\x1b[0m", cut(&user, room / 2), cut(&host, room / 2 - 1)));
     lines.push(format!("\x1b[2m{}\x1b[0m", "─".repeat((user.chars().count() + 1 + host.chars().count()).clamp(8, room))));
 
     let os = read("/etc/os-release");
     let field = |key: &str| os.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(|v| v.trim_matches('"').to_owned());
     let system = [field("NAME"), field("VERSION_ID")].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    let kernel = read("/proc/sys/kernel/osrelease");
-    let kernel = kernel.split('-').next().unwrap_or_default();
-    lines.push(fact("System", &format!("Olo on {system}, Linux {kernel}")));
+    let os_name = if identity.os_name.is_empty() { "Linux" } else { &identity.os_name };
+    let kernel = identity.os_release.split('-').next().unwrap_or_default();
+    lines.push(fact("System", &format!("Olo on {system}, {os_name} {kernel}")));
 
     // (What doesn't change while the computer runs: found once. Its
     // GPUs' names alone took 4 ms.)
@@ -866,10 +868,13 @@ fn facts(room: usize, shell: Option<&str>) -> Vec<String> {
         lines.push(fact(name, value));
     }
 
-    let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let kb = |key: &str| meminfo.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':')).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<f64>().ok()).map(|k| k * 1024.0);
-    if let (Some(total), Some(free)) = (kb("MemTotal"), kb("MemAvailable")) {
-        lines.push(bar("Memory", (total - free) / total, filling((total - free) / total), &format!("{} of {} GB", gib(total - free), gib(total))));
+    if let Ok(mem) = SystemTelemetry::memory_snapshot()
+        && mem.total_bytes > 0
+    {
+        let total = mem.total_bytes as f64;
+        let free = mem.available_bytes as f64;
+        let used = (total - free).max(0.0);
+        lines.push(bar("Memory", used / total, filling(used / total), &format!("{} of {} GB", gib(used), gib(total))));
     }
 
     let home = std::env::var_os("HOME").unwrap_or_else(|| "/".into());
@@ -896,8 +901,8 @@ fn facts(room: usize, shell: Option<&str>) -> Vec<String> {
         lines.push(bar("Battery", left, colour, &format!("{}%, {state}", b.percent)));
     }
 
-    if let Some(up) = read("/proc/uptime").split_whitespace().next().and_then(|s| s.parse::<f64>().ok()) {
-        let minutes = (up / 60.0) as u64;
+    if let Ok(up) = SystemTelemetry::uptime() {
+        let minutes = up.as_secs() / 60;
         let words = match (minutes / 1440, minutes / 60 % 24, minutes % 60) {
             (0, 0, m) => format!("{m} min"),
             (0, h, m) => format!("{h} h {m} min"),
@@ -924,16 +929,18 @@ fn facts(room: usize, shell: Option<&str>) -> Vec<String> {
 /// What this computer is and always was while it runs: its model, its
 /// processor and its GPUs, each with its name beside the ring.
 fn fixed_facts() -> Vec<(&'static str, String)> {
-    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default().trim().to_owned();
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
     let mut out = Vec::new();
-    let dmi = |f: &str| Some(read(&format!("/sys/class/dmi/id/{f}"))).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("none") && !s.contains("O.E.M") && !s.eq_ignore_ascii_case("default string"));
-    if let Some(model) = dmi("product_family").filter(|f| f.contains(' ')).or_else(|| dmi("product_version").filter(|v| v.contains(' '))).or_else(|| dmi("product_name")) {
+    if let Ok(identity) = SystemTelemetry::host_identity()
+        && let Some(model) = identity.machine_model
+    {
         out.push(("Computer", model));
     }
 
-    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-    if let Some(model) = cpuinfo.lines().find_map(|l| l.strip_prefix("model name")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim()) {
-        let threads = cpuinfo.lines().filter(|l| l.starts_with("processor")).count();
+    if let Ok(cpu) = SystemTelemetry::cpu_snapshot()
+        && let Some(model) = cpu.model_name
+    {
+        let threads = cpu.cores.len();
         let model = model.replace("(R)", "").replace("(TM)", "").replace(" CPU", "");
         let model = model.split(" @ ").next().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
         out.push(("Processor", format!("{model}, {threads} threads")));

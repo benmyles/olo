@@ -7,6 +7,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use olo_pal_core::{
+    fs::{MountTableProvider, MountTableProviderTrait as _},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+};
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Volume {
     pub name: String,
@@ -60,21 +65,15 @@ fn mounts() -> Vec<Mount> {
 }
 
 /// A file system on a disk (not memory, a network or an image of the system).
+#[cfg(test)]
 fn on_disk(m: &Mount) -> bool {
     m.source.starts_with("/dev/") && !matches!(m.fstype.as_str(), "squashfs" | "overlay" | "iso9660" | "erofs")
 }
 
 /// (total, free) bytes of the file system holding `path`.
 pub fn space(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: statvfs fills the zeroed struct from a valid C string.
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let block = st.f_frsize as u64;
-    Some((st.f_blocks as u64 * block, st.f_bavail as u64 * block))
+    let info = MountTableProvider::space_info(path).ok()?;
+    Some((info.total_bytes, info.available_bytes))
 }
 
 /// Labels by device (/dev/disk/by-label).
@@ -90,16 +89,24 @@ fn labels() -> HashMap<PathBuf, String> {
 
 /// The boot volume's name, as Tracker shows it.
 fn system_name() -> String {
-    std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty() && s != "localhost").unwrap_or_else(|| "System".into())
+    SystemTelemetry::host_identity()
+        .ok()
+        .map(|h| h.hostname)
+        .filter(|s| !s.is_empty() && s != "localhost")
+        .unwrap_or_else(|| "System".into())
 }
 
 /// Each disk file system once, at its shortest mount point, the system
 /// first.
 pub fn volumes() -> Vec<Volume> {
     let labels = labels();
-    let mut best: HashMap<String, Mount> = HashMap::new();
-    for m in mounts().into_iter().filter(on_disk) {
-        let shorter = best.get(&m.source).is_none_or(|b| m.point.as_os_str().len() < b.point.as_os_str().len());
+    let mut best: HashMap<String, olo_pal_core::fs::MountEntry> = HashMap::new();
+    for m in MountTableProvider::list_mounts()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|m| m.source.starts_with("/dev/") && !matches!(m.fs_type.as_str(), "squashfs" | "overlay" | "iso9660" | "erofs"))
+    {
+        let shorter = best.get(&m.source).is_none_or(|b| m.mount_point.as_os_str().len() < b.mount_point.as_os_str().len());
         if shorter {
             best.insert(m.source.clone(), m);
         }
@@ -107,14 +114,14 @@ pub fn volumes() -> Vec<Volume> {
     let mut out: Vec<Volume> = best
         .into_values()
         .filter_map(|m| {
-            let (total, free) = space(&m.point)?;
+            let (total, free) = space(&m.mount_point)?;
             let label = std::fs::canonicalize(&m.source).ok().and_then(|d| labels.get(&d).cloned());
-            let name = if m.point == Path::new("/") {
+            let name = if m.mount_point == Path::new("/") {
                 system_name()
             } else {
-                label.unwrap_or_else(|| m.point.file_name().map_or_else(|| m.point.display().to_string(), |n| n.to_string_lossy().into_owned()))
+                label.unwrap_or_else(|| m.mount_point.file_name().map_or_else(|| m.mount_point.display().to_string(), |n| n.to_string_lossy().into_owned()))
             };
-            Some(Volume { name, mount: m.point, total, free })
+            Some(Volume { name, mount: m.mount_point, total, free })
         })
         .collect();
     out.sort_by(|a, b| (a.mount != Path::new("/")).cmp(&(b.mount != Path::new("/"))).then(a.mount.cmp(&b.mount)));

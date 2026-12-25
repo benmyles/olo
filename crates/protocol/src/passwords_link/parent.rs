@@ -3,11 +3,7 @@
 //! parent before giving up priority, then answers on a one-use socket.
 //! Neither the verifier nor its socket ever sees an approval or a key.
 use super::*;
-use std::{
-    fs,
-    os::unix::fs::MetadataExt,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 const WITNESS: u8 = 23;
 const READY: u8 = 24;
@@ -21,12 +17,6 @@ fn from_parent(fd: &OwnedFd, parent: Pid) -> io::Result<()> {
         return Err(invalid());
     }
     Ok(())
-}
-
-fn same_file(a: &std::path::Path, b: &std::path::Path) -> io::Result<bool> {
-    let a = fs::metadata(a)?;
-    let b = fs::metadata(b)?;
-    Ok((a.dev(), a.ino()) == (b.dev(), b.ino()))
 }
 
 fn wait(link: &Link, until: Instant) -> io::Result<()> {
@@ -69,8 +59,13 @@ impl Link {
     pub fn verify_parent(fd: OwnedFd, child: i32, drop_priority: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
         let parent = getppid().ok_or_else(invalid)?;
         from_parent(&fd, parent)?;
-        let exe = std::path::PathBuf::from(format!("/proc/{}/exe", parent.as_raw_nonzero()));
-        if fs::read_link(&exe)? != std::env::current_exe()? || !same_file(&exe, std::path::Path::new("/proc/self/exe"))? {
+        use olo_pal_core::process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _};
+        let parent_pid = PalPid(parent.as_raw_nonzero().get() as u32);
+        let parent_exe = ProcessInspector::executable(parent_pid).map_err(|_| invalid())?;
+        let my_exe = ProcessInspector::current_executable().map_err(|_| invalid())?;
+        let parent_id = ProcessInspector::executable_identity(parent_pid).map_err(|_| invalid())?;
+        let my_id = ProcessInspector::current_executable_identity().map_err(|_| invalid())?;
+        if parent_exe.path != my_exe.path || parent_id != my_id {
             return Err(invalid());
         }
         drop_priority()?;
@@ -94,17 +89,27 @@ impl Link {
     pub fn check_parent(&mut self, launcher: &str, installed: bool) -> io::Result<()> {
         let parent = self.peer;
         from_parent(&self.fd, parent)?;
-        let pid = parent.as_raw_nonzero().get();
-        let exe = std::path::PathBuf::from(format!("/proc/{pid}/exe"));
-        match fs::read_link(&exe) {
-            Ok(path) => {
-                if sibling_path(&path, &[launcher]) && (!installed || same_file(&exe, &std::env::current_exe()?.with_file_name(launcher))?) {
+        use olo_pal_core::{
+            PalError,
+            fs::{AtomicFsOps, AtomicFsOpsTrait as _},
+            process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _},
+        };
+        let pid = parent.as_raw_nonzero().get() as u32;
+        match ProcessInspector::executable(PalPid(pid)) {
+            Ok(info) => {
+                let installed_ok = !installed
+                    || ProcessInspector::executable_identity(PalPid(pid))
+                        .ok()
+                        .zip(std::env::current_exe().ok().and_then(|p| AtomicFsOps::identity(&p.with_file_name(launcher), true).ok()))
+                        .is_some_and(|(a, b)| a == b);
+                if sibling_path(&info.path, &[launcher]) && installed_ok {
                     return Ok(());
                 }
                 Err(invalid())
             }
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => self.check_witness(launcher, installed),
-            Err(e) => Err(e),
+            Err(PalError::PermissionDenied) => self.check_witness(launcher, installed),
+            Err(PalError::Io(e)) => Err(e),
+            Err(e) => Err(io::Error::other(e)),
         }
     }
 
@@ -133,9 +138,17 @@ impl Link {
         let link = self.take_witness(until)?;
         let pid = link.peer.as_raw_nonzero().get();
         let parent = self.peer.as_raw_nonzero().get() as u64;
-        let exe = std::path::PathBuf::from(format!("/proc/{pid}/exe"));
         let check = || -> io::Result<()> {
-            if !sibling(pid, &[launcher]) || installed && !same_file(&exe, &std::env::current_exe()?.with_file_name(launcher))? {
+            use olo_pal_core::{
+                fs::{AtomicFsOps, AtomicFsOpsTrait as _},
+                process::{Pid as PalPid, ProcessInspector, ProcessInspectorTrait as _},
+            };
+            let installed_ok = !installed
+                || ProcessInspector::executable_identity(PalPid(pid as u32))
+                    .ok()
+                    .zip(std::env::current_exe().ok().and_then(|p| AtomicFsOps::identity(&p.with_file_name(launcher), true).ok()))
+                    .is_some_and(|(a, b)| a == b);
+            if !sibling(pid, &[launcher]) || !installed_ok {
                 return Err(invalid());
             }
             from_parent(&self.fd, self.peer)

@@ -2437,6 +2437,7 @@ fn group_names() -> Vec<String> {
 
 /// Ports this account's programs listen on (TCP, v4 and v6), from the
 /// kernel's tables.
+#[cfg(test)]
 fn listening(text: &str, uid: u32) -> Vec<u16> {
     text.lines()
         .skip(1)
@@ -2494,6 +2495,7 @@ fn own_units(dir: &Path) -> (Vec<String>, Vec<String>) {
 }
 
 /// Mount points below `home` (another filesystem the copy doesn't go into).
+#[cfg(test)]
 fn mounts_under(mountinfo: &str, home: &Path) -> Vec<String> {
     mountinfo.lines().filter_map(|l| l.split_whitespace().nth(4)).map(|m| m.replace("\\040", " ")).filter(|m| Path::new(m).starts_with(home) && Path::new(m) != home).collect()
 }
@@ -2593,13 +2595,14 @@ fn var_tmp_summary(uid: u32) -> (u64, u64, u64, bool, Vec<serde_json::Value>) {
 /// Codex's daemon (`codex app-server`), as its pid file names it (JSON:
 /// its pid and start), if that process is still it.
 fn codex_daemon() -> Option<i32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(codex_home().join("app-server-daemon/daemon.pid")).ok()?).ok()?;
     let pid = i32::try_from(v["pid"].as_i64()?).ok()?;
+    let raw = u32::try_from(pid).ok()?;
     let ticks = v["processIdentity"]["startTicks"].as_u64()?;
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let start: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    (start == ticks && cmdline.split(|&b| b == 0).any(|w| w == b"app-server")).then_some(pid)
+    let start = ProcessInspector::token(Pid(raw)).ok()?.start_id;
+    let cmdline = ProcessInspector::command_line(Pid(raw)).ok()?;
+    (start == ticks && cmdline.iter().any(|w| w == "app-server")).then_some(pid)
 }
 
 /// `move halt DIR`: the move's copy that runs from DIR ended (a move given
@@ -2608,6 +2611,7 @@ fn codex_daemon() -> Option<i32> {
 /// (when detached via `setsid`) so child `rsync` and `ssh` processes stop
 /// with it.
 fn halt(args: &[String]) -> i32 {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let [dir] = args else {
         eprintln!("{USAGE}");
         return 2;
@@ -2617,9 +2621,8 @@ fn halt(args: &[String]) -> i32 {
         println!("{}", serde_json::json!({"halted": false}));
         return 0;
     };
-    let ours = std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| {
-        let words: Vec<&[u8]> = c.split(|&b| b == 0).collect();
-        words.contains(&b"move".as_slice()) && words.contains(&b"send".as_slice()) && words.iter().any(|w| Path::new(std::ffi::OsStr::from_bytes_compat(w)) == dir)
+    let ours = u32::try_from(pid).ok().and_then(|p| ProcessInspector::command_line(Pid(p)).ok()).is_some_and(|words| {
+        words.iter().any(|w| w == "move") && words.iter().any(|w| w == "send") && words.iter().any(|w| Path::new(w) == dir)
     });
     if !ours {
         println!("{}", serde_json::json!({"halted": false}));
@@ -2664,7 +2667,12 @@ fn codex_stop() -> i32 {
 /// Whether process `p` is an SSH login with a terminal (a person's, or an
 /// agent's `ssh host`), not a command's (Rex's own connections, this one).
 fn interactive_login(p: &Proc) -> bool {
-    (p.comm == "sshd-session" || p.comm == "sshd") && std::fs::read(format!("/proc/{}/cmdline", p.pid)).is_ok_and(|c| String::from_utf8_lossy(&c).contains("@pts/"))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    (p.comm == "sshd-session" || p.comm == "sshd")
+        && u32::try_from(p.pid)
+            .ok()
+            .and_then(|pid| ProcessInspector::command_line(Pid(pid)).ok())
+            .is_some_and(|words| words.iter().any(|w| w.to_string_lossy().contains("@pts/")))
 }
 
 /// `move look [--size] [--exclude PATTERN]…`: what this host and account
@@ -2713,7 +2721,18 @@ fn look(args: &[String]) -> i32 {
             .into_iter()
             .filter(|t| on_path(t))
             .collect();
-    let mut ports: Vec<u16> = ["/proc/net/tcp", "/proc/net/tcp6"].iter().flat_map(|f| listening(&std::fs::read_to_string(f).unwrap_or_default(), uid)).collect();
+    let mut ports: Vec<u16> = {
+        use olo_pal_core::{
+            process::Uid,
+            telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait},
+        };
+        SystemTelemetry::open_sockets()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| matches!(s.proto, SocketProto::Tcp4 | SocketProto::Tcp6) && s.state == "LISTEN" && s.owner_uid == Some(Uid(uid)))
+            .map(|s| s.local.port())
+            .collect()
+    };
     ports.sort_unstable();
     ports.dedup();
     let procs = all_procs();
@@ -2725,6 +2744,19 @@ fn look(args: &[String]) -> i32 {
     let shells: Vec<String> = std::fs::read_to_string("/etc/shells").map(|t| t.lines().map(str::trim).filter(|l| l.starts_with('/')).map(str::to_owned).collect()).unwrap_or_default();
     let home_meta = std::fs::metadata(&home_path).ok();
     let ssh_port = std::env::var("SSH_CONNECTION").ok().and_then(|c| c.split_whitespace().nth(3).and_then(|p| p.parse::<u16>().ok()));
+    let mounts: Vec<String> = {
+        use olo_pal_core::fs::{MountTableProvider, MountTableProviderTrait};
+        MountTableProvider::list_mounts()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m.mount_point.starts_with(&home_path) && m.mount_point != home_path)
+            .map(|m| m.mount_point.display().to_string())
+            .collect()
+    };
+    let boot_id = {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait};
+        SystemTelemetry::host_identity().ok().and_then(|h| h.boot_id).unwrap_or_default()
+    };
     let mut v = serde_json::json!({
         "system": os.get("ID").cloned().unwrap_or_default(),
         "system_like": os.get("ID_LIKE").cloned().unwrap_or_default(),
@@ -2740,11 +2772,11 @@ fn look(args: &[String]) -> i32 {
         "units": units, "enabled": enabled, "quadlets": quadlet_services,
         "listening": ports,
         "other_logins": logins,
-        "mounts": mounts_under(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(), &home_path),
+        "mounts": mounts,
         "tmux": Path::new(&format!("/tmp/tmux-{uid}")).exists(),
         "screen": Path::new(&format!("/run/screen/S-{user}")).exists() || Path::new(&format!("/var/run/screen/S-{user}")).exists(),
         "machine_id": std::fs::read_to_string("/etc/machine-id").unwrap_or_default().trim(),
-        "boot_id": std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default().trim(),
+        "boot_id": boot_id,
         "home_dev": home_meta.as_ref().map(std::os::unix::fs::MetadataExt::dev),
         "var_tmp_dev": std::fs::metadata("/var/tmp").ok().as_ref().map(std::os::unix::fs::MetadataExt::dev),
         "home_ino": home_meta.as_ref().map(std::os::unix::fs::MetadataExt::ino),

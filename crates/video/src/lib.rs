@@ -462,10 +462,12 @@ impl Encoder {
 /// Whether the computer runs on its battery: it has one, and no mains
 /// supply (or USB-C one) is online.
 pub fn on_battery() -> bool {
-    on_battery_in(std::path::Path::new("/sys/class/power_supply"))
+    use olo_pal_core::hardware::{PowerSupplyProvider, PowerSupplyProviderTrait as _};
+    PowerSupplyProvider::battery().ok().flatten().is_some_and(|b| b.mains_online != Some(true))
 }
 
-/// [`on_battery`], from the power supplies in `supplies` (sysfs's).
+/// [`on_battery`], from the power supplies in `supplies` (test fixture).
+#[cfg(test)]
 fn on_battery_in(supplies: &std::path::Path) -> bool {
     let Ok(dir) = std::fs::read_dir(supplies) else { return false };
     let (mut battery, mut powered) = (false, false);

@@ -74,18 +74,19 @@ impl Installation {
 }
 
 pub fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait, LocalSocketRef};
     use std::os::fd::AsRawFd;
-    let mut info = libc::ucred { pid: 0, uid: 0, gid: 0 };
-    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: the kernel writes at most len bytes into info and updates len.
-    let ret = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut info as *mut libc::ucred).cast(), &mut len) };
-    if ret != 0 {
-        return Err(io::Error::last_os_error());
+    struct StreamRef<'a>(&'a UnixStream);
+    impl LocalSocketRef for StreamRef<'_> {
+        fn raw_handle(&self) -> i64 {
+            self.0.as_raw_fd() as i64
+        }
     }
-    if len as usize != size_of::<libc::ucred>() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Could not verify the Vault peer’s UID."));
-    }
-    Ok(info.uid)
+    let cred = LocalSocketCreds::peer_credentials(&StreamRef(stream)).map_err(|e| match e {
+        olo_pal_core::PalError::Io(err) => err,
+        other => io::Error::other(other.to_string()),
+    })?;
+    Ok(cred.uid.as_raw())
 }
 
 const VERSION: u16 = 1;

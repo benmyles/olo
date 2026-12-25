@@ -23,6 +23,7 @@ use std::io::Write as _;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
 use olo_sync::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -213,10 +214,10 @@ fn reads_unshown(master: RawFd) -> bool {
     read && modes.c_lflag & libc::ECHO == 0 && modes.c_lflag & libc::ICANON != 0
 }
 
-/// Process `pid`'s group, as `/proc/PID/stat` has it.
+/// Process `pid`'s group.
 fn group_of(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(2)?.parse().ok()
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::summary(Pid(raw)).ok().map(|s| s.pgrp.as_i32())
 }
 
 /// The descriptor process `pid` is blocked reading (`read` or `readv`), by `/proc/PID/
@@ -234,7 +235,9 @@ fn reading(pid: i32) -> Option<i32> {
 /// The device of what process `pid`'s descriptor `fd` is open on.
 fn fd_rdev(pid: i32, fd: i32) -> Option<u64> {
     use std::os::unix::fs::MetadataExt as _;
-    std::fs::metadata(format!("/proc/{pid}/fd/{fd}")).ok().map(|m| m.rdev())
+    let raw = u32::try_from(pid).ok()?;
+    let target = ProcessInspector::open_files(Pid(raw)).ok()?.into_iter().find(|f| f.fd == fd)?.target;
+    std::fs::metadata(target).ok().map(|m| m.rdev())
 }
 
 /// Whether process `pid`'s program is of this one's word size and machine (its ELF class
@@ -242,13 +245,18 @@ fn fd_rdev(pid: i32, fd: i32) -> Option<u64> {
 /// build's.
 fn same_word_size(pid: i32) -> bool {
     static OURS: std::sync::OnceLock<Option<[u8; 20]>> = std::sync::OnceLock::new();
-    let head = |path: &str| -> Option<[u8; 20]> {
+    let head = |path: &std::path::Path| -> Option<[u8; 20]> {
         use std::io::Read as _;
         let mut bytes = [0u8; 20];
         std::fs::File::open(path).ok()?.read_exact(&mut bytes).ok()?;
         (bytes[..4] == *b"\x7fELF").then_some(bytes)
     };
-    let Some(ours) = *OURS.get_or_init(|| head("/proc/self/exe")) else { return false };
+    let Some(ours) = *OURS.get_or_init(|| ProcessInspector::current_executable().ok().and_then(|e| head(&e.path))) else { return false };
+    let Ok(raw) = u32::try_from(pid) else { return false };
     // (Its class, byte 4, and its machine, bytes 18 and 19.)
-    head(&format!("/proc/{pid}/exe")).is_some_and(|theirs| theirs[4] == ours[4] && theirs[5] == ours[5] && theirs[18..20] == ours[18..20])
+    ProcessInspector::executable(Pid(raw))
+        .ok()
+        .filter(|e| !e.deleted)
+        .and_then(|e| head(&e.path))
+        .is_some_and(|theirs| theirs[4] == ours[4] && theirs[5] == ours[5] && theirs[18..20] == ours[18..20])
 }

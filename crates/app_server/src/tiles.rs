@@ -113,10 +113,14 @@ mod tests {
         }
         impl Device for Card {}
         impl ControlDevice for Card {}
+        let gpus = {
+            use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+            GpuHardwareProvider::list_gpus().unwrap_or_default()
+        };
         for path in ["/dev/dri/card0", "/dev/dri/card1"] {
             // (Opening a sleeping GPU wakes it.)
-            let sysfs = format!("/sys/class/drm/{}/device/power/runtime_status", &path[9..]);
-            if std::fs::read_to_string(sysfs).is_ok_and(|s| s.trim() == "suspended") {
+            let card_name = &path[9..];
+            if gpus.iter().any(|g| g.name == card_name && g.power_state == olo_pal_core::hardware::GpuPowerState::Suspended) {
                 eprintln!("{path}: asleep, left so");
                 continue;
             }

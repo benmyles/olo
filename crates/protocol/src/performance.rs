@@ -1128,7 +1128,10 @@ impl SupervisorState {
         let s = Self::read_from(path);
         let there = match (s.pid, s.start) {
             (0, _) => true,
-            (pid, 0) => std::path::Path::new("/proc").join(pid.to_string()).exists(),
+            (pid, 0) => {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                ProcessInspector::is_alive(Pid(pid))
+            }
             // (Where that can't be told now, it is as the file says.)
             (pid, start) => crate::program::started(pid as i32).map_or(true, |now| now == Some(start)),
         };

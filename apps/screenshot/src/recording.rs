@@ -1003,19 +1003,17 @@ fn wait_finished(g: &Going) {
     });
     let pid = g.pid;
     std::thread::spawn(move || {
-        // SAFETY: pidfd_open and poll on the recorder's process.
-        unsafe {
-            let pidfd = libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) as i32;
-            if pidfd >= 0 {
-                let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-                libc::poll(&mut p, 1, 30_000);
-                libc::close(pidfd);
-            }
+        use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+        if let Ok(handle) = ProcessHandle::open(Pid(pid)) {
+            let _ = handle.wait_exit(Some(Duration::from_secs(30)));
         }
         let _ = tx.send(());
     });
     let deadline = Instant::now() + Duration::from_secs(30);
-    let ended = || going().is_none_or(|now| now.pid != g.pid) || !Path::new(&format!("/proc/{}", g.pid)).exists();
+    let ended = || {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        going().is_none_or(|now| now.pid != g.pid) || !ProcessInspector::is_alive(Pid(g.pid))
+    };
     while !ended() {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() || rx.recv_timeout(left).is_err() {

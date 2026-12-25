@@ -6217,8 +6217,10 @@ mod tests {
         // Child::wait closes stdin. Keep the pipe open until the watcher ends the stand-in.
         let _input = launcher.stdin.take().unwrap();
         let pid = launcher.id();
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19).unwrap();
+        let start = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::token(Pid(pid)).unwrap().start_id
+        };
         olo_token_pool::store::write_private(&dir.join(".launched"), format!("{pid} {start}\n").as_bytes()).unwrap();
         let carried = Carried { until_ms: i64::MAX, ..carried(&dir, "sam", false) };
         hub.resume_beneath(vec![carried], scratch.0.path().to_owned(), None);

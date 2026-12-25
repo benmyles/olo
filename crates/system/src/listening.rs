@@ -9,6 +9,21 @@ use std::path::Path;
 /// The inodes of the sockets listening on `port` (on any address), as
 /// `root`'s /proc says (`/` for this computer; a test's folder).
 pub fn inodes(root: &Path, port: u16) -> Vec<u64> {
+    if root == Path::new("/") {
+        use olo_pal_core::telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait as _};
+        let mut found = Vec::new();
+        for sock in SystemTelemetry::open_sockets().unwrap_or_default() {
+            if matches!(sock.proto, SocketProto::Tcp4 | SocketProto::Tcp6)
+                && sock.local.port() == port
+                && sock.state == "LISTEN"
+                && sock.socket_id != 0
+                && !found.contains(&sock.socket_id)
+            {
+                found.push(sock.socket_id);
+            }
+        }
+        return found;
+    }
     let port = format!(":{port:04X}");
     let mut found = Vec::new();
     for table in ["proc/net/tcp", "proc/net/tcp6"] {
@@ -39,6 +54,23 @@ pub fn holders(root: &Path, port: u16, among: impl Fn(i32) -> bool) -> Vec<i32> 
     if inodes.is_empty() {
         return Vec::new();
     }
+    if root == Path::new("/") {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let mut found: Vec<i32> = ProcessInspector::list_pids()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|pid| among(pid.as_i32()))
+            .filter(|&pid| {
+                ProcessInspector::open_files(pid)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .any(|f| f.socket_id.is_some_and(|id| inodes.contains(&id)))
+            })
+            .map(|pid| pid.as_i32())
+            .collect();
+        found.sort_unstable();
+        return found;
+    }
     let links: Vec<String> = inodes.iter().map(|i| format!("socket:[{i}]")).collect();
     let mut found: Vec<i32> = std::fs::read_dir(root.join("proc"))
         .into_iter()
@@ -56,6 +88,12 @@ pub fn holders(root: &Path, port: u16, among: impl Fn(i32) -> bool) -> Vec<i32> 
 /// The name of the program process `pid` runs (its executable's file
 /// name, " (deleted)" once replaced taken off), as `root`'s /proc says.
 pub fn program(root: &Path, pid: i32) -> Option<String> {
+    if root == Path::new("/") {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let pid = u32::try_from(pid).ok().map(Pid)?;
+        let exe = ProcessInspector::executable(pid).ok()?;
+        return Some(exe.path.file_name()?.to_string_lossy().into_owned());
+    }
     let exe = std::fs::read_link(root.join("proc").join(pid.to_string()).join("exe")).ok()?;
     Some(exe.file_name()?.to_string_lossy().trim_end_matches(" (deleted)").to_owned())
 }

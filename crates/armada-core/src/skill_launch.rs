@@ -55,6 +55,7 @@ thread_local! {
 /// A takeover is `when`, "before" or "after", it renames `name` in `dir`.
 #[cfg(test)]
 fn reached(when: &str, dir: &HeldDir, name: &str) {
+    // PAL-TODO: PinnedPath::debug_path() (once HeldDir wraps PinnedPath).
     let folder = fs::read_link(format!("/proc/self/fd/{}", dir.0.as_raw_fd())).unwrap();
     let here = format!("{when} {}/{name}", folder.file_name().unwrap().display());
     let then = AT_A_RENAME.with_borrow_mut(|at| at.take_if(|(there, _)| *there == here));
@@ -180,6 +181,7 @@ fn saved_of(skills: &HeldDir, given: &BTreeMap<&str, Files>, state: &Path) -> io
                 let Some(dir) = folder(skills, &name)? else { continue };
                 there.insert(name.clone(), (dir, BTreeSet::new()));
             }
+            // PAL-TODO: PinnedPath directory traversal (once HeldDir wraps PinnedPath).
             let whole = |saved: HeldDir| read(Path::new(&format!("/proc/self/fd/{}", saved.0.as_raw_fd()))).ok().filter(|files| digest(files) == id);
             let mut files = folder(&revision, &name)?.and_then(whole).ok_or_else(|| io::Error::other(format!("{name}, saved as {id}, isn't as it was saved")))?;
             if !given.contains_key(&*name)

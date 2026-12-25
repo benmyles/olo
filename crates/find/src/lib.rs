@@ -26,7 +26,7 @@ use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use olo_file_index::SearchRules;
-use olo_files::mounts::{MOUNTINFO, Mounts};
+use olo_files::mounts::Mounts;
 use rayon::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,7 +141,7 @@ pub fn spawn<T: Send + 'static>(
     make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static,
     send: impl Fn(Vec<Hit<T>>, Step) + Send + 'static,
 ) -> std::io::Result<()> {
-    spawn_with_table(q, cancel, progress, make, send, MOUNTINFO.into())
+    spawn_with_table(q, cancel, progress, make, send, None)
 }
 
 fn spawn_with_table<T: Send + 'static>(
@@ -150,7 +150,7 @@ fn spawn_with_table<T: Send + 'static>(
     progress: Arc<Progress>,
     make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static,
     send: impl Fn(Vec<Hit<T>>, Step) + Send + 'static,
-    table: PathBuf,
+    table: Option<PathBuf>,
 ) -> std::io::Result<()> {
     std::thread::Builder::new().name("find".into()).spawn(move || {
         let Some(m) = matcher(q.text.trim()) else {
@@ -170,7 +170,7 @@ fn spawn_with_table<T: Send + 'static>(
         let whole = Arc::new(AtomicBool::new(false));
         let (stop, looked) = (cancel.clone(), whole.clone());
         pool.spawn(move || {
-            looked.store(walk(&q.root, q.mode, q.everything, q.reader.as_deref(), &m, &stop, &progress, &make, &tx, &table), Ordering::Release);
+            looked.store(walk(&q.root, q.mode, q.everything, q.reader.as_deref(), &m, &stop, &progress, &make, &tx, table.as_deref()), Ordering::Release);
             // (Its end is heard once what it says is known.)
             drop(tx);
         });
@@ -213,11 +213,16 @@ fn walk<T: Send>(
     progress: &Progress,
     make: &(impl Fn(&Path) -> Option<T> + Sync),
     tx: &mpsc::Sender<Hit<T>>,
-    table: &Path,
+    table: Option<&Path>,
 ) -> bool {
-    let Ok(mounts) = Mounts::read_with(table, virtual_fs) else { return false };
+    let Ok(mounts) = (match table {
+        Some(path) => Mounts::read_with(path, virtual_fs),
+        None => Mounts::current_with(virtual_fs),
+    }) else {
+        return false;
+    };
     let out = mounts.below(root);
-    let boundary = if cfg!(test) { table.parent() } else { None };
+    let boundary = if cfg!(test) { table.and_then(Path::parent) } else { None };
     let parents = (!everything).then(|| SearchRules::parents(root, &mounts, boundary));
     let root = Entry { path: root.to_owned(), kind: None, rules: parents.map(Arc::new) };
     let whole = AtomicBool::new(true);
@@ -425,7 +430,7 @@ mod tests {
             move |hits, step| {
                 let _ = tx.send((hits, step));
             },
-            table.to_owned(),
+            Some(table.to_owned()),
         )
         .unwrap();
         let mut all = Vec::new();

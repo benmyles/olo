@@ -11,6 +11,7 @@ name = "pam_olo_keyring"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+olo-pal-sys.workspace = true
 olo-login-key = { path = "../login-key" }
 zeroize = "1"
 libc = "0.2"

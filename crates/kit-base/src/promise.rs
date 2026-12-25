@@ -14,7 +14,7 @@
 //!   must be the account's and private (never `/tmp` or another shared folder): the
 //!   runtime folder and `olo-promise` are checked to be the account's alone, opened
 //!   without following a link, before the socket is made, and the socket is `0600`.
-//! - Each connection's peer is checked to be the same account (`SO_PEERCRED`).
+//! - Each connection's peer is checked to be the same account via local socket credentials.
 //! - A token is 256 random bits. A drag's or a Cut's is good for one claim, held under the
 //!   promises' lock as it is checked, so two claims never both get it, and good again where
 //!   nothing came of that claim. A Copy's is good till the next Cut or Copy, as copied files
@@ -269,7 +269,8 @@ fn clear_ended(dir: &Path) {
     };
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let pid = entry.file_name().to_str().and_then(of_program).filter(|_| entry.file_type().is_ok_and(|kind| kind.is_socket()));
-        if pid.is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists()) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        if pid.is_some_and(|pid| !ProcessInspector::is_alive(Pid(pid))) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -451,11 +452,14 @@ fn plain(dest: &Path) -> bool {
 }
 
 fn peer_uid(stream: &UnixStream) -> Option<u32> {
-    // SAFETY: a ucred filled by the kernel, its length said.
-    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let got = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
-    (got == 0).then_some(cred.uid)
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait as _, LocalSocketRef};
+    struct RawSocket(i64);
+    impl LocalSocketRef for RawSocket {
+        fn raw_handle(&self) -> i64 {
+            self.0
+        }
+    }
+    LocalSocketCreds::peer_credentials(&RawSocket(stream.as_raw_fd() as i64)).ok().map(|c| c.uid.as_raw())
 }
 
 /// Why a promise wasn't kept.
@@ -472,8 +476,8 @@ pub enum Unkept {
 /// its own progress; nothing here waits for that.
 pub fn claim(offer: &Offer, dest: &Path) -> Result<(), Unkept> {
     let mut stream = UnixStream::connect(&offer.socket).map_err(|_| Unkept::Gone)?;
-    // SAFETY: getuid can't fail.
-    if peer_uid(&stream) != Some(unsafe { libc::getuid() }) {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    if peer_uid(&stream) != Some(ProcessInspector::current_uid().as_raw()) {
         return Err(Unkept::Gone);
     }
     let _ = stream.set_read_timeout(Some(CLAIM_WAIT));
@@ -556,11 +560,8 @@ mod tests {
     }
 
     fn claimed_once() {
-        let scratch = crate::test_dir::new("promise");
-        // (Its socket's path by the folder's descriptor: a socket's is 107 bytes at most,
-        // and a test's own folder can be longer than the account's runtime folder is.)
-        let held = std::fs::File::open(scratch.path()).unwrap();
-        let runtime = PathBuf::from(format!("/proc/self/fd/{}/run", held.as_raw_fd()));
+        let scratch = tempfile::Builder::new().prefix("olo-p").tempdir_in("/tmp").unwrap();
+        let runtime = scratch.path().join("run");
         let dest = scratch.path().join("dest");
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::create_dir(&dest).unwrap();

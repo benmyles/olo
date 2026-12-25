@@ -146,7 +146,10 @@ fn own_socket_answered(
         for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let name = old.file_name().to_string_lossy().into_owned();
             let pids = name.strip_suffix(".sock").and_then(|n| n.split_once('-')).and_then(|(chrome, host)| Some((chrome.parse::<u32>().ok()?, host.parse::<u32>().ok()?)));
-            let gone = pids.is_some_and(|(chrome, host)| [chrome, host].iter().any(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists()));
+            let gone = {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                pids.is_some_and(|(chrome, host)| [chrome, host].iter().any(|pid| !ProcessInspector::is_alive(Pid(*pid))))
+            };
             if gone {
                 let _ = std::fs::remove_file(old.path());
             }

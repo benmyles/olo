@@ -1296,7 +1296,8 @@ mod tests {
 
     /// Whether process `pid` has ended (gone, or a zombie nobody has reaped yet).
     fn ended(pid: i32) -> bool {
-        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('Z')))
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        u32::try_from(pid).ok().and_then(|p| ProcessInspector::summary(Pid(p)).ok()).is_none_or(|s| s.state == ProcessState::Zombie)
     }
 
     fn pid_in(path: &Path) -> Option<i32> {

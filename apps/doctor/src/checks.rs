@@ -560,9 +560,9 @@ impl Roots {
         }
         // Where tools/install-session.sh puts them (and the upgrade).
         let bin = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/bin");
-        // SAFETY: getuid has no preconditions.
-        let uid = sudo_uid.unwrap_or_else(|| unsafe { libc::getuid() });
-        let scope = scope_of(&std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default());
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let uid = sudo_uid.unwrap_or_else(|| ProcessInspector::current_uid().as_raw());
+        let scope = ProcessInspector::service_group(ProcessInspector::current_pid()).ok().flatten().as_deref().and_then(scope_of);
         // AirPods paired, as BlueZ says (the service needn't be running).
         let airpods = olo_system::bluetooth::status().map(|s| s.devices.iter().any(|d| d.paired && d.modalias.as_deref().is_some_and(olo_system::airpods::is_airpods))).unwrap_or(false);
         let phones: Vec<bool> = olo_system::bluetooth::status()
@@ -632,17 +632,103 @@ fn on_a_screen(fs: &Path, pid: i32) -> bool {
     std::fs::read(fs.join("proc").join(pid.to_string()).join("environ")).is_ok_and(|e| e.split(|b| *b == 0).any(|v| v.starts_with(b"OLO_SCREEN=")))
 }
 
+fn is_live(fs: &Path) -> bool {
+    fs == Path::new("/")
+}
+
+fn kernel_osrelease(fs: &Path) -> String {
+    if is_live(fs) {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return SystemTelemetry::host_identity().ok().map(|h| h.os_release).unwrap_or_default();
+    }
+    read(&fs.join("proc/sys/kernel/osrelease")).map(|s| s.trim().to_owned()).unwrap_or_default()
+}
+
+fn kernel_cmdline(fs: &Path) -> Option<String> {
+    if is_live(fs) {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return SystemTelemetry::kernel_cmdline().ok();
+    }
+    read(&fs.join("proc/cmdline"))
+}
+
+fn total_memory_bytes(fs: &Path) -> Option<u64> {
+    if is_live(fs) {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        return SystemTelemetry::memory_snapshot().ok().map(|m| m.total_bytes).filter(|&b| b > 0);
+    }
+    read(&fs.join("proc/meminfo")).and_then(|m| m.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())).map(|kb| kb * 1024)
+}
+
+fn active_tcp_congestion(fs: &Path) -> Option<String> {
+    if is_live(fs) {
+        use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+        return NetTopologyProvider::active_congestion_control().ok().flatten();
+    }
+    read(&fs.join(TCP_CONGESTION_PATH))
+}
+
+fn pid_exists(fs: &Path, pid: u32) -> bool {
+    if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        return ProcessInspector::is_alive(Pid(pid));
+    }
+    fs.join(format!("proc/{pid}")).exists()
+}
+
+fn proc_cmdline_args(fs: &Path, pid: i32) -> Vec<String> {
+    if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        return u32::try_from(pid)
+            .ok()
+            .and_then(|p| ProcessInspector::command_line(Pid(p)).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+    }
+    std::fs::read(fs.join(format!("proc/{pid}/cmdline"))).unwrap_or_default().split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
+}
+
+fn proc_environ_pairs(fs: &Path, pid: i32) -> Option<Vec<(String, String)>> {
+    if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let pid = u32::try_from(pid).ok()?;
+        return ProcessInspector::environment(Pid(pid))
+            .ok()
+            .map(|env| env.into_iter().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect());
+    }
+    let raw = std::fs::read(fs.join(format!("proc/{pid}/environ"))).ok()?;
+    Some(
+        raw.split(|b| *b == 0)
+            .filter_map(|kv| {
+                let eq = kv.iter().position(|&b| b == b'=')?;
+                Some((String::from_utf8_lossy(&kv[..eq]).into_owned(), String::from_utf8_lossy(&kv[eq + 1..]).into_owned()))
+            })
+            .collect(),
+    )
+}
+
 /// The test desktop a process is of (`tools/dev/tsession`: a headless
 /// desktop of Olo's own development, known by `OLO_TEST_DESKTOP` in the
 /// environment of everything in it), by the name it was started under.
 fn test_desktop_of(fs: &Path, pid: i32) -> Option<String> {
-    let environ = std::fs::read(fs.join("proc").join(pid.to_string()).join("environ")).ok()?;
-    environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(b"OLO_TEST_DESKTOP=")).map(|name| String::from_utf8_lossy(name).into_owned())
+    proc_environ_pairs(fs, pid)?.into_iter().find_map(|(k, v)| (k == "OLO_TEST_DESKTOP").then_some(v))
 }
 
 /// How long ago a process started, in seconds (its start in the kernel's
 /// ticks since the computer started, and the time since then).
 fn running_for(fs: &Path, pid: i32) -> Option<f64> {
+    if is_live(fs) {
+        use olo_pal_core::{
+            process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+            telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+        };
+        let pid = u32::try_from(pid).ok()?;
+        let up = SystemTelemetry::uptime().ok()?.as_secs_f64();
+        let started = ProcessInspector::summary(Pid(pid)).ok()?.started_since_boot?.as_secs_f64();
+        return Some((up - started).max(0.0));
+    }
     let stat = read(&fs.join("proc").join(pid.to_string()).join("stat"))?;
     let started: f64 = stat[stat.rfind(')')? + 1..].split_whitespace().nth(19)?.parse().ok()?;
     let up: f64 = read(&fs.join("proc/uptime"))?.split_whitespace().next()?.parse().ok()?;
@@ -741,6 +827,36 @@ fn scope_of(cgroup: &str) -> Option<String> {
 }
 
 fn processes(fs: &Path) -> Vec<Proc> {
+    if is_live(fs) {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let mut v = Vec::new();
+        for pid in ProcessInspector::list_pids().unwrap_or_default() {
+            let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+            let cmdline = ProcessInspector::command_line(pid).unwrap_or_default();
+            let exe_info = ProcessInspector::executable(pid).ok();
+            let exe = exe_info.as_ref().map(|info| {
+                if info.deleted {
+                    format!("{} (deleted)", info.path.to_string_lossy())
+                } else {
+                    info.path.to_string_lossy().into_owned()
+                }
+            });
+            let first = cmdline.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
+            let first = if first.contains(' ') {
+                exe_info.as_ref().map(|info| info.path.to_string_lossy().into_owned()).unwrap_or_else(|| first.split(' ').next().unwrap_or("").to_owned())
+            } else {
+                first
+            };
+            let mut name = first.rsplit('/').next().unwrap_or("").to_owned();
+            if name.is_empty() {
+                name = summary.name;
+            }
+            let scope = ProcessInspector::service_group(pid).ok().flatten().as_deref().and_then(scope_of);
+            v.push(Proc { pid: pid.as_i32(), uid: summary.uid.as_raw(), name, exe, scope });
+        }
+        v.sort_by_key(|p| p.pid);
+        return v;
+    }
     use std::os::unix::fs::MetadataExt as _;
     let mut v = Vec::new();
     for e in std::fs::read_dir(fs.join("proc")).into_iter().flatten().flatten() {
@@ -766,10 +882,8 @@ fn processes(fs: &Path) -> Vec<Proc> {
         let scope = scope_of(&std::fs::read_to_string(dir.join("cgroup")).unwrap_or_default());
         v.push(Proc { pid, uid: meta.uid(), name, exe, scope });
     }
-    // (By process, as /proc lists them: a folder elsewhere, a test's on
-    // ext4, lists in another order, and what is said of them, and the
-    // order of a fix's steps, came out in that one. 2026-11-24, on the dev
-    // server.)
+    // (By process, as the process table lists them: a test folder on
+    // ext4 lists in another order.)
     v.sort_by_key(|p| p.pid);
     v
 }
@@ -1075,7 +1189,7 @@ pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Optio
         if let Some(conf) = with_plymouth_hook(fs)? {
             steps.push(Step::WriteFile { path: PathBuf::from("/").join(MKINITCPIO_CONF), content: conf, mode: 0o644 });
         }
-        if !read(&fs.join("proc/cmdline")).is_some_and(|l| l.split_whitespace().any(|a| a == "splash")) {
+        if !kernel_cmdline(fs).is_some_and(|l| l.split_whitespace().any(|a| a == "splash")) {
             steps.push(Step::AddKernelArgument { arg: "splash".into(), root: "/".into() });
         }
     }
@@ -1160,7 +1274,7 @@ fn start_up_screen(roots: &Roots, r: &mut Report) {
         return;
     }
     let scale = splash::boot_scale(&splash::display_settings(&roots.temp.config), &roots.fs.join("sys"));
-    let release = read(&roots.fs.join("proc/sys/kernel/osrelease")).map(|s| s.trim().to_owned()).unwrap_or_default();
+    let release = kernel_osrelease(&roots.fs);
     let theme = splash_drawn(&roots.temp.cache);
     let installed = splash::installed(&roots.fs, scale, &release);
     let steps = if matches!(&installed, Installed::Current) {
@@ -1435,9 +1549,7 @@ fn kache(roots: &Roots, procs: &[Proc], r: &mut Report) {
     if !store.is_dir() {
         return;
     }
-    let args = |pid: i32| -> Vec<String> {
-        std::fs::read(roots.fs.join(format!("proc/{pid}/cmdline"))).unwrap_or_default().split(|b| *b == 0).skip(1).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
-    };
+    let args = |pid: i32| -> Vec<String> { proc_cmdline_args(&roots.fs, pid).into_iter().skip(1).collect() };
     // (`kache-engine daemon run`, as its service runs it; `kache daemon …`
     // before.)
     let running = procs.iter().any(|p| p.uid == roots.uid && p.name.starts_with("kache") && args(p.pid).iter().any(|a| a == "daemon"));
@@ -1626,7 +1738,7 @@ fn diskbackup(roots: &Roots, r: &mut Report) {
         return;
     }
     let state: State = read(&roots.temp.diskbackup_state_file).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let running = state.pid != 0 && roots.fs.join(format!("proc/{}", state.pid)).exists();
+    let running = state.pid != 0 && u32::try_from(state.pid).is_ok_and(|pid| pid_exists(&roots.fs, pid));
     let start = |label: &str, argv: &[&str]| Some(Fix { label: label.into(), root: false, steps: vec![Step::StartProgram { argv: argv.iter().map(|a| a.to_string()).collect() }] });
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     if !running {
@@ -2620,10 +2732,8 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let set = system.iter().find(|(name, _)| *name == "LANG").map(|(_, v)| v.clone());
     // The program that starts the person's programs here.
     let Some(deskbar) = procs.iter().find(|p| p.uid == roots.uid && p.name == "olo-deskbar" && p.scope == roots.scope && roots.scope.is_some()) else { return };
-    let Ok(environ) = std::fs::read(fs.join(format!("proc/{}/environ", deskbar.pid))) else { return };
-    let known = |name: &str| {
-        environ.split(|b| *b == 0).find_map(|kv| kv.strip_prefix(name.as_bytes()).and_then(|rest| rest.strip_prefix(b"=")).filter(|v| !v.is_empty()).map(|v| String::from_utf8_lossy(v).into_owned()))
-    };
+    let Some(environ) = proc_environ_pairs(fs, deskbar.pid) else { return };
+    let known = |name: &str| environ.iter().find_map(|(k, v)| (k == name && !v.is_empty()).then(|| v.clone()));
     // What it starts gets what it has; and where it has none, what it
     // gives as it starts them (not a Deskbar from before an upgrade).
     let replaced = deskbar.exe.as_deref().is_some_and(|e| e.ends_with(" (deleted)"));
@@ -2691,8 +2801,13 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
     r.findings.push(Finding { id: "language".into(), severity: Severity::Advice, title: title.into(), detail, fix });
 }
 
-/// A program's limits on open files (soft, hard), from `/proc/PID`.
+/// A program's limits on open files (soft, hard).
 fn open_files_limits_of(fs: &Path, pid: i32) -> Option<(u64, u64)> {
+    if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let limits = ProcessInspector::limits(Pid(u32::try_from(pid).ok()?)).ok()?;
+        return Some((limits.open_files_soft?, limits.open_files_hard?));
+    }
     let limits = read(&fs.join(format!("proc/{pid}/limits")))?;
     let line = limits.lines().find(|l| l.starts_with("Max open files"))?;
     let mut words = line["Max open files".len()..].split_whitespace();
@@ -2704,10 +2819,15 @@ fn open_files_limits_of(fs: &Path, pid: i32) -> Option<(u64, u64)> {
 }
 
 /// A program's limits on open files (soft, hard) and how many it has
-/// open (None: not ours to count), from `/proc/PID`.
+/// open (None: not ours to count).
 fn open_files_of(fs: &Path, pid: i32) -> Option<(u64, u64, Option<usize>)> {
     let (soft, hard) = open_files_limits_of(fs, pid)?;
-    let open = std::fs::read_dir(fs.join(format!("proc/{pid}/fd"))).ok().map(|d| d.count());
+    let open = if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        u32::try_from(pid).ok().and_then(|p| ProcessInspector::open_file_count(Pid(p)).ok())
+    } else {
+        std::fs::read_dir(fs.join(format!("proc/{pid}/fd"))).ok().map(|d| d.count())
+    };
     Some((soft, hard, open))
 }
 
@@ -2923,7 +3043,26 @@ struct FileSysctls {
 }
 
 fn file_sysctls(fs: &Path) -> FileSysctls {
-    let now: Vec<(&'static str, &'static str, u64, u64)> = FILE_SYSCTLS.iter().filter_map(|(name, path, wanted)| Some((*name, *path, read(&fs.join(path))?.parse::<u64>().ok()?, *wanted))).collect();
+    let live_limits = if is_live(fs) {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::system_limits().ok()
+    } else {
+        None
+    };
+    let now: Vec<(&'static str, &'static str, u64, u64)> = FILE_SYSCTLS
+        .iter()
+        .filter_map(|(name, path, wanted)| {
+            let val = live_limits
+                .and_then(|lim| match *name {
+                    "fs.inotify.max_user_instances" => lim.max_user_instances,
+                    "fs.inotify.max_user_watches" => lim.max_user_watches,
+                    "fs.file-max" => lim.open_files_max,
+                    _ => None,
+                })
+                .or_else(|| read(&fs.join(path))?.parse::<u64>().ok())?;
+            Some((*name, *path, val, *wanted))
+        })
+        .collect();
     let content = format!(
         "# Olo: programs may follow as many files as they need as they change, and open as many (Olo Doctor, Raise the Limit;\n\
          # Olo's numbers, or more where this computer had more). A file followed holds a little of the kernel's memory while it's followed.\n{}",
@@ -2959,6 +3098,15 @@ pub fn file_limits_steps(fs: &Path, uid: u32) -> Vec<Step> {
 /// How many inotify instances process `pid` holds (its open files that
 /// are one).
 fn inotify_of(fs: &Path, pid: i32) -> u64 {
+    if is_live(fs) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let Ok(pid) = u32::try_from(pid) else { return 0 };
+        return ProcessInspector::open_files(Pid(pid))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.target.as_os_str() == "anon_inode:inotify")
+            .count() as u64;
+    }
     let Ok(rd) = std::fs::read_dir(fs.join(format!("proc/{pid}/fd"))) else { return 0 };
     rd.flatten().filter(|e| std::fs::read_link(e.path()).is_ok_and(|t| t.as_os_str() == "anon_inode:inotify")).count() as u64
 }
@@ -3106,9 +3254,16 @@ pub const SOUND_MEMORY_CONF: &str = "# Olo: the sound server's memory is never m
 /// lock from their next start: an upgrade or a login.
 fn memory_kept(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let fs = &roots.fs;
-    let limits = read(&fs.join("proc/self/limits")).unwrap_or_default();
-    let Some(line) = limits.lines().find(|l| l.starts_with("Max locked memory")) else { return };
-    let unlimited = line["Max locked memory".len()..].split_whitespace().nth(1) == Some("unlimited");
+    let unlimited = if is_live(fs) {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let Ok(lim) = ProcessInspector::limits(ProcessInspector::current_pid()) else { return };
+        let Some(hard) = lim.locked_memory_hard else { return };
+        hard == u64::MAX
+    } else {
+        let limits = read(&fs.join("proc/self/limits")).unwrap_or_default();
+        let Some(line) = limits.lines().find(|l| l.starts_with("Max locked memory")) else { return };
+        line["Max locked memory".len()..].split_whitespace().nth(1) == Some("unlimited")
+    };
     let uid = roots.uid;
     let conf = std::fs::read_to_string(fs.join(REALTIME_LIMITS_CONF)).unwrap_or_default();
     let allowed = conf.lines().any(|l| l.trim() == format!("{uid}:{uid} - memlock unlimited"));
@@ -3238,9 +3393,7 @@ pub const ZRAM_FULL_CONF: &str = "# Olo: swap in compressed memory, as large as 
 fn swap_size(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let fs = &roots.fs;
     let areas = read(&fs.join(SWAPS_PATH)).map(|t| crate::fix::swap_areas(&t)).unwrap_or_default();
-    let Some(memory) =
-        read(&fs.join("proc/meminfo")).and_then(|m| m.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())).map(|kb| kb * 1024)
-    else {
+    let Some(memory) = total_memory_bytes(fs) else {
         return;
     };
     let total: u64 = areas.iter().map(|(_, size)| size).sum();
@@ -3324,8 +3477,7 @@ fn airpods_listening(roots: &Roots, procs: &[Proc], r: &mut Report) {
         return;
     }
     let Some(bluez) = procs.iter().find(|p| p.name == "bluetoothd") else { return };
-    let cmdline = std::fs::read(roots.fs.join(format!("proc/{}/cmdline", bluez.pid))).unwrap_or_default();
-    let args: Vec<String> = cmdline.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    let args = proc_cmdline_args(&roots.fs, bluez.pid);
     if args.iter().any(|a| a == "-E" || a == "--experimental") {
         r.fine.push(Fine { title: en!("Bluetooth listens for the AirPods").into(), detail: en!("BlueZ's advertisement monitor is on: they can connect and switch by themselves.").into() });
         return;
@@ -3425,7 +3577,7 @@ fn phone_link(roots: &Roots, r: &mut Report) {
         return;
     }
     let state: Option<olo_protocol::phone::PhoneState> = read(&roots.temp.phone_state_file).and_then(|t| serde_json::from_str(&t).ok());
-    let running = state.as_ref().is_some_and(|s| s.pid > 0 && roots.fs.join(format!("proc/{}", s.pid)).exists());
+    let running = state.as_ref().is_some_and(|s| s.pid > 0 && u32::try_from(s.pid).is_ok_and(|pid| pid_exists(&roots.fs, pid)));
     let Some(state) = state.filter(|_| running) else {
         r.findings.push(Finding {
             id: "phone-service".into(),
@@ -3555,7 +3707,13 @@ fn bluez_class(conf: &str) -> Option<u32> {
 /// the pretty hostname, else the static, else the transient.
 fn host_name(roots: &Roots) -> Option<String> {
     let pretty = read(&roots.fs.join("etc/machine-info")).and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_HOSTNAME=").map(|v| v.trim().trim_matches('"').trim_matches('\'').to_owned())));
-    [pretty, read(&roots.fs.join("etc/hostname")), read(&roots.fs.join("proc/sys/kernel/hostname"))].into_iter().flatten().map(|n| n.trim().to_owned()).find(|n| !n.is_empty())
+    let kernel_host = if is_live(&roots.fs) {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::host_identity().ok().map(|h| h.hostname)
+    } else {
+        read(&roots.fs.join("proc/sys/kernel/hostname"))
+    };
+    [pretty, read(&roots.fs.join("etc/hostname")), kernel_host].into_iter().flatten().map(|n| n.trim().to_owned()).find(|n| !n.is_empty())
 }
 
 /// An iPhone offers its messages and contacts to a computer (the
@@ -3604,8 +3762,7 @@ fn phone_class(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let bluez = procs.iter().find(|p| p.name == "bluetoothd");
     let program = bluez
         .and_then(|b| {
-            let cmdline = std::fs::read(roots.fs.join(format!("proc/{}/cmdline", b.pid))).unwrap_or_default();
-            b.exe.clone().map(|e| e.trim_end_matches(" (deleted)").to_owned()).or_else(|| cmdline.split(|c| *c == 0).next().map(|a| String::from_utf8_lossy(a).into_owned()))
+            b.exe.clone().map(|e| e.trim_end_matches(" (deleted)").to_owned()).or_else(|| proc_cmdline_args(&roots.fs, b.pid).into_iter().next())
         })
         .filter(|e| e.starts_with('/'))
         // When bluetoothd does not run, use the path of the system:
@@ -4636,7 +4793,7 @@ const BBR3: PieceService = PieceService { program: BBR3_PROGRAM, program_path: B
 /// What building a module for the running kernel needs is here: its
 /// headers, make and the compiler.
 fn can_build_modules(fs: &Path) -> bool {
-    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
+    let release = kernel_osrelease(fs);
     fs.join("lib/modules").join(&release).join("build/Makefile").is_file() && fs.join("usr/bin/make").is_file() && fs.join("usr/bin/gcc").is_file()
 }
 
@@ -4879,7 +5036,7 @@ fn graphics_pages_where(roots: &Roots, pcis: &[Pci], r: &mut Report, offered: bo
         }
         Phrase(
             en!("Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after."),
-            vec![Data(read(&fs.join("proc/sys/kernel/osrelease")).unwrap_or_default())],
+            vec![Data(kernel_osrelease(fs))],
         )
     } else if secure_boot {
         Phrase(en!("Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules."), vec![])
@@ -4949,12 +5106,13 @@ const TCP_CONGESTION_PATH: &str = "proc/sys/net/ipv4/tcp_congestion_control";
 /// (`tcp_bbr3`, as CachyOS's kernels do). olo-bbr3 then chooses it and
 /// builds nothing.
 fn kernels_bbr3_module(fs: &Path) -> bool {
-    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
-    !release.is_empty() && olo_kmod::Places { root: fs.to_path_buf() }.ships(&release, "kernel/net/ipv4", "tcp_bbr3")
+    let release = kernel_osrelease(fs);
+    use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+    !release.is_empty() && KernelModuleDiagnostics::module_ships(fs, &release, "kernel/net/ipv4", "tcp_bbr3")
 }
 
 fn bbr3_in_use(roots: &Roots) -> bool {
-    let now = read(&roots.fs.join(TCP_CONGESTION_PATH));
+    let now = active_tcp_congestion(&roots.fs);
     match now.as_deref() {
         Some("bbr3") => roots.fs.join(BBR3_MODULE).is_dir(),
         Some("bbr") => roots.kernels_bbr.is_some_and(|v| v >= 3),
@@ -4986,7 +5144,7 @@ const EC_STORM_PROGRAM_PATH: &str = "usr/local/libexec/olo/olo-ec-storm";
 const EC_STORM_UNIT_PATH: &str = "etc/systemd/system/olo-ec-storm.service";
 const EC_STORM_MODULE: &str = "sys/module/olo_ec_storm";
 /// The kernel series its way into the driver was checked on.
-const EC_STORM_CHECKED: &str = include_str!("../../../kernel/ec-storm/CHECKED");
+const EC_STORM_CHECKED: &str = include_str!("../../../platform/linux/kernel/ec-storm/CHECKED");
 
 /// The steps that put the guard's service in place, from the
 /// `olo-ec-storm` beside ours: only what isn't so already (as
@@ -4994,7 +5152,7 @@ const EC_STORM_CHECKED: &str = include_str!("../../../kernel/ec-storm/CHECKED");
 pub(crate) fn ec_guard_steps(roots: &Roots) -> Vec<Step> {
     let fs = &roots.fs;
     let mut steps = Vec::new();
-    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
+    let release = kernel_osrelease(fs);
     let can_build = fs.join("lib/modules").join(&release).join("build/Makefile").is_file() && fs.join("usr/bin/make").is_file() && fs.join("usr/bin/gcc").is_file();
     if !can_build {
         steps.push(Step::InstallPackages { names: crate::distro::packages(&roots.fs, KERNEL_BUILD_PACKAGES) });
@@ -5049,7 +5207,7 @@ fn ec_guard(roots: &Roots, r: &mut Report) {
         });
         return;
     }
-    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
+    let release = kernel_osrelease(fs);
     let series = release.split('.').take(2).collect::<Vec<_>>().join(".");
     let checked = EC_STORM_CHECKED.lines().map(str::trim).any(|l| !l.starts_with('#') && l == series);
     let secure_boot = read_bytes(&fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
@@ -5103,7 +5261,7 @@ fn ec_storm(roots: &Roots, r: &mut Report) {
 /// it.
 fn tcp_bbr3(roots: &Roots, r: &mut Report) {
     let fs = &roots.fs;
-    let Some(now) = read(&fs.join(TCP_CONGESTION_PATH)).filter(|n| !n.is_empty()) else { return };
+    let Some(now) = active_tcp_congestion(fs).filter(|n| !n.is_empty()) else { return };
     let kernels = roots.kernels_bbr.is_some_and(|v| v >= 3);
     let kernels_module = kernels_bbr3_module(fs);
     // (Without the service's program beside ours, an Olo from before it
@@ -5122,7 +5280,7 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
             } else {
                 // (Built for whatever kernel an update brings: said where
                 // that kernel's series is one it hasn't been checked on.)
-                let series = olo_system::kernel_tuning::series(&read(&fs.join("proc/sys/kernel/osrelease")).unwrap_or_default());
+                let series = olo_system::kernel_tuning::series(&kernel_osrelease(fs));
                 format!(
                     "New connections use bbr3: Olo's module (Google's BBRv3, made for the kernel as it comes), built for this kernel and loaded at every start.{}",
                     if series.is_empty() || olo_system::kernel_tuning::bbr3_checked_on(&series) {
@@ -6027,7 +6185,7 @@ fn panel_hdr(roots: &Roots, r: &mut Report) {
         return;
     }
     let arg = format!("{driver}.enable_dpcd_backlight=3");
-    let started_with = read(&roots.fs.join("proc/cmdline")).is_some_and(|c| c.split_whitespace().any(|a| a == arg));
+    let started_with = kernel_cmdline(&roots.fs).is_some_and(|c| c.split_whitespace().any(|a| a == arg));
     let peak = color.peak_nits.unwrap_or_default();
     if started_with {
         r.fine.push(Fine {
@@ -6298,9 +6456,18 @@ fn stale(roots: &Roots, procs: &[Proc], r: &mut Report) {
     });
 }
 
-/// How long ago process `pid` started, in seconds, as /proc says (None
-/// if it doesn't).
+/// How long ago process `pid` started, in seconds (None if unknown).
 fn age(fs: &Path, pid: i32) -> Option<f64> {
+    if is_live(fs) {
+        use olo_pal_core::{
+            process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+            telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+        };
+        let pid = u32::try_from(pid).ok()?;
+        let uptime = SystemTelemetry::uptime().ok()?.as_secs_f64();
+        let started = ProcessInspector::summary(Pid(pid)).ok()?.started_since_boot?.as_secs_f64();
+        return Some(uptime - started);
+    }
     let stat = std::fs::read_to_string(fs.join("proc").join(pid.to_string()).join("stat")).ok()?;
     let started: f64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
     let uptime: f64 = std::fs::read_to_string(fs.join("proc/uptime")).ok()?.split_whitespace().next()?.parse().ok()?;
@@ -6322,14 +6489,11 @@ fn age(fs: &Path, pid: i32) -> Option<f64> {
 fn token_pool(roots: &Roots, procs: &[Proc], r: &mut Report) {
     const COMMANDS: &[&str] = &["--status", "--clients", "--put-back", "--restart-codex-service", "-h", "--help"];
     let port = roots.pool_port;
-    let dir = |pid: i32| roots.fs.join("proc").join(pid.to_string());
-    let args = |pid: i32| -> Vec<String> {
-        std::fs::read(dir(pid).join("cmdline")).unwrap_or_default().split(|b| *b == 0).skip(1).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
-    };
-    let environ = |pid: i32| -> Vec<Vec<u8>> { std::fs::read(dir(pid).join("environ")).unwrap_or_default().split(|b| *b == 0).map(<[u8]>::to_vec).collect() };
-    let keeper = |pid: i32| environ(pid).iter().any(|v| v == b"OLO_POOL_KEEPER=1");
+    let args = |pid: i32| -> Vec<String> { proc_cmdline_args(&roots.fs, pid).into_iter().skip(1).filter(|a| !a.is_empty()).collect() };
+    let environ = |pid: i32| -> Vec<(String, String)> { proc_environ_pairs(&roots.fs, pid).unwrap_or_default() };
+    let keeper = |pid: i32| environ(pid).iter().any(|(k, v)| k == "OLO_POOL_KEEPER" && v == "1");
     // (One on a port of its own is a test's or a nested session's.)
-    let its_port = |pid: i32| environ(pid).iter().find_map(|v| std::str::from_utf8(v.strip_prefix(b"OLO_POOL_PORT=")?).ok()?.parse::<u16>().ok()).unwrap_or(POOL_PORT);
+    let its_port = |pid: i32| environ(pid).into_iter().find_map(|(k, v)| (k == "OLO_POOL_PORT").then(|| v.parse::<u16>().ok()).flatten()).unwrap_or(POOL_PORT);
     let pools: Vec<&Proc> = procs
         .iter()
         .filter(|p| p.uid == roots.uid && p.name == "olo-pool" && (p.scope.is_none() || p.scope == roots.scope))
@@ -10089,7 +10253,8 @@ WantedBy=multi-user.target
         let listed: Vec<&str> = olo_system::kernel_tuning::GRAPHICS_PAGES_QUALIFIED.lines().find(|l| !l.starts_with('#') && !l.trim().is_empty()).unwrap().split_whitespace().collect();
         let (release, build) = (listed[0], |path: &str, id: &str| {
             std::fs::create_dir_all(fs.join(path).parent().unwrap()).unwrap();
-            std::fs::write(fs.join(path), olo_kmod::builds::notes_for_tests(id)).unwrap();
+            use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+            std::fs::write(fs.join(path), KernelModuleDiagnostics::notes_for_tests(id)).unwrap();
         });
         build("sys/kernel/notes", listed[1]);
         build("sys/module/ttm/notes/.note.gnu.build-id", listed[2]);

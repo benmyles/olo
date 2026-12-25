@@ -1,0 +1,11 @@
+[package]
+name = "olo-pal-sys-api"
+description = "Platform-independent traits and structured types for Olo's OS desktop services and peripherals PAL"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+serde.workspace = true
+thiserror.workspace = true

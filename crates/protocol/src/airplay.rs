@@ -126,7 +126,8 @@ fn read_play(path: &Path) -> Option<Playing> {
 /// Whether this process is a play (and not gone, nor another that has
 /// its number since): what is signalled, and what counts as playing.
 pub fn alive(pid: u32) -> bool {
-    std::fs::read_to_string(Path::new(&format!("/proc/{pid}/comm"))).is_ok_and(|name| name.trim() == "olo-airplay")
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::name(Pid(pid)).is_ok_and(|name| name.trim() == "olo-airplay")
 }
 
 /// The plays on the receiver of this name, or the start of it, in any

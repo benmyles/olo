@@ -458,7 +458,9 @@ fn olo_app(theirs: &std::path::Path, ours: &std::path::Path) -> Option<&'static 
 
 /// [`olo_app`] of the running program `pid`.
 fn olos_own(pid: i32) -> Option<&'static str> {
-    olo_app(&std::fs::read_link(format!("/proc/{pid}/exe")).ok()?, &std::env::current_exe().ok()?)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let exe = ProcessInspector::executable(Pid(u32::try_from(pid).ok()?)).ok()?;
+    olo_app(&exe.path, &std::env::current_exe().ok()?)
 }
 
 /// Which of this Olo's apps carries a host's request, by the asking
@@ -486,8 +488,10 @@ fn carrier_of(theirs: &std::path::Path, ours: &std::path::Path) -> Option<&'stat
 /// Whether the program `pid` is this Olo's Rex: its file is `olo-rex`,
 /// beside Passwords' own (the one build, or the one install).
 fn carried_by_rex(pid: i32) -> bool {
-    let (Ok(theirs), Ok(ours)) = (std::fs::read_link(format!("/proc/{pid}/exe")), std::env::current_exe()) else { return false };
-    theirs.file_name().is_some_and(|name| name == "olo-rex") && theirs.parent() == ours.parent()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(raw) = u32::try_from(pid) else { return false };
+    let (Ok(theirs), Ok(ours)) = (ProcessInspector::executable(Pid(raw)), std::env::current_exe()) else { return false };
+    theirs.path.file_name().is_some_and(|name| name == "olo-rex") && theirs.path.parent() == ours.parent()
 }
 
 /// The question for letting `program` (an executable) have the secret
@@ -1562,7 +1566,14 @@ impl Passwords {
             // A secret by its reference, for the Olo program asking
             // (Weather's key): once the person allows that program it.
             Request::Reference { reference, .. } | Request::BackgroundReference { reference } => {
-                let Some(program) = std::fs::read_link(format!("/proc/{}/exe", incoming.pid)).ok().map(|p| p.to_string_lossy().into_owned()) else {
+                let Some(program) = u32::try_from(incoming.pid)
+                    .ok()
+                    .and_then(|p| {
+                        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                        ProcessInspector::executable(Pid(p)).ok()
+                    })
+                    .map(|e| e.path.to_string_lossy().into_owned())
+                else {
                     return incoming.reply(Response::Error { message: "the program went away".into() });
                 };
                 let asked = (program, reference.clone());
@@ -2047,13 +2058,18 @@ impl Passwords {
     /// build"): the host it says in its environment, believed only of an
     /// `op` this Olo's own Rex started (any program could say it).
     fn cli_waiting_host(&self, incoming: &Incoming) -> Option<String> {
-        let parent = std::fs::read_to_string(format!("/proc/{}/stat", incoming.pid)).ok()?.rsplit_once(") ")?.1.split(' ').nth(1)?.parse::<i32>().ok()?;
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let pid = Pid(u32::try_from(incoming.pid).ok()?);
+        let parent = ProcessInspector::summary(pid).ok()?.parent?.as_i32();
         if !carried_by_rex(parent) {
             return None;
         }
-        let env = std::fs::read(format!("/proc/{}/environ", incoming.pid)).ok()?;
-        let host = env.split(|b| *b == 0).find_map(|kv| kv.strip_prefix(b"OLO_REX_REMOTE_HOST=")).filter(|h| !h.is_empty())?;
-        Some(olo_kit::tr!("op on {}", String::from_utf8_lossy(host)))
+        let env = ProcessInspector::environment(pid).ok()?;
+        let host = env
+            .iter()
+            .find_map(|(k, v)| (k == "OLO_REX_REMOTE_HOST").then(|| v.to_string_lossy().into_owned()))
+            .filter(|h| !h.is_empty())?;
+        Some(olo_kit::tr!("op on {}", host))
     }
 
     /// The person's answer to a change `op` asked for: Deny (everything

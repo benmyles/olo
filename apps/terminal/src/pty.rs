@@ -58,7 +58,9 @@ impl Pty {
     pub fn spawn(command: Option<&[String]>, cwd: Option<&Path>, size: WindowSize, env: &[(String, String)]) -> io::Result<Pty> {
         // (Both ends close-on-exec from the moment they exist: a program another of
         // olo-termd's threads starts meanwhile is never given them, `olo_pty::open`.)
-        let (master, slave) = olo_pty::open(&winsize(size))?;
+        let ws = winsize(size);
+        let (master_file, slave_file) = olo_pty::open(olo_pty::PtySize { rows: ws.ws_row, cols: ws.ws_col, pixel_width: ws.ws_xpixel, pixel_height: ws.ws_ypixel })?;
+        let (master, slave) = (OwnedFd::from(master_file), OwnedFd::from(slave_file));
         // UTF-8 input processing (erase whole characters).
         // SAFETY: termios calls on our slave fd.
         unsafe {

@@ -33,6 +33,7 @@
 //! finish first. It isn't said as a stop, and olo-session doesn't stop it
 //! meanwhile (`mark_waiting`).
 
+use olo_pal_core::process::ProcessInspectorTrait as _;
 use std::{
     os::unix::net::UnixListener,
     process::ExitCode,
@@ -371,7 +372,11 @@ pub fn run() -> ExitCode {
     }
     // One at a time (Doctor's Start It, olo-session's, by hand).
     let st = State::load();
-    if st.pid != 0 && st.pid != std::process::id() && std::fs::read_to_string(format!("/proc/{}/comm", st.pid)).is_ok_and(|c| c.trim() == "olo-diskbackup") {
+    if st.pid != 0
+        && st.pid != std::process::id()
+        && olo_pal_core::process::ProcessInspector::name(olo_pal_core::process::Pid(st.pid))
+            .is_ok_and(|c| c.trim() == "olo-diskbackup")
+    {
         tracing::info!("diskbackup: the service is running already (process {})", st.pid);
         return ExitCode::SUCCESS;
     }
@@ -695,17 +700,11 @@ fn ready(s: &Settings) -> Result<(), String> {
 
 /// Running on battery (no power supply online, and a battery there).
 fn on_battery() -> bool {
-    let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") else { return false };
-    let (mut battery, mut mains) = (false, false);
-    for e in rd.flatten() {
-        let kind = std::fs::read_to_string(e.path().join("type")).unwrap_or_default();
-        match kind.trim() {
-            "Battery" => battery = true,
-            "Mains" | "USB" => mains |= std::fs::read_to_string(e.path().join("online")).is_ok_and(|o| o.trim() == "1"),
-            _ => {}
-        }
+    use olo_pal_core::hardware::{PowerSupplyProvider, PowerSupplyProviderTrait as _};
+    match PowerSupplyProvider::battery() {
+        Ok(Some(info)) => info.mains_online == Some(false),
+        _ => false,
     }
-    battery && !mains
 }
 
 /// `f`, with its progress in the state file every 2 s while it runs.
@@ -1084,7 +1083,12 @@ fn set_priority(p: Priority) -> bool {
         // As any program.
         Priority::Normal => (libc::SCHED_OTHER, Some(0), (2 << 13) | 4),
     };
-    let tids: Vec<i32> = std::fs::read_dir("/proc/self/task").map(|rd| rd.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()).unwrap_or_default();
+    let tids: Vec<i32> = {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        ProcessInspector::threads(ProcessInspector::current_pid())
+            .map(|ts| ts.into_iter().map(|t| t.tid.0 as i32).collect())
+            .unwrap_or_default()
+    };
     let mut ok = true;
     for tid in tids {
         // SAFETY: plain syscalls on our own threads.

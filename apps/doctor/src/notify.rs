@@ -399,8 +399,11 @@ pub fn watch() -> ! {
             });
         });
         std::thread::spawn(move || {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
             for () in pending {
-                let _ = std::process::Command::new("/proc/self/exe").arg("--deskbar-stopped").status();
+                if let Ok(exe) = ProcessInspector::current_executable() {
+                    let _ = std::process::Command::new(exe.path).arg("--deskbar-stopped").status();
+                }
             }
         });
     }

@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 olo-crash.workspace = true
+olo-pal-core.workspace = true
+olo-pal-sys.workspace = true
 # Which sound card is the computer's own: the start-up chime's check.
 olo-chime.workspace = true
 olo-protocol.workspace = true
@@ -25,8 +27,6 @@ olo-xdg.workspace = true
 olo-system.workspace = true
 olo-greet = { path = "../../crates/greet" }
 olo-boot-gpu.workspace = true
-# Where a kernel keeps its own modules (a kernel that comes with BBRv3).
-olo-kmod.workspace = true
 olo-fido.workspace = true
 olo-theme.workspace = true
 serde.workspace = true

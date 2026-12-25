@@ -175,19 +175,26 @@ impl Program {
         program
     }
 
-    /// Process `pid`'s, read from `/proc`. (Its arguments are in its own
-    /// memory, and a process busy mapping memory can hold the read of
-    /// them up: they are read only where its file's name doesn't say it
-    /// all, and this isn't for a window's thread.)
+    /// Process `pid`'s program identity via the platform abstraction layer.
     pub fn read(pid: i32) -> Option<Program> {
-        let at = Path::new("/proc").join(pid.to_string());
-        let comm = std::fs::read_to_string(at.join("comm")).ok()?;
-        let exe = std::fs::read_link(at.join("exe")).ok();
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let pid = u32::try_from(pid).ok().map(Pid)?;
+        let comm = ProcessInspector::name(pid).ok()?;
+        let exe = ProcessInspector::executable(pid).ok().map(|e| e.path);
         let by_its_file = exe.as_deref().and_then(Path::file_name).is_some_and(|f| {
             let file = f.to_string_lossy();
             file == comm.trim_end_matches('\n') && file != "flatpak" && interpreter(&file).is_none()
         });
-        let args = if by_its_file { Vec::new() } else { arguments(&std::fs::read(at.join("cmdline")).unwrap_or_default()) };
+        let args = if by_its_file {
+            Vec::new()
+        } else {
+            ProcessInspector::command_line(pid)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|a| !a.is_empty())
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
         Some(Program::new(&comm, exe.as_deref(), &args))
     }
 
@@ -249,22 +256,21 @@ pub fn called(pid: i32) -> io::Result<Option<(String, u64)>> {
     Ok(told(pid)?.map(|(name, _, start)| (name, start)))
 }
 
-/// The name, the parent and the start of process `pid`.
+/// The name, the parent and the start token of process `pid`.
 fn told(pid: i32) -> io::Result<Option<(String, i32, u64)>> {
-    let stat = match std::fs::read(format!("/proc/{pid}/stat")) {
-        Ok(stat) => stat,
-        // (Gone before it was opened, or before it was read.)
-        Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => return Ok(None),
-        Err(e) => return Err(e),
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
     };
-    // (After the name, which may hold anything: the 2nd and the 20th field
-    // from its closing bracket.)
-    let stat = String::from_utf8_lossy(&stat);
-    let told = stat.rsplit_once(')').and_then(|(name, rest)| {
-        let mut fields = rest.split_ascii_whitespace();
-        Some((name.split_once('(')?.1.to_owned(), fields.nth(1)?.parse().ok()?, fields.nth(17)?.parse().ok()?))
-    });
-    told.map(Some).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    let Ok(raw) = u32::try_from(pid) else {
+        return Ok(None);
+    };
+    match ProcessInspector::summary(Pid(raw)) {
+        Ok(s) => Ok(Some((s.name, s.parent.map_or(0, |p| p.as_i32()), s.token.start_id))),
+        Err(e) if e.is_not_found() => Ok(None),
+        Err(PalError::Io(e)) => Err(e),
+        Err(e) => Err(io::Error::other(e)),
+    }
 }
 
 /// Where a process's arguments are in its memory, by `/proc/PID/stat`'s

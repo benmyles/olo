@@ -4391,11 +4391,12 @@ mod tests {
         let ctrl = src.active.lock().unwrap().clone().expect("active stream");
         let sid = ctrl.stream_id;
         let os_threads = |id: usize| -> usize {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
             let want = [format!("stream-s{id}"), format!("stream-w{id}"), format!("stream-d{id}")];
-            std::fs::read_dir("/proc/self/task")
+            ProcessInspector::threads(ProcessInspector::current_pid())
                 .expect("list the process's threads")
-                .flatten()
-                .filter(|e| std::fs::read_to_string(e.path().join("comm")).ok().is_some_and(|c| want.iter().any(|w| w == c.trim())))
+                .into_iter()
+                .filter(|t| want.iter().any(|w| w == t.name.trim()))
                 .count()
         };
         // The first scan of /proc can find only two names even with all three

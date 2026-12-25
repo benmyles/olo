@@ -1186,13 +1186,15 @@ impl Activity {
         }
         // Each program once, however many of its processes.
         if let Some(pids) = command.strip_prefix("show-program:").and_then(pid_list) {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
             let mut shown = Vec::new();
             for pid in pids {
-                if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe"))
-                    && !shown.contains(&exe)
+                if let Ok(p) = u32::try_from(pid)
+                    && let Ok(exe) = ProcessInspector::executable(Pid(p))
+                    && !shown.contains(&exe.path)
                 {
-                    let _ = olo_kit::tracker::open(&exe);
-                    shown.push(exe);
+                    let _ = olo_kit::tracker::open(&exe.path);
+                    shown.push(exe.path);
                 }
             }
             return;
@@ -1655,7 +1657,11 @@ impl Hub {
         let name = seen
             .as_ref()
             .and_then(|s| s.proc.as_ref().map(|p| p.name.clone()))
-            .or_else(|| Some(std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_owned()))
+            .or_else(|| {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                let p = u32::try_from(pid).ok()?;
+                Some(ProcessInspector::name(Pid(p)).ok()?.trim().to_owned())
+            })
             .unwrap_or_else(|| pid.to_string());
         let shared = self.shared.clone();
         let width = olo_kit::widgets::tabs_width(&inspector::TABS) + 2.0 * m::WINDOW_INSET;

@@ -6,8 +6,17 @@
 //! pool's settings, its connections and its conversations). Read from
 //! /proc, and the daemon over its control socket, so off the UI thread.
 
-use std::{collections::HashMap, os::unix::fs::MetadataExt, path::PathBuf, time::SystemTime};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    time::SystemTime,
+};
 
+use olo_pal_core::{
+    process::{Pid, ProcessInspector, ProcessInspectorTrait},
+    telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -77,50 +86,38 @@ fn secs(t: SystemTime) -> i64 {
     t.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Established TCP connections by socket inode: (remote address, port),
-/// the address as /proc/net/tcp writes it (IPv4 mapped into IPv6 too).
-fn established() -> HashMap<u64, (String, u16)> {
+/// Established TCP connections by socket inode: remote endpoint.
+fn established() -> HashMap<u64, SocketAddr> {
     let mut out = HashMap::new();
-    for table in ["/proc/net/tcp", "/proc/net/tcp6"] {
-        let Ok(text) = std::fs::read_to_string(table) else { continue };
-        for line in text.lines().skip(1) {
-            let f: Vec<&str> = line.split_whitespace().collect();
-            // State 01: established.
-            if f.len() <= 9 || f[3] != "01" {
-                continue;
-            }
-            let Some((addr, port)) = f[2].split_once(':') else { continue };
-            let (Ok(port), Ok(inode)) = (u16::from_str_radix(port, 16), f[9].parse::<u64>()) else { continue };
-            out.insert(inode, (addr.to_owned(), port));
+    let Ok(sockets) = SystemTelemetry::open_sockets() else { return out };
+    for sock in sockets {
+        if matches!(sock.proto, SocketProto::Tcp4 | SocketProto::Tcp6) && sock.state == "ESTABLISHED" {
+            out.insert(sock.socket_id, sock.remote);
         }
     }
     out
 }
 
-/// Whether /proc/net/tcp's address `a` is loopback (127.x, ::1, or 127.x
-/// mapped into IPv6).
-fn loopback(a: &str) -> bool {
-    match a.len() {
-        // IPv4 in the kernel's byte order: the first octet last.
-        8 => a.ends_with("7F"),
-        32 => a == "00000000000000000000000001000000" || (a.starts_with("0000000000000000FFFF0000") && a.ends_with("7F")),
-        _ => false,
+/// Whether `ip` is loopback (127.x, ::1, or 127.x mapped into IPv6).
+fn loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback()),
     }
 }
 
 /// Where `pid`'s connections go, with the pool's proxy on `proxy_port`.
-fn connections(pid: u32, table: &HashMap<u64, (String, u16)>, proxy_port: u16) -> Connections {
+fn connections(pid: u32, table: &HashMap<u64, SocketAddr>, proxy_port: u16) -> Connections {
     let mut c = Connections::default();
-    let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return c };
-    for fd in fds.flatten() {
-        let Ok(link) = std::fs::read_link(fd.path()) else { continue };
-        let Some(inode) = link.to_str().and_then(|l| l.strip_prefix("socket:[")?.strip_suffix(']')?.parse::<u64>().ok()) else { continue };
-        let Some((addr, port)) = table.get(&inode) else { continue };
-        if loopback(addr) {
-            if *port == proxy_port {
+    let Ok(fds) = ProcessInspector::open_files(Pid(pid)) else { return c };
+    for fd in fds {
+        let Some(inode) = fd.socket_id else { continue };
+        let Some(remote) = table.get(&inode) else { continue };
+        if loopback(remote.ip()) {
+            if remote.port() == proxy_port {
                 c.pool += 1;
             }
-        } else if *port == 443 {
+        } else if remote.port() == 443 {
             c.direct += 1;
         }
     }
@@ -130,27 +127,27 @@ fn connections(pid: u32, table: &HashMap<u64, (String, u16)>, proxy_port: u16) -
 /// What's running now, with the pool's proxy on `proxy_port`.
 pub fn scan(proxy_port: u16) -> Running {
     let table = established();
-    let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(u32::MAX);
+    let uid = ProcessInspector::current_uid();
     let daemon = codex_daemon::running();
     let mut out = Running::default();
-    let Ok(entries) = std::fs::read_dir("/proc") else { return out };
-    for e in entries.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        if !e.metadata().is_ok_and(|m| m.uid() == uid) {
+    let Ok(pids) = ProcessInspector::list_pids() else { return out };
+    for p in pids {
+        if !ProcessInspector::summary(p).is_ok_and(|s| s.uid == uid) {
             continue;
         }
-        let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else { continue };
-        let exe = exe.to_str().and_then(|x| x.strip_suffix(" (deleted)")).map(PathBuf::from).unwrap_or(exe);
-        let args: Vec<String> =
-            std::fs::read(format!("/proc/{pid}/cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
-        let program = Program { pid, exe, args };
+        let Ok(exe) = ProcessInspector::executable(p) else { continue };
+        let args: Vec<String> = ProcessInspector::command_line(p)
+            .map(|argv| argv.into_iter().filter(|a| !a.is_empty()).map(|a| a.to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
+        let pid = p.as_raw();
+        let program = Program { pid, exe: exe.path, args };
         let provider = Provider::SERVED.into_iter().find(|&p| program.is_client(p));
         // Codex's daemon and its keeper are Codex's, not windows.
         if provider.is_none() || program.args.iter().any(|a| a == "app-server") {
             continue;
         }
         let Some(started) = codex_daemon::started(pid as i32) else { continue };
-        let process = Process { pid, started: secs(started), cwd: std::fs::read_link(format!("/proc/{pid}/cwd")).ok(), connections: connections(pid, &table, proxy_port) };
+        let process = Process { pid, started: secs(started), cwd: ProcessInspector::working_dir(p).ok(), connections: connections(pid, &table, proxy_port) };
         match provider {
             Some(Provider::Claude) => out.claude.push(process),
             Some(Provider::Codex) => out.codex.push(process),
@@ -176,8 +173,15 @@ mod tests {
 
     #[test]
     fn tells_where_connections_go() {
-        assert!(loopback("0100007F") && loopback("00000000000000000000000001000000") && loopback("0000000000000000FFFF00000100007F"));
-        assert!(!loopback("D19B40AC") && !loopback("0000000000000000FFFF0000D19B40AC"));
+        assert!(
+            loopback("127.0.0.1".parse().unwrap())
+                && loopback("::1".parse().unwrap())
+                && loopback("::ffff:127.0.0.1".parse().unwrap())
+        );
+        assert!(
+            !loopback("172.64.155.209".parse().unwrap())
+                && !loopback("::ffff:172.64.155.209".parse().unwrap())
+        );
         // This process's own connection to a stand-in for the proxy.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

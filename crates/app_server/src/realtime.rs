@@ -134,8 +134,10 @@ pub fn home_self() {
     }
     let tid = olo_system::realtime::tid();
     {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Tid};
+        let me = ProcessInspector::current_pid();
         let mut homed = kept::HOMED.lock().unwrap();
-        homed.retain(|t| std::path::Path::new(&format!("/proc/self/task/{t}")).exists());
+        homed.retain(|t| u32::try_from(*t).ok().is_some_and(|t| ProcessInspector::process_of_thread(Tid(t)).ok() == Some(me)));
         if !homed.contains(&tid) {
             homed.push(tid);
         }
@@ -229,13 +231,14 @@ mod focused {
     /// realtime, past rtkit's hard limit (as it was then), and the kernel
     /// ended the app (Ben, 2026-11-15).
     fn threads(pid: i32) -> Vec<(i32, u32)> {
-        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return Vec::new() };
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let Ok(raw) = u32::try_from(pid) else { return Vec::new() };
+        let Ok(tasks) = ProcessInspector::threads(Pid(raw)) else { return Vec::new() };
         tasks
-            .flatten()
+            .into_iter()
             .filter_map(|t| {
-                let tid: i32 = t.file_name().to_str()?.parse().ok()?;
-                let name = std::fs::read_to_string(t.path().join("comm")).ok()?;
-                let priority = priority_of(name.trim_end())?;
+                let tid = t.tid.0 as i32;
+                let priority = priority_of(&t.name)?;
                 olo_system::realtime::marked(tid).then_some((tid, priority))
             })
             .collect()
@@ -264,8 +267,13 @@ mod focused {
 
     /// Restore only our own temporary hint on a still registered thread.
     fn release_boost(held: &mut Vec<(i32, i32, u32)>) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _, Tid};
         for (pid, tid, old) in held.drain(..) {
-            if std::path::Path::new(&format!("/proc/{pid}/task/{tid}")).exists() && olo_system::realtime::marked(tid) && olo_system::priority::util_min_of(tid as u32) == Some(1024) {
+            if let (Ok(p), Ok(t)) = (u32::try_from(pid), u32::try_from(tid))
+                && ProcessInspector::process_of_thread(Tid(t)).ok() == Some(Pid(p))
+                && olo_system::realtime::marked(tid)
+                && olo_system::priority::util_min_of(tid as u32) == Some(1024)
+            {
                 let _ = olo_system::priority::set_util_min(tid, old);
             }
         }
@@ -317,7 +325,8 @@ mod focused {
                 }
                 Ask::KeepCore(on) => super::kept::sweep(on),
                 Ask::Always(pid) => {
-                    always.retain(|p| std::path::Path::new(&format!("/proc/{p}")).exists());
+                    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                    always.retain(|p| u32::try_from(*p).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p))));
                     if !always.contains(&pid) {
                         always.push(pid);
                     }

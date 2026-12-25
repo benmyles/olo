@@ -82,10 +82,14 @@ pub fn user_data_dir(args: &[String]) -> Option<PathBuf> {
 /// Chrome, it kept a stopped screen's profile from ever being looked at
 /// again (2026-11-26).
 fn running(dir: &Path) -> bool {
+    use olo_pal_core::{
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
     let Ok(lock) = std::fs::read_link(dir.join("SingletonLock")) else { return std::fs::symlink_metadata(dir.join("SingletonLock")).is_ok() };
-    let here = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+    let here = SystemTelemetry::host_identity().map(|h| h.hostname).unwrap_or_default();
     match lock.to_str().and_then(|l| l.rsplit_once('-')) {
-        Some((host, pid)) if host == here.trim() => pid.parse::<u32>().is_ok_and(|pid| Path::new(&format!("/proc/{pid}")).exists()),
+        Some((host, pid)) if host == here.trim() => pid.parse::<u32>().is_ok_and(|pid| ProcessInspector::is_alive(Pid(pid))),
         _ => true,
     }
 }
@@ -304,7 +308,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("olo-chrome-prefs-lock-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let here = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        let here = SystemTelemetry::host_identity().unwrap().hostname;
         let lock = |to: String| {
             let _ = std::fs::remove_file(dir.join("SingletonLock"));
             std::os::unix::fs::symlink(to, dir.join("SingletonLock")).unwrap();

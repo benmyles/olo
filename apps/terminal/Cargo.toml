@@ -37,6 +37,7 @@ olo-system.workspace = true
 olo-fido.workspace = true
 olo-sync.workspace = true
 olo-pty.workspace = true
+olo-pal-core.workspace = true
 # Its shells' ids and recent text for olo-complete's suggestions.
 olo-complete.workspace = true
 serde.workspace = true

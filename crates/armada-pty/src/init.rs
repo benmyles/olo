@@ -536,7 +536,10 @@ mod tests {
         assert_eq!((said.id, said.code), (7, 3));
         // (And what it left holding its output is ended with it: it was left running.)
         let left: u32 = said.stdout.trim().strip_prefix("started ").and_then(|pid| pid.parse().ok()).expect("its leftover's pid");
-        let running = || std::fs::read_to_string(format!("/proc/{left}/stat")).is_ok_and(|stat| stat.rsplit_once(')').is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z')));
+        let running = || {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+            ProcessInspector::summary(Pid(left)).is_ok_and(|s| s.state != ProcessState::Zombie)
+        };
         let by = std::time::Instant::now() + Duration::from_secs(3);
         while running() && std::time::Instant::now() < by {
             std::thread::sleep(Duration::from_millis(10));

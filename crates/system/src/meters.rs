@@ -7,10 +7,19 @@
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::Path,
     time::Instant,
 };
 
+use olo_pal_core::{
+    fs::{MountTableProvider, MountTableProviderTrait as _},
+    hardware::{
+        BatteryState, BlockDeviceProvider, BlockDeviceProviderTrait as _, PowerSupplyProvider,
+        PowerSupplyProviderTrait as _, SensorKind, SensorProvider, SensorProviderTrait as _,
+    },
+    net::{NetTopologyProvider, NetTopologyProviderTrait as _},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+};
 use olo_protocol::{
     deskbar::{Measure, PoolView},
     pool::{self, PoolMeters},
@@ -46,17 +55,17 @@ pub struct Sources {
     pub pool: Vec<(String, Vec<String>)>,
 }
 
-/// What there is to measure here (a few milliseconds: sysfs and procfs
-/// only; read it off the UI thread).
+/// What there is to measure here (a few milliseconds: PAL telemetry and
+/// hardware queries only; read it off the UI thread).
 pub fn sources() -> Sources {
     Sources {
-        cores: cpu_lines(&read("/proc/stat")).len().saturating_sub(1),
+        cores: SystemTelemetry::cpu_snapshot().map(|s| s.cores.len()).unwrap_or(0),
         gpus: gpu_load::find().iter().map(|p| (pci_of(p), p.name.clone())).collect(),
         disks: disks(),
         volumes: volumes(),
         interfaces: interfaces(),
         sensors: sensors().into_iter().map(|s| (s.key, s.name)).collect(),
-        battery: battery_dir().is_some(),
+        battery: PowerSupplyProvider::battery().ok().flatten().is_some(),
         pool: PoolMeters::load().map(|m| pool::PROVIDERS.iter().map(|p| (p.to_string(), m.quotas(p))).filter(|(_, q)| !q.is_empty()).collect()).unwrap_or_default(),
     }
 }
@@ -411,9 +420,12 @@ impl Reader {
         self.at = Some(now);
         match measure {
             Measure::Cpu { cores } => {
-                let lines = cpu_lines(&read("/proc/stat"));
+                let Ok(snap) = SystemTelemetry::cpu_snapshot() else { return None };
+                let mut lines = Vec::with_capacity(1 + snap.cores.len());
+                lines.push((snap.total.busy_ns(), snap.total.total_ns()));
+                lines.extend(snap.cores.iter().map(|c| (c.times.busy_ns(), c.times.total_ns())));
                 let before = std::mem::replace(&mut self.cpu, lines.clone());
-                if before.len() != lines.len() {
+                if lines.is_empty() || before.len() != lines.len() {
                     return None;
                 }
                 let busy = |(b, t): (&(u64, u64), &(u64, u64))| {
@@ -429,17 +441,17 @@ impl Reader {
                 }
             }
             Measure::Memory { swap } => {
-                let info = read("/proc/meminfo");
-                let kb = |key: &str| info.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':')?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0);
-                let (total, available) = (kb("MemTotal"), kb("MemAvailable"));
-                if total == 0 {
+                let Ok(snap) = SystemTelemetry::memory_snapshot() else {
+                    return Some(Reading::missing(Unit::Percent, "not found"));
+                };
+                if snap.total_bytes == 0 {
                     return Some(Reading::missing(Unit::Percent, "not found"));
                 }
-                let used = total.saturating_sub(available);
-                let mut r = Reading::of(vec![100.0 * used as f64 / total as f64], vec!["Memory".into()], Unit::Percent);
-                r.note = Some(format!("{} of {}", size_text(used * 1024), size_text(total * 1024)));
+                let used = snap.total_bytes.saturating_sub(snap.available_bytes);
+                let mut r = Reading::of(vec![100.0 * used as f64 / snap.total_bytes as f64], vec!["Memory".into()], Unit::Percent);
+                r.note = Some(format!("{} of {}", size_text(used), size_text(snap.total_bytes)));
                 if *swap {
-                    let (st, sf) = (kb("SwapTotal"), kb("SwapFree"));
+                    let (st, sf) = (snap.swap_total_bytes, snap.swap_free_bytes);
                     r.values.push(if st == 0 { 0.0 } else { 100.0 * st.saturating_sub(sf) as f64 / st as f64 });
                     r.names.push("Swap".into());
                 }
@@ -447,26 +459,24 @@ impl Reader {
             }
             Measure::Gpu { pci } => self.gpu(pci.as_deref(), elapsed),
             Measure::Disk { device, read: reads, write: writes } => {
-                let stats = read("/proc/diskstats");
+                let stats = SystemTelemetry::disk_io_counters().unwrap_or_default();
                 let wanted: Vec<String> = match device {
                     Some(d) => vec![d.clone()],
                     None => disks().into_iter().map(|(d, _)| d).collect(),
                 };
-                // Sectors read and written (512 bytes each, whatever the disk's).
                 let (mut r, mut w) = (0u64, 0u64);
                 let mut found = false;
-                for l in stats.lines() {
-                    let f: Vec<&str> = l.split_whitespace().collect();
-                    if f.len() > 9 && wanted.iter().any(|d| d == f[2]) {
+                for c in stats {
+                    if wanted.iter().any(|d| d == &c.device) {
                         found = true;
-                        r += f[5].parse::<u64>().unwrap_or(0);
-                        w += f[9].parse::<u64>().unwrap_or(0);
+                        r = r.saturating_add(c.read_bytes);
+                        w = w.saturating_add(c.write_bytes);
                     }
                 }
                 if !found {
                     return Some(Reading::missing(Unit::BytesPerSecond, "not found"));
                 }
-                let (dr, dw) = self.rates("disk", (r * 512, w * 512), elapsed)?;
+                let (dr, dw) = self.rates("disk", (r, w), elapsed)?;
                 let mut out = Reading::of(Vec::new(), Vec::new(), Unit::BytesPerSecond);
                 if *reads || !*writes {
                     out.values.push(dr);
@@ -479,7 +489,10 @@ impl Reader {
                 Some(out)
             }
             Measure::Space { mount } => {
-                let Some((total, free)) = statvfs(mount) else { return Some(Reading::missing(Unit::Percent, "not mounted")) };
+                let Ok(space) = MountTableProvider::space_info(Path::new(mount)) else {
+                    return Some(Reading::missing(Unit::Percent, "not mounted"));
+                };
+                let (total, free) = (space.total_bytes, space.available_bytes);
                 if total == 0 {
                     return Some(Reading::missing(Unit::Percent, "not mounted"));
                 }
@@ -488,25 +501,20 @@ impl Reader {
                 Some(r)
             }
             Measure::Network { interface, down, up } => {
-                let dev = read("/proc/net/dev");
+                let counters = SystemTelemetry::net_dev_counters().unwrap_or_default();
                 let (mut rx, mut tx) = (0u64, 0u64);
                 let mut found = false;
-                for l in dev.lines().skip(2) {
-                    let Some((name, rest)) = l.split_once(':') else { continue };
-                    let name = name.trim();
+                for c in counters {
                     let take = match interface {
-                        Some(i) => name == i,
-                        None => name != "lo",
+                        Some(i) => c.interface == *i,
+                        None => c.interface != "lo",
                     };
                     if !take {
                         continue;
                     }
-                    let f: Vec<u64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-                    if f.len() > 8 {
-                        found = true;
-                        rx += f[0];
-                        tx += f[8];
-                    }
+                    found = true;
+                    rx = rx.saturating_add(c.rx_bytes);
+                    tx = tx.saturating_add(c.tx_bytes);
                 }
                 if !found {
                     return Some(Reading::missing(Unit::BytesPerSecond, "not found"));
@@ -530,11 +538,10 @@ impl Reader {
                     None => processor_sensor(&all),
                 };
                 let Some(s) = s else { return Some(Reading::missing(Unit::Celsius, "not found")) };
-                let milli: f64 = read(&s.input).trim().parse().unwrap_or(f64::NAN);
-                if milli.is_nan() {
+                if !s.celsius.is_finite() {
                     return Some(Reading::missing(Unit::Celsius, "not answering"));
                 }
-                Some(Reading::of(vec![milli / 1000.0], vec![s.name.clone()], Unit::Celsius))
+                Some(Reading::of(vec![s.celsius], vec![s.name.clone()], Unit::Celsius))
             }
             Measure::Pool { .. } => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
@@ -544,16 +551,13 @@ impl Reader {
             // divider shows nothing.)
             Measure::App { .. } | Measure::Divider { .. } | Measure::WorkspacePager => None,
             Measure::Power => {
-                let Some(bat) = battery_dir() else { return Some(Reading::missing(Unit::Watts, "no battery")) };
-                let status = read(bat.join("status"));
-                let microwatts = match read(bat.join("power_now")).trim().parse::<f64>() {
-                    Ok(p) => p,
-                    // (A battery that says its current and voltage instead.)
-                    Err(_) => read(bat.join("current_now")).trim().parse::<f64>().unwrap_or(0.0) * read(bat.join("voltage_now")).trim().parse::<f64>().unwrap_or(0.0) / 1e6,
+                let Some(bat) = PowerSupplyProvider::battery().ok().flatten() else {
+                    return Some(Reading::missing(Unit::Watts, "no battery"));
                 };
-                let mut r = Reading::of(vec![microwatts / 1e6], vec!["Power".into()], Unit::Watts);
-                if status.trim() != "Discharging" {
-                    r.note = Some(if status.trim() == "Charging" { "charging".into() } else { "on power".into() });
+                let watts = f64::from(bat.power_watts.unwrap_or(0.0));
+                let mut r = Reading::of(vec![watts], vec!["Power".into()], Unit::Watts);
+                if bat.state != BatteryState::Discharging {
+                    r.note = Some(if bat.state == BatteryState::Charging { "charging".into() } else { "on power".into() });
                 }
                 Some(r)
             }
@@ -602,21 +606,6 @@ impl Reader {
     }
 }
 
-/// Each processor line's busy and total time ("cpu", then each core).
-fn cpu_lines(stat: &str) -> Vec<(u64, u64)> {
-    stat.lines()
-        .filter(|l| l.starts_with("cpu"))
-        .map(|l| {
-            let f: Vec<u64> = l.split_whitespace().skip(1).filter_map(|v| v.parse().ok()).collect();
-            // user nice system idle iowait irq softirq steal (guest time is
-            // in user's already).
-            let total: u64 = f.iter().take(8).sum();
-            let idle = f.get(3).copied().unwrap_or(0) + f.get(4).copied().unwrap_or(0);
-            (total.saturating_sub(idle), total)
-        })
-        .collect()
-}
-
 /// A size in bytes, short: "11.2 GB".
 fn size_text(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -632,16 +621,16 @@ fn size_text(bytes: u64) -> String {
 /// The whole disks (not their partitions, loop, RAM or mapped devices),
 /// and what to call each: its model, else its name.
 fn disks() -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = std::fs::read_dir("/sys/block")
+    let mut out: Vec<(String, String)> = BlockDeviceProvider::list_block_devices()
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !["loop", "ram", "zram", "dm-", "md", "sr", "fd"].iter().any(|p| n.starts_with(p)))
-        .map(|n| {
-            let model = read(format!("/sys/block/{n}/device/model")).trim().to_owned();
-            let label = if model.is_empty() { n.clone() } else { format!("{model} ({n})") };
-            (n, label)
+        .filter(|d| !["loop", "ram", "zram", "dm-", "md", "sr", "fd"].iter().any(|p| d.name.starts_with(p)))
+        .map(|d| {
+            let label = match d.model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+                Some(model) => format!("{model} ({})", d.name),
+                None => d.name.clone(),
+            };
+            (d.name, label)
         })
         .collect();
     out.sort();
@@ -654,13 +643,12 @@ fn volumes() -> Vec<(String, String)> {
     const REAL: [&str; 11] = ["ext2", "ext3", "ext4", "btrfs", "xfs", "vfat", "exfat", "ntfs3", "f2fs", "bcachefs", "zfs"];
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::new();
-    for l in read("/proc/mounts").lines() {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() < 3 || !REAL.contains(&f[2]) || seen.iter().any(|d| d == f[0]) {
+    for m in MountTableProvider::list_mounts().unwrap_or_default() {
+        if !REAL.contains(&m.fs_type.as_str()) || seen.iter().any(|d| d == &m.source) {
             continue;
         }
-        seen.push(f[0].to_owned());
-        let mount = f[1].replace("\\040", " ");
+        seen.push(m.source);
+        let mount = m.mount_point.to_string_lossy().into_owned();
         let label = match mount.as_str() {
             "/" => "System (/)".to_owned(),
             m => m.rsplit('/').next().filter(|n| !n.is_empty()).map_or_else(|| m.to_owned(), |n| format!("{n} ({m})")),
@@ -672,22 +660,20 @@ fn volumes() -> Vec<(String, String)> {
 
 /// The network interfaces but loopback, and what to call each.
 fn interfaces() -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = std::fs::read_dir("/sys/class/net")
+    let mut out: Vec<(String, String)> = NetTopologyProvider::list_interfaces()
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n != "lo")
-        .map(|n| {
-            let base = Path::new("/sys/class/net").join(&n);
-            let kind = if base.join("wireless").exists() || base.join("phy80211").exists() {
+        .filter(|i| !i.is_loopback && i.name != "lo")
+        .map(|i| {
+            let kind = if i.is_wireless {
                 "Wi-Fi"
-            } else if base.join("device").exists() {
+            } else if i.speed_mbps.is_some() || i.name.starts_with("en") || i.name.starts_with("eth") {
                 "Ethernet"
             } else {
                 "virtual"
             };
-            (n.clone(), format!("{n} ({kind})"))
+            let label = format!("{} ({kind})", i.name);
+            (i.name, label)
         })
         .collect();
     out.sort();
@@ -697,38 +683,27 @@ fn interfaces() -> Vec<(String, String)> {
 struct Sensor {
     key: String,
     name: String,
-    input: PathBuf,
+    celsius: f64,
 }
 
-/// Every hwmon temperature: its key ("coretemp/Package id 0"), what to
-/// call it, and where it's read.
+/// Every temperature sensor: its key ("coretemp/Package id 0"), what to
+/// call it, and its current temperature in °C.
 fn sensors() -> Vec<Sensor> {
-    let mut out = Vec::new();
-    let mut chips: Vec<PathBuf> = std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten().map(|e| e.path()).collect();
-    chips.sort();
-    for chip in chips {
-        let name = read(chip.join("name")).trim().to_owned();
-        let mut inputs: Vec<PathBuf> = std::fs::read_dir(&chip)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("temp") && n.to_string_lossy().ends_with("_input")))
-            .collect();
-        inputs.sort_by_key(|p| p.file_name().and_then(|n| n.to_string_lossy().trim_start_matches("temp").trim_end_matches("_input").parse::<u32>().ok()).unwrap_or(0));
-        for input in inputs {
-            let stem = input.file_name().map(|n| n.to_string_lossy().trim_end_matches("_input").to_owned()).unwrap_or_default();
-            let label = read(chip.join(format!("{stem}_label"))).trim().to_owned();
-            let label = if label.is_empty() { stem.clone() } else { label };
-            let shown = match name.as_str() {
-                "coretemp" | "k10temp" | "zenpower" => format!("Processor: {label}"),
-                "nvme" => format!("NVMe disk: {label}"),
-                "amdgpu" | "nouveau" | "xe" | "i915" => format!("GPU: {label}"),
-                _ => format!("{name}: {label}"),
+    let mut out: Vec<Sensor> = SensorProvider::read_all()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.kind == SensorKind::TemperatureCelsius)
+        .map(|r| {
+            let shown = match r.chip.as_str() {
+                "coretemp" | "k10temp" | "zenpower" => format!("Processor: {}", r.label),
+                "nvme" => format!("NVMe disk: {}", r.label),
+                "amdgpu" | "nouveau" | "xe" | "i915" => format!("GPU: {}", r.label),
+                _ => format!("{}: {}", r.chip, r.label),
             };
-            out.push(Sensor { key: format!("{name}/{label}"), name: shown, input });
-        }
-    }
+            Sensor { key: r.key, name: shown, celsius: r.value }
+        })
+        .collect();
+    out.sort_by(|a, b| a.key.cmp(&b.key));
     out
 }
 
@@ -739,31 +714,6 @@ fn processor_sensor(all: &[Sensor]) -> Option<&Sensor> {
         .iter()
         .find_map(|k| all.iter().find(|s| s.key == *k))
         .or_else(|| all.iter().find(|s| s.key.starts_with("coretemp/") || s.key.starts_with("k10temp/")))
-}
-
-fn battery_dir() -> Option<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir("/sys/class/power_supply")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| read(p.join("type")).trim() == "Battery" && read(p.join("scope")).trim() != "Device")
-        .collect();
-    found.sort();
-    found.into_iter().next()
-}
-
-/// A volume's size and free space, in bytes.
-fn statvfs(path: &str) -> Option<(u64, u64)> {
-    let c = std::ffi::CString::new(path).ok()?;
-    // SAFETY: zeroed is a valid statvfs to fill.
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: a NUL-terminated path and a statvfs to fill.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let frag = st.f_frsize as u64;
-    Some((st.f_blocks as u64 * frag, st.f_bavail as u64 * frag))
 }
 
 #[cfg(test)]
@@ -856,9 +806,15 @@ mod tests {
 
     #[test]
     fn processor_lines() {
-        let stat = "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 60 0 20 400 20 0 0 0 0 0\ncpu1 40 0 30 400 30 0 0 0 0 0\nintr 1 2 3\n";
+        use olo_pal_core::telemetry::CpuTimes;
+        let total = CpuTimes { user_ns: 100, nice_ns: 0, system_ns: 50, idle_ns: 800, iowait_ns: 50, irq_ns: 0, softirq_ns: 0, steal_ns: 0 };
+        let c0 = CpuTimes { user_ns: 60, nice_ns: 0, system_ns: 20, idle_ns: 400, iowait_ns: 20, irq_ns: 0, softirq_ns: 0, steal_ns: 0 };
+        let c1 = CpuTimes { user_ns: 40, nice_ns: 0, system_ns: 30, idle_ns: 400, iowait_ns: 30, irq_ns: 0, softirq_ns: 0, steal_ns: 0 };
         // Busy: user, nice, system, irq, softirq, steal; not idle or iowait.
-        assert_eq!(cpu_lines(stat), vec![(150, 1000), (80, 500), (70, 500)]);
+        assert_eq!(
+            [(total.busy_ns(), total.total_ns()), (c0.busy_ns(), c0.total_ns()), (c1.busy_ns(), c1.total_ns())],
+            [(150, 1000), (80, 500), (70, 500)]
+        );
     }
 
     #[test]

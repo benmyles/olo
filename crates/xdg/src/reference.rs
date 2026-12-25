@@ -2,10 +2,8 @@
 //! Icon themes have their own search order.
 
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// Shared data in preference order. A privileged process never consults
@@ -58,18 +56,24 @@ pub fn try_read_text(path: &Path, limit: u64) -> io::Result<String> {
 }
 
 fn open_with_limit(path: &Path, limit: u64) -> io::Result<(File, u64)> {
-    // O_PATH pins the inode without starting a device or waiting for a FIFO.
-    let pinned = OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(path)?;
-    let meta = pinned.metadata()?;
-    if !meta.is_file() {
+    use olo_pal_core::{PalError, fs::{PinnedPath, PinnedPathTrait as _}};
+    let to_io = |err: PalError| match err {
+        PalError::Io(e) => e,
+        PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        other => io::Error::other(other),
+    };
+    let pinned = PinnedPath::open_following(path).map_err(to_io)?;
+    if !pinned.is_regular_file().map_err(to_io)? {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
     }
-    if meta.len() > limit {
+    let file = pinned.reopen_read(true).map_err(to_io)?;
+    drop(pinned);
+    let len = file.metadata()?.len();
+    if len > limit {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))?;
-    drop(pinned);
-    Ok((file, meta.len()))
+    Ok((file, len))
 }
 
 /// Read a file of at most `limit` bytes, following symlinks to regular

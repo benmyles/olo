@@ -6,10 +6,13 @@
 //! trust the pool's certificate) goes straight through, as without the
 //! pool.
 
+use olo_pal_core::{
+    process::{Pid, ProcessInspector, ProcessInspectorTrait},
+    telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait},
+};
 use olo_sync::Mutex;
 use std::{
-    net::{SocketAddr, SocketAddrV4},
-    os::unix::fs::MetadataExt,
+    net::SocketAddr,
     path::{Path, PathBuf},
 };
 
@@ -44,35 +47,23 @@ impl Program {
 pub fn program(peer: SocketAddr, local: SocketAddr) -> Option<Program> {
     let inode = socket_inode(peer, local).filter(|&inode| inode != 0)?;
     let pid = holder(inode)?;
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    // (A binary replaced while it runs, as Claude Code updates itself.)
-    let exe = exe.to_str().and_then(|e| e.strip_suffix(" (deleted)")).map(PathBuf::from).unwrap_or(exe);
+    let exe = ProcessInspector::executable(Pid(pid)).ok()?.path;
     // The npm client needs its arguments for identification. An
     // unreadable command line is a lookup miss, as is an exiting
     // process whose arguments have already gone.
-    let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let cmd = ProcessInspector::command_line(Pid(pid)).ok()?;
     if cmd.is_empty() {
         return None;
     }
-    let args = cmd.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    let args = cmd.into_iter().filter(|a| !a.is_empty()).map(|a| a.to_string_lossy().into_owned()).collect();
     Some(Program { pid, exe, args })
-}
-
-/// /proc/net/tcp's form of an address: the IPv4 address as the kernel's
-/// own word, then the port, in hex.
-fn hex(a: SocketAddrV4) -> String {
-    format!("{:08X}:{:04X}", u32::from_ne_bytes(a.ip().octets()), a.port())
 }
 
 /// The inode of the client's end of the connection.
 fn socket_inode(peer: SocketAddr, local: SocketAddr) -> Option<u64> {
-    let (SocketAddr::V4(peer), SocketAddr::V4(local)) = (peer, local) else { return None };
-    let (from, to) = (hex(peer), hex(local));
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
-    table.lines().skip(1).find_map(|l| {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        (f.len() > 9 && f[1] == from && f[2] == to).then(|| f[9].parse().ok()).flatten()
-    })
+    let (SocketAddr::V4(_), SocketAddr::V4(_)) = (peer, local) else { return None };
+    let sockets = SystemTelemetry::open_sockets().ok()?;
+    sockets.into_iter().find_map(|s| (s.proto == SocketProto::Tcp4 && s.local == peer && s.remote == local).then_some(s.socket_id))
 }
 
 /// The processes found lately (most recent first): a client makes its
@@ -81,15 +72,15 @@ static RECENT: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// The process holding socket `inode` among this user's.
 fn holder(inode: u64) -> Option<u32> {
-    let link = format!("socket:[{inode}]");
-    let holds = |pid: u32| std::fs::read_dir(format!("/proc/{pid}/fd")).is_ok_and(|fds| fds.flatten().any(|fd| std::fs::read_link(fd.path()).is_ok_and(|t| t.as_os_str() == link.as_str())));
+    let holds = |pid: u32| ProcessInspector::open_files(Pid(pid)).is_ok_and(|fds| fds.iter().any(|fd| fd.socket_id == Some(inode)));
     let recent = RECENT.lock().unwrap().clone();
     let found = recent.iter().copied().find(|&p| holds(p)).or_else(|| {
-        let uid = std::fs::metadata("/proc/self").ok()?.uid();
-        std::fs::read_dir("/proc")
+        let uid = ProcessInspector::current_uid();
+        ProcessInspector::list_pids()
             .ok()?
-            .flatten()
-            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok().filter(|_| e.metadata().is_ok_and(|m| m.uid() == uid)))
+            .into_iter()
+            .filter(|&p| ProcessInspector::summary(p).is_ok_and(|s| s.uid == uid))
+            .map(Pid::as_raw)
             .find(|&p| !recent.contains(&p) && holds(p))
     })?;
     let mut recent = RECENT.lock().unwrap();

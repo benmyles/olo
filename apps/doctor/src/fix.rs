@@ -1355,8 +1355,20 @@ fn remake_zram_swap(root: &Path, device: &str, patience: std::time::Duration, st
     Ok(())
 }
 
-/// The processes of account `uid` under `proc` (/proc), by their ids.
+/// The processes of account `uid` under `proc`, by their ids.
 pub fn processes_of(proc: &Path, uid: u32) -> Vec<i32> {
+    if proc == Path::new("/proc") {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Uid};
+        let target = Uid(uid);
+        let mut pids: Vec<i32> = ProcessInspector::list_pids()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&pid| ProcessInspector::summary(pid).is_ok_and(|s| s.uid == target))
+            .map(|p| p.as_i32())
+            .collect();
+        pids.sort_unstable();
+        return pids;
+    }
     use std::os::unix::fs::MetadataExt as _;
     let mut pids: Vec<i32> =
         std::fs::read_dir(proc).into_iter().flatten().flatten().filter(|e| e.metadata().is_ok_and(|m| m.uid() == uid)).filter_map(|e| e.file_name().to_string_lossy().parse::<i32>().ok()).collect();
@@ -2235,13 +2247,13 @@ mod tests {
     /// the kernel won’t raise the memory limit.
     #[test]
     fn an_accounts_processes_let_lock_memory() {
-        use std::os::unix::fs::MetadataExt as _;
-        let me = std::fs::metadata("/proc/self").unwrap().uid();
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _, Uid};
+        let me = ProcessInspector::current_uid().as_raw();
         let mine = processes_of(Path::new("/proc"), me);
         assert!(mine.contains(&(std::process::id() as i32)));
         assert!(mine.windows(2).all(|w| w[0] < w[1]));
         // In a private PID namespace the test account may own process 1.
-        let owns_init = std::fs::metadata("/proc/1").is_ok_and(|m| m.uid() == me);
+        let owns_init = ProcessInspector::summary(Pid(1)).is_ok_and(|s| s.uid == Uid(me));
         assert_eq!(mine.contains(&1), owns_init);
         if me != 0 {
             let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };

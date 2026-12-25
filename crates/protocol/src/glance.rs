@@ -411,31 +411,27 @@ pub const DESKBAR_PID: &str = "OLO_GLANCE_DESKBAR_PID";
 /// The thread that started the provider goes away when Deskbar execs.
 /// Once the provider can watch the process itself, retire the startup
 /// safeguard. Older providers keep that safeguard for their whole run.
-#[cfg(target_os = "linux")]
 pub fn follow_deskbar() {
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    let Some(pid) = std::env::var(DESKBAR_PID).ok().and_then(|s| s.parse::<i32>().ok()) else { return };
-    // SAFETY: pidfd_open takes a process number and flags. Check the
-    // parent after opening so a reused PID cannot keep this process up.
-    let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
-    // SAFETY: getppid has no arguments.
-    if unsafe { libc::getppid() } != pid {
+    use olo_pal_core::{
+        process::{Pid, ProcessHandle, ProcessHandleTrait as _, ProcessInspector, ProcessInspectorTrait as _},
+        sched::{ProcessHardening, ProcessHardeningTrait as _},
+    };
+    let Some(pid) = std::env::var(DESKBAR_PID).ok().and_then(|s| s.parse::<u32>().ok()) else { return };
+    let target = Pid(pid);
+    // Open the handle first, then check parent_pid so a reused PID cannot keep this process alive.
+    let handle = ProcessHandle::open(target);
+    if ProcessInspector::parent_pid() != target {
         std::process::exit(0);
     }
-    if raw < 0 {
+    let Ok(parent) = handle else {
         return;
-    }
-    // SAFETY: this descriptor was returned by pidfd_open above.
-    let parent = unsafe { OwnedFd::from_raw_fd(raw) };
+    };
     let watch = std::thread::Builder::new().name("deskbar".into()).spawn(move || {
-        let mut event = libc::pollfd { fd: parent.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        // SAFETY: the descriptor and pollfd live for the entire wait.
-        while unsafe { libc::poll(&raw mut event, 1, -1) } < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
+        let _ = parent.wait_exit(None);
         std::process::exit(0);
     });
     if watch.is_ok() {
-        // SAFETY: PR_SET_PDEATHSIG takes an integer signal, zero to clear.
-        unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, 0, 0, 0, 0) };
+        let _ = ProcessHardening::clear_parent_death_signal();
     }
 }
 

@@ -13,7 +13,7 @@
 //! path (`/home/ubuntu` in `/home/ubuntu-work` or `/mnt/x/home/ubuntu` is
 //! left as it is). Run once (`--once`: a file it writes when done).
 
-use olo_files::mounts::{MOUNTINFO, Mounts};
+use olo_files::mounts::Mounts;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -565,10 +565,10 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
     }
-    let mounts = match Mounts::read(Path::new(MOUNTINFO)) {
+    let mounts = match Mounts::current() {
         Ok(mounts) => mounts,
         Err(e) => {
-            eprintln!("olo-rex-link move fix: {MOUNTINFO}: {e}");
+            eprintln!("olo-rex-link move fix: mount table: {e}");
             return 1;
         }
     };

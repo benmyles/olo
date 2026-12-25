@@ -473,7 +473,7 @@ fn gone_away(error: &io::Error) -> bool {
 /// at, as Tracker names it ("Shared" for `/mnt/Shared`). Reads the
 /// system's table of mounts.
 fn network_disk(at: &Path) -> Option<String> {
-    let mounts = olo_files::mounts::Mounts::read(Path::new(olo_files::mounts::MOUNTINFO)).ok()?;
+    let mounts = olo_files::mounts::Mounts::current().ok()?;
     mounts.points().iter().filter(|point| at.starts_with(point) && point.parent().is_some()).max_by_key(|point| point.components().count()).map(|point| label(point))
 }
 

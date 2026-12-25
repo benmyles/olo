@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use olo_files::mounts::{MOUNTINFO, Mounts};
+use olo_files::mounts::Mounts;
 use olo_sync::{Mutex, RwLock};
 
 pub mod rank;
@@ -196,8 +196,11 @@ impl Index {
     /// searchable, even on NFS, and map kernel paths to the spelling
     /// used by the caller when home is a link.
     fn left_out(&mut self, home: &Path) -> HashSet<PathBuf> {
-        let table = self.mountinfo.as_deref().unwrap_or(Path::new(MOUNTINFO));
-        let out = Mounts::read(table).unwrap_or_default().below(home);
+        let mounts = match self.mountinfo.as_deref() {
+            Some(table) => Mounts::read(table),
+            None => Mounts::current(),
+        };
+        let out = mounts.unwrap_or_default().below(home);
         // A mount can cover an indexed folder without changing its parent.
         for mount in &out {
             if self.files.contains(mount) {
@@ -450,7 +453,10 @@ const FOLLOWED_AT_MOST: usize = 65_536;
 /// How many folders the index may follow: a share of the kernel's
 /// watches, and no more than [`FOLLOWED_AT_MOST`].
 pub fn watch_budget() -> usize {
-    let max = std::fs::read_to_string("/proc/sys/fs/inotify/max_user_watches").ok().and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(8192);
+    let max = {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::system_limits().ok().and_then(|l| l.max_user_watches).map(|n| n as usize).unwrap_or(8192)
+    };
     (max / 8).min(FOLLOWED_AT_MOST)
 }
 
@@ -555,7 +561,7 @@ pub fn keep(name: &str, home: PathBuf, changed: impl Fn() + Send + 'static) -> K
 pub fn keep_to(name: &str, home: PathBuf, deepest: usize, changed: impl Fn() + Send + 'static) -> Kept {
     let stop = Arc::new(AtomicBool::new(false));
     let index = Arc::new(RwLock::new(Index { stop: Some(stop.clone()), deepest: Some(deepest), ..Index::default() }));
-    let global = || global_ignore(&Mounts::read(Path::new(MOUNTINFO)).unwrap_or_default()).map(Arc::new);
+    let global = || global_ignore(&Mounts::current().unwrap_or_default()).map(Arc::new);
     let (changed_tx, changed_rx) = mpsc::channel::<Option<Vec<PathBuf>>>();
     let rewalk = changed_tx.clone();
     let following = Arc::new(AtomicBool::new(false));

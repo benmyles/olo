@@ -128,8 +128,10 @@ pub(crate) struct Binding {
 }
 
 fn same_program(pid: i32, expected: &File) -> bool {
-    let Ok(actual) = std::fs::metadata(format!("/proc/{pid}/exe")) else { return false };
-    expected.metadata().is_ok_and(|m| m.dev() == actual.dev() && m.ino() == actual.ino())
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let Ok(pid) = u32::try_from(pid) else { return false };
+    let Ok(actual) = ProcessInspector::executable_identity(Pid(pid)) else { return false };
+    expected.metadata().is_ok_and(|m| m.dev() == actual.device && m.ino() == actual.inode)
 }
 
 impl Binding {
@@ -302,6 +304,7 @@ pub fn daemon(stream: &std::os::unix::net::UnixStream) -> Option<Asker> {
     let me = std::process::id();
     let mut at = i32::try_from(me).ok()?;
     // (`/proc/self` names this process as that mount numbers it.)
+    // PAL-TODO: ProcessInspector::proc_namespace_matches_self() (Linux /proc/self PID namespace check).
     if listener == at || std::fs::read_link("/proc/self").ok()?.as_os_str() != me.to_string().as_str() {
         return None;
     }

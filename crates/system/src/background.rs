@@ -447,10 +447,11 @@ fn allow(dir: &Path, value: Option<u64>) -> std::io::Result<()> {
 
 /// Whether this kernel sets an allowance without waiting (Linux 6.16).
 fn sets_without_waiting() -> bool {
-    fs::read_to_string("/proc/sys/kernel/osrelease")
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    SystemTelemetry::host_identity()
         .ok()
-        .and_then(|release| {
-            let mut fields = release.trim().split(['.', '-']);
+        .and_then(|host| {
+            let mut fields = host.os_release.trim().split(['.', '-']);
             Some((fields.next()?.parse::<u32>().ok()?, fields.next()?.parse::<u32>().ok()?))
         })
         .is_some_and(|version| version >= (6, 16))

@@ -4,6 +4,8 @@
 
 use std::path::PathBuf;
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+
 pub(crate) fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
@@ -29,86 +31,42 @@ pub(crate) struct Proc {
 }
 
 pub(crate) fn proc_stat_of(pid: i32) -> Option<Proc> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let (open, close) = (stat.find('(')?, stat.rfind(')')?);
-    let comm = stat[open + 1..close].to_owned();
-    let mut rest = stat[close + 2..].split_whitespace();
-    let state = rest.next()?.chars().next()?;
-    let ppid = rest.next()?.parse().ok()?;
-    Some(Proc { pid, ppid, uid: 0, comm, state, user_manager: false })
+    let raw = u32::try_from(pid).ok()?;
+    let summary = ProcessInspector::summary(Pid(raw)).ok()?;
+    Some(Proc {
+        pid,
+        ppid: summary.parent.map_or(0, Pid::as_i32),
+        uid: summary.uid.as_raw(),
+        comm: summary.name,
+        state: summary.state.code(),
+        user_manager: false,
+    })
 }
 
 pub(crate) fn proc_of(pid: i32) -> Option<Proc> {
     let mut p = proc_stat_of(pid)?;
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    p.uid = status.lines().find_map(|l| l.strip_prefix("Uid:"))?.split_whitespace().next()?.parse().ok()?;
+    let raw = u32::try_from(pid).ok()?;
     // (The account's own systemd: `systemd --user`.)
-    p.user_manager = p.comm == "systemd" && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| c.split(|&b| b == 0).any(|w| w == b"--user"));
+    p.user_manager = p.comm == "systemd" && ProcessInspector::command_line(Pid(raw)).is_ok_and(|c| c.iter().any(|w| w == "--user"));
     Some(p)
 }
 
 pub(crate) fn all_procs() -> Vec<Proc> {
-    std::fs::read_dir("/proc").map(|d| d.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).filter_map(proc_of).collect()).unwrap_or_default()
+    ProcessInspector::list_pids().unwrap_or_default().into_iter().filter_map(|p| proc_of(p.as_i32())).collect()
 }
 
 pub(crate) fn all_procs_stat() -> Vec<Proc> {
-    std::fs::read_dir("/proc").map(|d| d.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).filter_map(proc_stat_of).collect()).unwrap_or_default()
+    ProcessInspector::list_pids().unwrap_or_default().into_iter().filter_map(|p| proc_stat_of(p.as_i32())).collect()
 }
 
-/// Direct children of `pid` from `/proc/{pid}/task/*/children`.
-/// Returns `None` if the kernel does not expose `task/*/children` (caller falls back to `all_procs_stat`).
+/// Direct children of `pid` via `olo-pal-core`.
 fn direct_children(pid: i32) -> Option<Vec<i32>> {
-    use std::collections::HashSet;
-    use std::io::ErrorKind;
-    let task_dir = format!("/proc/{pid}/task");
-    let mut kids = Vec::new();
-    let mut seen = HashSet::new();
-    // Read twice, always, and what either reading has is kept. The
-    // kernel's list is exact only while none of the thread's children
-    // ends (proc_pid_task(5), `children`: a child that exits while the
-    // file is read can leave one that lives out of it): an agent's
-    // short-lived probe ending just then left its long-running shell
-    // out, and the agent was "done, no shell" for a moment again (a
-    // code review, 2026-11-27). A child left out of one reading by a
-    // sibling's end is in the other, unless another sibling ends at
-    // that very instant too.
-    for _pass in 0..2 {
-        let rd = match std::fs::read_dir(&task_dir) {
-            Ok(rd) => rd,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Some(kids),
-            Err(_) => return None,
-        };
-        for entry in rd.flatten() {
-            let tid_path = entry.path();
-            let children_path = tid_path.join("children");
-            match std::fs::read_to_string(&children_path) {
-                Ok(text) => {
-                    for tok in text.split_whitespace() {
-                        if let Ok(cpid) = tok.parse::<i32>()
-                            && seen.insert(cpid)
-                        {
-                            kids.push(cpid);
-                        }
-                    }
-                }
-                Err(e) if e.kind() == ErrorKind::NotFound => {
-                    // If the thread directory still exists, the kernel lacks CONFIG_PROC_CHILDREN.
-                    if tid_path.exists() {
-                        return None;
-                    }
-                    // Thread exited mid-scan; its children were reparented to another thread of `pid`
-                    // (found there, in this reading or the next).
-                }
-                Err(_) => return None,
-            }
-        }
-    }
-    Some(kids)
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::direct_children(Pid(raw)).ok().map(|kids| kids.into_iter().map(Pid::as_i32).collect())
 }
 
-/// Reads `root_pid` and all of its descendants via `/proc/{pid}/task/*/children`
-/// and `/proc/{pid}/stat`, without scanning unrelated processes on the host.
-/// Returns `None` only if `task/*/children` is unavailable on this kernel.
+/// Reads `root_pid` and all of its descendants via `ProcessInspector::direct_children`
+/// and `ProcessInspector::summary`, without scanning unrelated processes on the host.
 pub(crate) fn subtree_procs(root_pid: i32) -> Option<Vec<Proc>> {
     use std::collections::HashSet;
     if root_pid <= 0 {

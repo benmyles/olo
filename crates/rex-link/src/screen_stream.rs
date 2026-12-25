@@ -492,36 +492,46 @@ fn read_bounded_line<R: BufRead>(r: &mut R, out: &mut String, max_bytes: usize) 
     Ok(len)
 }
 
-/// Parent PID of `pid` from `/proc/{pid}/stat`.
+/// Parent PID of `pid`.
 fn ppid_of(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::summary(Pid(raw)).ok()?.parent.map(Pid::as_i32)
 }
 
-/// Verify via `SO_PEERCRED` that the connected Unix socket belongs to our user
-/// AND to `session_pid`'s process tree (and matching `OLO_SCREEN` if set), so a
+/// Verify that the connected Unix socket belongs to our user AND to
+/// `session_pid`'s process tree (and matching `OLO_SCREEN` if set), so a
 /// screen descriptor pointing at another screen's socket can never steal input
 /// or capture.
 fn verify_socket_peer(stream: &UnixStream, session_pid: i32, screen_name: &str) -> io::Result<()> {
-    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: u32::MAX };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: valid owned UnixStream fd and `ucred` output buffer.
-    let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &raw mut len) };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
+    use olo_pal_core::{
+        ipc::{LocalSocketCreds, LocalSocketCredsTrait, LocalSocketRef},
+        process::{ProcessInspector, ProcessInspectorTrait},
+    };
+    struct StreamRef<'a>(&'a UnixStream);
+    impl LocalSocketRef for StreamRef<'_> {
+        fn raw_handle(&self) -> i64 {
+            self.0.as_raw_fd() as i64
+        }
     }
-    // SAFETY: `geteuid()` has no preconditions.
-    let my_uid = unsafe { libc::geteuid() };
-    if cred.uid != my_uid || cred.pid <= 0 {
+    let cred = LocalSocketCreds::peer_credentials(&StreamRef(stream)).map_err(|e| match e {
+        olo_pal_core::PalError::Io(err) => err,
+        other => io::Error::other(other.to_string()),
+    })?;
+    let my_uid = ProcessInspector::effective_uid();
+    let Some(peer_pid) = cred.pid else {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "socket peer belongs to another user"));
+    };
+    if cred.uid != my_uid {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "socket peer belongs to another user"));
     }
-    if let Ok(environ) = std::fs::read(format!("/proc/{}/environ", cred.pid))
-        && let Some(val) = environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(b"OLO_SCREEN="))
-        && val != screen_name.as_bytes()
+    if let Ok(environ) = ProcessInspector::environment(peer_pid)
+        && let Some(val) = environ.iter().find_map(|(k, v)| (k == "OLO_SCREEN").then_some(v))
+        && val != screen_name
     {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "socket peer belongs to a different screen"));
     }
-    let mut cur = cred.pid;
+    let mut cur = peer_pid.as_i32();
     for _ in 0..32 {
         if cur == session_pid {
             return Ok(());
@@ -535,7 +545,7 @@ fn verify_socket_peer(stream: &UnixStream, session_pid: i32, screen_name: &str) 
         }
         cur = p;
     }
-    Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("socket peer pid {} does not belong to screen session {}", cred.pid, session_pid)))
+    Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("socket peer pid {} does not belong to screen session {}", peer_pid.as_raw(), session_pid)))
 }
 
 /// Connect to a screen's `app_server` Unix socket with a non-blocking connect

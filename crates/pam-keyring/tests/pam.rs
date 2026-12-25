@@ -22,20 +22,8 @@ fn me() -> (String, u32) {
 
 /// The key named `name` in this process's session keyring.
 fn session_key(name: &str) -> Option<Vec<u8>> {
-    let desc = std::ffi::CString::new(name).ok()?;
-    // SAFETY: keyctl(KEYCTL_SEARCH, session keyring) and KEYCTL_READ into a buffer.
-    unsafe {
-        let id = libc::syscall(libc::SYS_keyctl, 10 as libc::c_long, -3 as libc::c_long, c"user".as_ptr(), desc.as_ptr(), 0 as libc::c_long);
-        if id <= 0 {
-            return None;
-        }
-        let mut buf = vec![0u8; 64];
-        let n = libc::syscall(libc::SYS_keyctl, 11 as libc::c_long, id, buf.as_mut_ptr(), 64 as libc::c_long);
-        (n > 0).then(|| {
-            buf.truncate(n as usize);
-            buf
-        })
-    }
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    SessionKeyBridge::read_login_key(name).ok().flatten()
 }
 
 #[test]
@@ -45,8 +33,8 @@ fn the_login_password_s_key_reaches_the_session_keyring() {
         eprintln!("no {}: built with the library", module.display());
         return;
     }
-    // SAFETY: KEYCTL_JOIN_SESSION_KEYRING with no name: a new anonymous one.
-    assert!(unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) } > 0);
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    SessionKeyBridge::join_private_session_keyring().unwrap();
     let folder = test_dir::new("pam-");
     let dir = folder.path();
     let script = dir.join("check.sh");

@@ -12,6 +12,10 @@ use std::{
     sync::Arc,
 };
 
+use olo_pal_core::{
+    process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    telemetry::{PressureResource, SystemTelemetry, SystemTelemetryTrait as _},
+};
 use olo_protocol::program::Program;
 
 use crate::detect::{Sample, System};
@@ -376,22 +380,23 @@ fn owner(status: &str) -> Option<u32> {
 /// Voluntary context switches of all of `pid`'s threads (the process's
 /// own count is only its first thread's): for one that may spin.
 pub fn all_switches(pid: i32) -> Option<u64> {
-    let dir = std::fs::read_dir(format!("/proc/{pid}/task")).ok()?;
-    Some(dir.flatten().filter_map(|e| std::fs::read_to_string(e.path().join("status")).ok()).filter_map(|s| field(&s, "voluntary_ctxt_switches")?.parse::<u64>().ok()).sum())
+    let pid = Pid(u32::try_from(pid).ok()?);
+    ProcessInspector::all_thread_context_switches(pid).ok().map(|c| c.voluntary)
 }
 
 /// Pages swapped out so far.
 pub fn swapped_out() -> u64 {
-    std::fs::read_to_string("/proc/vmstat").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("pswpout ")?.trim().parse().ok())).unwrap_or(0)
+    SystemTelemetry::memory_snapshot().ok().and_then(|m| m.swap_out_pages).unwrap_or(0)
 }
 
 /// The system's memory now; `swapping` from `pages` swapped out over
 /// `dt` seconds (the caller keeps the last count).
 pub fn system(pages_per_s: f32) -> System {
-    let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let psi = std::fs::read_to_string("/proc/pressure/memory").unwrap_or_default();
-    let avg10 = |kind: &str| -> f32 { psi.lines().find(|l| l.starts_with(kind)).and_then(|l| l.split_whitespace().find_map(|w| w.strip_prefix("avg10="))).and_then(|v| v.parse().ok()).unwrap_or(0.0) };
-    System { total: kb(&mem, "MemTotal"), available: kb(&mem, "MemAvailable"), stall_some: avg10("some"), stall_full: avg10("full"), swapping: pages_per_s }
+    let mem = SystemTelemetry::memory_snapshot().unwrap_or_default();
+    let psi = SystemTelemetry::pressure(PressureResource::Memory).ok().flatten();
+    let stall_some = psi.map_or(0.0, |p| p.some.avg10 as f32);
+    let stall_full = psi.and_then(|p| p.full).map_or(0.0, |f| f.avg10 as f32);
+    System { total: mem.total_bytes, available: mem.available_bytes, stall_some, stall_full, swapping: pages_per_s }
 }
 
 #[cfg(test)]

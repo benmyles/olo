@@ -171,19 +171,17 @@ struct Row {
     behind: bool,
 }
 
-/// Its process's resident memory, from the kernel.
+/// Its process's resident memory, via PAL.
 fn memory(pid: i32) -> Option<u64> {
-    let statm = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
-    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
-    // SAFETY: sysconf has no preconditions.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as u64;
-    Some(pages * page)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = u32::try_from(pid).ok().map(Pid)?;
+    ProcessInspector::memory(pid).ok().map(|m| m.rss_bytes)
 }
 
-/// Its program was replaced since it started (an upgrade installed a new
-/// one): the kernel names the one it runs "(deleted)".
+/// Its program was replaced since it started (an upgrade installed a new one).
 fn behind(pid: i32) -> bool {
-    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)"))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    u32::try_from(pid).ok().and_then(|p| ProcessInspector::executable(Pid(p)).ok()).is_some_and(|e| e.deleted)
 }
 
 /// When it started, as the clock says it (as Deskbar's, 12 or 24

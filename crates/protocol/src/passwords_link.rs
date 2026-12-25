@@ -88,7 +88,8 @@ impl AsFd for Link {
 
 /// The running program can outlive its installed copy across an upgrade.
 pub fn sibling(pid: i32, names: &[&str]) -> bool {
-    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|path| sibling_path(&path, names))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    u32::try_from(pid).ok().and_then(|p| ProcessInspector::executable(Pid(p)).ok()).is_some_and(|exe| sibling_path(&exe.path, names))
 }
 
 fn sibling_path(theirs: &std::path::Path, names: &[&str]) -> bool {
@@ -158,9 +159,10 @@ impl Link {
     }
 
     unsafe fn take(number: std::ffi::OsString) -> Option<Self> {
-        use std::os::unix::fs::FileTypeExt as _;
         let raw = number.to_str()?.parse::<i32>().ok().filter(|n| *n >= 3)?;
-        if !std::fs::metadata(format!("/proc/self/fd/{raw}")).ok()?.file_type().is_socket() {
+        // SAFETY: probe the inherited descriptor to verify it is a socket before taking ownership.
+        let stat = rustix::fs::fstat(unsafe { BorrowedFd::borrow_raw(raw) }).ok()?;
+        if rustix::fs::FileType::from_raw_mode(stat.st_mode) != rustix::fs::FileType::Socket {
             return None;
         }
         // SAFETY: the launcher handed over this socket at exec.

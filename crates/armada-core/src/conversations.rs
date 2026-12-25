@@ -122,6 +122,7 @@ impl Held {
     pub fn of(pids: &[u32]) -> Held {
         let mut held = HashSet::new();
         for pid in pids {
+            // PAL-TODO: ProcessInspector::open_files() lacks FileIdentity (dev/ino) and file-type for unlinked/open fds.
             let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
             for fd in fds.flatten() {
                 // (The file it leads to, by its device and inode: the same file however
@@ -351,18 +352,13 @@ pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
 /// carries is on the monotonic clock, which stops while the computer sleeps). None where it
 /// can't be read: it has ended.
 pub fn process_began(pid: u32) -> Option<SystemTime> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // (Field 22, `starttime`; the fields after the program's name begin at field 3.)
-    let ticks: u64 = stat.get(stat.rfind(')')? + 2..)?.split_whitespace().nth(19)?.parse().ok()?;
-    // SAFETY: sysconf asks for a number; clock_gettime writes into a timespec of ours.
-    let per_second = u64::try_from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).ok().filter(|n| *n > 0)?;
-    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) } != 0 {
-        return None;
-    }
-    let since_boot = std::time::Duration::new(u64::try_from(now.tv_sec).ok()?, u32::try_from(now.tv_nsec).ok()?);
-    let began_after_boot = std::time::Duration::from_nanos(ticks.saturating_mul(1_000_000_000) / per_second);
-    SystemTime::now().checked_sub(since_boot.checked_sub(began_after_boot)?)
+    use olo_pal_core::{
+        process::{Pid, ProcessInspector, ProcessInspectorTrait},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait},
+    };
+    let began_after_boot = ProcessInspector::summary(Pid(pid)).ok()?.started_since_boot?;
+    let since_boot = SystemTelemetry::uptime().ok()?;
+    SystemTime::now().checked_sub(since_boot.saturating_sub(began_after_boot))
 }
 
 /// Whether `path` was made at `since` or after: `Err` where its file system gives no time of
@@ -801,6 +797,7 @@ thread_local! {
 fn open_files(pids: &[u32]) -> std::io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for pid in pids {
+        // PAL-TODO: ProcessInspector::open_process_file(pid, fd) for reopening another process's open (possibly deleted) regular file.
         match fs::read_dir(format!("/proc/{pid}/fd")).and_then(|fds| fds.map(|fd| fd.map(|fd| fd.path())).collect::<std::io::Result<Vec<_>>>()) {
             Ok(its) => files.extend(its),
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {}
@@ -841,6 +838,7 @@ fn held_file(fd: &Path) -> std::io::Result<Option<(PathBuf, fs::File)>> {
     if !taken.metadata()?.is_file() {
         return Ok(None);
     }
+    // PAL-TODO: PinnedPath::open_from_process_fd() / reopen_read() for cross-process open fd inspection.
     let own = PathBuf::from(format!("/proc/self/fd/{}", taken.as_raw_fd()));
     let Some(path) = path_of(&own) else { return Ok(None) };
     Ok(Some((path, open_quietly(&own)?)))

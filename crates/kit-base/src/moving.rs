@@ -152,9 +152,10 @@ pub fn home() -> Option<MoveTo> {
 /// app_server socket it was given removed (a session removes its sockets
 /// as it ends). An app_server restarting in place keeps both.
 pub fn screen_gone() -> bool {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let socket = std::env::var_os("OLO_SOCKET");
     let session = std::env::var("OLO_SESSION_PID").ok().and_then(|p| p.parse::<u32>().ok());
-    socket.is_some_and(|s| !Path::new(&s).exists()) || session.is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists())
+    socket.is_some_and(|s| !Path::new(&s).exists()) || session.is_some_and(|pid| !ProcessInspector::is_alive(Pid(pid)))
 }
 
 /// Ask the kit app with process id `pid` to move (blocks for up to a
@@ -233,12 +234,11 @@ mod tests {
     fn safety_fix1_kit_checks_the_healthy_proxy_after_a_silent_peer() {
         use std::{
             io::{BufRead as _, BufReader, Write as _},
-            os::{fd::AsRawFd as _, unix::net::UnixListener},
+            os::unix::net::UnixListener,
             time::Duration,
         };
-        let scratch = tempfile::tempdir().unwrap();
-        let directory = std::fs::File::open(scratch.path()).unwrap();
-        let root = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+        let scratch = tempfile::Builder::new().prefix("olo-m").tempdir_in("/tmp").unwrap();
+        let root = scratch.path().to_path_buf();
         let silent_path = root.join("olo-wlproxy-1.sock");
         let healthy_path = root.join("olo-wlproxy-2.sock");
         let _silent = UnixListener::bind(&silent_path).unwrap();
@@ -411,12 +411,19 @@ pub fn screens() -> Vec<RunningScreen> {
         })
         .filter(|v| v["wayland_display"].as_str().is_some_and(|d| d != own))
         .filter(|v| {
-            let cmdline = v["pid"].as_i64().and_then(|pid| std::fs::read(format!("/proc/{pid}/cmdline")).ok()).unwrap_or_default();
-            let args: Vec<&[u8]> = cmdline.split(|b| *b == 0).collect();
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            let args = v["pid"]
+                .as_i64()
+                .and_then(|pid| u32::try_from(pid).ok())
+                .and_then(|pid| ProcessInspector::command_line(Pid(pid)).ok())
+                .unwrap_or_default();
             // (`tabula-…` for a screen started before the rename.)
-            let session = args.first().is_some_and(|a| a.ends_with(b"olo-session") || a.ends_with(b"tabula-session"));
+            let session = args.first().is_some_and(|a| {
+                let b = a.as_encoded_bytes();
+                b.ends_with(b"olo-session") || b.ends_with(b"tabula-session")
+            });
             let socket = v["olo_socket"].as_str().or(v["tabula_socket"].as_str());
-            session && args.iter().any(|a| *a == b"--headless") && socket.is_some_and(|s| Path::new(s).exists())
+            session && args.iter().any(|a| a.as_encoded_bytes() == b"--headless") && socket.is_some_and(|s| Path::new(s).exists())
         })
         .filter_map(|v| {
             let name = v["name"].as_str()?.to_owned();

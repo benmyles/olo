@@ -30,6 +30,7 @@ use std::{
 
 use olo_kit::moving::{self, MoveTo};
 use olo_kit::{tr, words};
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
 use olo_protocol::{Client, Reply, Request, UnixDeadlineStream, WindowInfo};
 
 use crate::screens::{CompositorClient, INVENTORY_TIMEOUT, Screen};
@@ -127,7 +128,7 @@ fn proxies() -> Vec<PathBuf> {
         .flatten()
         .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_prefix("olo-wlproxy-").and_then(|n| n.strip_suffix(".sock")).and_then(|p| p.parse::<u32>().ok()).is_some_and(|pid| Path::new(&format!("/proc/{pid}")).exists())
+            name.strip_prefix("olo-wlproxy-").and_then(|n| n.strip_suffix(".sock")).and_then(|p| p.parse::<u32>().ok()).is_some_and(|pid| ProcessInspector::is_alive(Pid(pid)))
         })
         .map(|e| e.path())
         .collect();
@@ -666,9 +667,10 @@ pub fn send_home(s: &Screen) {
 /// Where kit app `pid` came from, if it's the person's on a screen (its
 /// environment's `OLO_HOME`).
 fn home_of(pid: u32) -> Option<MoveTo> {
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let value = environ.split(|b| *b == 0).find_map(|kv| kv.strip_prefix(format!("{}=", moving::HOME).as_bytes()))?;
-    serde_json::from_slice(value).ok()
+    use std::os::unix::ffi::OsStrExt as _;
+    let environ = ProcessInspector::environment(Pid(pid)).ok()?;
+    let (_, value) = environ.into_iter().find(|(k, _)| k == moving::HOME)?;
+    serde_json::from_slice(value.as_bytes()).ok()
 }
 
 #[cfg(test)]

@@ -28,10 +28,12 @@ use crate::{
 /// (Claude Code's native build runs from `…/claude/versions/<version>`)
 /// or its arguments (the npm builds run under node).
 pub fn which(pgrp: i32) -> Option<Agent> {
-    let cmdline = std::fs::read(format!("/proc/{pgrp}/cmdline")).ok()?;
-    let args: Vec<String> = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
-    let exe = std::fs::read_link(format!("/proc/{pgrp}/exe")).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let comm = std::fs::read_to_string(format!("/proc/{pgrp}/comm")).unwrap_or_default();
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = Pid(u32::try_from(pgrp).ok().filter(|&p| p > 0)?);
+    let cmdline = ProcessInspector::command_line(pid).ok()?;
+    let args: Vec<String> = cmdline.into_iter().filter(|a| !a.is_empty()).map(|a| a.to_string_lossy().into_owned()).collect();
+    let exe = ProcessInspector::executable(pid).map(|e| e.path.to_string_lossy().into_owned()).unwrap_or_default();
+    let comm = ProcessInspector::name(pid).unwrap_or_default();
     identify(comm.trim(), &exe, &args)
 }
 
@@ -41,10 +43,16 @@ pub fn which(pgrp: i32) -> Option<Agent> {
 /// that one. What asks through it is not, for that, in the tab its
 /// family leads to (`agent_context::Asker`).
 pub fn serves_every_session(pid: i32) -> bool {
-    let Ok(cmdline) = std::fs::read(format!("/proc/{pid}/cmdline")) else { return false };
-    let args: Vec<String> = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(raw) = u32::try_from(pid) else { return false };
+    if raw == 0 {
+        return false;
+    }
+    let pid = Pid(raw);
+    let Ok(cmdline) = ProcessInspector::command_line(pid) else { return false };
+    let args: Vec<String> = cmdline.into_iter().filter(|a| !a.is_empty()).map(|a| a.to_string_lossy().into_owned()).collect();
+    let exe = ProcessInspector::executable(pid).map(|e| e.path.to_string_lossy().into_owned()).unwrap_or_default();
+    let comm = ProcessInspector::name(pid).unwrap_or_default();
     shared_server(comm.trim(), &exe, &args)
 }
 

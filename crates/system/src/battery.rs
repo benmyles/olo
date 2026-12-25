@@ -4,7 +4,6 @@
 
 use std::{
     collections::BTreeMap,
-    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -46,183 +45,28 @@ impl Battery {
     }
 }
 
-fn read(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
-}
-
-fn num(dir: &Path, name: &str) -> Option<u64> {
-    read(&dir.join(name))?.parse().ok()
-}
-
-/// Where the kernel lists the power supplies.
-const CLASS: &str = "/sys/class/power_supply";
-
-fn supplies() -> Vec<PathBuf> {
-    supplies_in(Path::new(CLASS))
-}
-
-/// The supplies listed in `class`, in name order (BAT0 before BAT1).
-fn supplies_in(class: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(class).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-    found.sort();
-    found
-}
-
-/// Whether the supply in `dir` is one of the computer's own batteries
-/// (not a mouse's or a USB device's) and is in place.
-fn system_battery(dir: &Path) -> bool {
-    read(&dir.join("type")).as_deref() == Some("Battery") && read(&dir.join("scope")).is_none_or(|s| s == "System") && num(dir, "present").is_none_or(|n| n == 1)
-}
-
 /// The system battery, if there is one. A computer with two batteries
 /// (a ThinkPad T460s has one inside and one removable) gets them shown as
 /// one, the way UPower's display device shows them.
 pub fn battery() -> Option<Battery> {
-    battery_in(Path::new(CLASS))
-}
-
-fn battery_in(class: &Path) -> Option<Battery> {
-    let supplies = supplies_in(class);
-    let dirs: Vec<PathBuf> = supplies.iter().filter(|d| system_battery(d)).cloned().collect();
-    let mut battery = match dirs.as_slice() {
-        [] => None,
-        [one] => from_dir(one),
-        all => combined(all),
-    }?;
-    // A battery that says it is full or held ("Not charging") while every
-    // adapter is out is waiting its turn, and the computer is on battery.
-    // A T460s's BAT1 says "Not charging" while the firmware drains BAT0
-    // (2026-12-14), and Deskbar showed the bolt for it.
-    if matches!(battery.state, State::Full | State::NotCharging) && mains_online(&supplies) == Some(false) {
-        battery.state = State::Discharging;
-    }
-    Some(battery)
-}
-
-/// Whether an adapter is in, where the computer lists any (`Mains`).
-fn mains_online(supplies: &[PathBuf]) -> Option<bool> {
-    let mains: Vec<&PathBuf> = supplies.iter().filter(|p| read(&p.join("type")).as_deref() == Some("Mains")).collect();
-    (!mains.is_empty()).then(|| mains.iter().any(|p| num(p, "online") == Some(1)))
-}
-
-/// What a battery holds now, when full, and when new, in one unit.
-struct Store {
-    now: u64,
-    full: u64,
-    design: Option<u64>,
-}
-
-/// The battery's store as its driver reports it, in `unit` ("energy":
-/// µWh, "charge": µAh).
-fn store(dir: &Path, unit: &str) -> Option<Store> {
-    Some(Store { now: num(dir, &format!("{unit}_now"))?, full: num(dir, &format!("{unit}_full")).filter(|&f| f > 0)?, design: num(dir, &format!("{unit}_full_design")).filter(|&d| d > 0) })
-}
-
-/// The battery's store in µWh: its driver's energy, or else its charge
-/// times its design voltage, as UPower converts it.
-fn energy(dir: &Path) -> Option<Store> {
-    if let Some(energy) = store(dir, "energy") {
-        return Some(energy);
-    }
-    let charge = store(dir, "charge")?;
-    let volts = ["voltage_min_design", "voltage_max_design", "voltage_now"].iter().find_map(|v| num(dir, v).filter(|&v| v > 0))?;
-    // (µAh times µV is a millionth of a µWh.)
-    let wh = |ah: u64| ah.saturating_mul(volts) / 1_000_000;
-    Some(Store { now: wh(charge.now), full: wh(charge.full), design: charge.design.map(wh) })
-}
-
-/// Several batteries as one. The firmware drains them one at a time.
-/// On a ThinkPad T460s (2026-12-14), BAT0 was at 48 % and draining while
-/// BAT1 waited at 100 %. The two held 68 %, and neither battery alone
-/// said so.
-fn combined(dirs: &[PathBuf]) -> Option<Battery> {
-    // (A battery that tells neither its percentage nor what it holds
-    // can't be added in.)
-    let packs: Vec<(&PathBuf, Battery)> = dirs.iter().filter_map(|d| Some((d, from_dir(d)?))).collect();
-    let each: Vec<&Battery> = packs.iter().map(|(_, b)| b).collect();
-    if each.is_empty() {
-        return None;
-    }
-    // Each battery weighed by what it holds, in µWh.
-    let stores = packs.iter().map(|(d, _)| energy(d)).collect::<Option<Vec<Store>>>();
-    let (percent, health) = match &stores {
-        Some(s) => {
-            let now: u64 = s.iter().map(|s| s.now).sum();
-            let full: u64 = s.iter().map(|s| s.full).sum::<u64>().max(1);
-            let health = s.iter().map(|s| s.design).sum::<Option<u64>>().filter(|&d| d > 0).map(|design| ((full * 100 + design / 2) / design).min(100) as u32);
-            (((now * 100 + full / 2) / full) as u32, health)
-        }
-        // A battery whose energy isn't known (charge with no voltage) can't
-        // be weighed against the others. The lowest reading keeps Battery
-        // Saver from coming late: the mean of an empty 90 Wh battery and a
-        // full 10 Wh one is 50 %, where the two hold 10 %. Adding up charge
-        // is no better where the voltages differ: an empty 4 Ah battery at
-        // 15 V and a full 1 Ah one at 10 V are 20 % of the charge and 14 %
-        // of the energy.
-        None => (each.iter().map(|b| b.percent).min().unwrap_or(0), None),
-    };
-    let any = |state: State| each.iter().any(|b| b.state == state);
-    // One battery charging or draining is what the computer is doing; the
-    // others wait their turn, full or held.
-    let state = if any(State::Charging) {
-        State::Charging
-    } else if any(State::Discharging) {
-        State::Discharging
-    } else if any(State::NotCharging) {
-        State::NotCharging
-    } else if any(State::Full) {
-        State::Full
-    } else {
-        State::Unknown
-    };
-    let limits: Vec<Option<u32>> = each.iter().map(|b| b.charge_limit).collect();
-    let watts: f32 = each.iter().filter_map(|b| b.power_watts).sum();
-    Some(Battery {
-        percent: percent.min(100),
-        state,
-        // (Each driver's estimate is for its own battery alone.)
-        time_to_empty: None,
-        time_to_full: None,
-        cycle_count: each.iter().filter_map(|b| b.cycle_count).max(),
-        health,
-        charge_limit: limits.iter().all(|l| *l == limits[0]).then_some(limits[0]).flatten(),
-        power_watts: (watts > 0.0).then_some(watts),
-    })
-}
-
-fn from_dir(dir: &Path) -> Option<Battery> {
-    // (Some drivers give what the battery holds and no percentage.)
-    let percent = match num(dir, "capacity") {
-        Some(percent) => percent as u32,
-        None => {
-            let s = store(dir, "energy").or_else(|| store(dir, "charge"))?;
-            ((s.now * 100 + s.full / 2) / s.full) as u32
-        }
-    };
-    let state = match read(&dir.join("status")).as_deref() {
-        Some("Charging") => State::Charging,
-        Some("Discharging") => State::Discharging,
-        Some("Full") => State::Full,
-        Some("Not charging") => State::NotCharging,
-        _ => State::Unknown,
-    };
-    let secs = |name| num(dir, name).filter(|&s| s > 0).map(Duration::from_secs);
-    let health = match (num(dir, "energy_full"), num(dir, "energy_full_design")) {
-        (Some(f), Some(d)) if d > 0 => Some(((f * 100 + d / 2) / d).min(100) as u32),
-        _ => match (num(dir, "charge_full"), num(dir, "charge_full_design")) {
-            (Some(f), Some(d)) if d > 0 => Some(((f * 100 + d / 2) / d).min(100) as u32),
-            _ => None,
-        },
+    use olo_pal_core::hardware::{BatteryState, PowerSupplyProvider, PowerSupplyProviderTrait as _};
+    let info = PowerSupplyProvider::battery().ok()??;
+    let state = match info.state {
+        BatteryState::Charging => State::Charging,
+        BatteryState::Discharging => State::Discharging,
+        BatteryState::Full => State::Full,
+        BatteryState::NotCharging => State::NotCharging,
+        BatteryState::Unknown => State::Unknown,
     };
     Some(Battery {
-        percent: percent.min(100),
+        percent: info.percent,
         state,
-        time_to_empty: secs("time_to_empty_now"),
-        time_to_full: secs("time_to_full_now"),
-        cycle_count: num(dir, "cycle_count").map(|n| n as u32),
-        health,
-        charge_limit: num(dir, "charge_control_end_threshold").map(|n| n as u32),
-        power_watts: num(dir, "power_now").filter(|&p| p > 0).map(|p| p as f32 / 1e6),
+        time_to_empty: info.time_to_empty,
+        time_to_full: info.time_to_full,
+        cycle_count: info.cycle_count,
+        health: info.health_percent,
+        charge_limit: info.charge_limit_percent,
+        power_watts: info.power_watts,
     })
 }
 
@@ -372,12 +216,152 @@ impl Supply {
 
 /// Plugged into mains power (true on machines without a battery).
 pub fn on_ac() -> bool {
-    mains_online(&supplies()).unwrap_or_else(|| battery().is_none_or(|b| b.state != State::Discharging))
+    use olo_pal_core::hardware::{PowerSupplyProvider, PowerSupplyProviderTrait as _};
+    PowerSupplyProvider::mains_online()
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| battery().is_none_or(|b| b.state != State::Discharging))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::*;
+
+    fn read(path: &Path) -> Option<String> {
+        std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+    }
+
+    fn num(dir: &Path, name: &str) -> Option<u64> {
+        read(&dir.join(name))?.parse().ok()
+    }
+
+    fn supplies_in(class: &Path) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(class).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        found.sort();
+        found
+    }
+
+    fn system_battery(dir: &Path) -> bool {
+        read(&dir.join("type")).as_deref() == Some("Battery") && read(&dir.join("scope")).is_none_or(|s| s == "System") && num(dir, "present").is_none_or(|n| n == 1)
+    }
+
+    fn mains_online(supplies: &[PathBuf]) -> Option<bool> {
+        let mains: Vec<&PathBuf> = supplies.iter().filter(|p| read(&p.join("type")).as_deref() == Some("Mains")).collect();
+        (!mains.is_empty()).then(|| mains.iter().any(|p| num(p, "online") == Some(1)))
+    }
+
+    struct Store {
+        now: u64,
+        full: u64,
+        design: Option<u64>,
+    }
+
+    fn store(dir: &Path, unit: &str) -> Option<Store> {
+        Some(Store { now: num(dir, &format!("{unit}_now"))?, full: num(dir, &format!("{unit}_full")).filter(|&f| f > 0)?, design: num(dir, &format!("{unit}_full_design")).filter(|&d| d > 0) })
+    }
+
+    fn energy(dir: &Path) -> Option<Store> {
+        if let Some(energy) = store(dir, "energy") {
+            return Some(energy);
+        }
+        let charge = store(dir, "charge")?;
+        let volts = ["voltage_min_design", "voltage_max_design", "voltage_now"].iter().find_map(|v| num(dir, v).filter(|&v| v > 0))?;
+        let wh = |ah: u64| ah.saturating_mul(volts) / 1_000_000;
+        Some(Store { now: wh(charge.now), full: wh(charge.full), design: charge.design.map(wh) })
+    }
+
+    fn combined(dirs: &[PathBuf]) -> Option<Battery> {
+        let packs: Vec<(&PathBuf, Battery)> = dirs.iter().filter_map(|d| Some((d, from_dir(d)?))).collect();
+        let each: Vec<&Battery> = packs.iter().map(|(_, b)| b).collect();
+        if each.is_empty() {
+            return None;
+        }
+        let stores = packs.iter().map(|(d, _)| energy(d)).collect::<Option<Vec<Store>>>();
+        let (percent, health) = match &stores {
+            Some(s) => {
+                let now: u64 = s.iter().map(|s| s.now).sum();
+                let full: u64 = s.iter().map(|s| s.full).sum::<u64>().max(1);
+                let health = s.iter().map(|s| s.design).sum::<Option<u64>>().filter(|&d| d > 0).map(|design| ((full * 100 + design / 2) / design).min(100) as u32);
+                (((now * 100 + full / 2) / full) as u32, health)
+            }
+            None => (each.iter().map(|b| b.percent).min().unwrap_or(0), None),
+        };
+        let any = |state: State| each.iter().any(|b| b.state == state);
+        let state = if any(State::Charging) {
+            State::Charging
+        } else if any(State::Discharging) {
+            State::Discharging
+        } else if any(State::NotCharging) {
+            State::NotCharging
+        } else if any(State::Full) {
+            State::Full
+        } else {
+            State::Unknown
+        };
+        let limits: Vec<Option<u32>> = each.iter().map(|b| b.charge_limit).collect();
+        let watts: f32 = each.iter().filter_map(|b| b.power_watts).sum();
+        Some(Battery {
+            percent: percent.min(100),
+            state,
+            time_to_empty: None,
+            time_to_full: None,
+            cycle_count: each.iter().filter_map(|b| b.cycle_count).max(),
+            health,
+            charge_limit: limits.iter().all(|l| *l == limits[0]).then_some(limits[0]).flatten(),
+            power_watts: (watts > 0.0).then_some(watts),
+        })
+    }
+
+    fn from_dir(dir: &Path) -> Option<Battery> {
+        let percent = match num(dir, "capacity") {
+            Some(percent) => percent as u32,
+            None => {
+                let s = store(dir, "energy").or_else(|| store(dir, "charge"))?;
+                ((s.now * 100 + s.full / 2) / s.full) as u32
+            }
+        };
+        let state = match read(&dir.join("status")).as_deref() {
+            Some("Charging") => State::Charging,
+            Some("Discharging") => State::Discharging,
+            Some("Full") => State::Full,
+            Some("Not charging") => State::NotCharging,
+            _ => State::Unknown,
+        };
+        let secs = |name| num(dir, name).filter(|&s| s > 0).map(Duration::from_secs);
+        let health = match (num(dir, "energy_full"), num(dir, "energy_full_design")) {
+            (Some(f), Some(d)) if d > 0 => Some(((f * 100 + d / 2) / d).min(100) as u32),
+            _ => match (num(dir, "charge_full"), num(dir, "charge_full_design")) {
+                (Some(f), Some(d)) if d > 0 => Some(((f * 100 + d / 2) / d).min(100) as u32),
+                _ => None,
+            },
+        };
+        Some(Battery {
+            percent: percent.min(100),
+            state,
+            time_to_empty: secs("time_to_empty_now"),
+            time_to_full: secs("time_to_full_now"),
+            cycle_count: num(dir, "cycle_count").map(|n| n as u32),
+            health,
+            charge_limit: num(dir, "charge_control_end_threshold").map(|n| n as u32),
+            power_watts: num(dir, "power_now").filter(|&p| p > 0).map(|p| p as f32 / 1e6),
+        })
+    }
+
+    fn battery_in(class: &Path) -> Option<Battery> {
+        let supplies = supplies_in(class);
+        let dirs: Vec<PathBuf> = supplies.iter().filter(|d| system_battery(d)).cloned().collect();
+        let mut battery = match dirs.as_slice() {
+            [] => None,
+            [one] => from_dir(one),
+            all => combined(all),
+        }?;
+        if matches!(battery.state, State::Full | State::NotCharging) && mains_online(&supplies) == Some(false) {
+            battery.state = State::Discharging;
+        }
+        Some(battery)
+    }
 
     #[test]
     fn reads_a_fake_battery() {

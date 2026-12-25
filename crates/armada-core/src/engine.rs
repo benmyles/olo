@@ -1487,10 +1487,12 @@ fn persons_screen(sess: &olo_armada_pty::PtySession, cli: CliKind, state: &Agent
 /// `program` (its first argument's file name): a harness's own, below its run's init
 /// (`agent-init`), or the run itself where nothing stands above it.
 fn process_below(root: u32, program: &str) -> Option<u32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let runs = |pid: u32| {
-        let argv = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        let first = argv.split(|b| *b == 0).next().unwrap_or_default();
-        std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(first)).file_name().is_some_and(|f| f == program)
+        ProcessInspector::command_line(Pid(pid))
+            .ok()
+            .and_then(|argv| argv.into_iter().next())
+            .is_some_and(|first| std::path::Path::new(&first).file_name().is_some_and(|f| f == program))
     };
     let mut level = vec![root];
     for _ in 0..8 {
@@ -1499,11 +1501,8 @@ fn process_below(root: u32, program: &str) -> Option<u32> {
         }
         let mut next = Vec::new();
         for pid in level {
-            let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { continue };
-            for task in tasks.flatten() {
-                let kids = std::fs::read_to_string(task.path().join("children")).unwrap_or_default();
-                next.extend(kids.split_whitespace().filter_map(|k| k.parse::<u32>().ok()));
-            }
+            let Ok(kids) = ProcessInspector::direct_children(Pid(pid)) else { continue };
+            next.extend(kids.into_iter().map(Pid::as_raw));
         }
         if next.is_empty() {
             return None;
@@ -11350,8 +11349,9 @@ pub(crate) fn own_build_sha256() -> Option<String> {
     use sha2::Digest as _;
     static SUM: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     SUM.get_or_init(|| {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
         // The installed name may already point to a newer build.
-        let mut file = std::fs::File::open("/proc/self/exe").ok()?;
+        let mut file = ProcessInspector::open_current_executable().ok()?;
         let mut hash = sha2::Sha256::new();
         let mut buffer = [0; 65536];
         loop {
@@ -12758,7 +12758,10 @@ for i in range(0, len(args), 2):
             return;
         }
         // (This process's inotify instances: run in a process of its own, no other test's.)
-        let instances = || std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|e| std::fs::read_link(e.ok()?.path()).ok()).filter(|l| l.as_os_str() == "anon_inode:inotify").count();
+        let instances = || {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+            ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().filter(|l| l.target.as_os_str() == "anon_inode:inotify").count()
+        };
         let before = instances();
         let (eng, dir) = test_engine();
         let m = AgentManifest::minimal("t", "a", CliKind::Command, "/srv/t");
@@ -12919,6 +12922,7 @@ exec cat
     fn waited_for(change: &std::fs::File) {
         use std::os::unix::fs::MetadataExt as _;
         let waits = [format!(" {} ", std::process::id()), format!(":{} ", change.metadata().unwrap().ino())];
+        // PAL-TODO: test inspects kernel /proc/locks for pending FLOCK waiter.
         let waiting = || std::fs::read_to_string("/proc/locks").unwrap().lines().any(|l| l.contains("-> FLOCK") && waits.iter().all(|w| l.contains(w)));
         until("the start never waited for the account's lock", 75, &waiting);
     }
@@ -14265,21 +14269,21 @@ exec cat
         // other tests' too, which come and go beside it, 85 to 180 over its bound in 5 runs of
         // the core's suite in 64.)
         let open = || {
+            use olo_pal_core::{
+                process::{ProcessInspector, ProcessInspectorTrait},
+                telemetry::{SystemTelemetry, SystemTelemetryTrait},
+            };
             let path = socket.to_string_lossy();
-            let its: HashSet<String> = std::fs::read_to_string("/proc/net/unix")
+            let its: HashSet<u64> = SystemTelemetry::open_unix_sockets()
                 .unwrap()
-                .lines()
-                .skip(1)
-                .filter_map(|line| {
-                    let field: Vec<&str> = line.split_whitespace().collect();
-                    (field.get(7) == Some(&path.as_ref())).then(|| field[6].to_owned())
-                })
+                .into_iter()
+                .filter(|s| s.path.as_deref() == Some(path.as_ref()))
+                .map(|s| s.socket_id)
                 .collect();
-            std::fs::read_dir("/proc/self/fd")
+            ProcessInspector::open_files(ProcessInspector::current_pid())
                 .unwrap()
-                .flatten()
-                .filter_map(|fd| std::fs::read_link(fd.path()).ok())
-                .filter(|to| to.to_str().and_then(|to| to.strip_prefix("socket:[")?.strip_suffix(']')).is_some_and(|inode| its.contains(inode)))
+                .into_iter()
+                .filter(|fd| fd.socket_id.is_some_and(|inode| its.contains(&inode)))
                 .count()
         };
         let call = || {
@@ -15076,6 +15080,7 @@ exec cat
         let waited = ask(&eng, &dana, Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 30 });
         assert!(matches!(waited.data, Some(ResponseData::Job(ref j)) if j.status == olo_armada_proto::JobStatus::Running && j.asking), "{waited:?}");
         let pid = eng.db.get_job(&job.job_id).unwrap().unwrap().pid.unwrap();
+        // PAL-TODO: Linux-specific /proc/{pid}/syscall readability assertion for non-dumpable child.
         assert!(std::fs::read_to_string(format!("/proc/{pid}/syscall")).is_err(), "its program could be looked into: the look at its read would have seen it");
         let answered = ask(&eng, &dana, Request::JobInput { job_id: job.job_id.clone(), bytes: b"hunter2".to_vec(), keys: vec!["enter".into()] });
         assert!(answered.ok, "{:?}", answered.error);

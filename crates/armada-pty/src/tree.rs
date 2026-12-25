@@ -1,23 +1,21 @@
-//! Processes as the kernel has them in `/proc`: a process's parent, the processes below one,
-//! and which of a daemon's children a process is under. A run's init is its child subreaper
-//! ([`crate::init`]), so whatever a process of the run leaves when it ends comes back to the
-//! init: every process of a run is below it while it lives, and that is how a stop finds all
-//! of a run, and the daemon who is asking on a socket.
+//! Processes as the OS reports them through `olo-pal-core`: a process's parent, the
+//! processes below one, and which of a daemon's children a process is under. A run's init
+//! is its child subreaper ([`crate::init`]), so whatever a process of the run leaves when
+//! it ends comes back to the init: every process of a run is below it while it lives, and
+//! that is how a stop finds all of a run, and the daemon who is asking on a socket.
 
-/// The parent of process `pid`, as `/proc/PID/stat` has it (None: it is gone).
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+
+/// The parent of process `pid` (None: it is gone).
 pub fn parent_of(pid: i32) -> Option<i32> {
     stat_of(pid).map(|(parent, _)| parent)
 }
 
 /// Process `pid`'s parent, and whether it has ended (a zombie, not yet waited for).
 fn stat_of(pid: i32) -> Option<(i32, bool)> {
-    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
-    // (After the program's name, which is in parentheses and may hold any bytes, a `)` too,
-    // and ones that are no UTF-8: only what follows its last `)` is read as text.)
-    let after = stat.get(stat.iter().rposition(|&b| b == b')')? + 1..)?;
-    let mut fields = std::str::from_utf8(after).ok()?.split_ascii_whitespace();
-    let ended = fields.next()? == "Z";
-    Some((fields.next()?.parse().ok()?, ended))
+    let raw = u32::try_from(pid).ok()?;
+    let summary = ProcessInspector::summary(Pid(raw)).ok()?;
+    Some((summary.parent.map_or(0, Pid::as_i32), summary.state == ProcessState::Zombie))
 }
 
 /// Where a process is, as [`below`] found it.
@@ -33,7 +31,7 @@ pub enum Below {
 }
 
 /// Where process `pid` is ([`Below`]): which of `top`'s children (a daemon's runs' inits, its
-/// jobs') it is below, read from `/proc`. How the daemon knows whose a process asking is.
+/// jobs') it is below. How the daemon knows whose a process asking is.
 pub fn below(pid: i32, top: i32) -> Below {
     below_with(pid, top, &mut parent_of)
 }
@@ -73,8 +71,8 @@ pub fn below_with(pid: i32, top: i32, parent: &mut dyn FnMut(i32) -> Option<i32>
 /// main thread ended (`pthread_exit`) while its others run on, which can: each is followed.
 pub fn descendants(root: i32) -> Vec<(i32, bool)> {
     let mut children: std::collections::HashMap<i32, Vec<(i32, bool)>> = std::collections::HashMap::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+    for pid in ProcessInspector::list_pids().unwrap_or_default() {
+        let Ok(pid) = i32::try_from(pid.as_raw()) else { continue };
         if let Some((parent, first_ended)) = stat_of(pid) {
             children.entry(parent).or_default().push((pid, first_ended));
         }
@@ -119,12 +117,13 @@ pub fn kill_descendants(root: i32) {
 /// Whether process `pid` is a run's or a job's init: the daemon's program, run as
 /// `agent-init` ([`crate::init`]).
 pub fn is_agent_init(pid: i32) -> bool {
-    std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.split(|&b| b == 0).nth(1).is_some_and(|word| word == b"agent-init"))
+    let Ok(raw) = u32::try_from(pid) else { return false };
+    ProcessInspector::command_line(Pid(raw)).is_ok_and(|args| args.get(1).is_some_and(|word| word == "agent-init"))
 }
 
 /// The program's name of process `pid` (`comm`), for words about it.
 pub fn name_of(pid: i32) -> String {
-    std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|n| n.trim().to_owned()).unwrap_or_else(|_| "a process".into())
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::name(Pid(raw)).ok()).map(|n| n.trim().to_owned()).unwrap_or_else(|| "a process".into())
 }
 
 #[cfg(test)]
@@ -176,11 +175,11 @@ mod tests {
         // (It waits for its input's end, so it is there to be read.)
         let mut child = olo_armada_proto::fds::command(&named).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
         let pid = i32::try_from(child.id()).unwrap();
-        let name = std::fs::read(format!("/proc/{pid}/comm")).unwrap();
+        let name = ProcessInspector::name(Pid(child.id())).unwrap();
         let parent = parent_of(pid);
         drop(child.stdin.take());
         child.wait().unwrap();
-        assert_eq!(name, b"reads-\xff\xfe\n", "the stand-in isn't named in those bytes");
+        assert_eq!(name, "reads-\u{fffd}\u{fffd}", "the stand-in isn't named in those bytes");
         assert_eq!(parent, i32::try_from(std::process::id()).ok());
     }
 }

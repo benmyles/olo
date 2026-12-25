@@ -179,7 +179,7 @@ fn follow_gpus(mode: power_profile::Mode, battery: bool, state: &mut gpu_tuning:
         // being unloaded, is left wholly alone: nothing of it written,
         // nothing asked, and no setting counted as refused. Olo Doctor
         // says its state, `gpu_stuck`.)
-        if g.vendor == 0x10de && (olo_system::gpu_load::failed(&g.sysfs) || olo_system::gpu_load::unloading(std::path::Path::new("/sys"))) {
+        if g.vendor == 0x10de && (olo_system::gpu_load::failed(&g.sysfs) || olo_system::gpu_load::is_unloading()) {
             state.deferred.retain(|id| id != &g.pci);
             continue;
         }
@@ -364,7 +364,11 @@ fn keep(tuning: &Tuning) -> std::io::Result<()> {
 /// start, and the service that follows the power mode, enabled. Whether
 /// any of it is new (the service then started again, on it).
 fn install() -> std::io::Result<bool> {
-    let me = std::fs::read("/proc/self/exe")?;
+    use std::io::Read as _;
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let mut exe = ProcessInspector::open_current_executable().map_err(|e| std::io::Error::other(e.to_string()))?;
+    let mut me = Vec::new();
+    exe.read_to_end(&mut me)?;
     let mut new = false;
     if std::fs::read(INSTALLED).ok().as_deref() != Some(&me[..]) {
         new = true;

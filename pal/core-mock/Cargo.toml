@@ -1,0 +1,10 @@
+[package]
+name = "olo-pal-core-mock"
+description = "In-memory mock backend for Olo's core PAL, enabling OS-independent unit tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+olo-sync.workspace = true

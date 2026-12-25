@@ -1856,29 +1856,54 @@ pub(super) fn expect_pid_refusal(args: &[String]) -> Option<Response> {
 /// one started). The same file, or an earlier one (a watcher from before
 /// an upgrade, still waiting), is not: the service is never handed back.
 fn asker_is_a_later_build(pid: i32) -> bool {
+    use olo_pal_core::process::{ExecutableInfo, Pid, ProcessInspector, ProcessInspectorTrait};
     use std::os::unix::fs::MetadataExt as _;
+    let Ok(raw) = u32::try_from(pid) else { return false };
     // (The helper itself, by its file's name, as it is built and as it
     // is put on a host: `olo-rex-link`, `olo-rex-link-ID-ARCH`. Another
     // program that speaks to the socket is no build of this one, however
     // new its file: a test's own request ended the service it was
     // asking, 2026-11-26.)
-    let Ok(theirs_at) = std::fs::read_link(format!("/proc/{pid}/exe")) else { return false };
-    let name = theirs_at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if !name.trim_end_matches(" (deleted)").starts_with("olo-rex-link") {
+    let Ok(theirs_exe) = ProcessInspector::executable(Pid(raw)) else { return false };
+    let name = theirs_exe.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if !name.starts_with("olo-rex-link") {
         return false;
     }
     // (And put beside this one: an upgrade, in the folder a host's
     // helpers are kept in. A build somewhere else is not one: the debug
     // build of a source tree, asked through from a test session, was
     // handed the live service of a host with agents at work, 2026-11-26.)
-    let Ok(mine_at) = std::fs::read_link("/proc/self/exe") else { return false };
-    if mine_at.parent() != theirs_at.parent() {
+    let Ok(mine_exe) = ProcessInspector::current_executable() else { return false };
+    if mine_exe.path.parent() != theirs_exe.path.parent() {
         return false;
     }
-    // (Through /proc's own links: a file taken off the disk since, as an
-    // upgrade's tidying does, is still read.)
-    let (Ok(mine), Ok(theirs)) = (std::fs::metadata("/proc/self/exe"), std::fs::metadata(format!("/proc/{pid}/exe"))) else { return false };
-    (mine.dev(), mine.ino()) != (theirs.dev(), theirs.ino()) && (theirs.mtime(), theirs.mtime_nsec()) > (mine.mtime(), mine.mtime_nsec())
+    let (Ok(mine_id), Ok(theirs_id)) = (ProcessInspector::current_executable_identity(), ProcessInspector::executable_identity(Pid(raw))) else { return false };
+    if mine_id == theirs_id {
+        return false;
+    }
+    let mtime_of = |exe: &ExecutableInfo, id: olo_pal_core::fs::FileIdentity, open_fallback: fn() -> olo_pal_core::PalResult<std::fs::File>| -> Option<(i64, i64)> {
+        if !exe.deleted
+            && let Ok(meta) = std::fs::metadata(&exe.path)
+            && meta.dev() == id.device
+            && meta.ino() == id.inode
+        {
+            return Some((meta.mtime(), meta.mtime_nsec()));
+        }
+        let file = open_fallback().ok()?;
+        let meta = file.metadata().ok()?;
+        Some((meta.mtime(), meta.mtime_nsec()))
+    };
+    let theirs_mt = if !theirs_exe.deleted
+        && let Ok(meta) = std::fs::metadata(&theirs_exe.path)
+        && meta.dev() == theirs_id.device
+        && meta.ino() == theirs_id.inode
+    {
+        Some((meta.mtime(), meta.mtime_nsec()))
+    } else {
+        ProcessInspector::open_executable(Pid(raw)).ok().and_then(|f| f.metadata().ok()).map(|m| (m.mtime(), m.mtime_nsec()))
+    };
+    let (Some(mine_mt), Some(theirs_mt)) = (mtime_of(&mine_exe, mine_id, ProcessInspector::open_current_executable), theirs_mt) else { return false };
+    theirs_mt > mine_mt
 }
 
 impl Service {
@@ -5686,7 +5711,8 @@ impl Service {
         let Some(pid) = p["foreground"]["pid"].as_i64().and_then(|v| i32::try_from(v).ok()).filter(|v| *v > 0) else {
             return false;
         };
-        let Ok(proc_cwd) = std::fs::read_link(format!("/proc/{pid}/cwd")) else {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        let Ok(proc_cwd) = ProcessInspector::working_dir(Pid(pid as u32)) else {
             return false;
         };
         if norm_dir(&proc_cwd.to_string_lossy()).as_deref() == Some(primary_norm.as_str()) {
@@ -6669,10 +6695,18 @@ impl Service {
                     // (The asker's own helper is the one that takes over:
                     // started by this service as it ends.)
                     if let Some(pid) = peer_pid
-                        && let Ok(theirs) = std::fs::read_link(format!("/proc/{pid}/exe"))
-                        && let Ok(pinned) = successor_pinned(&theirs, std::path::Path::new(&format!("/proc/{pid}/exe")))
+                        && let Ok(raw) = u32::try_from(pid)
+                        && let Ok(theirs) = {
+                            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                            ProcessInspector::executable(Pid(raw))
+                        }
+                        && let Ok(file) = {
+                            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                            ProcessInspector::open_executable(Pid(raw))
+                        }
+                        && let Ok(pinned) = successor_pinned_file(&theirs.path, file)
                     {
-                        *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some((theirs, pinned));
+                        *self.successor.lock().unwrap_or_else(|e| e.into_inner()) = Some((theirs.path, pinned));
                     }
                     self.retire.notify_one();
                     return;
@@ -7260,11 +7294,9 @@ fn command_title_from_argv(argv: &[String]) -> Option<String> {
 }
 
 fn read_proc_argv(pid: i32) -> Option<Vec<String>> {
-    if pid <= 0 {
-        return None;
-    }
-    let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let argv: Vec<String> = bytes.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect();
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let raw = u32::try_from(pid).ok().filter(|&p| p > 0)?;
+    let argv: Vec<String> = ProcessInspector::command_line(Pid(raw)).ok()?.into_iter().filter(|s| !s.is_empty()).map(|s| s.to_string_lossy().into_owned()).collect();
     (!argv.is_empty()).then_some(argv)
 }
 
@@ -7438,16 +7470,21 @@ fn retired_as(effective_why: &str, saved: bool, clear_asked: bool, successor: Op
 /// at its name meanwhile (Astra, round 3: the file at the name by then was
 /// started, another than the one checked).
 fn successor_pinned(exe: &std::path::Path, at: &std::path::Path) -> Result<std::fs::File, String> {
-    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let pinned = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_CLOEXEC).open(at).map_err(|e| e.to_string())?;
+    successor_pinned_file(exe, pinned)
+}
+
+fn successor_pinned_file(exe: &std::path::Path, pinned: std::fs::File) -> Result<std::fs::File, String> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     let refused = || "not a helper of this account's own (a program named olo-rex-link…, by its whole path)".to_owned();
     let named = exe.is_absolute() && exe.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-rex-link"));
     if !named {
         return Err(refused());
     }
-    let pinned = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_CLOEXEC).open(at).map_err(|e| e.to_string())?;
     let meta = pinned.metadata().map_err(|e| e.to_string())?;
-    // SAFETY: geteuid has no preconditions.
-    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || meta.uid() != unsafe { libc::geteuid() } {
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || meta.uid() != ProcessInspector::effective_uid().as_raw() {
         return Err(refused());
     }
     Ok(pinned)
@@ -7579,10 +7616,14 @@ fn signal_said(info: &libc::signalfd_siginfo) -> String {
     if pid == 0 {
         return format!("{which} from the kernel (code {})", info.ssi_code);
     }
-    let read = |what: &str| std::fs::read(format!("/proc/{pid}/{what}")).ok();
-    let command = read("cmdline").map(|b| b.split(|c| *c == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect::<Vec<_>>().join(" ")).filter(|c| !c.is_empty());
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let sender = Pid(pid);
+    let command = ProcessInspector::command_line(sender)
+        .ok()
+        .map(|args| args.into_iter().filter(|p| !p.is_empty()).map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" "))
+        .filter(|c| !c.is_empty());
     let command = command.map_or_else(|| "a process that has gone".to_owned(), |c| c.chars().take(200).collect());
-    let cgroup = read("cgroup").and_then(|b| String::from_utf8_lossy(&b).lines().find_map(|l| l.strip_prefix("0::").map(str::to_owned))).map(|c| format!(", in {c}")).unwrap_or_default();
+    let cgroup = ProcessInspector::service_group(sender).ok().flatten().map(|c| format!(", in {c}")).unwrap_or_default();
     format!("{which} from pid {pid} (uid {}): {command}{cgroup}", info.ssi_uid)
 }
 
@@ -7694,14 +7735,17 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
     // (The build that serves, said where the next asker looks while a hold
     // is there: one that has ended by itself is started again as this
     // build, whoever asks: `wire::SERVING_BUILD`.)
-    // Its path and its file's identity (`/proc/self/exe`, device and
-    // inode): a file installed over that path since is another build, and
-    // never started for this one (Astra, round 1).
-    if let (Ok(exe), Ok(id)) = (std::env::current_exe(), std::fs::metadata("/proc/self/exe")) {
+    // Its path and its file's identity (device and inode): a file installed
+    // over that path since is another build, and never started for this one
+    // (Astra, round 1).
+    let current_exe_and_id = {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        (ProcessInspector::current_executable(), ProcessInspector::current_executable_identity())
+    };
+    if let (Ok(exe), Ok(id)) = current_exe_and_id {
         use std::os::unix::ffi::OsStrExt as _;
-        use std::os::unix::fs::MetadataExt as _;
-        let mut said = exe.as_os_str().as_bytes().to_vec();
-        said.extend_from_slice(format!("\n{} {}\n", id.dev(), id.ino()).as_bytes());
+        let mut said = exe.path.as_os_str().as_bytes().to_vec();
+        said.extend_from_slice(format!("\n{} {}\n", id.device, id.inode).as_bytes());
         let tmp = paths.dir.join(format!("{}.tmp.{}", olo_rex_link::agents::wire::SERVING_BUILD, std::process::id()));
         if let Err(e) = std::fs::write(&tmp, &said).and_then(|()| std::fs::rename(&tmp, paths.dir.join(olo_rex_link::agents::wire::SERVING_BUILD))) {
             let _ = std::fs::remove_file(&tmp);
@@ -10539,7 +10583,10 @@ mod box_tests {
         let server = Ended(std::process::Command::new(dir.join("codex")).args(["app-server", "--listen", "unix://"]).stdin(std::process::Stdio::piped()).spawn().unwrap());
         // (Its name is its own once it has started: a moment.)
         let named = std::time::Instant::now() + Duration::from_secs(10);
-        while std::fs::read_to_string(format!("/proc/{}/comm", server.0.id())).map(|c| c.trim() != "codex").unwrap_or(true) && std::time::Instant::now() < named {
+        while {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            ProcessInspector::name(Pid(server.0.id())).map(|c| c.trim() != "codex").unwrap_or(true)
+        } && std::time::Instant::now() < named {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let through = Request { peer: Some(server.0.id() as i32), ..tell(&[reference, "From a Codex window."]) };

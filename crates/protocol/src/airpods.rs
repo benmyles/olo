@@ -210,8 +210,9 @@ impl AirPodsState {
     }
 
     pub fn load() -> AirPodsState {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let state: AirPodsState = std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        if state.pid != 0 && !std::path::Path::new(&format!("/proc/{}", state.pid)).exists() {
+        if state.pid != 0 && !ProcessInspector::is_alive(Pid(state.pid)) {
             return AirPodsState::default();
         }
         state

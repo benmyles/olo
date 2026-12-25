@@ -17,15 +17,12 @@ fn label() -> String {
 }
 
 fn start_ticks(pid: u32) -> io::Result<u64> {
-    // comm can contain spaces and closing parentheses. Field 3 follows
-    // the last ')', and field 22 is the start time.
-    let stat = fs::read(format!("/proc/{pid}/stat"))?;
-    stat.rsplit(|&b| b == b')')
-        .next()
-        .and_then(|rest| std::str::from_utf8(rest).ok())
-        .and_then(|rest| rest.split_whitespace().nth(19))
-        .and_then(|ticks| ticks.parse().ok())
-        .ok_or_else(|| io::Error::other("cannot read the test process start time"))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    match ProcessInspector::token(Pid(pid)) {
+        Ok(tok) => Ok(tok.start_id),
+        Err(e) if e.is_not_found() => Err(io::Error::new(io::ErrorKind::NotFound, e.to_string())),
+        Err(e) => Err(io::Error::other(e.to_string())),
+    }
 }
 
 fn full_id(id: &str) -> bool {

@@ -94,14 +94,6 @@ pub unsafe extern "C" fn pam_sm_setcred(_pamh: *mut c_void, _flags: c_int, _argc
     PAM_SUCCESS
 }
 
-const KEY_SPEC_SESSION_KEYRING: libc::c_long = -3;
-const KEYCTL_CHOWN: libc::c_long = 4;
-const KEYCTL_SETPERM: libc::c_long = 5;
-const KEYCTL_SET_TIMEOUT: libc::c_long = 15;
-/// Its possessor (the login's processes) everything; its user may view,
-/// read, find and set its timeout.
-const PERM: u32 = 0x3f00_0000 | 0x0001_0000 | 0x0002_0000 | 0x0008_0000 | 0x0020_0000;
-
 /// # Safety
 /// Called by PAM with its handle.
 #[unsafe(no_mangle)]
@@ -113,17 +105,8 @@ pub unsafe extern "C" fn pam_sm_open_session(pamh: *mut c_void, _flags: c_int, _
     }
     let key: &Zeroizing<[u8; 32]> = unsafe { &*(data as *const Zeroizing<[u8; 32]>) };
     let Some((uid, gid)) = ids(pamh) else { return PAM_IGNORE };
-    let Ok(name) = std::ffi::CString::new(KEY_NAME) else { return PAM_IGNORE };
-    // SAFETY: add_key with NUL-terminated strings and a 32-byte payload,
-    // then keyctl on the key it made.
-    unsafe {
-        let id = libc::syscall(libc::SYS_add_key, c"user".as_ptr(), name.as_ptr(), key.as_ptr(), 32 as libc::size_t, KEY_SPEC_SESSION_KEYRING);
-        if id > 0 {
-            libc::syscall(libc::SYS_keyctl, KEYCTL_CHOWN, id, uid as libc::c_long, gid as libc::c_long);
-            libc::syscall(libc::SYS_keyctl, KEYCTL_SETPERM, id, PERM as libc::c_long);
-            libc::syscall(libc::SYS_keyctl, KEYCTL_SET_TIMEOUT, id, KEY_SECONDS as libc::c_long);
-        }
-    }
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    let _ = SessionKeyBridge::store_login_key_for_user(KEY_NAME, key.as_slice(), uid, gid, KEY_SECONDS);
     PAM_IGNORE
 }
 

@@ -506,7 +506,10 @@ fn a_disk_that_hangs_keeps_one_thread_waiting() {
             }
             open.is_some()
         });
-        let threads = || std::fs::read_dir("/proc/self/task").unwrap().count();
+        let threads = || {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::threads(ProcessInspector::current_pid()).unwrap().len()
+        };
         let before = threads();
         let asked = [ask(&mut rig), ask(&mut rig)];
         assert!(threads() <= before, "one more thread waits for the disk");

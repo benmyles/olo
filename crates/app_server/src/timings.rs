@@ -33,23 +33,30 @@ const LATE: Duration = Duration::from_millis(100);
 /// input that came late, so the log says whether app_server was slow or
 /// the computer was (a build at full tilt, memory being swapped).
 pub(crate) fn pressure() -> String {
-    let read = |what: &str| std::fs::read_to_string(format!("/proc/pressure/{what}")).ok().map(|t| pressure_of(&t));
-    let said: Vec<String> = [("memory", "memory"), ("io", "disks"), ("cpu", "processors")]
-        .into_iter()
-        .filter_map(|(file, name)| {
-            let (some, full) = read(file)?;
-            match (some >= 1.0, full >= 1.0) {
-                (true, true) => Some(format!("{name} {some:.0}% (everything {full:.0}%)")),
-                (true, false) => Some(format!("{name} {some:.0}%")),
-                _ => None,
-            }
-        })
-        .collect();
+    use olo_pal_core::telemetry::{PressureResource, SystemTelemetry, SystemTelemetryTrait as _};
+    let said: Vec<String> = [
+        (PressureResource::Memory, "memory"),
+        (PressureResource::Io, "disks"),
+        (PressureResource::Cpu, "processors"),
+    ]
+    .into_iter()
+    .filter_map(|(res, name)| {
+        let p = SystemTelemetry::pressure(res).ok()??;
+        let some = p.some.avg10;
+        let full = p.full.map_or(0.0, |f| f.avg10);
+        match (some >= 1.0, full >= 1.0) {
+            (true, true) => Some(format!("{name} {some:.0}% (everything {full:.0}%)")),
+            (true, false) => Some(format!("{name} {some:.0}%")),
+            _ => None,
+        }
+    })
+    .collect();
     if said.is_empty() { "nothing was waited for over the last 10 s (memory, disks, processors)".to_owned() } else { format!("waited for over the last 10 s: {}", said.join(", ")) }
 }
 
 /// A `/proc/pressure` file's ten-second averages: of some task waiting,
 /// and of all of them (0 where the kernel doesn't say).
+#[cfg(test)]
 fn pressure_of(text: &str) -> (f32, f32) {
     let avg10 = |line: &str| text.lines().find(|l| l.starts_with(line)).and_then(|l| l.split_whitespace().find_map(|f| f.strip_prefix("avg10="))).and_then(|v| v.parse().ok()).unwrap_or(0.0);
     (avg10("some"), avg10("full"))

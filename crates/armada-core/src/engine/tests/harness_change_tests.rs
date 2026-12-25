@@ -4320,7 +4320,10 @@ fn harness_fix11_a_rollout_read_is_kept_open_till_it_is_named() {
     let record = rollout(&sessions, 23, REPORTED, serde_json::json!({"id":REPORTED,"cwd":work}));
     // (While it is, no file made after it has its device and inode, and none can pass for it.)
     let gone = PathBuf::from(format!("{} (deleted)", record.display()));
-    let open = move || std::fs::read_dir("/proc/self/fd").unwrap().flatten().any(|fd| std::fs::read_link(fd.path()).is_ok_and(|to| to == gone));
+    let open = move || {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().any(|fd| fd.target == gone)
+    };
     let (say, said) = std::sync::mpsc::channel();
     let (removed, look) = (record.clone(), open.clone());
     crate::engine::hooks::AFTER_CODEX_ROLLOUT_LOOKUP.with(|hook| {

@@ -278,10 +278,11 @@ fn rename_unique(src: &Path, base: &Path) -> io::Result<PathBuf> {
     Err(io::Error::new(io::ErrorKind::AlreadyExists, "could not find a free filename"))
 }
 
-/// Reads the current process umask on Linux without mutating global state
+/// Reads the current process umask without mutating global state
 /// (defaults to `0o022` if unavailable).
 fn process_umask() -> u32 {
-    fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Umask:")).and_then(|v| u32::from_str_radix(v.trim(), 8).ok())).unwrap_or(0o022)
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    ProcessInspector::current_umask().unwrap_or(0o022)
 }
 
 /// Ordinary new-file mode for this process (`0o666 & !umask`), matching what

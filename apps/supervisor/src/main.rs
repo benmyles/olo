@@ -43,6 +43,7 @@ use std::{
 };
 
 use olo_kit::{instance, widgets};
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
 use olo_protocol::{
     performance::{Finding, FindingKind, Limited, LogEntry, Lowered, Owed, Parts, PastLimit, PerformanceSettings, Raised, SupervisorState, WasScheduled},
     program::Program,
@@ -1434,7 +1435,7 @@ impl Supervisor {
         if configured_background || olo_protocol::performance::BACKGROUND.contains(&p.name.as_str()) {
             return false;
         }
-        let exe = std::fs::read_link(format!("/proc/{}/exe", p.pid)).ok();
+        let exe = u32::try_from(p.pid).ok().and_then(|pid| ProcessInspector::executable(Pid(pid)).ok()).map(|info| info.path);
         is_olo_program(&p.name, p.pid, std::process::id() as i32, exe.as_deref(), self.ours.as_deref(), false)
     }
 
@@ -1582,7 +1583,13 @@ impl Supervisor {
             // as Terminal's keys are. Not one reading a pipe, git's or
             // rsync's, which is work like any other. Ben, 2026-11-22: "under
             // load … i don't want ssh sessions stalling".)
-            let typed_into = || p.name == "ssh" && std::fs::read_link(format!("/proc/{}/fd/0", p.pid)).is_ok_and(|t| t.starts_with("/dev/pts/") || t.starts_with("/dev/tty"));
+            let typed_into = || {
+                p.name == "ssh"
+                    && u32::try_from(p.pid)
+                        .ok()
+                        .and_then(|pid| ProcessInspector::open_files(Pid(pid)).ok())
+                        .is_some_and(|fds| fds.iter().any(|f| f.fd == 0 && (f.target.starts_with("/dev/pts/") || f.target.starts_with("/dev/tty"))))
+            };
             let Some(nice) = olo_protocol::performance::tier(&p.name).or_else(|| typed_into().then_some(olo_protocol::performance::SHELL_NICE)) else { continue };
             if p.state == 'Z' || self.raise_again.get(&p.pid).is_some_and(|at| t < *at) {
                 continue;
@@ -1623,14 +1630,14 @@ impl Supervisor {
             if olo_protocol::performance::tier(&p.name) != Some(olo_protocol::performance::AUDIO_NICE) || p.state == 'Z' || same_session(p) != Some(true) {
                 continue;
             }
-            let Ok(tasks) = std::fs::read_dir(format!("/proc/{}/task", p.pid)) else { continue };
-            for task in tasks.flatten() {
-                let Ok(tid) = task.file_name().to_string_lossy().parse::<u32>() else { continue };
+            let Ok(pid) = u32::try_from(p.pid) else { continue };
+            let Ok(threads) = ProcessInspector::threads(Pid(pid)) else { continue };
+            for thread in threads {
+                let tid = thread.tid.0;
                 if self.realtime.get(&(p.pid, tid)).is_some_and(|next| t < *next) {
                     continue;
                 }
-                let comm = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-                if !comm.starts_with(olo_protocol::performance::AUDIO_THREAD) || olo_system::priority::is_realtime(tid) {
+                if !thread.name.starts_with(olo_protocol::performance::AUDIO_THREAD) || olo_system::priority::is_realtime(tid) {
                     self.realtime.insert((p.pid, tid), f64::INFINITY);
                     continue;
                 }
@@ -2011,7 +2018,7 @@ fn is_olo_program(name: &str, pid: i32, my_pid: i32, exe: Option<&std::path::Pat
 /// (a shell, or a build tool, above it: not an app the session or Deskbar
 /// started), busy for a while (`BUSY_CPU` of a core for `BUSY_FOR`).
 fn busy_job(f: &Followed, t: f64) -> bool {
-    busy_job_with_parent(f, t, |ppid| std::fs::read_to_string(format!("/proc/{ppid}/comm")).unwrap_or_default())
+    busy_job_with_parent(f, t, |ppid| u32::try_from(ppid).ok().and_then(|pid| ProcessInspector::name(Pid(pid)).ok()).unwrap_or_default())
 }
 
 fn busy_job_with_parent(f: &Followed, t: f64, parent_comm: impl FnOnce(i32) -> String) -> bool {
@@ -2237,7 +2244,7 @@ fn stop(pid: i32, name: String) {
         unsafe { libc::kill(pid, libc::SIGTERM) };
         for _ in 0..30 {
             std::thread::sleep(Duration::from_millis(100));
-            if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            if !u32::try_from(pid).is_ok_and(|p| ProcessInspector::is_alive(Pid(p))) {
                 return;
             }
         }
@@ -2384,8 +2391,9 @@ fn same_session(p: &sample::Proc) -> Option<bool> {
     {
         return Some(if p.name == "olo-session" { p.pid == session } else { p.ppid == session });
     }
-    let env = std::fs::read(format!("/proc/{}/environ", p.pid)).ok()?;
-    Some(env.split(|&b| b == 0).any(|e| e.strip_prefix(b"WAYLAND_DISPLAY=").is_some_and(|v| v == mine.as_encoded_bytes())))
+    let pid = u32::try_from(p.pid).ok()?;
+    let env = ProcessInspector::environment(Pid(pid)).ok()?;
+    Some(env.iter().any(|(k, v)| k == "WAYLAND_DISPLAY" && v == &mine))
 }
 
 #[cfg(test)]
@@ -2708,8 +2716,10 @@ mod look_tests {
             self.to.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
             let first = thread_said(&mut self.said);
             self.beside.1.write_all(b"\n").unwrap();
-            let status = std::fs::read_to_string(format!("/proc/{first}/status")).unwrap();
-            let pid = status.lines().find_map(|l| l.strip_prefix("Tgid:")?.trim().parse().ok()).unwrap();
+            let pid = {
+                use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Tid};
+                ProcessInspector::process_of_thread(Tid(first as u32)).unwrap().as_i32()
+            };
             [pid, thread_said(&mut self.said)]
         }
 

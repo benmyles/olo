@@ -386,7 +386,9 @@ impl Shared {
     /// Where the shell's process is now (`/proc/PID/cwd`, read there and
     /// nowhere else: never a `stat` of the folder itself).
     pub fn shell_cwd(&self) -> Option<std::path::PathBuf> {
-        let path = std::fs::read_link(format!("/proc/{}/cwd", self.shell()?)).ok()?;
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let pid = u32::try_from(self.shell()?).ok().filter(|&p| p > 0)?;
+        let path = ProcessInspector::working_dir(Pid(pid)).ok()?;
         (!path.as_os_str().is_empty() && !path.as_os_str().as_encoded_bytes().ends_with(b" (deleted)")).then_some(path)
     }
 

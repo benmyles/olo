@@ -55,6 +55,7 @@ fn owned(m: &fs::Metadata, mode: u32) -> bool {
 // Pin each parent. Opening a path with O_NOFOLLOW protects only its
 // final component. All children below are fixed names or validated IDs.
 fn at(dir: &File) -> PathBuf {
+    // PAL-TODO: PinnedPath directory-relative ops (read_dir, rename_at, symlink_metadata, atomic write).
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
 }
 

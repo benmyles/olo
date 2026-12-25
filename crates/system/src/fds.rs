@@ -42,7 +42,7 @@ impl Reserve {
         // (Said once a second at most.)
         if self.said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
             self.said = Some(Instant::now());
-            tracing::error!("no file descriptor is free: a program's connection is refused (the limit on open files: /proc/self/limits)");
+            tracing::error!("no file descriptor is free: a program's connection is refused (open-file limit reached)");
         }
         let had = self.spare.take().is_some();
         let taken = take().is_ok();

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 olo-files.workspace = true
 olo-app.workspace = true
@@ -15,12 +16,8 @@ resvg = { version = "0.45", default-features = false }
 libc = "0.2"
 rustix = { version = "1.1", features = ["fs", "process"] }
 tracing.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
 
 [dev-dependencies]
 tempfile = "3"
-
-[target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }

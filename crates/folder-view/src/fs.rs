@@ -1143,15 +1143,16 @@ pub fn dir_size(path: &Path, limit: &mut u32) -> (u64, u64) {
 /// Mounted volumes worth showing on the desktop: the root and anything
 /// under /run/media or /media.
 pub fn volumes() -> Vec<(String, PathBuf, &'static str)> {
+    use olo_pal_core::fs::{MountTableProvider, MountTableProviderTrait as _};
     let mut v = vec![(volume_label(), PathBuf::from("/"), "disk")];
-    if let Ok(m) = fs::read_to_string("/proc/mounts") {
-        for line in m.lines() {
-            let mut f = line.split_whitespace();
-            let (_dev, mnt) = (f.next().unwrap_or(""), f.next().unwrap_or(""));
-            let mnt = mnt.replace("\\040", " ");
-            if mnt.starts_with("/run/media/") || mnt.starts_with("/media/") {
-                let p = PathBuf::from(&mnt);
-                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(mnt.clone());
+    if let Ok(mounts) = MountTableProvider::list_mounts() {
+        for m in mounts {
+            let p = m.mount_point;
+            if p.starts_with("/run/media") || p.starts_with("/media") {
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| p.display().to_string());
                 v.push((name, p, "usb"));
             }
         }
@@ -1161,19 +1162,12 @@ pub fn volumes() -> Vec<(String, PathBuf, &'static str)> {
 
 /// Free / total bytes of the file system holding `path`.
 pub fn fs_space(path: &Path) -> Option<(u64, u64)> {
+    use olo_pal_core::fs::{MountTableProvider, MountTableProviderTrait as _};
     if is_remote(path) {
         return None;
     }
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: statvfs fills the zeroed struct we own.
-    unsafe {
-        let mut st: libc::statvfs = std::mem::zeroed();
-        if libc::statvfs(c.as_ptr(), &mut st) != 0 {
-            return None;
-        }
-        Some((st.f_bavail as u64 * st.f_frsize as u64, st.f_blocks as u64 * st.f_frsize as u64))
-    }
+    let info = MountTableProvider::space_info(path).ok()?;
+    Some((info.available_bytes, info.total_bytes))
 }
 
 pub fn permissions_string(mode: u32, is_dir: bool) -> String {

@@ -16,7 +16,9 @@ pub fn offer(link: &Link) -> io::Result<Option<Child>> {
         return Ok(None);
     }
     link.offer_parent(|socket, pid| {
-        let mut cmd = Command::new("/proc/self/exe");
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let exe = ProcessInspector::current_executable().map_err(|e| io::Error::other(e.to_string()))?;
+        let mut cmd = Command::new(&exe.path);
         // The crash reporter redirects /dev/null stderr to the journal.
         // Leave it a private pipe with no reader instead.
         cmd.env_clear().current_dir("/").arg(MODE).arg(pid.to_string()).stdin(socket).stdout(Stdio::null()).stderr(Stdio::piped());

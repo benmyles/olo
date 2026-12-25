@@ -217,6 +217,7 @@ pub fn fits(path: &Path) -> std::io::Result<()> {
 
 /// The name of what `fd` is of, for as long as it is open: that itself, wherever it is by then.
 pub fn by_fd(fd: &OwnedFd) -> PathBuf {
+    // PAL-TODO: PinnedPath directory-relative ops (replaces /proc/self/fd paths).
     format!("/proc/self/fd/{}", fd.as_raw_fd()).into()
 }
 
@@ -705,6 +706,7 @@ fn read_at(dir: &OwnedFd, name: &str) -> Result<Option<Vec<u8>>, UnreadWhy> {
 /// The names in folder `dir` (at most [`ENTRIES_MAX`] looked at), in order, of entries
 /// `keep` takes by their type.
 fn names_in(dir: &OwnedFd, keep: impl Fn(&std::fs::FileType) -> bool) -> Vec<String> {
+    // PAL-TODO: PinnedPath::read_dir() on an open directory handle.
     let Ok(entries) = std::fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) else { return Vec::new() };
     let mut names: Vec<String> = entries.take(ENTRIES_MAX).flatten().filter(|e| e.file_type().is_ok_and(|t| keep(&t))).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.sort();

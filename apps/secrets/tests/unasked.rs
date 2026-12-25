@@ -6,6 +6,7 @@
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
+use olo_pal_sys::auth::SessionKeyBridgeTrait as _;
 use std::{
     collections::HashMap,
     path::Path,
@@ -82,8 +83,7 @@ fn a_prompt_that_can_t_be_shown_is_said_in_plain_words() {
     let conn: Connection = connect().build().unwrap();
 
     // A new session keyring: no key of this account's is found or left.
-    // SAFETY: KEYCTL_JOIN_SESSION_KEYRING with no name.
-    assert!(unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) } > 0);
+    olo_pal_sys::auth::SessionKeyBridge::join_private_session_keyring().unwrap();
     let _secrets = Running(
         Command::new(env!("CARGO_BIN_EXE_olo-secrets"))
             .env_clear()

@@ -4,19 +4,26 @@
 //! asks (a ThinkPad's F8 sends `KEY_RFKILL`). NetworkManager and BlueZ
 //! follow it. Read from sysfs.
 
-use std::io::Write;
+use olo_pal_sys::{
+    PalError,
+    network::{NetworkManager, NetworkManagerTrait as _},
+};
 
-/// The radios, as sysfs lists them: (name, type, soft-blocked,
-/// hard-blocked).
+/// The radios reported by the platform hardware layer: (name, type,
+/// soft-blocked, hard-blocked).
 pub fn radios() -> Vec<(String, String, bool, bool)> {
-    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().to_owned();
-    std::fs::read_dir("/sys/class/rfkill")
+    use olo_pal_core::hardware::{RadioSwitchProvider, RadioSwitchProviderTrait as _, RfkillKind};
+    RadioSwitchProvider::list_switches()
+        .unwrap_or_default()
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| {
-            let d = e.path();
-            (read(d.join("name")), read(d.join("type")), read(d.join("soft")) == "1", read(d.join("hard")) == "1")
+        .map(|s| {
+            let kind = match s.kind {
+                RfkillKind::Wifi => "wlan",
+                RfkillKind::Bluetooth => "bluetooth",
+                RfkillKind::Wwan => "wwan",
+                RfkillKind::Other => "other",
+            };
+            (s.name, kind.to_owned(), s.soft_blocked, s.hard_blocked)
         })
         .collect()
 }
@@ -30,15 +37,10 @@ pub fn airplane() -> Option<bool> {
 
 /// Turn every radio off (`on`), or back on.
 pub fn set_airplane(on: bool) -> std::io::Result<()> {
-    // struct rfkill_event: idx (u32), type (u8: 0 all), op (u8: 3 change
-    // all), soft, hard.
-    const TYPE_ALL: u8 = 0;
-    const OP_CHANGE_ALL: u8 = 3;
-    let mut event = [0u8; 8];
-    event[4] = TYPE_ALL;
-    event[5] = OP_CHANGE_ALL;
-    event[6] = u8::from(on);
-    std::fs::OpenOptions::new().write(true).open("/dev/rfkill")?.write_all(&event)
+    NetworkManager::set_airplane_mode(on).map_err(|err| match err {
+        PalError::Io(e) => e,
+        other => std::io::Error::other(other),
+    })
 }
 
 /// Airplane mode on if it was off, off if it was on: whether it's on now.

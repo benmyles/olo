@@ -34,7 +34,7 @@
 
 use std::{
     io::{Read as _, Write as _},
-    os::{fd::AsRawFd as _, unix::fs::OpenOptionsExt as _},
+    os::fd::AsRawFd as _,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -43,6 +43,7 @@ use olo_kit::{
     held_clipboard,
     notify::{Note, NoteEvent, Notifier},
 };
+use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
 use olo_protocol::notifications::FileId;
 use serde::{Deserialize, Serialize};
 
@@ -146,22 +147,42 @@ fn gif_by_its_bytes(file: &std::fs::File) -> bool {
     file.read_exact_at(&mut head, 0).is_ok() && (&head == b"GIF87a" || &head == b"GIF89a")
 }
 
+/// An opened regular file paired with its pinned inode reference so
+/// media readers can reopen independent handles to the exact same file.
+struct OpenedFile {
+    pinned: PinnedPath,
+    file: std::fs::File,
+}
+
+impl OpenedFile {
+    fn reopen(&self) -> std::io::Result<std::fs::File> {
+        self.pinned.reopen_read(false).map_err(|e| match e {
+            olo_pal_core::PalError::Io(io) => io,
+            other => std::io::Error::other(other.to_string()),
+        })
+    }
+}
+
 /// A file opened to be read, never through a link and never waited on
 /// (a pipe given its name), if it's a file of its own: for one whose
 /// receipt isn't known.
-fn open_plain(path: &Path) -> Option<std::fs::File> {
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).ok()?;
-    file.metadata().is_ok_and(|m| m.file_type().is_file()).then_some(file)
+fn open_plain(path: &Path) -> Option<OpenedFile> {
+    let pinned = PinnedPath::open_entry(path).ok()?;
+    if !pinned.is_regular_file().ok()? {
+        return None;
+    }
+    let file = pinned.reopen_read(true).ok()?;
+    file.metadata().is_ok_and(|m| m.file_type().is_file()).then_some(OpenedFile { pinned, file })
 }
 
 /// What a media reader reads the open `file` as: the very file opened,
 /// whatever has its name since (each reader its own, opened again
-/// through the descriptor, which this keeps open while it's used).
-fn input_of(file: &std::sync::Arc<std::fs::File>, path: &Path) -> olo_preview::input::Input {
+/// through the pinned inode, which this keeps open while it's used).
+fn input_of(file: &std::sync::Arc<OpenedFile>, path: &Path) -> olo_preview::input::Input {
     let file = file.clone();
     let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
     olo_preview::input::Input::new(&ext, &path.display().to_string(), move || {
-        let f = std::fs::File::open(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+        let f = file.reopen()?;
         let size = f.metadata()?.len();
         Ok((Box::new(f) as Box<dyn olo_preview::input::ReadSeek>, size))
     })
@@ -169,8 +190,8 @@ fn input_of(file: &std::sync::Arc<std::fs::File>, path: &Path) -> olo_preview::i
 
 /// A picture file's size in pixels, from its header, read from the open
 /// file.
-fn dimensions_of(file: &std::sync::Arc<std::fs::File>) -> Option<(u32, u32)> {
-    let f = std::fs::File::open(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()?;
+fn dimensions_of(file: &std::sync::Arc<OpenedFile>) -> Option<(u32, u32)> {
+    let f = file.reopen().ok()?;
     image::ImageReader::new(std::io::BufReader::new(f)).with_guessed_format().ok()?.into_dimensions().ok()
 }
 
@@ -396,13 +417,17 @@ fn local_now() -> String {
 /// The file saved as `receipt` at `path`, opened: a file of its own (not
 /// a link, a pipe or a device; never waited on) and the very one saved.
 /// What's read from it is that file's, whatever has its name since.
-fn open_saved(path: &Path, receipt: FileId) -> Result<std::fs::File, String> {
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
+fn open_saved(path: &Path, receipt: FileId) -> Result<OpenedFile, String> {
+    let pinned = PinnedPath::open_entry(path).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
+    if !pinned.is_regular_file().unwrap_or(false) {
+        return Err(format!("{} is not the file Screenshot saved there (another has its name now): left alone", path.display()));
+    }
+    let file = pinned.reopen_read(true).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
     let m = file.metadata().map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
     if !m.file_type().is_file() || FileId::of_meta(&m) != receipt {
         return Err(format!("{} is not the file Screenshot saved there (another has its name now): left alone", path.display()));
     }
-    Ok(file)
+    Ok(OpenedFile { pinned, file })
 }
 
 /// One file Screenshot saved, as it was then (its receipt), and what it
@@ -551,7 +576,7 @@ fn gif_frame(file: std::fs::File, at: f64) -> Option<image::RgbaImage> {
 /// dragged out): read from the open `file` (`path`'s, as it was opened),
 /// a GIF's frame where it's one (`kind`). Those of recordings no longer
 /// kept go as new ones are made, once they're old.
-fn poster(file: &std::sync::Arc<std::fs::File>, path: &Path, kind: Kind, id: FileId, seconds: Option<f64>) -> Option<PathBuf> {
+fn poster(file: &std::sync::Arc<OpenedFile>, path: &Path, kind: Kind, id: FileId, seconds: Option<f64>) -> Option<PathBuf> {
     let dir = olo_xdg::cache_dir().join("screenshot").join("posters");
     std::fs::create_dir_all(&dir).ok()?;
     sweep(&dir, &posters_kept(&record().0));
@@ -561,7 +586,7 @@ fn poster(file: &std::sync::Arc<std::fs::File>, path: &Path, kind: Kind, id: Fil
     }
     let at = poster_at(seconds);
     let picture = if kind == Kind::Gif {
-        gif_frame(std::fs::File::open(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()?, at)?
+        gif_frame(file.reopen().ok()?, at)?
     } else {
         let frame = olo_preview::video::picture_at(&input_of(file, path), at).ok()?;
         image::RgbaImage::from_raw(frame.size[0] as u32, frame.size[1] as u32, frame.rgba.clone())?
@@ -709,8 +734,8 @@ pub fn prepare(path: &Path, identity: Identity, kind: Kind, made: Option<&crate:
         None => open_plain(&path),
     };
     // (A recording named by whoever asked: a GIF by what it holds.)
-    let kind = if identity == Identity::Named && receipt.is_none() && kind == Kind::Recording && opened.as_ref().is_some_and(gif_by_its_bytes) { Kind::Gif } else { kind };
-    let size = opened.as_ref().and_then(|f| f.metadata().ok()).map_or(0, |m| m.len());
+    let kind = if identity == Identity::Named && receipt.is_none() && kind == Kind::Recording && opened.as_ref().is_some_and(|o| gif_by_its_bytes(&o.file)) { Kind::Gif } else { kind };
+    let size = opened.as_ref().and_then(|o| o.file.metadata().ok()).map_or(0, |m| m.len());
     let opened = opened.map(std::sync::Arc::new);
     let (seconds, dims) = match (kind, made, &opened) {
         (Kind::Recording | Kind::Gif, Some(m), _) => (Some(m.seconds), (m.width, m.height)),
@@ -723,7 +748,7 @@ pub fn prepare(path: &Path, identity: Identity, kind: Kind, made: Option<&crate:
     };
     let picture = match (kind, &opened) {
         (Kind::Picture, Some(_)) => Some(path.clone()),
-        (Kind::Recording | Kind::Gif, Some(f)) => FileId::of_file(f).and_then(|id| poster(f, &path, kind, id, seconds)),
+        (Kind::Recording | Kind::Gif, Some(f)) => FileId::of_file(&f.file).and_then(|id| poster(f, &path, kind, id, seconds)),
         (_, None) => None,
     };
     let problem = made.and_then(|m| {
@@ -861,7 +886,7 @@ fn act_in(at: &Path, action: &str, path: &Path, receipt: FileId, slot: impl FnOn
 /// `COPY_MOST`, however it grows as it's read: then the file alone),
 /// then the file (a recording: the file alone).
 fn copied(path: &Path, receipt: FileId, kind: Kind) -> Result<held_clipboard::Clip, String> {
-    let file = open_saved(path, receipt)?;
+    let file = open_saved(path, receipt)?.file;
     let mut clip = held_clipboard::Clip::new();
     if kind == Kind::Picture
         && let Some(mime) = picture_type(path)

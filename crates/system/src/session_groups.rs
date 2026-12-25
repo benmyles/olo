@@ -58,15 +58,17 @@ pub const DELEGATE_CONF: &str = "etc/systemd/system/session-.scope.d/50-olo-grou
 /// divide: a scope given more is left more alone than it needs to be.
 pub const DELEGATE_CONF_TEXT: &str = "# Olo: its login divides a login session into the desktop and background work (two groups inside the session's own),\n# which systemd leaves alone only where the session's scope is delegated. Olo Doctor wrote this.\n[Scope]\nDelegate=cpu memory\n";
 
-/// The group a process is in, as the kernel says it (`/proc/PID/cgroup`,
-/// the one hierarchy's line): a path from the mount, "/user.slice/…".
+/// The group a process is in, as the OS says it: a path from the mount,
+/// "/user.slice/…".
 pub fn of(pid: u32) -> Option<String> {
-    parse(&fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?).map(str::to_owned)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::service_group(Pid(pid)).ok()?.filter(|p| p.starts_with('/'))
 }
 
 /// This process's group.
 pub fn own() -> Option<String> {
-    parse(&fs::read_to_string("/proc/self/cgroup").ok()?).map(str::to_owned)
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::service_group(ProcessInspector::current_pid()).ok()?.filter(|p| p.starts_with('/'))
 }
 
 /// The directory for this process on the unified hierarchy.
@@ -88,10 +90,6 @@ pub fn memory_ceiling(directory: Option<&Path>) -> u64 {
         }
     }
     total
-}
-
-fn parse(text: &str) -> Option<&str> {
-    text.lines().find_map(|l| l.strip_prefix("0::")).map(str::trim).filter(|p| p.starts_with('/'))
 }
 
 /// What [`prepare`] made, and how to take it apart again.
@@ -309,6 +307,10 @@ pub fn find(mount: &Path, own: &str) -> Option<Groups> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(text: &str) -> Option<&str> {
+        text.lines().find_map(|l| l.strip_prefix("0::")).map(str::trim).filter(|p| p.starts_with('/'))
+    }
 
     #[test]
     fn reads_the_kernels_line() {

@@ -65,10 +65,13 @@ pub struct Here {
 /// shells' too).
 pub fn here() -> &'static Here {
     static HERE: OnceLock<Here> = OnceLock::new();
-    HERE.get_or_init(|| Here {
-        user: std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default(),
-        host: std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_owned()).unwrap_or_default(),
-        home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+    HERE.get_or_init(|| {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        Here {
+            user: std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default(),
+            host: SystemTelemetry::host_identity().map(|id| id.hostname).unwrap_or_default(),
+            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+        }
     })
 }
 

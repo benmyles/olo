@@ -20,15 +20,17 @@ struct Session {
 impl Session {
     /// The process `pid`, and its name.
     fn running(pid: u32) -> Result<(Session, String)> {
-        let stat = std::fs::read(format!("/proc/{pid}/stat"))?;
-        let stat = String::from_utf8_lossy(&stat);
-        // (`PID (NAME) STATE ...`, and the name may have brackets and spaces:
-        // proc_pid_stat(5).)
-        let said = || {
-            let (named, after) = stat.rsplit_once(')')?;
-            Some((Session { pid, started: after.split_whitespace().nth(19)?.parse().ok()? }, named.split_once('(')?.1.to_owned()))
+        use olo_pal_core::{
+            PalError,
+            process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
         };
-        said().ok_or_else(|| ErrorKind::InvalidData.into())
+        let s = ProcessInspector::summary(Pid(pid)).map_err(|err| match err {
+            PalError::NotFound => Error::from(ErrorKind::NotFound),
+            PalError::PermissionDenied => Error::from(ErrorKind::PermissionDenied),
+            PalError::Io(e) => e,
+            other => Error::other(other),
+        })?;
+        Ok((Session { pid, started: s.token.start_id }, s.name))
     }
 
     fn line(self) -> String {

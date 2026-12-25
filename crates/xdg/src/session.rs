@@ -76,8 +76,9 @@ pub fn another_is_real() -> bool {
 }
 
 fn real_session() -> Option<(String, u32)> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let (display, pid) = read(&real_session_file())?;
-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    let comm = ProcessInspector::name(Pid(pid)).ok()?;
     (comm.trim() == "olo-session").then_some((display, pid))
 }
 
@@ -99,7 +100,8 @@ pub fn display_session_pid() -> Option<i32> {
     if pid <= 1 {
         return None;
     }
-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let comm = ProcessInspector::name(Pid(pid as u32)).ok()?;
     (comm.trim_end() == "olo-session").then_some(pid)
 }
 

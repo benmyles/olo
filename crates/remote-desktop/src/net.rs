@@ -6,11 +6,10 @@
 
 use std::{
     collections::BTreeMap,
-    ffi::CStr,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
-    path::Path,
+    net::IpAddr,
 };
 
+use olo_pal_core::net::{NetInterfaceInfo, NetTopologyProvider, NetTopologyProviderTrait as _};
 use olo_protocol::remote_desktop::Network;
 
 /// Whether `ip` is in Tailscale's ranges (100.64.0.0/10, the shared
@@ -37,73 +36,57 @@ fn reachable(ip: IpAddr) -> bool {
     }
 }
 
-/// The network `interface` is, with the Wi-Fi network's name where
-/// NetworkManager gave it (`wifi`: each adapter's interface and the name
-/// of the network it joined).
-fn classify(interface: &str, ip: IpAddr, wifi: &[(String, String)], sys: &Path) -> Option<Network> {
-    if interface.starts_with("tailscale") || tailscale_address(ip) {
-        return Some(Network::Tailscale);
-    }
-    let dev = sys.join(interface);
-    if dev.join("wireless").exists() || dev.join("phy80211").exists() {
-        // (A Wi-Fi network is known by its name; without it, it can't be
-        // ticked, so nothing answers on it.)
-        return wifi.iter().find(|(i, _)| i == interface).map(|(_, ssid)| Network::Wifi { ssid: ssid.clone() });
-    }
-    // A wired adapter: Ethernet's type, and a device behind it (bridges,
-    // veth pairs and tunnels have none).
-    let ether = std::fs::read_to_string(dev.join("type")).is_ok_and(|t| t.trim() == "1");
-    (ether && dev.join("device").exists()).then_some(Network::Ethernet)
+fn is_virtual_interface(name: &str) -> bool {
+    name.starts_with("veth")
+        || name.starts_with("docker")
+        || name.starts_with("br-")
+        || name.starts_with("virbr")
+        || name.starts_with("wg")
+        || name.starts_with("tun")
+        || name.starts_with("tap")
+        || name.starts_with("podman")
+        || name.starts_with("cni")
 }
 
-/// Every network the computer is on now, each with its addresses, from
-/// the kernel's list of addresses (`getifaddrs`): only links that are up
-/// and running.
+/// The network `iface` is, with the Wi-Fi network's name where
+/// NetworkManager gave it (`wifi`: each adapter's interface and the name
+/// of the network it joined).
+fn classify(iface: &NetInterfaceInfo, ip: IpAddr, wifi: &[(String, String)]) -> Option<Network> {
+    if iface.name.starts_with("tailscale") || tailscale_address(ip) {
+        return Some(Network::Tailscale);
+    }
+    if iface.is_wireless {
+        // (A Wi-Fi network is known by its name; without it, it can't be
+        // ticked, so nothing answers on it.)
+        return wifi.iter().find(|(i, _)| i == &iface.name).map(|(_, ssid)| Network::Wifi { ssid: ssid.clone() });
+    }
+    // A wired adapter: physical Ethernet (bridges, veth pairs and tunnels excluded).
+    (iface.speed_mbps.is_some() && !is_virtual_interface(&iface.name)).then_some(Network::Ethernet)
+}
+
+/// Every network the computer is on now, each with its addresses:
+/// only links that are up and running.
 pub fn present(wifi: &[(String, String)]) -> BTreeMap<Network, Vec<IpAddr>> {
     let mut out: BTreeMap<Network, Vec<IpAddr>> = BTreeMap::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: getifaddrs fills `list`, freed below.
-    if unsafe { libc::getifaddrs(&mut list) } != 0 {
+    let Ok(interfaces) = NetTopologyProvider::list_interfaces() else {
         return out;
-    }
-    let sys = Path::new("/sys/class/net");
-    let mut at = list;
-    while !at.is_null() {
-        // SAFETY: a node of the list getifaddrs made, until freed.
-        let a = unsafe { &*at };
-        at = a.ifa_next;
-        let flags = a.ifa_flags as libc::c_int;
-        if a.ifa_addr.is_null() || flags & libc::IFF_UP == 0 || flags & libc::IFF_RUNNING == 0 || flags & libc::IFF_LOOPBACK != 0 {
+    };
+    for iface in interfaces {
+        if !iface.is_up || iface.carrier == Some(false) || iface.is_loopback {
             continue;
         }
-        // SAFETY: ifa_addr is non-null, its family says which kind.
-        let ip = match i32::from(unsafe { (*a.ifa_addr).sa_family }) {
-            libc::AF_INET => {
-                // SAFETY: an AF_INET address is a sockaddr_in.
-                let sin = unsafe { &*a.ifa_addr.cast::<libc::sockaddr_in>() };
-                IpAddr::V4(Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr)))
+        for ip in &iface.addresses {
+            if !reachable(*ip) {
+                continue;
             }
-            libc::AF_INET6 => {
-                // SAFETY: an AF_INET6 address is a sockaddr_in6.
-                let sin6 = unsafe { &*a.ifa_addr.cast::<libc::sockaddr_in6>() };
-                IpAddr::V6(Ipv6Addr::from(sin6.sin6_addr.s6_addr))
-            }
-            _ => continue,
-        };
-        if !reachable(ip) {
-            continue;
-        }
-        // SAFETY: the interface's name, NUL-terminated.
-        let name = unsafe { CStr::from_ptr(a.ifa_name) }.to_string_lossy();
-        if let Some(network) = classify(&name, ip, wifi, sys) {
-            let addresses = out.entry(network).or_default();
-            if !addresses.contains(&ip) {
-                addresses.push(ip);
+            if let Some(network) = classify(&iface, *ip, wifi) {
+                let addresses = out.entry(network).or_default();
+                if !addresses.contains(ip) {
+                    addresses.push(*ip);
+                }
             }
         }
     }
-    // SAFETY: the list getifaddrs made, freed once.
-    unsafe { libc::freeifaddrs(list) };
     for addresses in out.values_mut() {
         // IPv4 first: the address people read and type.
         addresses.sort_by_key(|ip| (ip.is_ipv6(), *ip));

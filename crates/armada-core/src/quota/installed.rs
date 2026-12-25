@@ -93,6 +93,7 @@ impl Installed {
             return Ok(None);
         }
         let held = self.file.as_raw_fd();
+        // PAL-TODO: PAL exec-from-fd (fexecve) for spawning a verified open binary fd.
         let mut command = olo_armada_proto::fds::command(format!("/proc/self/fd/{held}"));
         // The child keeps this one descriptor, the program's own file,
         // open across its exec: a script's interpreter opens it again.

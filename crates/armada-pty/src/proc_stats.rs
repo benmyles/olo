@@ -1,12 +1,12 @@
-//! Per-agent process-tree telemetry from `/proc` (CPU%, RSS bytes, process count,
+//! Per-agent process-tree telemetry via `olo-pal-core` (CPU%, RSS bytes, process count,
 //! foreground process name, live working directory) — zero root required.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use olo_armada_proto::ResourceStats;
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
 
 /// Snapshot of one agent's live process tree rooted at `root_pid`.
 #[derive(Clone, Debug, Default)]
@@ -20,7 +20,7 @@ pub struct ProcSnapshot {
     pub descendant_pids: Vec<u32>,
 }
 
-/// One reading of `/proc`: every process on the machine (its parent, name, CPU ticks and
+/// One reading of the host's processes (each process's parent, name, CPU time and
 /// resident memory), and when it was read. Reading it walks every process on the machine,
 /// so one serves every terminal a look of the watch reads, each finding its own tree in it
 /// ([`ProcTable::tree_stats`]). (A walk for each terminal made a look of N terminals N walks.)
@@ -33,13 +33,13 @@ pub struct ProcTable {
 }
 
 impl ProcTable {
-    /// Every process on the machine, as `/proc` has them now.
+    /// Every process on the machine, as the OS has them now.
     pub fn read() -> Self {
         Self::read_inner(true)
     }
 
-    /// Lightweight `/proc` reading for daemon monitor telemetry: skips allocating each
-    /// process's `comm` string and skips `/proc/<pid>/cwd` lookups when queried via
+    /// Lightweight process table reading for daemon monitor telemetry: skips keeping each
+    /// process's `comm` string and skips working-directory lookups when queried via
     /// [`Self::tree_resources`].
     pub fn read_light() -> Self {
         Self::read_inner(false)
@@ -49,35 +49,27 @@ impl ProcTable {
         let at = Instant::now();
         let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
         let mut stats: HashMap<u32, (Option<String>, u64, u64)> = HashMap::new();
-        #[cfg(target_os = "linux")]
-        {
-            let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as u64;
-            if let Ok(entries) = fs::read_dir("/proc") {
-                for entry in entries.flatten() {
-                    let name = entry.file_name();
-                    let Some(pid) = name.to_str().and_then(|s| s.parse::<u32>().ok()) else {
-                        continue;
-                    };
-                    let Ok(stat) = fs::read_to_string(entry.path().join("stat")) else {
-                        continue;
-                    };
-                    if let Some((comm, ppid, ticks, rss_pages)) = parse_proc_stat(&stat, with_comm) {
-                        children.entry(ppid).or_default().push(pid);
-                        stats.insert(pid, (comm, ticks, rss_pages.saturating_mul(page_size)));
-                    }
-                }
+        if let Ok(pids) = ProcessInspector::list_pids() {
+            for pid in pids {
+                let Ok(summary) = ProcessInspector::summary(pid) else {
+                    continue;
+                };
+                let ppid = summary.parent.map_or(0, Pid::as_raw);
+                let cpu_ns = summary.cpu_user.saturating_add(summary.cpu_system).as_nanos().min(u64::MAX as u128) as u64;
+                let comm = with_comm.then_some(summary.name);
+                children.entry(ppid).or_default().push(pid.as_raw());
+                stats.insert(pid.as_raw(), (comm, cpu_ns, summary.rss_bytes));
             }
         }
         Self { at, children, stats }
     }
 
-    /// Lightweight resource sampling for the monitor loop: computes `(alive, total_ticks,
-    /// ResourceStats)` without reading `/proc/<pid>/cwd` or cloning `comm` names.
+    /// Lightweight resource sampling for the monitor loop: computes `(alive, total_cpu_ns,
+    /// ResourceStats)` without reading working directories or cloning `comm` names.
     pub fn tree_resources(&self, root_pid: u32, prev: Option<(u64, f64)>) -> (bool, u64, ResourceStats) {
         if !self.stats.contains_key(&root_pid) {
             return (false, 0, ResourceStats::default());
         }
-        let clk_tck = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
         let mut queue = vec![root_pid];
         let mut proc_count = 0u32;
         let mut total_ticks = 0u64;
@@ -94,7 +86,7 @@ impl ProcTable {
         }
         let cpu_pct = match prev {
             Some((prev_ticks, elapsed_secs)) if elapsed_secs > 0.05 && total_ticks >= prev_ticks => {
-                let dt = (total_ticks - prev_ticks) as f64 / clk_tck;
+                let dt = (total_ticks - prev_ticks) as f64 / 1e9;
                 ((dt / elapsed_secs) * 100.0).clamp(0.0, 6400.0) as f32
             }
             _ => 0.0,
@@ -125,7 +117,6 @@ impl ProcTable {
         if !self.stats.contains_key(&root_pid) {
             return (ProcSnapshot::default(), ResourceStats::default());
         }
-        let clk_tck = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
 
         // BFS from root_pid.
         let mut queue = vec![root_pid];
@@ -150,10 +141,10 @@ impl ProcTable {
                 }
             }
         }
-        let cwd = fs::read_link(format!("/proc/{root_pid}/cwd")).ok();
+        let cwd = ProcessInspector::working_dir(Pid(root_pid)).ok();
         let cpu_pct = match prev {
             Some((prev_ticks, elapsed_secs)) if elapsed_secs > 0.05 && total_ticks >= prev_ticks => {
-                let dt = (total_ticks - prev_ticks) as f64 / clk_tck;
+                let dt = (total_ticks - prev_ticks) as f64 / 1e9;
                 ((dt / elapsed_secs) * 100.0).clamp(0.0, 6400.0) as f32
             }
             _ => 0.0,
@@ -165,30 +156,11 @@ impl ProcTable {
     }
 }
 
-/// Parse `/proc/<pid>/stat` safely even when `comm` contains spaces or parentheses, without
-/// allocating a `Vec` of tokens.
-fn parse_proc_stat(stat: &str, with_comm: bool) -> Option<(Option<String>, u32, u64, u64)> {
-    let open = stat.find('(')?;
-    let close = stat.rfind(')')?;
-    if close <= open {
-        return None;
-    }
-    let comm = with_comm.then(|| stat[open + 1..close].to_owned());
-    let mut fields = stat.get(close + 2..)?.split_ascii_whitespace();
-    // After ')': index 0 = state, 1 = ppid, 11 = utime, 12 = stime, 21 = rss
-    let _state = fields.next()?;
-    let ppid = fields.next()?.parse::<u32>().ok()?;
-    let utime = fields.nth(9)?.parse::<u64>().ok()?;
-    let stime = fields.next()?.parse::<u64>().ok()?;
-    let rss = fields.nth(8)?.parse::<u64>().ok()?;
-    Some((comm, ppid, utime.saturating_add(stime), rss))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// One reading of `/proc` serves every tree looked for in it, each its own: a child shell
+    /// One reading of the process table serves every tree looked for in it, each its own: a child shell
     /// with two sleeps is those three processes and nothing else, and this process's tree is
     /// its own and holds them (the shell is its child).
     #[test]

@@ -5581,12 +5581,12 @@ mod tests {
             use std::os::unix::process::CommandExt as _;
             let child = Self(std::process::Command::new("/usr/bin/sleep").arg0(arg0).arg("30").env_clear().env("OLO_SCREEN", name).env("XDG_RUNTIME_DIR", rt_dir.parent().unwrap()).spawn().unwrap());
             let pid = child.pid();
-            let marker = format!("OLO_SCREEN={name}");
             let until = Instant::now() + Duration::from_secs(10);
             loop {
                 let ready = if arg0.is_empty() {
-                    std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|cmd| cmd.first() == Some(&0))
-                        && std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| env.split(|&b| b == 0).any(|v| v == marker.as_bytes()))
+                    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+                    ProcessInspector::command_line(Pid(pid as u32)).is_ok_and(|cmd| cmd.first().is_some_and(|a| a.is_empty()))
+                        && ProcessInspector::environment(Pid(pid as u32)).is_ok_and(|env| env.iter().any(|(k, v)| k == "OLO_SCREEN" && v == name))
                 } else {
                     olo_screen_pane::screens::is_screen_session_alive_in(rt_dir, pid, name, None)
                 };

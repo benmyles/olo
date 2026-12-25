@@ -10,6 +10,7 @@ name = "olo-rex"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-system.workspace = true
 olo-agent-screen.workspace = true
 # (The children of a tab, `olo agent`: what this app and the host's agents

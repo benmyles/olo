@@ -27,6 +27,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
 use olo_armada_proto::{RemoteScreenInfo, now_ms};
 use olo_armada_pty::SuperviseAnswer;
 use olo_screen_fill_wire::{Find, MAX_INPUT_BYTES, REFUSED_EXIT, Refusal, Report, Target};
@@ -83,17 +84,17 @@ impl ScreenSession {
         }
         // SAFETY: the successful call returned an owned descriptor.
         let handle = unsafe { OwnedFd::from_raw_fd(fd) };
-        let session = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        let session = ProcessInspector::executable(Pid(pid)).ok()?.path;
         let legacy = program_in(&session, bin, "tabula-session");
         if !legacy && !program_in(&session, bin, "olo-session") {
             return None;
         }
         let name = screen.screen_id.split_once('@').map_or(screen.screen_id.as_str(), |(name, _)| name);
-        let env = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
+        let env = ProcessInspector::environment(Pid(pid)).ok()?;
         let expected_runtime = screen.runtime.as_deref().map_or(runtime, Path::new);
-        let screen_env = |key: &[u8]| env.split(|b| *b == 0).find_map(|entry| entry.strip_prefix(key));
-        let screen_name = if legacy { screen_env(b"TABULA_SCREEN=").or_else(|| screen_env(b"OLO_SCREEN=")) } else { screen_env(b"OLO_SCREEN=").or_else(|| screen_env(b"TABULA_SCREEN=")) };
-        if !env.split(|b| *b == 0).any(|entry| entry.strip_prefix(b"XDG_RUNTIME_DIR=") == Some(expected_runtime.as_os_str().as_bytes())) || screen_name != Some(name.as_bytes()) {
+        let screen_env = |key: &str| env.iter().find_map(|(k, v)| (k == key).then_some(v.as_os_str()));
+        let screen_name = if legacy { screen_env("TABULA_SCREEN").or_else(|| screen_env("OLO_SCREEN")) } else { screen_env("OLO_SCREEN").or_else(|| screen_env("TABULA_SCREEN")) };
+        if !env.iter().any(|(k, v)| k == "XDG_RUNTIME_DIR" && v.as_os_str() == expected_runtime.as_os_str()) || screen_name != Some(std::ffi::OsStr::new(name)) {
             return None;
         }
         let old_server = display_server(pid, bin)?;
@@ -115,10 +116,10 @@ impl ScreenSession {
 }
 
 fn session_start(pid: u32) -> Option<u64> {
-    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
-    session_start_from_stat(&stat)
+    ProcessInspector::token(Pid(pid)).ok().map(|t| t.start_id)
 }
 
+#[cfg(test)]
 fn session_start_from_stat(stat: &[u8]) -> Option<u64> {
     let end_name = stat.iter().rposition(|byte| *byte == b')')?;
     let ticks = stat[end_name + 1..].split(|byte| byte.is_ascii_whitespace()).filter(|field| !field.is_empty()).nth(19)?;
@@ -130,14 +131,13 @@ fn program_in(exe: &Path, bin: &Path, name: &str) -> bool {
 }
 
 fn display_server(session: u32, bin: &Path) -> Option<DisplayServer> {
-    let children = std::fs::read_to_string(format!("/proc/{session}/task/{session}/children")).ok()?;
-    children.split_whitespace().filter_map(|s| s.parse::<u32>().ok()).find_map(|pid| {
-        let exe = format!("/proc/{pid}/exe");
-        let path = std::fs::read_link(&exe).ok()?;
-        if !program_in(&path, bin, "olo-app-server") {
+    ProcessInspector::direct_children(Pid(session)).ok()?.into_iter().find_map(|pid| {
+        let exe = ProcessInspector::executable(pid).ok()?;
+        if !program_in(&exe.path, bin, "olo-app-server") {
             return None;
         }
-        Some(DisplayServer { pid, program: ProgramFile::at(exe)? })
+        let id = ProcessInspector::executable_identity(pid).ok()?;
+        Some(DisplayServer { pid: pid.as_raw(), program: ProgramFile { device: id.device, inode: id.inode } })
     })
 }
 

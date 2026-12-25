@@ -1130,33 +1130,21 @@ pub(crate) mod tests {
 
     /// Closes of a file opened to write: a try at the sound's lock that
     /// finds it taken opens the lock's file and closes it again.
-    struct Closed(OwnedFd);
+    struct Closed(olo_pal_core::watch::FsWatcher);
 
     impl Closed {
         fn watch(path: &Path) -> Closed {
-            use std::os::unix::ffi::OsStrExt as _;
-            // SAFETY: inotify_init1 makes a descriptor, owned from here on.
-            let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-            assert!(fd >= 0, "{}", std::io::Error::last_os_error());
-            // SAFETY: the descriptor inotify_init1 made.
-            let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-            let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-            // SAFETY: our own inotify descriptor and a NUL-ended path.
-            assert!(unsafe { libc::inotify_add_watch(fd.as_raw_fd(), name.as_ptr(), libc::IN_CLOSE_WRITE) } >= 0, "{}", std::io::Error::last_os_error());
-            Closed(fd)
+            use olo_pal_core::watch::{FsWatcher, FsWatcherTrait as _, WatchMask};
+            let mut watcher = FsWatcher::open().unwrap();
+            watcher.watch_path(path, WatchMask::CLOSE_WRITE).unwrap();
+            Closed(watcher)
         }
 
-        fn wait(self, what: &str) {
-            let mut fd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            loop {
-                // SAFETY: one valid pollfd.
-                match unsafe { libc::poll(&raw mut fd, 1, HANG_GUARD.as_millis() as libc::c_int) } {
-                    1 => return,
-                    0 => panic!("hit the hang guard waiting for {what}"),
-                    _ if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => {}
-                    _ => panic!("{}", std::io::Error::last_os_error()),
-                }
-            }
+        fn wait(mut self, what: &str) {
+            use olo_pal_core::watch::FsWatcherTrait as _;
+            let mut events = Vec::new();
+            let n = self.0.wait_events(Some(HANG_GUARD), &mut events).unwrap();
+            assert!(n > 0, "hit the hang guard waiting for {what}");
         }
     }
 }

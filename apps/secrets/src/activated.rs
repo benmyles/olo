@@ -107,7 +107,10 @@ fn ours() -> Ours {
         error: Option<String>,
     }
     let seen: Seen = std::fs::read(crate::status_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let running = seen.pid != 0 && seen.pid != std::process::id() && std::fs::read_to_string(format!("/proc/{}/comm", seen.pid)).is_ok_and(|c| c.trim() == "olo-secrets");
+    let running = {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        seen.pid != 0 && seen.pid != std::process::id() && ProcessInspector::name(Pid(seen.pid)).is_ok_and(|c| c.trim() == "olo-secrets")
+    };
     match (running, seen.serving, seen.error) {
         (false, ..) => Ours::Gone,
         (true, false, Some(_)) => Ours::Declined,

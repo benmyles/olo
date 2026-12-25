@@ -117,7 +117,8 @@ pub fn read_all() -> Option<Snapshot> {
             titles |= s.titles;
             screens |= s.screens;
             // (Not a Terminal's that has gone: its shells have.)
-            tabs.extend(s.tabs.into_iter().filter(|t| t.shell.is_none_or(|p| Path::new(&format!("/proc/{p}")).exists())));
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            tabs.extend(s.tabs.into_iter().filter(|t| t.shell.is_none_or(|p| u32::try_from(p).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p))))));
         }
     }
     any.then_some(Snapshot { tabs, groups, titles, screens })
@@ -348,7 +349,12 @@ pub fn asker(pid: i32) -> Asker {
     let agent = own_agent(&family);
     let lineage = before_shared(&family, &crate::agent::serves_every_session);
     let shared = lineage.len() < family.len();
-    let own = (!shared).then(|| std::fs::read_link(format!("/proc/{pid}/cwd")).ok()).flatten();
+    let own = (!shared)
+        .then(|| {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            u32::try_from(pid).ok().filter(|&p| p > 0).and_then(|p| ProcessInspector::working_dir(Pid(p)).ok())
+        })
+        .flatten();
     Asker { lineage, agent, own, shared }
 }
 
@@ -372,8 +378,9 @@ pub fn lineage(pid: i32) -> Vec<i32> {
 
 /// Process `pid`'s parent.
 fn parent(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let p = u32::try_from(pid).ok().filter(|&p| p > 0)?;
+    ProcessInspector::summary(Pid(p)).ok()?.parent.map(|pp| pp.as_i32())
 }
 
 /// The tab the agent is in: the one whose shell is an ancestor of this

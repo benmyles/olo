@@ -359,6 +359,8 @@ dependencies = [
  "olo-interface",
  "olo-kit-base",
  "olo-login-key",
+ "olo-pal-core",
+ "olo-pal-ui",
  "olo-palm",
  "olo-protocol",
  "olo-sync",
@@ -7987,6 +7989,7 @@ dependencies = [
  "olo-crash",
  "olo-kit",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-palm",
  "olo-protocol",
  "olo-sync",
@@ -8004,6 +8007,7 @@ name = "olo-agent-context"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "tempfile",
 ]
 
@@ -8040,6 +8044,7 @@ dependencies = [
  "olo-capture",
  "olo-crash",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-protocol",
  "olo-system",
  "olo-video",
@@ -8130,6 +8135,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-pool",
  "olo-pqc",
  "olo-protocol",
@@ -8179,6 +8185,7 @@ dependencies = [
  "olo-file-index",
  "olo-files",
  "olo-find",
+ "olo-pal-core",
  "olo-pqc",
  "olo-rex-vt",
  "olo-screen-fill-wire",
@@ -8221,6 +8228,7 @@ dependencies = [
  "libc",
  "lz4_flex 0.12.2",
  "olo-armada-host-identity",
+ "olo-pal-core",
  "olo-protocol",
  "olo-screen-fill-wire",
  "serde",
@@ -8239,6 +8247,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-armada-proto",
+ "olo-pal-core",
  "olo-pty",
  "olo-rex-vt",
  "olo-sync",
@@ -8263,6 +8272,7 @@ dependencies = [
  "olo-armada-pty",
  "olo-crash",
  "olo-files",
+ "olo-pal-core",
  "olo-pqc",
  "olo-pty",
  "olo-screen-fill-wire",
@@ -8285,17 +8295,6 @@ dependencies = [
 [[package]]
 name = "olo-armadad-carried"
 version = "0.1.0"
-
-[[package]]
-name = "olo-bbr3"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-crash",
- "olo-kmod",
- "olo-net",
- "tempfile",
-]
 
 [[package]]
 name = "olo-boot-gpu"
@@ -8324,6 +8323,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-onepassword",
+ "olo-pal-core",
  "olo-print",
  "olo-protocol",
  "olo-sync",
@@ -8385,6 +8385,7 @@ dependencies = [
  "futures-util",
  "libc",
  "olo-crash",
+ "olo-pal-core",
  "rustix 1.1.5",
  "serde",
  "smol",
@@ -8525,6 +8526,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-pqc",
  "olo-protocol",
  "olo-sync",
@@ -8580,6 +8582,7 @@ name = "olo-crash"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "tempfile",
 ]
 
@@ -8604,6 +8607,7 @@ dependencies = [
  "olo-appimage",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -8636,6 +8640,7 @@ dependencies = [
  "olo-crash",
  "olo-kit",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-sync",
  "olo-theme",
  "olo-xdg",
@@ -8691,6 +8696,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-protocol",
  "olo-system",
  "olo-xdg",
@@ -8719,18 +8725,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "olo-dnf-fake"
-version = "0.1.0"
-dependencies = [
- "async-io",
- "olo-crash",
- "olo-system",
- "serde",
- "zbus",
- "zvariant",
-]
-
-[[package]]
 name = "olo-doctor"
 version = "0.1.0"
 dependencies = [
@@ -8747,8 +8741,9 @@ dependencies = [
  "olo-greet",
  "olo-kit",
  "olo-kit-base",
- "olo-kmod",
  "olo-net",
+ "olo-pal-core",
+ "olo-pal-sys",
  "olo-pqc",
  "olo-protocol",
  "olo-sync",
@@ -8780,14 +8775,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
-]
-
-[[package]]
-name = "olo-ec-storm"
-version = "0.1.0"
-dependencies = [
- "olo-crash",
- "olo-kmod",
 ]
 
 [[package]]
@@ -8836,6 +8823,7 @@ dependencies = [
  "image",
  "libc",
  "olo-crash",
+ "olo-pal-sys",
  "olo-system",
  "serde",
  "serde_json",
@@ -8866,6 +8854,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-crash",
+ "olo-pal-core",
  "olo-system",
  "tempfile",
 ]
@@ -8893,6 +8882,7 @@ dependencies = [
  "hkdf",
  "hmac 0.13.0",
  "libc",
+ "olo-pal-sys",
  "olo-xdg",
  "p256",
  "serde",
@@ -8909,6 +8899,7 @@ dependencies = [
  "ignore",
  "libc",
  "olo-files",
+ "olo-pal-core",
  "olo-sync",
  "olo-watch",
  "rustix 1.1.5",
@@ -8921,6 +8912,7 @@ name = "olo-files"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "olo-sync",
  "tempfile",
 ]
@@ -8950,6 +8942,7 @@ dependencies = [
  "olo-find",
  "olo-kit",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-protocol",
  "olo-sync",
  "olo-theme",
@@ -8990,23 +8983,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "ureq",
-]
-
-[[package]]
-name = "olo-gpu-memory"
-version = "0.1.0"
-dependencies = [
- "olo-crash",
- "olo-kmod",
-]
-
-[[package]]
-name = "olo-gpu-pages"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-crash",
- "olo-kmod",
 ]
 
 [[package]]
@@ -9070,26 +9046,6 @@ dependencies = [
  "tempfile",
  "velato",
  "vello_cpu 0.3.0",
-]
-
-[[package]]
-name = "olo-installer"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-crash",
- "olo-doctor",
- "olo-kit",
- "olo-net",
- "olo-release",
- "olo-system",
- "olo-theme",
- "olo-xdg",
- "serde_json",
- "tempfile",
- "tracing",
- "tracing-subscriber",
- "zbus",
 ]
 
 [[package]]
@@ -9252,6 +9208,8 @@ dependencies = [
  "libc",
  "memchr",
  "olo-boot-gpu",
+ "olo-pal-core",
+ "olo-pal-ui",
  "olo-protocol",
  "olo-sync",
  "olo-watch",
@@ -9265,14 +9223,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols 0.32.13",
  "zbus",
-]
-
-[[package]]
-name = "olo-kmod"
-version = "0.1.0"
-dependencies = [
- "libc",
- "tempfile",
 ]
 
 [[package]]
@@ -9326,6 +9276,7 @@ dependencies = [
  "olo-crash",
  "olo-kit",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-theme",
  "olo-xdg",
  "serde",
@@ -9386,6 +9337,7 @@ name = "olo-net"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "olo-sync",
  "tracing",
  "tracing-subscriber",
@@ -9413,29 +9365,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "zbus",
-]
-
-[[package]]
-name = "olo-nvidia"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "flate2",
- "hex",
- "libc",
- "liblzma",
- "object",
- "olo-crash",
- "olo-kmod",
- "olo-pqc",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tar",
- "tempfile",
- "ureq",
- "zstd 0.14.3",
 ]
 
 [[package]]
@@ -9505,6 +9434,126 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-pal-core"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-core-linux",
+ "olo-pal-core-stub",
+]
+
+[[package]]
+name = "olo-pal-core-api"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "olo-pal-core-linux"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-pal-core-api",
+]
+
+[[package]]
+name = "olo-pal-core-mock"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-sync",
+]
+
+[[package]]
+name = "olo-pal-core-stub"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+]
+
+[[package]]
+name = "olo-pal-sys"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-sys-api",
+ "olo-pal-sys-linux",
+ "olo-pal-sys-stub",
+]
+
+[[package]]
+name = "olo-pal-sys-api"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "olo-pal-sys-linux"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-pal-core-api",
+ "olo-pal-sys-api",
+]
+
+[[package]]
+name = "olo-pal-sys-mock"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-sys-api",
+ "olo-sync",
+]
+
+[[package]]
+name = "olo-pal-sys-stub"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-sys-api",
+]
+
+[[package]]
+name = "olo-pal-ui"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-ui-api",
+ "olo-pal-ui-linux",
+ "olo-pal-ui-stub",
+]
+
+[[package]]
+name = "olo-pal-ui-api"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "olo-pal-ui-linux"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-ui-api",
+]
+
+[[package]]
+name = "olo-pal-ui-stub"
+version = "0.1.0"
+dependencies = [
+ "olo-pal-core-api",
+ "olo-pal-ui-api",
+]
+
+[[package]]
 name = "olo-palette"
 version = "0.1.0"
 dependencies = [
@@ -9551,6 +9600,7 @@ dependencies = [
  "libc",
  "olo-greet",
  "olo-login-key",
+ "olo-pal-sys",
  "tempfile",
  "zeroize",
 ]
@@ -9574,6 +9624,7 @@ dependencies = [
  "olo-kit-base",
  "olo-login-key",
  "olo-onepassword",
+ "olo-pal-core",
  "olo-pqc",
  "olo-protocol",
  "olo-ssh-sign",
@@ -9661,6 +9712,7 @@ dependencies = [
  "olo-armada-proto",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-system",
  "olo-token-pool",
  "olo-xdg",
@@ -9748,6 +9800,8 @@ dependencies = [
  "olo-kit-base",
  "olo-mail",
  "olo-net",
+ "olo-pal-core",
+ "olo-pal-ui",
  "olo-palm",
  "olo-pqc",
  "olo-protocol",
@@ -9846,6 +9900,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-color",
+ "olo-pal-core",
  "olo-screen-fill-wire",
  "olo-theme",
  "olo-xdg",
@@ -9861,7 +9916,7 @@ dependencies = [
 name = "olo-pty"
 version = "0.1.0"
 dependencies = [
- "libc",
+ "olo-pal-core",
 ]
 
 [[package]]
@@ -9908,6 +9963,7 @@ dependencies = [
  "olo-greet",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-protocol",
  "olo-system",
  "olo-video",
@@ -9934,6 +9990,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-protocol",
  "olo-system",
  "olo-theme",
@@ -9960,6 +10017,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-pool",
  "olo-protocol",
  "olo-rex-client",
@@ -10001,6 +10059,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-host-setup",
+ "olo-pal-core",
  "olo-pqc",
  "olo-protocol",
  "olo-rex-link",
@@ -10043,6 +10102,7 @@ dependencies = [
  "olo-agent-context",
  "olo-agent-screen",
  "olo-files",
+ "olo-pal-core",
  "olo-pqc",
  "olo-release",
  "olo-rex-client",
@@ -10154,6 +10214,7 @@ dependencies = [
  "olo-armada-core",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-preview",
  "olo-protocol",
  "olo-screen-fill-wire",
@@ -10176,6 +10237,7 @@ name = "olo-screen-codec"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "olo-screen-fill-wire",
  "rustix 1.1.5",
  "serde",
@@ -10204,6 +10266,7 @@ dependencies = [
  "olo-keychain",
  "olo-kit",
  "olo-kit-base",
+ "olo-pal-core",
  "olo-preview",
  "olo-protocol",
  "olo-rex-link",
@@ -10255,6 +10318,7 @@ dependencies = [
  "olo-capture",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-preview",
  "olo-protocol",
  "olo-sync",
@@ -10286,6 +10350,8 @@ dependencies = [
  "olo-crash",
  "olo-kit-base",
  "olo-login-key",
+ "olo-pal-core",
+ "olo-pal-sys",
  "olo-pqc",
  "olo-protocol",
  "olo-system",
@@ -10308,6 +10374,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-crash",
+ "olo-pal-core",
  "olo-protocol",
  "olo-system",
  "olo-xdg",
@@ -10372,6 +10439,7 @@ dependencies = [
  "olo-images",
  "olo-kit",
  "olo-net",
+ "olo-pal-core",
  "olo-pqc",
  "olo-print",
  "olo-protocol",
@@ -10396,6 +10464,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-kit",
+ "olo-pal-core",
  "olo-protocol",
  "olo-sync",
  "olo-system",
@@ -10512,8 +10581,9 @@ dependencies = [
  "olo-bus",
  "olo-color",
  "olo-crash",
- "olo-kmod",
  "olo-pacman",
+ "olo-pal-core",
+ "olo-pal-sys",
  "olo-pqc",
  "olo-protocol",
  "olo-sync",
@@ -10571,6 +10641,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pal-core",
  "olo-pqc",
  "olo-protocol",
  "olo-pty",
@@ -10671,6 +10742,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "olo-net",
+ "olo-pal-core",
  "olo-pqc",
  "olo-protocol",
  "olo-pty",
@@ -10754,6 +10826,7 @@ dependencies = [
  "cros-codecs",
  "libc",
  "md5",
+ "olo-pal-ui",
  "tracing",
  "va-sys",
 ]
@@ -10772,6 +10845,8 @@ dependencies = [
  "nvdec-sys",
  "nvenc-sys",
  "olo-images",
+ "olo-pal-core",
+ "olo-pal-ui",
  "olo-system",
  "olo-vaapi",
  "openh264",
@@ -10840,6 +10915,7 @@ name = "olo-watch"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-pal-core",
  "olo-sync",
  "tempfile",
  "tracing",
@@ -10873,18 +10949,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "olo-wifi-heal"
-version = "0.1.0"
-dependencies = [
- "libc",
- "olo-crash",
- "serde",
- "serde_json",
- "zbus",
- "zvariant",
-]
-
-[[package]]
 name = "olo-wlproxy"
 version = "0.1.0"
 dependencies = [
@@ -10908,6 +10972,7 @@ dependencies = [
  "libc",
  "olo-app",
  "olo-files",
+ "olo-pal-core",
  "olo-sync",
  "olo-theme",
  "png 0.18.1",

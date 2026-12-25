@@ -192,8 +192,9 @@ fn peer_cred(sock: &UnixStream) -> Option<libc::ucred> {
 }
 
 /// True if `peer_pid` is `session_pid`, shares its process group (`pgrp ==
-/// session_pid`), or descends from `session_pid` via `/proc/*/stat` `ppid`.
+/// session_pid`), or descends from `session_pid` via parent PID ancestry.
 fn peer_belongs_to_session(peer_pid: i32, session_pid: i32) -> bool {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     if peer_pid <= 0 || session_pid <= 0 {
         return false;
     }
@@ -202,12 +203,10 @@ fn peer_belongs_to_session(peer_pid: i32, session_pid: i32) -> bool {
     }
     let mut cur = peer_pid;
     for _ in 0..8 {
-        let Ok(stat) = std::fs::read(format!("/proc/{cur}/stat")) else { return false };
-        let Some(rest) = screens::stat_tail(&stat) else { return false };
-        let mut fields = rest.split_ascii_whitespace();
-        let _state = fields.next();
-        let ppid = fields.next().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
-        let pgrp = fields.next().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+        let Ok(raw) = u32::try_from(cur) else { return false };
+        let Ok(summary) = ProcessInspector::summary(Pid(raw)) else { return false };
+        let ppid = summary.parent.map_or(0, |p| p.as_i32());
+        let pgrp = summary.pgrp.as_i32();
         if pgrp == session_pid || ppid == session_pid {
             return true;
         }

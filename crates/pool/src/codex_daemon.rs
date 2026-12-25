@@ -18,13 +18,16 @@
 
 use std::{
     collections::{HashSet, VecDeque},
-    ffi::OsStr,
     io,
     os::unix::{ffi::OsStrExt, net::UnixStream},
     path::PathBuf,
     time::{Duration, SystemTime},
 };
 
+use olo_pal_core::{
+    process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait},
+};
 use olo_sync::Mutex;
 use serde_json::{Value, json};
 
@@ -60,18 +63,14 @@ fn control_socket() -> PathBuf {
 /// When process `pid` started: its start in ticks after boot, and the
 /// time (None once it has exited, if not yet reaped).
 fn start_of(pid: i32) -> Option<(u64, SystemTime)> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // After the command's name (in parentheses, maybe with spaces), the
-    // state is field 3; the start time field 22.
-    let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-    if *fields.first()? == "Z" {
+    let summary = ProcessInspector::summary(Pid(u32::try_from(pid).ok()?)).ok()?;
+    if summary.state == ProcessState::Zombie {
         return None;
     }
-    let ticks: u64 = fields.get(19)?.parse().ok()?;
-    let boot: u64 = std::fs::read_to_string("/proc/stat").ok()?.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())?;
-    // SAFETY: plain sysconf.
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
-    Some((ticks, SystemTime::UNIX_EPOCH + Duration::from_secs(boot) + Duration::from_millis(ticks * 1000 / hz)))
+    let ticks = summary.token.start_id;
+    let started_since_boot = summary.started_since_boot?;
+    let boot = SystemTelemetry::boot_time().ok()?;
+    Some((ticks, boot + started_since_boot))
 }
 
 /// Codex's daemon, if one is running.
@@ -85,8 +84,8 @@ fn daemon_in(pid_file: &std::path::Path) -> Option<Daemon> {
     let pid = i32::try_from(v["pid"].as_i64()?).ok()?;
     let ticks = v["processIdentity"]["startTicks"].as_u64()?;
     let (now_ticks, started) = start_of(pid)?;
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let codex = cmdline.split(|b| *b == 0).any(|a| a == b"app-server");
+    let cmdline = ProcessInspector::command_line(Pid(u32::try_from(pid).ok()?)).ok()?;
+    let codex = cmdline.iter().any(|a| a == "app-server");
     (now_ticks == ticks && codex).then_some(Daemon { pid, ticks, started })
 }
 
@@ -98,7 +97,7 @@ pub fn started(pid: i32) -> Option<SystemTime> {
 /// The version of Codex process `pid` runs ("0.166.0"), from where
 /// Codex keeps its program (`…/releases/0.166.0-aarch64-…/bin/codex`).
 pub fn version(pid: i32) -> Option<String> {
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let exe = ProcessInspector::executable(Pid(u32::try_from(pid).ok()?)).ok()?.path;
     let mut parts = exe.iter().map(|p| p.to_string_lossy().into_owned());
     parts.find(|p| p == "releases")?;
     let release = parts.next()?;
@@ -273,16 +272,14 @@ fn from_the_pool(key: &[u8], value: &[u8]) -> bool {
     crate::clients::codex_env(crate::intercept::port()).iter().any(|(k, v)| k.as_bytes() == key && v.as_bytes() == value)
 }
 
-/// The unified cgroup v2 path of process `pid` (the `0::…` line of
-/// `/proc/{pid}/cgroup`), if readable.
+/// The unified cgroup v2 path of process `pid`, if readable.
 fn cgroup_of(pid: i32) -> Option<String> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
-    text.lines().find_map(|l| l.strip_prefix("0::")).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+    let group = ProcessInspector::service_group(Pid(u32::try_from(pid).ok()?)).ok()??;
+    let trimmed = group.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// `root` and all live descendants currently in `cgroup`, discovered via
-/// `/proc/{pid}/task/*/children` (every thread's children, not only the
-/// thread group leader's).
+/// `root` and all live descendants currently in `cgroup`.
 fn descendants_in_cgroup(root: i32, cgroup: &str) -> Vec<u32> {
     let mut seen = HashSet::new();
     let mut queue = VecDeque::new();
@@ -296,13 +293,11 @@ fn descendants_in_cgroup(root: i32, cgroup: &str) -> Vec<u32> {
             continue;
         }
         pids.push(pid as u32);
-        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { continue };
-        for task in tasks.flatten() {
-            let Ok(children) = std::fs::read_to_string(task.path().join("children")) else { continue };
-            for child in children.split_whitespace().filter_map(|p| p.parse::<i32>().ok()) {
-                if !seen.contains(&child) {
-                    queue.push_back(child);
-                }
+        let Ok(children) = ProcessInspector::direct_children(Pid(pid as u32)) else { continue };
+        for child in children {
+            let child = child.as_i32();
+            if !seen.contains(&child) {
+                queue.push_back(child);
             }
         }
     }
@@ -357,22 +352,24 @@ pub fn restart(d: &Daemon) -> io::Result<()> {
     }
     // The copy of Codex that runs it (kept by Codex's updater), else the
     // daemon's own program.
-    let program = [Some(codex_dir().join("packages/app-server-daemon/current/bin/codex")), std::fs::read_link(format!("/proc/{}/exe", d.pid)).ok()]
-        .into_iter()
-        .flatten()
-        .find(|p| p.is_file())
-        .ok_or_else(|| io::Error::other("Codex's program for its daemon isn't there"))?;
-    let environ = std::fs::read(format!("/proc/{}/environ", d.pid))?;
-    let cwd = std::fs::read_link(format!("/proc/{}/cwd", d.pid)).ok().filter(|p| p.is_dir());
+    let pid = Pid(u32::try_from(d.pid).map_err(|_| io::Error::other("invalid daemon pid"))?);
+    let program = [
+        Some(codex_dir().join("packages/app-server-daemon/current/bin/codex")),
+        ProcessInspector::executable(pid).ok().filter(|e| !e.deleted).map(|e| e.path),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_file())
+    .ok_or_else(|| io::Error::other("Codex's program for its daemon isn't there"))?;
+    let environ = ProcessInspector::environment(pid).map_err(|e| io::Error::other(e.to_string()))?;
+    let cwd = ProcessInspector::working_dir(pid).ok().filter(|p| p.is_dir());
     let mut c = std::process::Command::new(program);
     c.args(["app-server", "daemon", "restart"]).env_clear().stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
     let mut has_home = false;
-    for var in environ.split(|b| *b == 0) {
-        let Some(eq) = var.iter().position(|b| *b == b'=') else { continue };
-        let (k, v) = (&var[..eq], &var[eq + 1..]);
-        if !from_the_pool(k, v) {
-            has_home |= k == b"CODEX_HOME";
-            c.env(OsStr::from_bytes(k), OsStr::from_bytes(v));
+    for (k, v) in environ {
+        if !from_the_pool(k.as_bytes(), v.as_bytes()) {
+            has_home |= k == "CODEX_HOME";
+            c.env(k, v);
         }
     }
     if !has_home && let Some(home) = std::env::var_os("CODEX_HOME") {

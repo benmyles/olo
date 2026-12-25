@@ -127,7 +127,12 @@ pub struct ClientState {
 /// Whether process `pid` is one of Olo's own programs: its executable
 /// named olo-… or tabula-….
 pub(crate) fn is_olo_program(pid: i32) -> bool {
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok().and_then(|p| p.file_name()?.to_str().map(|n| n.starts_with("olo-") || n.starts_with("tabula-"))).unwrap_or(false)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    u32::try_from(pid)
+        .ok()
+        .and_then(|p| ProcessInspector::executable(Pid(p)).ok())
+        .and_then(|exe| exe.path.file_name()?.to_str().map(|n| n.starts_with("olo-") || n.starts_with("tabula-")))
+        .unwrap_or(false)
 }
 
 /// A client accepted on app_server's direct socket: whether it is one of

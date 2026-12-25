@@ -204,17 +204,17 @@ fn kill(child: &mut Child, signal: i32) {
     let _ = child.wait();
 }
 
-/// Processor time process `pid` has used, all its threads', in clock ticks (`/proc/PID/stat`'s
-/// utime and stime).
-fn cpu_ticks(pid: u32) -> u64 {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-    let fields: Vec<&str> = stat.rsplit_once(')').unwrap().1.split_whitespace().collect();
-    fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()
+/// Processor time process `pid` has used, all its threads'.
+fn cpu_time(pid: u32) -> Duration {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let summary = ProcessInspector::summary(Pid(pid)).unwrap();
+    summary.cpu_user + summary.cpu_system
 }
 
 /// The children of process `pid`.
 fn children(pid: u32) -> Vec<u32> {
-    std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    ProcessInspector::direct_children(Pid(pid)).unwrap_or_default().into_iter().map(Pid::as_raw).collect()
 }
 
 /// An `oa slot exec` killed as it holds gives its place back at once, and its command is
@@ -245,7 +245,10 @@ fn a_holder_killed_gives_its_place_back_at_once() {
     let mut c = c;
     assert_eq!(c.wait().unwrap().code(), Some(0));
     assert!(!d.work().join("b-ran").exists(), "b ran, killed as it waited");
-    until(5, "a's command ended with it", || !Path::new(&format!("/proc/{}", sleeper[0])).exists());
+    until(5, "a's command ended with it", || {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        !ProcessInspector::is_alive(Pid(sleeper[0]))
+    });
     let slot = d.slot("build");
     assert!(slot.held_by.is_empty() && slot.queued.is_empty(), "{slot:?}");
 }
@@ -324,10 +327,10 @@ fn a_holder_whose_daemon_is_gone_waits_for_one_at_no_cost() {
     std::fs::remove_dir_all(d.sock().parent().unwrap()).unwrap();
     until(10, "a told its connection closed", || d.said("a").contains("its connection to the daemon closed"));
     std::thread::sleep(Duration::from_millis(500));
-    let before = cpu_ticks(a.id());
+    let before = cpu_time(a.id());
     std::thread::sleep(Duration::from_secs(2));
-    let spent = cpu_ticks(a.id()) - before;
-    assert!(spent <= 1, "a spent {spent} ticks of processor time waiting for a daemon in 2 s: {}", d.said("a"));
+    let spent = cpu_time(a.id()).saturating_sub(before);
+    assert!(spent <= Duration::from_millis(15), "a spent {spent:?} of processor time waiting for a daemon in 2 s: {}", d.said("a"));
     assert_eq!(children(a.id()).len(), 1, "its command ended: {}", d.said("a"));
     assert_eq!(d.said("a").matches("its connection to the daemon closed").count(), 1, "{}", d.said("a"));
     kill(&mut a, libc::SIGTERM);

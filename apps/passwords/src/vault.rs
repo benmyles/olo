@@ -1500,7 +1500,8 @@ mod tests {
         use std::fs;
         let name = std::env::var("OLO_TEST_GUEST").unwrap();
         assert!(name.starts_with("olo-d-") && name.len() == 18);
-        assert_eq!(fs::read_to_string("/proc/sys/kernel/hostname").unwrap().trim(), name);
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        assert_eq!(SystemTelemetry::host_identity().unwrap().hostname.trim(), name);
         assert_eq!(fs::read_to_string("/run/olo-security-guest").unwrap(), name);
         assert_eq!(path(), Path::new("/home/sam/.config/olo/passwords.vault"));
         assert!(!path().try_exists().unwrap());

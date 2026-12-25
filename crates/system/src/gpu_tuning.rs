@@ -738,7 +738,7 @@ fn not_failed(pci: &str) -> Result<(), String> {
     if crate::gpu_load::failed(&device) {
         return Err("it stopped answering (its power management failed): restarting the computer starts it again".into());
     }
-    if crate::gpu_load::unloading(Path::new("/sys")) {
+    if crate::gpu_load::is_unloading() {
         return Err("its driver is being unloaded".into());
     }
     if !crate::gpu_load::askable(&device) && !crate::gpu_load::asleep(&device) {

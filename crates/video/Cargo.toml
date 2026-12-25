@@ -11,6 +11,8 @@ license.workspace = true
 sound = ["dep:olo-system"]
 
 [dependencies]
+olo-pal-core.workspace = true
+olo-pal-ui.workspace = true
 olo-system = { workspace = true, optional = true }
 openh264 = "0.9"
 # Full-range BT.709 for RDP's H.264 (MS-RDPEGFX 3.3.8.3.1), which

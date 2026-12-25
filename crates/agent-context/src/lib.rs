@@ -255,32 +255,29 @@ const OVERRIDE_MOST: u64 = 1 << 20;
 /// still cleaned of it.
 const BLOCK_ROOM: u64 = 64 << 10;
 
-/// `O_NONBLOCK` as Linux has it on the machines Olo is built for: an open
-/// of a FIFO so never waits for its writer. (Elsewhere none, and the file
-/// is looked at before it is opened.)
-#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86", target_arch = "arm", target_arch = "riscv64")))]
-const NO_WAIT: i32 = 0o4000;
-#[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86", target_arch = "arm", target_arch = "riscv64"))))]
-const NO_WAIT: i32 = 0;
-
 /// The file at `path`, read once through one descriptor that never waits:
 /// a regular file of `most` bytes at most, or None where there is none;
 /// anything else (a FIFO, a device, a file too long, one that can't be
 /// opened) an error.
 fn read_bounded(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
     use std::io::Read as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
+    use olo_pal_core::{
+        PalError,
+        fs::{PinnedPath, PinnedPathTrait as _},
+    };
     let refused = |why: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{} {why}", path.display()));
-    match fs::metadata(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-        Ok(meta) if !meta.is_file() => return Err(refused("is not a regular file")),
-        Ok(_) => {}
+    let pinned = match PinnedPath::open_following(path) {
+        Ok(p) => p,
+        Err(PalError::NotFound) => return Ok(None),
+        Err(e) => return Err(io::Error::other(e.to_string())),
+    };
+    if !pinned.is_regular_file().map_err(|e| io::Error::other(e.to_string()))? {
+        return Err(refused("is not a regular file"));
     }
-    let file = match fs::OpenOptions::new().read(true).custom_flags(NO_WAIT).open(path) {
+    let file = match pinned.reopen_read(true) {
         Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
+        Err(PalError::NotFound) => return Ok(None),
+        Err(e) => return Err(io::Error::other(e.to_string())),
     };
     let meta = file.metadata()?;
     if !meta.is_file() {

@@ -167,16 +167,12 @@ impl Documents {
     }
 
     fn get_mount_point(&self) -> Vec<u8> {
-        let rt = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run/user").join(rustix_uid()));
+        use olo_pal_core::ipc::{RuntimePaths, RuntimePathsTrait as _};
+        let rt = RuntimePaths::runtime_dir();
         let mut path = rt.join("doc").into_os_string().into_vec();
         path.push(0);
         path
     }
-}
-
-fn rustix_uid() -> String {
-    // SAFETY: getuid can't fail.
-    unsafe { libc::getuid() }.to_string()
 }
 
 fn main() -> std::process::ExitCode {
@@ -207,9 +203,13 @@ fn main() -> std::process::ExitCode {
         libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
         libc::signal(libc::SIGTERM, end as *const () as libc::sighandler_t);
         libc::signal(libc::SIGINT, end as *const () as libc::sighandler_t);
-        if args.iter().any(|a| a == "--with-parent") {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0, 0, 0);
-        }
+    }
+    if args.iter().any(|a| a == "--with-parent") {
+        use olo_pal_core::{
+            process::Signal,
+            sched::{ProcessHardening, ProcessHardeningTrait as _},
+        };
+        let _ = ProcessHardening::set_parent_death_signal(Signal::Term);
     }
     let result: anyhow::Result<()> = smol::block_on(async {
         let mut bus = Bus::for_address(Some(&address)).await?;

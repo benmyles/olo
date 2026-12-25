@@ -1,0 +1,10 @@
+[package]
+name = "olo-pal-core-linux"
+description = "Linux backend for Olo's core PAL (encapsulates /proc, /sys, inotify, pidfd, O_PATH, netlink, PTY, xattr)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+libc = "0.2"

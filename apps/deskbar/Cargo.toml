@@ -10,6 +10,7 @@ name = "olo-deskbar"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-appimage.workspace = true
 olo-crash.workspace = true
 olo-sync.workspace = true

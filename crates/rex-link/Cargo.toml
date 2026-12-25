@@ -38,6 +38,7 @@ screens = ["dep:olo-release", "dep:olo-screen-codec", "dep:libc"]
 
 [dependencies]
 olo-files = { workspace = true, optional = true }
+olo-pal-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # (Agents' screens read: `agents`, what the host's agents service and the

@@ -1459,7 +1459,10 @@ impl Session {
     /// the build tree (tests, development) never follows a build.
     fn follow_install(&mut self) {
         let Some(w) = self.upgrades.as_ref().filter(|_| !self.real) else { return };
-        let server = self.server.pid > 0 && std::fs::read_link(format!("/proc/{}/exe", self.server.pid)).is_ok_and(|exe| w.replaced_here(&exe));
+        let server = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            self.server.pid > 0 && ProcessInspector::executable(Pid(self.server.pid as u32)).is_ok_and(|exe| w.replaced_info_here(&exe))
+        };
         let me = own_binary().is_some() && own_binary() != self.binary;
         let proxy = self.proxy.as_ref().is_some_and(|p| p.2.pid > 0) && proxy_binary().is_some() && proxy_binary() != self.proxy_binary;
         if !server && !me && !proxy {

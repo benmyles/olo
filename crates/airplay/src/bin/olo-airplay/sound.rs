@@ -223,12 +223,14 @@ fn descends(mut pid: u32, ancestor: u32) -> bool {
 /// Whether process `pid` (or one it was started by) runs on agent
 /// screen `name`, as its environment says.
 fn on_screen(mut pid: u32, name: &str) -> bool {
-    let said = format!("OLO_SCREEN={name}");
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     for _ in 0..8 {
         if pid <= 1 {
             return false;
         }
-        if std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| env.split(|b| *b == 0).any(|v| v == said.as_bytes())) {
+        if ProcessInspector::environment(Pid(pid))
+            .is_ok_and(|env| env.iter().any(|(k, v)| k == "OLO_SCREEN" && v == name))
+        {
             return true;
         }
         let Some(parent) = parent_of(pid) else { return false };
@@ -237,11 +239,10 @@ fn on_screen(mut pid: u32, name: &str) -> bool {
     false
 }
 
-/// A process's parent, as `/proc` says.
+/// A process's parent via PAL.
 fn parent_of(pid: u32) -> Option<u32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // (After the name, which may hold spaces and parentheses: state, ppid.)
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::summary(Pid(pid)).ok()?.parent.map(|p| p.as_raw())
 }
 
 /// Streams that go to the TV moved there; the rest left alone. The

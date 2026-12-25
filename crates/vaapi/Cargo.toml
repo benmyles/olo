@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-pal-ui.workspace = true
 # AV1's, VP9's, H.264's and HEVC's parsers, and its stateless decoders
 # (what a decoder keeps between pictures) driving a backend of ours
 # (vendored: its own backends, which link libva and libgbm, left out).

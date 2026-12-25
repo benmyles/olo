@@ -16,15 +16,27 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
 use serde_json::{Value, json};
 
-/// Reads field 22 (`starttime` in clock ticks) from `/proc/{pid}/stat` so a
+/// Reads process monotonic start token (`starttime` in clock ticks on Linux) so a
 /// test waiting for a retired service PID to exit is immune to PID reuse.
 fn proc_start_ticks(pid: i32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let after_comm = stat.rsplit_once(')')?.1;
-    // Field 22 is index 19 after the closing ')' of comm (field 2).
-    after_comm.split_whitespace().nth(19)?.parse::<u64>().ok()
+    let raw = u32::try_from(pid).ok()?;
+    ProcessInspector::token(Pid(raw)).ok().map(|t| t.start_id)
+}
+
+fn pid_alive(pid: i32) -> bool {
+    u32::try_from(pid).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p)))
+}
+
+fn pid_gone_or_zombie(pid: i32) -> bool {
+    let Ok(raw) = u32::try_from(pid) else { return true };
+    ProcessInspector::summary(Pid(raw)).map_or(true, |s| s.state == ProcessState::Zombie)
+}
+
+fn pid_exe_path(pid: i32) -> PathBuf {
+    ProcessInspector::executable(Pid(u32::try_from(pid).unwrap())).unwrap().path
 }
 
 /// Writes `data` to a stand-in FIFO without ever blocking past `until`: uses
@@ -674,7 +686,7 @@ fn a_service_killed_and_a_server_restarted_lose_nothing() {
     // Killed, with no chance to write anything.
     let first = rig.service_pid().expect("a service");
     assert!(Command::new("kill").args(["-9", &first.to_string()]).status().unwrap().success());
-    rig.wait("the service to be gone", || !Path::new(&format!("/proc/{first}")).exists());
+    rig.wait("the service to be gone", || !pid_alive(first));
 
     // The next command starts another: the child is there, as it stands.
     let status = rig.status("survivor");
@@ -1367,7 +1379,7 @@ fn a_later_build_takes_over_and_kept_children_are_adopted() {
     assert!(before.iter().any(|row| row[4] == CONVERSATION), "its conversation, before: {before:?}");
     let answer = rig.raw(json!({ "proto": 999, "op": "list" }));
     assert_eq!(answer["data"]["handover"], true, "{answer}");
-    rig.wait("the first service to end", || !Path::new(&format!("/proc/{first}")).exists());
+    rig.wait("the first service to end", || !pid_alive(first));
     // (This build's command starts its own, and every live child is
     // there as it was: the ShiftUp lead's 31, "`list` keeps every live
     // child through a handover".)
@@ -1437,7 +1449,7 @@ fn a_helper_put_beside_it_later_takes_over_and_no_other_does() {
     let pid = |helper: &Path| ask(helper, &["ping"])["pid"].as_i64().unwrap() as i32;
     let started = ask(&first_build, &["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
     let first = pid(&first_build);
-    assert_eq!(std::fs::read_link(format!("/proc/{first}/exe")).unwrap(), first_build);
+    assert_eq!(pid_exe_path(first), first_build);
     // The same build asking again changes nothing; nor does another
     // program asking, however new its file; nor the helper from
     // somewhere else (the build this test was made with, in its tree).
@@ -1479,10 +1491,10 @@ fn a_helper_put_beside_it_later_takes_over_and_no_other_does() {
     std::fs::remove_file(&hold).unwrap();
     let listed = ask(&later_build, &["list", "--json"]);
     assert_eq!(listed["subagents"][0]["id"], started["id"], "the child is there, asked of the later build: {listed}");
-    rig.wait("the first service to end", || !Path::new(&format!("/proc/{first}")).exists());
+    rig.wait("the first service to end", || !pid_alive(first));
     let second = pid(&later_build);
     assert_ne!(second, first);
-    assert_eq!(std::fs::read_link(format!("/proc/{second}/exe")).unwrap(), later_build, "the service is the later build's");
+    assert_eq!(pid_exe_path(second), later_build, "the service is the later build's");
 
     // The earlier build asking (a watcher from before): answered by the later one, which stays.
     let listed = ask(&first_build, &["list", "--json"]);
@@ -1491,7 +1503,7 @@ fn a_helper_put_beside_it_later_takes_over_and_no_other_does() {
     // (Held again: one who says they know of the hold retires it.)
     std::fs::write(&hold, "Held again.\n").unwrap();
     assert_eq!(retire(&["--even-if-held"]).0, 0);
-    rig.wait("the service retired by one who knows of the hold to end", || !Path::new(&format!("/proc/{second}")).exists());
+    rig.wait("the service retired by one who knows of the hold to end", || !pid_alive(second));
     std::fs::remove_file(&hold).unwrap();
     ask(&later_build, &["stop", "steady", "--force", "--json"]);
 }
@@ -1524,7 +1536,7 @@ fn a_handover_is_one_step_whoever_else_asks() {
         serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
     };
     let pid = |helper: &Path| ask(helper, &["ping"])["pid"].as_i64().unwrap() as i32;
-    let runs = |pid: i32| std::fs::read_link(format!("/proc/{pid}/exe")).unwrap();
+    let runs = |pid: i32| pid_exe_path(pid);
     let served = || rig.said().lines().filter(|l| l.contains("olo agents: serving (pid")).map(str::to_owned).collect::<Vec<_>>();
     let started = ask(&build(1), &["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
     let first = pid(&build(1));
@@ -1555,7 +1567,7 @@ fn a_handover_is_one_step_whoever_else_asks() {
     std::fs::copy(HELPER, build(2)).unwrap();
     let listed = ask(&build(2), &["list", "--json"]);
     assert_eq!(listed["subagents"][0]["id"], started["id"], "the child is there, asked of the later build: {listed}");
-    rig.wait("the first service to end", || !Path::new(&format!("/proc/{first}")).exists());
+    rig.wait("the first service to end", || !pid_alive(first));
     let second = pid(&build(2));
     assert_eq!(runs(second), build(2), "the later build's service");
     std::thread::sleep(Duration::from_millis(700));
@@ -1585,7 +1597,7 @@ fn a_handover_is_one_step_whoever_else_asks() {
     assert_eq!(pid(&build(2)), second, "refused: it stays");
     let (code, said) = retire(&["--even-if-held", "--to", build(3).to_str().unwrap()]);
     assert_eq!(code, 0, "{said}");
-    rig.wait("the second service to end", || !Path::new(&format!("/proc/{second}")).exists());
+    rig.wait("the second service to end", || !pid_alive(second));
     rig.wait("the successor service to listen", || rig.service_pid().is_some_and(|p| p != second));
     let third = pid(&build(3));
     assert_eq!(runs(third), build(3), "the service of the helper it was retired to");
@@ -1667,26 +1679,24 @@ fn a_held_service_that_ended_is_started_again_as_the_held_build() {
     std::fs::write(rig.dir.join("host-upgrade.hold"), "Held by this test.\n").unwrap();
     // The held service ends by itself (killed, as a host's login ending kills it).
     assert_eq!(unsafe { libc::kill(first, libc::SIGKILL) }, 0);
-    rig.wait("the held service to be gone", || std::fs::read_to_string(format!("/proc/{first}/stat")).map_or(true, |s| s.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))));
+    rig.wait("the held service to be gone", || pid_gone_or_zombie(first));
     // B asks: the service is started again as A, the held build.
     let listed = ask(&build(2), &["list", "--fast", "--json"]);
     assert!(listed["subagents"].as_array().is_some_and(|a| a.iter().any(|s| s["name"] == "steady")), "{listed}");
     let again = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
     assert_ne!(again, first);
-    assert_eq!(std::fs::read_link(format!("/proc/{again}/exe")).unwrap(), build(1), "the hold holds the build, running or not\n{}", rig.said());
+    assert_eq!(pid_exe_path(again), build(1), "the hold holds the build, running or not\n{}", rig.said());
     // A's file replaced at the same path (another inode): never started as
     // A; said, and B's own started (round 1).
     assert_eq!(unsafe { libc::kill(again, libc::SIGKILL) }, 0);
-    rig.wait("the held service to be gone again", || {
-        std::fs::read_to_string(format!("/proc/{again}/stat")).map_or(true, |s| s.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z')))
-    });
+    rig.wait("the held service to be gone again", || pid_gone_or_zombie(again));
     let swapped = kept.join("olo-rex-link-swap");
     std::fs::copy(HELPER, &swapped).unwrap();
     std::fs::rename(&swapped, build(1)).unwrap();
     let out = run_just_written(&mut asking(&build(2), &["list", "--fast", "--json"]));
     assert!(String::from_utf8_lossy(&out.stderr).contains("gone or was replaced"), "{}", String::from_utf8_lossy(&out.stderr));
     let third = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
-    assert_eq!(std::fs::read_link(format!("/proc/{third}/exe")).unwrap(), build(2), "not the file at A's path, which is another");
+    assert_eq!(pid_exe_path(third), build(2), "not the file at A's path, which is another");
     // Retired past its hold, no successor named: the hold holds no build now.
     let marker = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path().join("serving-build")).find(|p| p.exists()).expect("the marker");
     let retired = run_just_written(&mut asking(&build(2), &["retire", "--even-if-held"]));
@@ -1697,7 +1707,11 @@ fn a_held_service_that_ended_is_started_again_as_the_held_build() {
     ask(&build(2), &["list", "--fast", "--json"]);
     rig.wait("the service to be the later build's", || {
         let out = run_just_written(&mut asking(&build(2), &["ping"]));
-        serde_json::from_slice::<Value>(&out.stdout).ok().and_then(|v| v["pid"].as_i64()).is_some_and(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe == build(2)))
+        serde_json::from_slice::<Value>(&out.stdout)
+            .ok()
+            .and_then(|v| v["pid"].as_i64())
+            .and_then(|pid| u32::try_from(pid).ok())
+            .is_some_and(|pid| ProcessInspector::executable(Pid(pid)).is_ok_and(|exe| exe.path == build(2)))
     });
     ask(&build(2), &["stop", "steady", "--force", "--json"]);
 }
@@ -1807,11 +1821,11 @@ fn the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time() {
     let bare = run_just_written(&mut asking(&kept.join("olo-rex-link-0009-x86_64"), &["retire", "--expect-pid"]));
     assert_eq!(bare.status.code(), Some(2), "{}", String::from_utf8_lossy(&bare.stderr));
     std::fs::remove_file(kept.join("olo-rex-link-0009-x86_64")).unwrap();
-    assert!(Path::new(&format!("/proc/{first}")).exists(), "the service named by nobody stays");
+    assert!(pid_alive(first), "the service named by nobody stays");
     assert_eq!(ask(&build(1), &["ping"])["pid"].as_i64(), Some(i64::from(first)), "and serves");
     // Its file taken away, the next helper put beside it.
     std::fs::remove_file(build(1)).unwrap();
-    assert!(std::fs::read_link(format!("/proc/{first}/exe")).unwrap().to_string_lossy().ends_with(" (deleted)"));
+    assert!(ProcessInspector::executable(Pid(first as u32)).unwrap().deleted);
     std::fs::copy(HELPER, build(2)).unwrap();
     // Another upgrade under way: its lock held, as the tool holds it.
     let lock_path = rig.dir.join("home/.local/state/olo/host-upgrade.lock");
@@ -1834,7 +1848,7 @@ fn the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time() {
     });
     let waiting = rx.recv_timeout(Duration::from_secs(20)).expect("the second upgrade says it waits");
     assert!(waiting.contains("another upgrade of this host runs"), "{waiting}");
-    assert!(Path::new(&format!("/proc/{first}")).exists(), "nothing done while the other runs");
+    assert!(pid_alive(first), "nothing done while the other runs");
     drop(held);
     let out = child.wait_with_output().unwrap();
     let _ = reader.join();
@@ -1843,7 +1857,7 @@ fn the_tool_takes_over_a_service_whose_file_is_gone_one_at_a_time() {
     assert!(out.status.success() && last.starts_with(&format!("host-upgrade: done: the agents service (pid {first} retired")), "{said:?}\n{}\n{}", String::from_utf8_lossy(&out.stderr), rig.said());
     let now = ask(&build(2), &["ping"])["pid"].as_i64().unwrap() as i32;
     assert_ne!(now, first);
-    assert_eq!(std::fs::read_link(format!("/proc/{now}/exe")).unwrap(), build(2), "the new helper's service");
+    assert_eq!(pid_exe_path(now), build(2), "the new helper's service");
     ask(&build(2), &["stop", "steady", "--force", "--json"]);
 }
 
@@ -1872,7 +1886,7 @@ fn the_tool_hands_it_over(name: &str, old: &Path, from_before: bool) {
         serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
     };
     let pid = |helper: &Path| ask(helper, &["ping"])["pid"].as_i64().unwrap() as i32;
-    let runs = |pid: i32| std::fs::read_link(format!("/proc/{pid}/exe")).unwrap();
+    let runs = |pid: i32| pid_exe_path(pid);
     let started = ask(&build(1), &["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
     let first = pid(&build(1));
     assert_eq!(runs(first), build(1));
@@ -1991,8 +2005,12 @@ fn a_signal_that_ends_it_is_logged_with_its_sender() {
     rig.json(&["start", "--command", "--name", "steady", "--json", "--", "sleep", "300"]);
     // (Only a service of this test's own is ever signalled: its command line names the rig's own server.)
     let own = |pid: i32| {
-        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
+        let cmdline = ProcessInspector::command_line(Pid(pid as u32))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|w| w.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(cmdline.contains(rig.sock.to_str().unwrap()) && cmdline.trim_end().ends_with("serve"), "not this test's service: {cmdline}");
         pid
     };
@@ -2002,7 +2020,7 @@ fn a_signal_that_ends_it_is_logged_with_its_sender() {
         // SAFETY: a signal to a process just seen to be this test's own service.
         assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
         // (Gone, not left ended and uncollected under the follower that started it.)
-        rig.wait("the service to end and be collected", || !Path::new(&format!("/proc/{pid}")).exists());
+        rig.wait("the service to end and be collected", || !pid_alive(pid));
         let said = rig.said();
         let line = said.lines().find(|l| l.contains(&format!("told to end by {name} from pid {me} "))).unwrap_or_else(|| panic!("{name}: {said}"));
         // SAFETY: asks who this process is.
@@ -2032,7 +2050,7 @@ fn a_registry_that_cant_be_read_is_said_not_emptied() {
     // The service gone, and its registry damaged (half a write, another version's).
     let pid = rig.service_pid().unwrap();
     rig.helper().args(["agent", "retire"]).output().unwrap();
-    rig.wait("the service to end", || !Path::new(&format!("/proc/{pid}")).exists());
+    rig.wait("the service to end", || !pid_alive(pid));
     let was = std::fs::read_to_string(&registry).unwrap();
     std::fs::write(&registry, &was[..was.len() / 2]).unwrap();
     let (code, out, err) = rig.olo(&["list", "--json"]);
@@ -2724,7 +2742,7 @@ fn a_receipt_holds_across_a_second_asking_the_ring_and_a_restart() {
     }
     let pid = rig.service_pid().expect("its service");
     assert_eq!(unsafe { libc::kill(pid, libc::SIGKILL) }, 0);
-    rig.wait("the service killed", || !Path::new(&format!("/proc/{pid}")).exists());
+    rig.wait("the service killed", || !pid_alive(pid));
     drop(conn);
     told_again("rcpt-kill", &after).unwrap_or_else(|e| wrong.push(e));
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -2882,21 +2900,19 @@ fn what_a_child_is_started_with_is_in_its_environment() {
     // (Its process is the `env` it was started through for a moment,
     // then the program's own, the same number: read once it is that.)
     let pid = rig.status("guarded")["pid"].as_i64().unwrap();
+    let root_pid = Pid(pid as u32);
     rig.wait("the child's program to be its own", || {
-        let own = |p: i64| std::fs::read(format!("/proc/{p}/environ")).unwrap_or_default().split(|b| *b == 0).any(|v| v == b"SHIFTUP_NO_AGENTS=1");
-        own(pid) || std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default().split_whitespace().filter_map(|c| c.parse::<i64>().ok()).any(own)
+        let own = |p: Pid| ProcessInspector::environment(p).unwrap_or_default().iter().any(|(k, v)| k == "SHIFTUP_NO_AGENTS" && v == "1");
+        own(root_pid) || ProcessInspector::direct_children(root_pid).unwrap_or_default().into_iter().any(own)
     });
     let mut seen = false;
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Some(child) = entry.file_name().to_str().and_then(|n| n.parse::<i64>().ok()) else { continue };
-        let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).unwrap_or_default();
-        let parent = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(1)).and_then(|p| p.parse::<i64>().ok());
-        if child == pid || parent == Some(pid) {
-            let environ = std::fs::read(format!("/proc/{child}/environ")).unwrap_or_default();
-            let vars: Vec<&[u8]> = environ.split(|b| *b == 0).collect();
-            if vars.contains(&&b"SHIFTUP_NO_AGENTS=1"[..]) {
+    for child in ProcessInspector::list_pids().unwrap() {
+        let parent = ProcessInspector::summary(child).ok().and_then(|s| s.parent);
+        if child == root_pid || parent == Some(root_pid) {
+            let vars = ProcessInspector::environment(child).unwrap_or_default();
+            if vars.iter().any(|(k, v)| k == "SHIFTUP_NO_AGENTS" && v == "1") {
                 seen = true;
-                assert!(!vars.iter().any(|v| v.starts_with(b"REX_SESSION=") || v.starts_with(b"XDG_STATE_HOME=")), "what was to be unset is set");
+                assert!(!vars.iter().any(|(k, _)| k == "REX_SESSION" || k == "XDG_STATE_HOME"), "what was to be unset is set");
             }
         }
     }
@@ -3739,7 +3755,7 @@ fn a_rest_is_the_end_of_the_turn_it_says() {
 #[test]
 fn a_stop_answers_once_the_program_has_ended_or_says_it_has_not() {
     let Some(rig) = Rig::start("stopped") else { return };
-    let there = |pid: i64| Path::new(&format!("/proc/{pid}")).exists();
+    let there = |pid: i64| u32::try_from(pid).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p)));
     // A program that goes when its tab is closed: gone by the time `stop` has answered.
     rig.json(&["start", "--command", "--name", "goes", "--json", "--", "sleep", "300"]);
     rig.wait("its process to be known", || rig.status("goes")["pid"].as_i64().is_some_and(|p| p > 1));
@@ -5106,7 +5122,7 @@ fn an_old_kind_minder_in_the_registry_keeps_minding_after_takeover() {
     let service_dir = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path()).find(|d| d.join("registry.json").exists()).expect("service dir");
     let retired = rig.helper().args(["agent", "retire"]).output().unwrap();
     assert!(retired.status.success(), "{}", String::from_utf8_lossy(&retired.stderr));
-    rig.wait("retired service process to exit", || !Path::new(&format!("/proc/{old_pid}")).exists());
+    rig.wait("retired service process to exit", || !pid_alive(old_pid));
     let reg_path = service_dir.join("registry.json");
     let mut reg: Value = serde_json::from_str(&std::fs::read_to_string(&reg_path).unwrap()).unwrap();
     for entry in reg["entries"].as_array_mut().unwrap() {
@@ -5208,34 +5224,17 @@ fn a_shared_minder_and_three_agents_cost_four_tabs_and_rest_quietly() {
     // Wait until the watch process has connected and is sitting idle (still running after startup settles).
     let watch_pid = watch_child.id();
     rig.wait("mind watch to block on service socket", || {
-        let sleeping = std::fs::read_to_string(format!("/proc/{watch_pid}/stat")).ok().and_then(|s| s.rsplit_once(") ").map(|(_, r)| r.starts_with("S "))).unwrap_or(false);
+        let sleeping = ProcessInspector::summary(Pid(watch_pid)).is_ok_and(|s| s.state == ProcessState::Sleeping);
         sleeping && watch_child.try_wait().unwrap().is_none()
     });
     std::thread::sleep(Duration::from_millis(800));
     assert!(watch_child.try_wait().unwrap().is_none(), "mind watch exited before idle window began");
 
-    let sample = |pid: i32| -> (u64, u64, u64) {
-        let (mut ticks, mut vol, mut inv) = (0u64, 0u64, 0u64);
-        for tid in std::fs::read_dir(format!("/proc/{pid}/task")).unwrap().flatten() {
-            if let Ok(st) = std::fs::read_to_string(tid.path().join("stat"))
-                && let Some((_, rest)) = st.rsplit_once(") ")
-            {
-                let f: Vec<&str> = rest.split_whitespace().collect();
-                if f.len() > 12 {
-                    ticks += f[11].parse::<u64>().unwrap_or(0) + f[12].parse::<u64>().unwrap_or(0);
-                }
-            }
-            if let Ok(status) = std::fs::read_to_string(tid.path().join("status")) {
-                for line in status.lines() {
-                    if let Some(v) = line.strip_prefix("voluntary_ctxt_switches:") {
-                        vol += v.trim().parse::<u64>().unwrap_or(0);
-                    } else if let Some(v) = line.strip_prefix("nonvoluntary_ctxt_switches:") {
-                        inv += v.trim().parse::<u64>().unwrap_or(0);
-                    }
-                }
-            }
-        }
-        (ticks, vol, inv)
+    let sample = |pid: i32| -> (Duration, u64, u64) {
+        let p = Pid(pid as u32);
+        let cpu = ProcessInspector::threads(p).unwrap().into_iter().fold(Duration::ZERO, |acc, t| acc + t.cpu_user + t.cpu_system);
+        let cs = ProcessInspector::all_thread_context_switches(p).unwrap();
+        (cpu, cs.voluntary, cs.nonvoluntary)
     };
     let (t0, v0, i0) = sample(pid);
     let wall = Instant::now();
@@ -5251,8 +5250,7 @@ fn a_shared_minder_and_three_agents_cost_four_tabs_and_rest_quietly() {
     let woke_ev: Value = serde_json::from_slice(&woke.stdout).expect("watch json");
     assert_eq!((&woke_ev["name"], &woke_ev["state"]), (&json!("a"), &json!("waiting_approval")), "watch woke on wrong event: {woke_ev}");
 
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
-    let cpu_pct = (t1.saturating_sub(t0) as f64) / hz / secs * 100.0;
+    let cpu_pct = t1.saturating_sub(t0).as_secs_f64() / secs * 100.0;
     let vol_delta = v1.saturating_sub(v0);
     let inv_delta = i1.saturating_sub(i0);
     let wakeups_per_s = (vol_delta as f64) / secs;
@@ -5615,7 +5613,7 @@ fn round2_24_25_26_standing_questions_per_agent_cursors_and_detach_handoff() {
     let old_pid = rig.service_pid().expect("service pid");
     let ret = rig.helper().args(["agent", "retire"]).output().unwrap();
     assert!(ret.status.success(), "{}", String::from_utf8_lossy(&ret.stderr));
-    rig.wait("retired service to exit", || !Path::new(&format!("/proc/{old_pid}")).exists());
+    rig.wait("retired service to exit", || !pid_alive(old_pid));
     // Trigger new service startup and verify minder does not receive replayed `added`/`rules` events.
     let after_handover = minder.run(&format!("{} {} watch --since 0 --on minding --timeout 2 --json; echo status=$?", minder.env(), minder.dir.join("mind").display()));
     assert!(after_handover.contains("status=124"), "handover replayed already-delivered minding events: {after_handover}");
@@ -5957,7 +5955,7 @@ fn round2_12_13_14_15_16_17_launch_move_timer_and_rules_races() {
     let old_pid = rig.service_pid().expect("service pid");
     let ret = rig.helper().args(["agent", "retire"]).output().unwrap();
     assert!(ret.status.success());
-    rig.wait("retired service exit", || !Path::new(&format!("/proc/{old_pid}")).exists());
+    rig.wait("retired service exit", || !pid_alive(old_pid));
     // Trigger new service via `list`; reconcile must re-arm the empty timer for `hm_id`.
     let _ = rig.json(&["list", "--fast", "--json"]);
     rig.wait("empty minder to end after handover reconcile", || rig.status(&hm_id)["running"] == false);
@@ -6086,16 +6084,13 @@ fn round2_12_13_14_15_16_17_launch_move_timer_and_rules_races() {
     let txm_pid = rig.status(&txm_id)["pid"].as_i64().expect("tx-err-m pid") as i32;
     let sess_dir = rig.dir.join("home/.claude/sessions");
     std::fs::create_dir_all(&sess_dir).unwrap();
-    let mut pids = vec![txm_pid];
-    if let Ok(kids) = std::fs::read_to_string(format!("/proc/{txm_pid}/task/{txm_pid}/children")) {
-        pids.extend(kids.split_whitespace().filter_map(|s| s.parse::<i32>().ok()));
+    let mut pids = vec![Pid(txm_pid as u32)];
+    if let Ok(kids) = ProcessInspector::direct_children(Pid(txm_pid as u32)) {
+        pids.extend(kids);
     }
     for p in pids {
-        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{p}/stat"))
-            && let Some((_, rest)) = stat.rsplit_once(") ")
-            && let Some(ticks) = rest.split_whitespace().nth(19).and_then(|s| s.parse::<u64>().ok())
-        {
-            std::fs::write(sess_dir.join(format!("{p}.json")), json!({ "pid": p, "procStart": ticks, "sessionId": tx_sid }).to_string()).unwrap();
+        if let Ok(tok) = ProcessInspector::token(p) {
+            std::fs::write(sess_dir.join(format!("{}.json", p.as_raw())), json!({ "pid": p.as_raw(), "procStart": tok.start_id, "sessionId": tx_sid }).to_string()).unwrap();
         }
     }
     let txm_cwd = service_dir.join("minders").display().to_string();
@@ -6268,7 +6263,7 @@ fn round2_18_19_quiet_stop_survivor_report_and_legacy_rules_migration() {
     let old_pid = rig.service_pid().expect("service pid");
     let service_dir = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path()).find(|d| d.join("registry.json").exists()).expect("service dir");
     assert!(rig.helper().args(["agent", "retire"]).output().unwrap().status.success());
-    rig.wait("retired service exit", || !Path::new(&format!("/proc/{old_pid}")).exists());
+    rig.wait("retired service exit", || !pid_alive(old_pid));
     let reg_path = service_dir.join("registry.json");
     let mut reg: Value = serde_json::from_str(&std::fs::read_to_string(&reg_path).unwrap()).unwrap();
     for e in reg["entries"].as_array_mut().unwrap() {
@@ -6835,7 +6830,7 @@ fn round3_9_10_legacy_revocation_and_rpc_close_failures() {
     let old_pid = rig.service_pid().expect("service pid");
     let service_dir = std::fs::read_dir(rig.dir.join("agents")).unwrap().flatten().map(|d| d.path()).find(|d| d.join("registry.json").exists()).expect("service dir");
     assert!(rig.helper().args(["agent", "retire"]).output().unwrap().status.success());
-    rig.wait("retired service exit", || !Path::new(&format!("/proc/{old_pid}")).exists());
+    rig.wait("retired service exit", || !pid_alive(old_pid));
     let reg_path = service_dir.join("registry.json");
     let mut reg: Value = serde_json::from_str(&std::fs::read_to_string(&reg_path).unwrap()).unwrap();
     for e in reg["entries"].as_array_mut().unwrap() {
@@ -7877,13 +7872,10 @@ fn the_cost_of_a_question_watch_over_many_children() {
         rig.wait_state(name, "done");
     }
     let pid = rig.service_pid().expect("the service");
-    let cpu = || -> u64 {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-        let fields: Vec<&str> = stat.rsplit(')').next().unwrap().split_whitespace().collect();
-        fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()
+    let cpu = || -> Duration {
+        let s = ProcessInspector::summary(Pid(pid as u32)).unwrap();
+        s.cpu_user + s.cpu_system
     };
-    // SAFETY: sysconf reads a constant of the system's.
-    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
     const WAKES: usize = 40;
     // (One child set to work and back: a wake each way.)
     let wakes = |round: &str| -> f64 {
@@ -7894,7 +7886,7 @@ fn the_cost_of_a_question_watch_over_many_children() {
             rig.show(&names[0], &idle(&format!("Done again, {round} {i}.")));
             std::thread::sleep(Duration::from_millis(400));
         }
-        (cpu() - before) as f64 / ticks * 1000.0 / WAKES as f64
+        cpu().saturating_sub(before).as_secs_f64() * 1000.0 / WAKES as f64
     };
     // (The same changes with no watch: what the service does for them anyway.)
     let alone = wakes("alone");
@@ -7905,14 +7897,14 @@ fn the_cost_of_a_question_watch_over_many_children() {
     // (Its rest, then its wakes.)
     let rest_before = cpu();
     std::thread::sleep(Duration::from_secs(4));
-    let at_rest = cpu() - rest_before;
+    let at_rest = cpu().saturating_sub(rest_before);
     let watched = wakes("watched");
     assert!(watch.try_wait().unwrap().is_none(), "the watch still waits: nothing asked");
     let _ = watch.kill();
     let _ = watch.wait();
     println!(
         "a question watch over {resting} children at rest: the service's processor time {:.0} ms in 4 s at rest; a wake {watched:.2} ms watched, {alone:.2} ms with no watch: the watch's own {:.2} ms a wake",
-        at_rest as f64 / ticks * 1000.0,
+        at_rest.as_secs_f64() * 1000.0,
         watched - alone
     );
 }
@@ -8267,7 +8259,7 @@ fn a_named_successor_is_the_file_checked() {
     }
     match now {
         Some(pid) if pid != first => {
-            let exe = std::fs::metadata(format!("/proc/{pid}/exe")).map(|m| (m.dev(), m.ino())).ok();
+            let exe = ProcessInspector::executable_identity(Pid(pid as u32)).map(|id| (id.device, id.inode)).ok();
             if exe != Some(checked) {
                 wrong.push(format!("the service that took over isn't the file checked: {exe:?} vs {checked:?}"));
             }

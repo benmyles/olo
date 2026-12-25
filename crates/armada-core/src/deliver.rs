@@ -913,13 +913,13 @@ impl ArmadaEngine {
 
     /// The account's own person, as the sender of what the daemon puts in a queue for them.
     pub(super) fn own_person(&self) -> MessageEnvelope {
-        use std::os::unix::fs::MetadataExt as _;
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
         MessageEnvelope::Human {
             user: olo_armada_proto::UserIdentity {
                 handle: self.user_name.clone(),
                 email: String::new(),
                 display_name: self.user_name.clone(),
-                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0) },
+                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: ProcessInspector::effective_uid().as_raw() },
             },
             place: None,
         }

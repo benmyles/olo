@@ -37,9 +37,13 @@ pub(crate) struct Elevation {
 
 impl Elevation {
     pub(crate) fn load(db: &crate::db::Db, account: &str) -> Self {
-        let cgroup = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
         let system = format!("/system.slice/{SERVICE_NAME}");
-        let supported = account == DEFAULT_HOST_USER && cgroup.lines().any(|line| line.split(':').nth(2) == Some(&system));
+        let in_system = ProcessInspector::service_group(ProcessInspector::current_pid())
+            .ok()
+            .flatten()
+            .is_some_and(|group| group == system);
+        let supported = account == DEFAULT_HOST_USER && in_system;
         let record = db.get_meta(META).ok().flatten().and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default();
         Self { supported, record: Mutex::new(record), wake: Condvar::new() }
     }
@@ -264,12 +268,11 @@ fn parse_status(said: &str) -> Option<Option<(u64, u64, i64)>> {
 }
 
 fn init_start(pid: u32) -> Option<u64> {
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    if !status.lines().any(|line| line.strip_prefix("NoNewPrivs:").is_some_and(|s| s.trim() == "0")) {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    if ProcessInspector::no_new_privs(Pid(pid)).ok() != Some(Some(false)) {
         return None;
     }
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_ascii_whitespace().nth(19)?.parse().ok()
+    ProcessInspector::token(Pid(pid)).ok().map(|t| t.start_id)
 }
 
 fn exchange(message: &str) -> std::io::Result<String> {

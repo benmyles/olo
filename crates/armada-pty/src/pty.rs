@@ -467,9 +467,10 @@ impl SpawnedPty {
         // SAFETY: getpid has no preconditions.
         let parent = unsafe { libc::getpid() };
 
-        let ws = libc::winsize { ws_row: cfg.rows, ws_col: cfg.cols, ws_xpixel: cfg.cols.saturating_mul(8), ws_ypixel: cfg.rows.saturating_mul(16) };
+        let ws = olo_pty::PtySize { rows: cfg.rows, cols: cfg.cols, pixel_width: cfg.cols.saturating_mul(8), pixel_height: cfg.rows.saturating_mul(16) };
         // (Both ends close-on-exec from the moment they exist: `olo_pty::open` says why.)
-        let (master, opened) = olo_pty::open(&ws).map_err(PtyError::Io)?;
+        let (master_file, opened_file) = olo_pty::open(ws).map_err(PtyError::Io)?;
+        let (master, opened) = (OwnedFd::from(master_file), OwnedFd::from(opened_file));
         // (Its other end above the first numbers too: in a daemon with those closed it can be
         // opened as 2, where putting it on 2 makes no copy, and it closed as the program
         // started.)

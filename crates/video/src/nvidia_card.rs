@@ -7,6 +7,7 @@
 //! answering"), and the menus that offer the card's encoder and decoder
 //! shouldn't offer what can't work.
 
+#[cfg(test)]
 use std::path::Path;
 
 /// Err with why where no NVIDIA card here can be used now: none with
@@ -16,9 +17,11 @@ pub(crate) fn usable() -> Result<(), String> {
     if std::env::var_os("OLO_HEADLESS_RENDERER").is_some_and(|v| v == "software") {
         return Err("This session uses software video codecs".into());
     }
-    usable_in(Path::new("/sys"))
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    GpuSelector::nvidia_compute_usable()
 }
 
+#[cfg(test)]
 fn usable_in(sys: &Path) -> Result<(), String> {
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().to_owned();
     for module in ["nvidia_drm", "nvidia_modeset", "nvidia_uvm", "nvidia_peermem", "nvidia"] {

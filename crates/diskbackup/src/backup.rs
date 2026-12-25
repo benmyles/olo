@@ -14,7 +14,7 @@
 //! it is now isn't read again, besides those the last finished one holds.
 //! Once one finishes, the unfinished ones go.
 
-use olo_files::mounts::{MOUNTINFO, Mounts};
+use olo_files::mounts::Mounts;
 use std::{
     collections::HashSet,
     os::unix::fs::MetadataExt,
@@ -76,21 +76,24 @@ pub const STOPPING: u8 = 4;
 /// can be far apart, so each takes its own snapshot before probing a path.
 pub struct Sources {
     paths: Vec<(PathBuf, bool)>,
-    table: PathBuf,
+    table: Option<PathBuf>,
 }
 
 impl Sources {
     pub fn new(settings: &[String], expand: impl Fn(&str) -> PathBuf) -> Self {
-        Self { paths: settings.iter().map(|s| (expand(s), s == "~")).collect(), table: MOUNTINFO.into() }
+        Self { paths: settings.iter().map(|s| (expand(s), s == "~")).collect(), table: None }
     }
 
     pub fn with_table(mut self, table: PathBuf) -> Self {
-        self.table = table;
+        self.table = Some(table);
         self
     }
 
     fn plan(&self, action: &str) -> Result<Plan> {
-        let mounts = Mounts::read(&self.table).map_err(|e| std::io::Error::new(e.kind(), format!("Could not read the mount table at {} while {action} ({e})", self.table.display())))?;
+        let mounts = match self.table.as_deref() {
+            Some(table) => Mounts::read(table).map_err(|e| std::io::Error::new(e.kind(), format!("Could not read the mount table at {} while {action} ({e})", table.display())))?,
+            None => Mounts::current().map_err(|e| std::io::Error::new(e.kind(), format!("Could not read the mount table while {action} ({e})")))?,
+        };
         let mut plan = Plan::default();
         for (path, default_home) in &self.paths {
             let chosen = (!*default_home).then_some(path.as_path());

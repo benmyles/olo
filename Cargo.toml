@@ -11,8 +11,8 @@ test-threads = 4
 
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "smithay/*"]
-exclude = ["vendor", "tools/armada-elevation"]
+members = ["pal/*", "crates/*", "apps/*", "smithay/*"]
+exclude = ["vendor", "tools/armada-elevation", "platform/linux"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,9 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
+olo-pal-core = { path = "pal/core" }
+olo-pal-sys = { path = "pal/sys" }
+olo-pal-ui = { path = "pal/ui" }
 olo-protocol = { path = "crates/protocol" }
 olo-kit-base = { path = "crates/kit-base" }
 olo-agent-screen = { path = "crates/agent-screen" }
@@ -46,7 +49,6 @@ olo-fastmail = { path = "crates/fastmail" }
 olo-calendar = { path = "crates/calendar" }
 olo-todo = { path = "crates/todo" }
 olo-crash = { path = "crates/crash" }
-olo-kmod = { path = "crates/kmod" }
 olo-video = { path = "crates/video" }
 olo-vaapi = { path = "crates/vaapi" }
 olo-syntax = { path = "crates/syntax" }

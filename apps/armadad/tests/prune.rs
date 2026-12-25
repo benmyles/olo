@@ -118,8 +118,7 @@ fn oa_at_terminal(dir: &Path, sock: &Path, args: &[&str]) -> (i32, String) {
     // (No size, as a terminal is opened. Both ends close-on-exec from the moment they
     // exist: an `oa` another test starts meanwhile, given this one's, would hold the read
     // below open as long as it ran, up to its own 10 s.)
-    let (master, slave) = olo_pty::open(&libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 }).unwrap();
-    let master = std::fs::File::from(master);
+    let (master, slave) = olo_pty::open(olo_pty::PtySize { rows: 0, cols: 0, pixel_width: 0, pixel_height: 0 }).unwrap();
     let mut child = command(dir, sock, args)
         .stdin(Stdio::from(slave.try_clone().unwrap()))
         .stdout(Stdio::from(slave.try_clone().unwrap()))

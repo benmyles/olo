@@ -10,6 +10,7 @@ license.workspace = true
 ureq = ["dep:ureq"]
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 libc = "0.2"
 tracing.workspace = true

@@ -36,6 +36,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
 use olo_system::{
     background::{self, Keeper, Moved, Seen},
     session_groups::{self, Groups},
@@ -127,7 +128,8 @@ impl Group {
         // looks: beside its other run-time files.
         let scope = own.trim_end_matches("/olo/desk").rsplit('/').next().unwrap_or("session").to_owned();
         let lock = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/var/tmp".into())).join(format!("olo-background-{scope}.lock"));
-        Group::with(groups, own, lock, Some(PathBuf::from("/proc/self/exe")))
+        let guard = ProcessInspector::current_executable().ok().map(|exe| exe.path);
+        Group::with(groups, own, lock, guard)
     }
 
     /// With the groups, the group a process to be moved must be in

@@ -132,7 +132,12 @@ pub fn failed(device: &Path) -> bool {
 /// module of NVIDIA's on its way out (`unloading`). What every question
 /// of NVIDIA's library is asked behind.
 pub fn askable(device: &Path) -> bool {
-    read(device.join("power/runtime_status")).trim() == "active" && !unloading(Path::new("/sys"))
+    read(device.join("power/runtime_status")).trim() == "active" && !is_unloading()
+}
+
+/// Whether a kernel module of NVIDIA's is being unloaded on this host.
+pub fn is_unloading() -> bool {
+    unloading(Path::new("/sys"))
 }
 
 /// Whether a kernel module of NVIDIA's is being unloaded, under `sys`
@@ -198,7 +203,7 @@ pub fn nvidia_now(device: &Path, bus: &str) -> Option<NvidiaNow> {
     // answering, nor one going to sleep or waking, nor one whose state
     // can't be read, nor any while its driver is being unloaded:
     // `askable`.)
-    if status.trim() != "active" || unloading(Path::new("/sys")) {
+    if status.trim() != "active" || is_unloading() {
         return None;
     }
     // Just woken: something has begun to use it, and what it does shows

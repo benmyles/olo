@@ -9,10 +9,11 @@ license.workspace = true
 collation = ["dep:icu_collator", "dep:icu_locale_core"]
 
 [dependencies]
+olo-pal-core.workspace = true
+olo-pal-ui.workspace = true
 icu_collator = { version = "~2.2.0", features = ["compiled_data"], optional = true }
 icu_locale_core = { version = "2", optional = true }
 olo-sync.workspace = true
-olo-boot-gpu.workspace = true
 olo-watch.workspace = true
 olo-protocol.workspace = true
 olo-xdg.workspace = true
@@ -31,6 +32,7 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [dev-dependencies]
+olo-boot-gpu.workspace = true
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

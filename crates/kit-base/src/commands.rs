@@ -470,19 +470,22 @@ impl Drop for Listening {
 
 /// The program at the other end of `s`, as "name (pid)".
 fn peer(s: &UnixStream) -> String {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let Some(pid) = peer_pid(s) else { return "unknown".into() };
-    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    let name = u32::try_from(pid).ok().and_then(|p| ProcessInspector::name(Pid(p)).ok()).unwrap_or_default();
     format!("{} ({pid})", name.trim())
 }
 
 fn peer_pid(s: &UnixStream) -> Option<i32> {
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait as _, LocalSocketRef};
     use std::os::fd::AsRawFd;
-    // SAFETY: an all-zero ucred is valid, and getsockopt writes at most
-    // `len` bytes into it.
-    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let got = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
-    (got == 0).then_some(cred.pid)
+    struct RawSocket(i64);
+    impl LocalSocketRef for RawSocket {
+        fn raw_handle(&self) -> i64 {
+            self.0
+        }
+    }
+    LocalSocketCreds::peer_credentials(&RawSocket(s.as_raw_fd() as i64)).ok().and_then(|c| c.pid).map(|p| p.as_i32())
 }
 
 /// Remove the sockets of apps that died without cleaning up, and the
@@ -497,7 +500,10 @@ fn sweep(ours: &std::path::Path) {
         let Some(name) = name.to_str() else { continue };
         let pid = name.strip_prefix("olo-menus-").and_then(|n| n.strip_suffix(".sock")).or_else(|| name.strip_prefix("olo-restore-").and_then(|n| n.strip_suffix(".json")));
         let Some(pid) = pid else { continue };
-        if pid.parse::<u32>().is_ok() && !std::path::Path::new("/proc").join(pid).exists() {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        if let Ok(p) = pid.parse::<u32>()
+            && !ProcessInspector::is_alive(Pid(p))
+        {
             let _ = std::fs::remove_file(e.path());
         }
     }

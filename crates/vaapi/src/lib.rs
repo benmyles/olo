@@ -273,19 +273,17 @@ pub struct Abilities {
     pub h264: Option<(u32, u32)>,
 }
 
-/// The render nodes (`/dev/dri/renderD*`), in order.
+/// The render nodes, in order, resolved via `olo-pal-ui`.
 fn render_nodes() -> Vec<PathBuf> {
-    let mut nodes: Vec<PathBuf> =
-        std::fs::read_dir("/dev/dri").map(|d| d.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("renderD"))).collect()).unwrap_or_default();
-    nodes.sort();
-    nodes
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    GpuSelector::render_nodes().unwrap_or_default()
 }
 
 /// Whether `node`'s GPU is NVIDIA's (its VA-API driver, nouveau's or
 /// the NVIDIA one's shim, encodes nothing: NVENC is for it).
 fn nvidia(node: &Path) -> bool {
-    let Some(name) = node.file_name().and_then(|n| n.to_str()) else { return false };
-    std::fs::read_to_string(format!("/sys/class/drm/{name}/device/vendor")).is_ok_and(|v| v.trim() == "0x10de")
+    use olo_pal_ui::graphics::{GpuSelector, GpuSelectorTrait as _};
+    GpuSelector::is_nvidia_render_node(node)
 }
 
 /// What each GPU's VA-API driver can encode (not NVIDIA's).

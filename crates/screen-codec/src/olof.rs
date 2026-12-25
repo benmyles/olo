@@ -8,7 +8,7 @@
 use std::{
     collections::{HashMap, HashSet},
     io::{Read, Seek, SeekFrom, Write},
-    os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
+    os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -18,23 +18,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{MAX_RECORD_BYTES, canonical_grid_count, checked_local_frame_bytes, decode_zstd_exact_into, encode_zstd_bounded_into, validate_canonical_tile};
 
-#[cfg(target_os = "linux")]
-const O_NONBLOCK_FLAG: i32 = 0x800;
-#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const O_NOFOLLOW_FLAG: i32 = 0x10000;
-#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
-const O_NOFOLLOW_FLAG: i32 = 0x20000;
-#[cfg(target_os = "linux")]
-const O_CLOEXEC_FLAG: i32 = 0x80000;
-
 /// Open `path` read-only without blocking on FIFOs or following symlinks,
 /// verifying via `fstat` that the opened descriptor is a regular file.
 fn open_regular_ro(path: &Path) -> Option<std::fs::File> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.read(true);
-    #[cfg(target_os = "linux")]
-    opts.custom_flags(O_NONBLOCK_FLAG | O_NOFOLLOW_FLAG | O_CLOEXEC_FLAG);
-    let file = opts.open(path).ok()?;
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait as _};
+    let pinned = PinnedPath::open_entry(path).ok()?;
+    if !pinned.is_regular_file().ok()? {
+        return None;
+    }
+    let file = pinned.reopen_read(true).ok()?;
     if !file.metadata().ok()?.file_type().is_file() {
         return None;
     }
@@ -836,24 +828,28 @@ fn latest_recorded_time(dir: &Path) -> Option<u64> {
 }
 
 fn create_segment(dir: &Path, mut start: u64) -> std::io::Result<(std::fs::File, u64)> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(target_os = "linux")]
-    options.custom_flags(O_NOFOLLOW_FLAG | O_NONBLOCK_FLAG | O_CLOEXEC_FLAG);
+    use olo_pal_core::{
+        PalError,
+        fs::{PinnedPath, PinnedPathTrait as _},
+    };
+    let pinned_dir = PinnedPath::open_dir(dir).map_err(|e| std::io::Error::other(e.to_string()))?;
     loop {
         let path = segment_path(dir, start);
-        match options.open(&path) {
+        let Some(name) = path.file_name() else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "segment path has no filename"));
+        };
+        match pinned_dir.create_file_new(name, 0o644) {
             Ok(mut file) => {
                 file.write_all(MAGIC)?;
                 return Ok((file, start));
             }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(PalError::AlreadyExists) => {
                 let mut occupied: Vec<_> = index_segment_entries(&path).map(|frames| Segment { path, frames }).into_iter().collect();
                 project_index(&mut occupied);
                 let last = occupied.last().and_then(|segment| segment.frames.last()).map(|entry| entry.at).unwrap_or(start);
                 start = timestamp_after(start, Some(start.max(last)))?;
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(std::io::Error::other(error.to_string())),
         }
     }
 }
@@ -1083,7 +1079,8 @@ mod tests {
         let result = done.recv_timeout(Duration::from_secs(1));
         let prompt = result.is_ok();
         if !prompt {
-            let _reader = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK_FLAG).open(&fifo).unwrap();
+            use olo_pal_core::ipc::{NamedPipe, NamedPipeTrait as _};
+            let _reader = NamedPipe::open_read_nonblock(&fifo).unwrap();
             done.recv_timeout(Duration::from_secs(3)).expect("the fixture did not release the old FIFO writer").unwrap();
         } else {
             result.unwrap().unwrap();

@@ -131,8 +131,9 @@ impl Conn {
 
     /// The process at the other end, as "name (pid)", for the log.
     pub fn peer(&self) -> String {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let Some(pid) = self.peer_pid() else { return "unknown".into() };
-        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+        let name = u32::try_from(pid).ok().and_then(|p| ProcessInspector::name(Pid(p)).ok()).unwrap_or_default();
         format!("{} ({pid})", name.trim())
     }
 

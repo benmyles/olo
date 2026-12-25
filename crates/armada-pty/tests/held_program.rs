@@ -76,10 +76,11 @@ fn unreadable(name: &str) -> bool {
 
 /// What this process has open, by number and where each leads.
 fn open_descriptors() -> Vec<String> {
-    let mut open: Vec<String> = std::fs::read_dir("/proc/self/fd")
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    let mut open: Vec<String> = ProcessInspector::open_files(ProcessInspector::current_pid())
         .unwrap()
-        .flatten()
-        .filter_map(|fd| Some(format!("{} -> {}", fd.file_name().to_string_lossy(), std::fs::read_link(fd.path()).ok()?.display())))
+        .into_iter()
+        .map(|f| format!("{} -> {}", f.fd, f.target.display()))
         .filter(|line| !line.contains("/proc/"))
         .collect();
     open.sort();
@@ -98,11 +99,13 @@ fn lists_its_descriptors() {
     if !(std::env::var(LISTS).is_ok_and(|started_by| started_by == parent) && std::env::args().skip(1).eq(LISTS_ARGS)) {
         return;
     }
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
     println!("ran as {}", std::env::args().next().unwrap());
     let file = |path: &Path| std::fs::metadata(path).map(|m| (m.dev(), m.ino()));
-    let (own, daemons) = (file(Path::new("/proc/self/exe")).unwrap(), file(Path::new(DAEMONS_OWN)).unwrap());
-    for fd in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
-        match file(&fd.path()) {
+    let own_id = ProcessInspector::current_executable_identity().unwrap();
+    let (own, daemons) = ((own_id.device, own_id.inode), file(Path::new(DAEMONS_OWN)).unwrap());
+    for fd in ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap() {
+        match file(&fd.target) {
             Ok(held) if held == own => println!("{HOLDS_ITS_OWN}"),
             Ok(held) if held == daemons => println!("{HOLDS_THE_DAEMONS}"),
             _ => {}

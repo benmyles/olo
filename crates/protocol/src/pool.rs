@@ -111,8 +111,9 @@ impl PoolMeters {
     /// What the pool says now: None if it isn't running (no file, or one
     /// a process that has gone left).
     pub fn load() -> Option<PoolMeters> {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let m: PoolMeters = serde_json::from_str(&std::fs::read_to_string(Self::path()).ok()?).ok()?;
-        (m.pid != 0 && std::path::Path::new(&format!("/proc/{}", m.pid)).exists()).then_some(m)
+        (m.pid != 0 && ProcessInspector::is_alive(Pid(m.pid))).then_some(m)
     }
 
     /// Written whole, at once (another reading it never sees half).

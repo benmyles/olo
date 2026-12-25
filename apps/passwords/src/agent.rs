@@ -67,7 +67,14 @@ fn client(stream: UnixStream, deliver: &(impl Fn(Incoming) + ?Sized)) {
     let Some(pid) = peer(&stream) else { return };
     let caller = std::sync::Arc::new(stream);
     let mut stream = &*caller;
-    let from = std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|c| c.trim().to_owned()).unwrap_or_else(|_| "a program".into());
+    let from = {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        u32::try_from(pid)
+            .ok()
+            .and_then(|p| ProcessInspector::name(Pid(p)).ok())
+            .map(|c| c.trim().to_owned())
+            .unwrap_or_else(|| "a program".into())
+    };
     loop {
         let mut len = [0u8; 4];
         if stream.read_exact(&mut len).is_err() {

@@ -122,8 +122,9 @@ fn upgrades_without_refusing_anyone() {
     let failed: Vec<String> = askers.into_iter().flat_map(|a| a.join().unwrap()).collect();
     // It became the new version in place: the same process, started again
     // with the socket handed over.
-    let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
-    let handed = env.split(|&b| b == 0).any(|v| v.starts_with(b"OLO_TERMINAL_MCP_LISTENER="));
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let env = ProcessInspector::environment(Pid(pid as u32)).unwrap();
+    let handed = env.iter().any(|(k, _)| k == "OLO_TERMINAL_MCP_LISTENER");
     let alive = service.0.try_wait().unwrap().is_none();
     drop(service);
     assert!(failed.is_empty(), "{} of {} requests failed across the upgrades: {:?}", failed.len(), failed.len() as u64 + answered.load(Ordering::Relaxed), &failed[..failed.len().min(5)]);

@@ -97,8 +97,9 @@ fn connection(fd: i32) -> Option<Tcp> {
 
 /// This process's TCP connections ([`tcp`]; loopback's too if `loopback`).
 pub fn all(loopback: bool) -> Vec<Tcp> {
-    let Ok(dir) = std::fs::read_dir("/proc/self/fd") else { return Vec::new() };
-    dir.flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok()).filter_map(if loopback { connection } else { tcp }).collect()
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(files) = ProcessInspector::open_files(ProcessInspector::current_pid()) else { return Vec::new() };
+    files.into_iter().map(|f| f.fd).filter_map(if loopback { connection } else { tcp }).collect()
 }
 
 /// It ends now: whoever is reading or writing it is told so at once.
@@ -150,8 +151,15 @@ mod tests {
     fn a_cut_connection_wakes_its_reader() {
         // (A non-loopback address of this machine's, if it has one: a
         // connection to itself on it.)
-        let nl = crate::netlink::Netlink::open(0).unwrap();
-        let Some(ip) = crate::netlink::tests::whole(|| nl.addresses()).into_iter().map(|(_, a)| a).find(|a| a.is_ipv4() && !a.is_loopback()) else { return };
+        use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+        let Some(ip) = NetTopologyProvider::list_interfaces()
+            .unwrap()
+            .into_iter()
+            .flat_map(|i| i.addresses)
+            .find(|a| a.is_ipv4() && !a.is_loopback())
+        else {
+            return;
+        };
         let l = TcpListener::bind((ip, 0)).unwrap();
         let mut c = TcpStream::connect(l.local_addr().unwrap()).unwrap();
         let (_s, _) = l.accept().unwrap();

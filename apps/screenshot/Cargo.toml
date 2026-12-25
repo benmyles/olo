@@ -14,6 +14,7 @@ olo-video = { workspace = true, features = ["sound"] }
 olo-preview.workspace = true
 olo-camera.workspace = true
 olo-system.workspace = true
+olo-pal-core.workspace = true
 libc = "0.2"
 olo-crash.workspace = true
 olo-sync.workspace = true

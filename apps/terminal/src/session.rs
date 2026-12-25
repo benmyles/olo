@@ -602,11 +602,13 @@ impl Session {
 
     /// The foreground program's name, when it isn't the shell.
     pub fn foreground(&self) -> Option<String> {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let pgrp = self.shared.foreground()?;
         if Some(pgrp) == self.shared.shell() {
             return None;
         }
-        std::fs::read_to_string(format!("/proc/{pgrp}/comm")).ok().map(|s| s.trim().to_owned())
+        let pid = u32::try_from(pgrp).ok().filter(|&p| p > 0)?;
+        ProcessInspector::name(Pid(pid)).ok().map(|s| s.trim().to_owned())
     }
 
     /// Whether closing the window would kill something the user is running.
@@ -737,10 +739,12 @@ fn is_live_proc_cwd(path: &std::path::Path) -> bool {
 }
 
 fn proc_cwd(pid: libc::pid_t) -> Option<PathBuf> {
-    // Pure procfs lookup (never `stat(2)` on user mounts, which can stall the
+    // Pure process lookup (never `stat(2)` on user mounts, which can stall the
     // UI thread on hung NFS/FUSE/SSHFS mounts). `olo-termd` validates `is_dir`
     // off the UI thread when spawning a shell.
-    let path = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = u32::try_from(pid).ok().filter(|&p| p > 0)?;
+    let path = ProcessInspector::working_dir(Pid(pid)).ok()?;
     is_live_proc_cwd(&path).then_some(path)
 }
 

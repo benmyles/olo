@@ -87,17 +87,15 @@ impl QuicHelper {
     }
 }
 
-/// Direct children of `parent_pid` whose `/proc/<pid>/cmdline` contains all
-/// `needles` (each matched as a NUL-separated argv element). Never scans the
-/// system or uses `pgrep -f`.
+/// Direct children of `parent_pid` whose command line contains all `needles`
+/// (each matched as an argv element). Never scans the system or uses `pgrep -f`.
 fn direct_child_with_args(parent_pid: i32, needles: &[&str]) -> Option<i32> {
-    let raw = fs::read_to_string(format!("/proc/{parent_pid}/task/{parent_pid}/children")).ok()?;
-    for tok in raw.split_whitespace() {
-        let Ok(pid) = tok.parse::<i32>() else { continue };
-        let Ok(cmdline) = fs::read(format!("/proc/{pid}/cmdline")) else { continue };
-        let argv: Vec<&[u8]> = cmdline.split(|&b| b == 0).filter(|s| !s.is_empty()).collect();
-        if needles.iter().all(|n| argv.contains(&n.as_bytes())) {
-            return Some(pid);
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let parent = u32::try_from(parent_pid).ok()?;
+    for pid in ProcessInspector::direct_children(Pid(parent)).ok()? {
+        let Ok(argv) = ProcessInspector::command_line(pid) else { continue };
+        if needles.iter().all(|n| argv.iter().any(|a| a == *n)) {
+            return Some(pid.as_i32());
         }
     }
     None

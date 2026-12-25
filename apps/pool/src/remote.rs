@@ -460,7 +460,8 @@ async fn hand_over<R: Reach>(giver: Giver<'_, R>, from_name: &str, ids: Vec<Stri
 /// This computer's name, as a host's pool notes where an account came
 /// from.
 fn this_computer() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_owned()).ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "desktop".into())
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    SystemTelemetry::host_identity().ok().map(|h| h.hostname).filter(|h| !h.is_empty()).unwrap_or_else(|| "desktop".into())
 }
 
 /// A host's pool moved to another host (Rex's move of a host): the

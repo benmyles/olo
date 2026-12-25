@@ -286,8 +286,18 @@ pub fn user_unit_of(pid: i32) -> Option<String> {
 /// `user_unit_of`, or an error where that can't be told now, which isn't
 /// the same as being outside.
 pub fn read_user_unit(pid: i32) -> std::io::Result<Option<String>> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))?;
-    Ok(text.lines().find_map(|l| l.strip_prefix("0::")).and_then(user_unit_in))
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    };
+    let pid = u32::try_from(pid).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let group = ProcessInspector::service_group(Pid(pid)).map_err(|e| match e {
+        PalError::NotFound => std::io::Error::from(std::io::ErrorKind::NotFound),
+        PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        PalError::InvalidInput(m) => std::io::Error::new(std::io::ErrorKind::InvalidInput, m),
+        other => std::io::Error::other(other.to_string()),
+    })?;
+    Ok(group.as_deref().and_then(user_unit_in))
 }
 
 /// `user_unit_of`, from a cgroup's path.
@@ -389,8 +399,11 @@ mod user_unit_tests {
         assert_eq!(user_cpu_weight(&unit).unwrap(), None);
         set_user_cpu_weight(&unit, Some(0)).unwrap();
         assert_eq!(user_cpu_weight(&unit).unwrap(), Some(0));
-        let cgroup = std::fs::read_to_string(format!("/proc/{}/cgroup", child.id())).unwrap();
-        let dir = format!("/sys/fs/cgroup{}", cgroup.trim().strip_prefix("0::").unwrap());
+        let cgroup = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::service_group(Pid(child.id())).unwrap().unwrap()
+        };
+        let dir = format!("/sys/fs/cgroup{}", cgroup.trim());
         assert_eq!(std::fs::read_to_string(format!("{dir}/cpu.idle")).unwrap().trim(), "1");
         set_user_cpu_weight(&unit, None).unwrap();
         assert_eq!(user_cpu_weight(&unit).unwrap(), None);

@@ -99,8 +99,8 @@ pub const PREDECESSOR_ENV: &str = "OLO_POOL_PREDECESSOR";
 
 /// When process `pid` started (clock ticks after boot), to know it again.
 pub(crate) fn started(pid: i32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    ProcessInspector::token(Pid(u32::try_from(pid).ok()?)).ok().map(|t| t.start_id)
 }
 
 /// The predecessor named in the environment (taken out of it, so the
@@ -416,13 +416,14 @@ impl Drain {
 /// `keeper`), rather than running beside it with no gateway.
 #[cfg(feature = "desktop")]
 pub fn serving(port: u16) -> Vec<i32> {
-    use std::os::unix::fs::MetadataExt as _;
-    let me = std::process::id() as i32;
-    // SAFETY: getuid has no preconditions.
-    let uid = unsafe { libc::getuid() };
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let me = ProcessInspector::current_pid().as_i32();
+    let uid = ProcessInspector::current_uid();
     let root = std::path::Path::new("/");
     olo_system::listening::holders(root, port, |pid| {
-        pid != me && std::fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == uid) && olo_system::listening::program(root, pid).as_deref() == Some("olo-pool")
+        pid != me
+            && u32::try_from(pid).ok().and_then(|p| ProcessInspector::summary(Pid(p)).ok()).is_some_and(|s| s.uid == uid)
+            && olo_system::listening::program(root, pid).as_deref() == Some("olo-pool")
     })
 }
 
@@ -625,6 +626,7 @@ mod tests {
         let pipe = d.finishing().unwrap();
         let has = |fds: &[RawFd]| {
             let mut c = std::process::Command::new("/bin/sh");
+            // PAL-TODO: shell probe inside child process verifies inherited fds via /proc/self/fd.
             c.arg("-c").arg(fds.iter().map(|f| format!("test -e /proc/self/fd/{f}")).collect::<Vec<_>>().join(" && "));
             c
         };

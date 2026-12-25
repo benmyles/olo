@@ -1,0 +1,10 @@
+[package]
+name = "olo-pal-core-api"
+description = "Platform-independent traits and structured types for Olo's core OS abstraction layer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

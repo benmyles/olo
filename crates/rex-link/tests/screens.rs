@@ -112,22 +112,28 @@ fn past_exec(child: &mut std::process::Child, name: &str) {
             }
         }
     }
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    use std::os::unix::ffi::OsStrExt as _;
     let mut unready = Unready(child, true);
-    let (wanted, pid) = (format!("OLO_SCREEN={name}"), unready.0.id());
-    let said = |file: &str| match std::fs::read(format!("/proc/{pid}/{file}")) {
-        Ok(said) => said,
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Vec::new(),
-        Err(e) => panic!("/proc/{pid}/{file}: {e}"),
-    };
+    let pid = unready.0.id();
     let hang_guard = Instant::now() + Duration::from_secs(60);
     loop {
         if let Some(ended) = unready.0.try_wait().expect("the stand-in's state") {
             panic!("the stand-in for screen {name} ended ({ended})");
         }
-        let (cmdline, environ) = (said("cmdline"), said("environ"));
-        let program = cmdline.split(|b| *b == 0).next().unwrap_or_default();
-        let a_session = cmdline.ends_with(&[0]) && program.rsplit(|b| *b == b'/').next() == Some(b"olo-session".as_slice());
-        if a_session && environ.ends_with(&[0]) && environ.split(|b| *b == 0).any(|v| v == wanted.as_bytes()) {
+        let cmdline = match ProcessInspector::command_line(Pid(pid)) {
+            Ok(args) => args,
+            Err(e) if e.is_not_found() => Vec::new(),
+            Err(e) => panic!("command_line({pid}): {e}"),
+        };
+        let environ = match ProcessInspector::environment(Pid(pid)) {
+            Ok(vars) => vars,
+            Err(e) if e.is_not_found() => Vec::new(),
+            Err(e) => panic!("environment({pid}): {e}"),
+        };
+        let program = cmdline.first().map(|a| a.as_bytes()).unwrap_or_default();
+        let a_session = program.rsplit(|b| *b == b'/').next() == Some(b"olo-session".as_slice());
+        if a_session && environ.iter().any(|(k, v)| k == "OLO_SCREEN" && v == name) {
             unready.1 = false;
             return;
         }
@@ -187,10 +193,11 @@ impl Host {
 
     /// The process a made-up screen `name` is, if it still runs.
     fn session(&self, name: &str) -> Option<i32> {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
         let pid: i32 = std::fs::read_to_string(self.dir.join(format!("session-{name}"))).ok()?.trim().parse().ok()?;
         // (Not one that has ended and waits to be reaped by nobody.)
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        (!stat.rsplit_once(')')?.1.trim_start().starts_with('Z')).then_some(pid)
+        let summary = ProcessInspector::summary(Pid(u32::try_from(pid).ok()?)).ok()?;
+        (summary.state != ProcessState::Zombie).then_some(pid)
     }
 
     /// A Rex tab's program, as far as the helper can tell: something
@@ -956,10 +963,10 @@ fn a_screen_ends_with_the_tab_that_started_it() {
 
     // (A keeper is the helper again: `screen keep-until NAME …`.)
     let keeper_of = |name: &str| {
-        std::fs::read_dir("/proc").into_iter().flatten().flatten().any(|p| {
-            let line = std::fs::read(p.path().join("cmdline")).unwrap_or_default();
-            let words: Vec<&[u8]> = line.split(|b| *b == 0).collect();
-            words.windows(2).any(|w| w[0] == b"keep-until" && w[1] == name.as_bytes())
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::list_pids().unwrap_or_default().into_iter().any(|p| {
+            let words = ProcessInspector::command_line(p).unwrap_or_default();
+            words.windows(2).any(|w| w[0] == "keep-until" && w[1] == name)
         })
     };
     let mut tab = host.tab_that_starts("work", "", Some(&block));
@@ -2941,18 +2948,19 @@ write_fixture_owner() {
                 None => panic!("slow export ended prematurely"),
             }
         }
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
         let child_pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
-        assert!(PathBuf::from(format!("/proc/{child_pid}")).exists(), "slow export process should be running");
+        assert!(ProcessInspector::is_alive(Pid(child_pid as u32)), "slow export process should be running");
 
         // Close stdin -> helper kills export child and removes temp files immediately!
         drop(slow_stdin);
         let t_cancel = Instant::now();
         assert!(wait_child_timeout(&mut slow_child, Duration::from_secs(2)).success());
         assert!(t_cancel.elapsed() < Duration::from_secs(2), "cancel took {:?}", t_cancel.elapsed());
-        while PathBuf::from(format!("/proc/{child_pid}")).exists() && Instant::now() < until {
+        while ProcessInspector::is_alive(Pid(child_pid as u32)) && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(!PathBuf::from(format!("/proc/{child_pid}")).exists(), "cancelled export child PID {child_pid} still running");
+        assert!(!ProcessInspector::is_alive(Pid(child_pid as u32)), "cancelled export child PID {child_pid} still running");
         let leftovers: Vec<_> = std::fs::read_dir(&export_disk).unwrap().flatten().collect();
         assert!(leftovers.is_empty(), "cancelled export leaked temp dirs: {leftovers:?}");
 
@@ -3904,8 +3912,11 @@ write_fixture_owner() {
         let gc_pid: i32 = std::fs::read_to_string(&gc_pid_file).unwrap().trim().parse().unwrap();
         let gc_pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, gc_pid, 0 as libc::c_uint) as i32 };
         assert!(gc_pidfd >= 0, "grandchild PID {gc_pid} should be alive and pinnable before cancel");
-        let gc_cmd = std::fs::read(format!("/proc/{gc_pid}/cmdline")).unwrap_or_default();
-        assert!(gc_cmd.windows(5).any(|w| w == b"sleep"), "pinned grandchild pidfd should refer to our sleep grandchild: {gc_cmd:?}");
+        let gc_cmd = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            ProcessInspector::command_line(Pid(gc_pid as u32)).unwrap_or_default()
+        };
+        assert!(gc_cmd.iter().any(|w| w.to_string_lossy().contains("sleep")), "pinned grandchild pidfd should refer to our sleep grandchild: {gc_cmd:?}");
 
         drop(in_gc);
         assert!(wait_child_timeout(&mut c_gc, Duration::from_secs(3)).success());
@@ -6797,9 +6808,8 @@ exit 0
         // Wait until `/proc/<parent>/stat` shows stopped ('T').
         let t_stop = Instant::now() + Duration::from_secs(2);
         while Instant::now() < t_stop {
-            if let Ok(st) = std::fs::read_to_string(format!("/proc/{}/stat", parent.id()))
-                && st.rsplit_once(')').and_then(|(_, r)| r.trim_start().as_bytes().first().copied()) == Some(b'T')
-            {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+            if ProcessInspector::summary(Pid(parent.id())).is_ok_and(|s| s.state == ProcessState::Stopped) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));

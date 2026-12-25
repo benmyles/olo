@@ -460,9 +460,7 @@ mod tests {
         }
         crate::in_environment(
             &["owned without its bit", "on PATH"],
-            // (Through the working folder, so a TMPDIR with `:` in it, or
-            // not UTF-8, changes no path.)
-            |_, _| vec![("PATH", "/proc/self/cwd/first:/proc/self/cwd/second".into())],
+            |_, root| vec![("PATH", std::env::join_paths([root.join("first"), root.join("second")]).unwrap())],
             |case, root| {
                 let program = |dir: &str, mode: u32| {
                     let path = root.join(dir).join("olo-fixture-program");
@@ -478,8 +476,8 @@ mod tests {
                     assert_eq!(missing_program(&entry("olo-fixture-program")), None, "{case}");
                 } else {
                     program("first", 0o655);
-                    let path = "/proc/self/cwd/first/olo-fixture-program";
-                    assert_eq!(missing_program(&entry(path)), Some(path.to_owned()), "{case}");
+                    let path = root.join("first/olo-fixture-program").to_string_lossy().into_owned();
+                    assert_eq!(missing_program(&entry(&path)), Some(path), "{case}");
                 }
             },
         );

@@ -494,8 +494,31 @@ fn session_stream() -> std::io::Result<std::os::unix::net::UnixStream> {
     match unix.path() {
         UnixSocket::File(path) => std::os::unix::net::UnixStream::connect(path),
         UnixSocket::Abstract(name) => {
-            use std::os::linux::net::SocketAddrExt as _;
-            std::os::unix::net::UnixStream::connect_addr(&std::os::unix::net::SocketAddr::from_abstract_name(name.as_encoded_bytes())?)
+            use std::os::fd::FromRawFd as _;
+            let bytes = name.as_encoded_bytes();
+            let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+            let max_name = std::mem::size_of_val(&addr.sun_path).saturating_sub(1);
+            if bytes.len() > max_name {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "abstract socket name too long"));
+            }
+            addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+            // SAFETY: bytes.len() <= max_name = sun_path.len() - 1; leading byte stays 0 (abstract namespace).
+            unsafe {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr().cast::<libc::c_char>(), addr.sun_path.as_mut_ptr().add(1), bytes.len());
+            }
+            let addr_len = (std::mem::offset_of!(libc::sockaddr_un, sun_path) + 1 + bytes.len()) as libc::socklen_t;
+            // SAFETY: creating and connecting a local Unix stream socket.
+            let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+            if fd < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // SAFETY: fd is freshly created and owned by stream from here on.
+            let stream = unsafe { std::os::unix::net::UnixStream::from_raw_fd(fd) };
+            // SAFETY: addr is initialized for addr_len bytes.
+            if unsafe { libc::connect(fd, (&raw const addr).cast::<libc::sockaddr>(), addr_len) } != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(stream)
         }
         _ => Err(unsupported()),
     }

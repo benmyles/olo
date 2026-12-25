@@ -57,7 +57,8 @@ fn pid_in(file: &Path) -> i32 {
 
 /// Whether process `pid` still runs (not ended, nor waiting to be waited for).
 fn runs(pid: i32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| stat.rsplit_once(')').is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z')))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+    u32::try_from(pid).ok().is_some_and(|raw| ProcessInspector::summary(Pid(raw)).is_ok_and(|s| s.state != ProcessState::Zombie))
 }
 
 /// Whether `pid` has stopped running by `within`.
@@ -120,7 +121,10 @@ fn stopping_a_run_ends_what_a_process_whose_first_thread_ended_started() {
     std::fs::write(dir.join("program.py"), program).unwrap();
     let run = PtyManager::new().spawn("t1".into(), "first".into(), &config(&format!("setsid /usr/bin/python3 {} </dev/null >/dev/null 2>&1 & sleep 60", dir.join("program.py").display()), None), None).expect("the run starts");
     let (python, pid) = (pid_in(&me), pid_in(&left));
-    let first_ended = |pid: i32| std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| stat.rsplit_once(')').is_some_and(|(_, rest)| rest.trim_start().starts_with('Z')));
+    let first_ended = |pid: i32| {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        u32::try_from(pid).ok().is_some_and(|raw| ProcessInspector::summary(Pid(raw)).is_ok_and(|s| s.state == ProcessState::Zombie))
+    };
     let by = Instant::now() + Duration::from_secs(5);
     while !first_ended(python) && Instant::now() < by {
         std::thread::sleep(Duration::from_millis(20));

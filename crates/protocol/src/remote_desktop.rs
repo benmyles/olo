@@ -490,8 +490,9 @@ impl State {
     }
 
     pub fn load_from(path: &Path) -> State {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let state: State = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        if state.pid != 0 && Path::new("/proc").join(state.pid.to_string()).exists() { state } else { State::default() }
+        if state.pid != 0 && ProcessInspector::is_alive(Pid(state.pid)) { state } else { State::default() }
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {

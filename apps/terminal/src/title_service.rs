@@ -405,23 +405,17 @@ fn answer_connection(mut stream: TcpStream) -> std::io::Result<()> {
     write_response(&mut stream, &response)
 }
 
-/// The kernel's table's way of writing an IPv4 address and port.
-fn table_addr(a: SocketAddr) -> Option<String> {
-    let SocketAddr::V4(a) = a else { return None };
-    Some(format!("{:08X}:{:04X}", u32::from_le_bytes(a.ip().octets()), a.port()))
-}
-
 /// The user at the other end of `stream` (a loopback connection to us)
-/// and its socket: the one in the kernel's table whose own end is our
-/// peer's and whose other end is ours (its inode, to find who holds it).
+/// and its socket identifier, resolved via `olo-pal-core` telemetry.
 fn peer(stream: &TcpStream) -> Option<(u32, u64)> {
-    let (theirs, ours) = (table_addr(stream.peer_addr().ok()?)?, table_addr(stream.local_addr().ok()?)?);
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
-    let (uid, inode) = table.lines().skip(1).find_map(|line| {
-        let f: Vec<&str> = line.split_whitespace().collect();
-        (f.len() > 9 && f[1] == theirs && f[2] == ours).then(|| Some((f[7].parse::<u32>().ok()?, f[9].parse::<u64>().ok()?))).flatten()
-    })?;
-    Some((uid, inode))
+    use olo_pal_core::telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait as _};
+    let (theirs, ours) = (stream.peer_addr().ok()?, stream.local_addr().ok()?);
+    let sockets = SystemTelemetry::open_sockets().ok()?;
+    sockets.into_iter().find_map(|s| {
+        (s.proto == SocketProto::Tcp4 && s.local == theirs && s.remote == ours)
+            .then(|| Some((s.owner_uid?.as_raw(), s.socket_id)))
+            .flatten()
+    })
 }
 
 /// What agents' processes are called: looked in first (one has asked,
@@ -430,24 +424,24 @@ const AGENTS: [&str; 6] = ["claude", "codex", "agy", "node", "bun", "code"];
 
 /// The process (of user `uid`) holding socket `inode`.
 fn holder(inode: u64, uid: u32) -> Option<i32> {
-    let want = format!("socket:[{inode}]");
-    let holds = |pid: i32| std::fs::read_dir(format!("/proc/{pid}/fd")).is_ok_and(|fds| fds.flatten().any(|fd| std::fs::read_link(fd.path()).is_ok_and(|l| l.as_os_str() == want.as_str())));
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _, Uid};
+    let target_uid = Uid(uid);
+    let holds = |pid: Pid| ProcessInspector::open_files(pid).is_ok_and(|fds| fds.iter().any(|fd| fd.socket_id == Some(inode)));
     let mut others = Vec::new();
-    for e in std::fs::read_dir("/proc").ok()?.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        if std::fs::metadata(e.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok() != Some(uid) {
+    for pid in ProcessInspector::list_pids().ok()? {
+        let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+        if summary.uid != target_uid {
             continue;
         }
-        let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
-        if AGENTS.contains(&comm.trim()) {
+        if AGENTS.contains(&summary.name.trim()) {
             if holds(pid) {
-                return Some(pid);
+                return Some(pid.as_i32());
             }
         } else {
             others.push(pid);
         }
     }
-    others.into_iter().find(|&pid| holds(pid))
+    others.into_iter().find(|&pid| holds(pid)).map(Pid::as_i32)
 }
 
 #[cfg(test)]

@@ -1901,10 +1901,12 @@ mod tests {
     /// Whether this process watches the file of inode `ino` (its inotify watches, as the
     /// kernel lists them).
     pub(super) fn watched(ino: u64) -> bool {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
         let wanted = format!(" ino:{ino:x} ");
-        std::fs::read_dir("/proc/self/fd").unwrap().flatten().any(|fd| {
-            std::fs::read_link(fd.path()).is_ok_and(|to| to.as_os_str() == "anon_inode:inotify")
-                && std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.file_name().to_string_lossy())).is_ok_and(|info| info.lines().any(|l| l.starts_with("inotify ") && l.contains(&wanted)))
+        ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().any(|fd| {
+            // PAL-TODO: OpenFileInfo does not expose per-fd inotify watch targets (/proc/self/fdinfo).
+            fd.target.as_os_str() == "anon_inode:inotify"
+                && std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.fd)).is_ok_and(|info| info.lines().any(|l| l.starts_with("inotify ") && l.contains(&wanted)))
         })
     }
 

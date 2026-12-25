@@ -292,6 +292,7 @@ pub(super) fn plain_id(id: &str) -> bool {
 /// it has ended.
 pub(super) fn asker_pid(asker: &Asker) -> Option<i32> {
     use std::os::fd::AsRawFd;
+    // PAL-TODO: ProcessHandle::from_peer_pidfd() / live PID lookup from pidfd.
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", asker.0.as_raw_fd())).ok()?;
     info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|p| p.trim().parse::<i32>().ok()).filter(|p| *p > 0)
 }
@@ -308,8 +309,9 @@ pub(super) fn sender_of(caller: &CallerContext) -> Option<i32> {
 
 /// The name of the program process `pid` runs (its `exe`'s), None where it can't be read.
 fn program_of(pid: i32) -> Option<String> {
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    Some(exe.file_name()?.to_string_lossy().trim_end_matches(" (deleted)").to_owned())
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let exe = ProcessInspector::executable(Pid(u32::try_from(pid).ok()?)).ok()?.path;
+    Some(exe.file_name()?.to_string_lossy().into_owned())
 }
 
 /// The program a harness runs as, by its first argument's name: what [`process_below`] finds.

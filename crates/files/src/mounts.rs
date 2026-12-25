@@ -3,26 +3,57 @@
 use std::{
     collections::HashSet,
     io,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
-pub const MOUNTINFO: &str = "/proc/self/mountinfo";
+use olo_pal_core::{
+    PalError,
+    fs::{MountEntry, MountKind, MountTableProvider, MountTableProviderTrait as _},
+};
 
-/// Network filesystems and triggers that can mount one on lookup.
+/// Network filesystems and triggers that can mount one on lookup (used when
+/// parsing explicit fixture tables in tests).
 const REMOTE_OR_TRIGGER: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "lustre", "davfs", "ncpfs", "coda", "autofs", "orangefs"];
 
-/// One snapshot for a walk. The paths in mountinfo use the kernel's
-/// spelling, even when the selected folder is a symbolic link.
+/// One snapshot for a walk. The paths use the kernel's spelling, even when
+/// the selected folder is a symbolic link.
 #[derive(Default)]
 pub struct Mounts(HashSet<PathBuf>);
 
 impl Mounts {
+    /// Snapshot the live system mount table via the platform abstraction layer.
+    pub fn current() -> io::Result<Self> {
+        Self::current_with(|_, _| false)
+    }
+
+    /// Snapshot the live system mount table via PAL, allowing callers (such as
+    /// Find) to also exclude virtual filesystems or runtime state.
+    pub fn current_with(extra: impl Fn(&Path, &[u8]) -> bool) -> io::Result<Self> {
+        let entries = MountTableProvider::list_mounts().map_err(|err| match err {
+            PalError::Io(e) => e,
+            other => io::Error::other(other),
+        })?;
+        Ok(Self::from_entries(entries, extra))
+    }
+
+    /// Construct a `Mounts` set from structured PAL `MountEntry` records.
+    pub fn from_entries(entries: impl IntoIterator<Item = MountEntry>, extra: impl Fn(&Path, &[u8]) -> bool) -> Self {
+        let out = entries
+            .into_iter()
+            .filter_map(|e| {
+                let far = matches!(e.kind, MountKind::Remote | MountKind::Fuse | MountKind::Autofs);
+                (far || extra(&e.mount_point, e.fs_type.as_bytes())).then_some(e.mount_point)
+            })
+            .collect();
+        Self(out)
+    }
+
+    /// Parse an explicit mount-table fixture file (for deterministic unit tests).
     pub fn read(table: &Path) -> io::Result<Self> {
         Self::read_with(table, |_, _| false)
     }
 
-    /// Find also leaves out virtual filesystems and runtime state.
+    /// Parse an explicit mount-table fixture file with an extra filter predicate.
     pub fn read_with(table: &Path, extra: impl Fn(&Path, &[u8]) -> bool) -> io::Result<Self> {
         let info = std::fs::read(table)?;
         let out = info
@@ -96,6 +127,8 @@ impl Mounts {
 /// A path as mountinfo writes it, with a space, tab, newline or backslash
 /// as three octal digits ("Google\040Drive").
 fn unescape(field: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    use std::os::unix::ffi::OsStrExt;
     let mut out = Vec::with_capacity(field.len());
     let mut i = 0;
     while i < field.len() {
@@ -108,5 +141,12 @@ fn unescape(field: &[u8]) -> PathBuf {
             i += 1;
         }
     }
-    PathBuf::from(std::ffi::OsStr::from_bytes(&out))
+    #[cfg(unix)]
+    {
+        PathBuf::from(std::ffi::OsStr::from_bytes(&out))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(&out).into_owned())
+    }
 }

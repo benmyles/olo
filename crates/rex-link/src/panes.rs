@@ -30,6 +30,11 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use olo_pal_core::{
+    process::{Pid, ProcessInspector, ProcessInspectorTrait},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait},
+};
+
 use crate::procs::{Proc, all_procs, codex_home, home, unhex};
 
 /// Where the agents keep their sessions: the home, Claude Code's folder
@@ -80,21 +85,24 @@ fn session_file(places: &Places, target: &Path) -> bool {
     (codex.iter().any(|d| target.starts_with(d)) && name.ends_with(".jsonl")) || (target.starts_with(places.agy_presence()) && name.ends_with(".lock"))
 }
 
-/// When a process started, in clock ticks after boot (`/proc/PID/stat`'s
-/// field 22, counted after the name's closing bracket: a name may hold
-/// spaces and brackets of its own).
+/// When a process started, as its platform-monotonic start identifier
+/// (clock ticks after boot on Linux).
 pub(crate) fn start_ticks(pid: i32) -> u64 {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(19)?.parse().ok())).unwrap_or(0)
+    u32::try_from(pid).ok().and_then(|p| ProcessInspector::token(Pid(p)).ok()).map_or(0, |t| t.start_id)
 }
 
 /// One process for `look-pane`.
 pub(crate) fn process_json(p: &Proc, places: &Places) -> serde_json::Value {
-    let argv: Vec<String> =
-        std::fs::read(format!("/proc/{}/cmdline", p.pid)).map(|c| c.split(|&b| b == 0).filter(|w| !w.is_empty()).map(|w| String::from_utf8_lossy(w).into_owned()).collect()).unwrap_or_default();
-    let cwd = std::fs::read_link(format!("/proc/{}/cwd", p.pid)).map(|c| c.display().to_string()).unwrap_or_default();
-    let exe = std::fs::read_link(format!("/proc/{}/exe", p.pid)).map(|c| c.display().to_string()).unwrap_or_default();
-    let mut open: Vec<String> = std::fs::read_dir(format!("/proc/{}/fd", p.pid))
-        .map(|d| d.filter_map(|e| std::fs::read_link(e.ok()?.path()).ok()).filter(|t| session_file(places, t)).map(|t| t.display().to_string()).collect())
+    let raw_pid = u32::try_from(p.pid).ok().map(Pid);
+    let argv: Vec<String> = raw_pid
+        .and_then(|pid| ProcessInspector::command_line(pid).ok())
+        .map(|args| args.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    let cwd = raw_pid.and_then(|pid| ProcessInspector::working_dir(pid).ok()).map(|c| c.display().to_string()).unwrap_or_default();
+    let exe = raw_pid.and_then(|pid| ProcessInspector::executable(pid).ok()).map(|e| e.path.display().to_string()).unwrap_or_default();
+    let mut open: Vec<String> = raw_pid
+        .and_then(|pid| ProcessInspector::open_files(pid).ok())
+        .map(|files| files.into_iter().map(|f| f.target).filter(|t| session_file(places, t)).map(|t| t.display().to_string()).collect())
         .unwrap_or_default();
     open.sort();
     open.dedup();
@@ -181,12 +189,13 @@ pub fn argv_session(agent: &str, args: &[String]) -> Option<String> {
 }
 
 /// When a process started, as the clock has it (its start in ticks after
-/// boot, and boot's time).
+/// boot, and boot's time from system uptime).
 pub(crate) fn started_at(start_ticks: u64) -> Option<SystemTime> {
-    let boot: u64 = std::fs::read_to_string("/proc/stat").ok()?.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())?;
+    let uptime = SystemTelemetry::uptime().ok()?;
+    let boot = SystemTime::now().checked_sub(uptime)?;
     // SAFETY: a getter.
     let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
-    Some(std::time::UNIX_EPOCH + Duration::from_secs(boot) + Duration::from_millis(start_ticks * 1000 / hz))
+    Some(boot + Duration::from_millis(start_ticks * 1000 / hz))
 }
 
 /// Claude Code's name for a project's folder: its path, each byte but a

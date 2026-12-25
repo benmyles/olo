@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-files.workspace = true
 olo-find.workspace = true
 olo-kit.workspace = true

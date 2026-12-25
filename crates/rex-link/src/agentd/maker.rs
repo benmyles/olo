@@ -34,8 +34,10 @@
 //! tab of their own); else the Codex child whose conversation the
 //! maker's `CODEX_THREAD_ID` names.
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+
 /// A process of a maker's family: its number, and when it began (clock
-/// ticks since boot, the 22nd field of `/proc/PID/stat`), by which a
+/// ticks since boot on Linux), by which a
 /// number given to another process since is told from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kin {
@@ -56,14 +58,11 @@ pub struct Maker {
     pub codex_thread: Option<String>,
 }
 
-/// `/proc/PID/stat`'s parent and beginning (its 4th and 22nd fields;
-/// the 2nd, the program's name in brackets, may hold anything).
+/// Process `pid`'s parent and monotonic start token.
 fn stat_of(pid: i32) -> Option<(i32, u64)> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let mut rest = stat[stat.rfind(')')? + 1..].split_ascii_whitespace();
-    let ppid = rest.nth(1)?.parse().ok()?;
-    let began = rest.nth(17)?.parse().ok()?;
-    Some((ppid, began))
+    let raw = u32::try_from(pid).ok()?;
+    let summary = ProcessInspector::summary(Pid(raw)).ok()?;
+    Some((summary.parent.map_or(0, Pid::as_i32), summary.token.start_id))
 }
 
 impl Maker {
@@ -72,9 +71,13 @@ impl Maker {
     /// which outlives it. None where it has gone already.
     pub fn read(pid: i32) -> Option<Maker> {
         let (mut parent, began) = stat_of(pid)?;
-        let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-        let named = |key: &str| env.split(|&b| b == 0).find_map(|var| var.strip_prefix(key.as_bytes())).map(|v| String::from_utf8_lossy(v).trim().to_owned()).filter(|v| !v.is_empty());
-        let (block, codex_thread) = (named("REX_BLOCK="), named("CODEX_THREAD_ID="));
+        let env = u32::try_from(pid).ok().and_then(|p| ProcessInspector::environment(Pid(p)).ok()).unwrap_or_default();
+        let named = |key: &str| {
+            env.iter()
+                .find_map(|(k, v)| (k == key).then(|| v.to_string_lossy().trim().to_owned()))
+                .filter(|v| !v.is_empty())
+        };
+        let (block, codex_thread) = (named("REX_BLOCK"), named("CODEX_THREAD_ID"));
         let mut chain = vec![Kin { pid, began }];
         while parent > 1 && chain.len() < 64 && !chain.iter().any(|k| k.pid == parent) {
             let Some((above, began)) = stat_of(parent) else { break };
@@ -93,19 +96,21 @@ impl Maker {
     /// `top` (a pane's own program: what is above that is the server's
     /// family, and whoever started the server is no pane's agent): one
     /// that runs still as the process it was then, and whose program is
-    /// an agent's (`olo_agent_screen::identify`). Reads `/proc`: call it
-    /// off the async threads.
+    /// an agent's (`olo_agent_screen::identify`). Reads process metadata:
+    /// call it off the async threads.
     pub fn agent_within(&self, top: i32) -> bool {
         let Some(last) = self.chain.iter().position(|kin| kin.pid == top) else { return false };
         self.chain[..=last].iter().any(|kin| {
             if stat_of(kin.pid).is_none_or(|(_, began)| began != kin.began) {
                 return false;
             }
-            let dir = std::path::PathBuf::from(format!("/proc/{}", kin.pid));
-            let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
-            let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
-            let args: Vec<String> =
-                std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+            let Ok(raw) = u32::try_from(kin.pid) else { return false };
+            let pid = Pid(raw);
+            let comm = ProcessInspector::name(pid).unwrap_or_default();
+            let exe = ProcessInspector::executable(pid).map(|e| e.path.display().to_string()).unwrap_or_default();
+            let args: Vec<String> = ProcessInspector::command_line(pid)
+                .map(|a| a.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
             olo_agent_screen::identify(comm.trim(), &exe, &args).is_some()
         })
     }

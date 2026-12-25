@@ -107,8 +107,9 @@ pub fn path_for(display: &str) -> PathBuf {
 
 /// The recording going on `display`, if one is (its process alive).
 pub fn going_on(display: &str) -> Option<Going> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let g: Going = serde_json::from_slice(&std::fs::read(path_for(display)).ok()?).ok()?;
-    Path::new(&format!("/proc/{}", g.pid)).exists().then_some(g)
+    ProcessInspector::is_alive(Pid(g.pid)).then_some(g)
 }
 
 /// The recording going on this program's display.

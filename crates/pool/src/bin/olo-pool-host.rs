@@ -254,15 +254,17 @@ fn is_pool_exe(exe: &std::path::Path) -> bool {
 /// because the child already exited as a zombie before we scanned it, falls
 /// back to `/proc/{pid}/comm` only when `/proc/{pid}/stat` reports state `Z`.
 fn is_pool_process(pid: i32) -> bool {
-    if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) {
-        return is_pool_exe(&exe);
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+    let Ok(pid_u32) = u32::try_from(pid) else { return false };
+    let p = Pid(pid_u32);
+    if let Ok(exe) = ProcessInspector::executable(p) {
+        return is_pool_exe(&exe.path);
     }
-    let is_zombie =
-        std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().next()).map(|st| st == "Z")).unwrap_or(false);
+    let is_zombie = ProcessInspector::summary(p).is_ok_and(|s| s.state == ProcessState::Zombie);
     if !is_zombie {
         return false;
     }
-    std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().is_some_and(|c| {
+    ProcessInspector::name(p).ok().is_some_and(|c| {
         let name = c.trim();
         name == "olo-pool-host" || name.starts_with("olo-pool-host-")
     })
@@ -290,8 +292,9 @@ fn keep() -> std::process::ExitCode {
         }
         libc::sigprocmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
         let signals = libc::signalfd(-1, &set, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK);
-        let me = std::process::id();
-        let children = || -> Vec<i32> { std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect() };
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+        let me = ProcessInspector::current_pid();
+        let children = || -> Vec<i32> { ProcessInspector::direct_children(me).unwrap_or_default().into_iter().map(Pid::as_i32).collect() };
         let mut tracked: std::collections::HashSet<i32> = std::collections::HashSet::new();
         let mut last = 0;
         loop {

@@ -74,15 +74,14 @@ fn formats(fd: &OwnedFd) -> Vec<u32> {
 
 /// The infrared cameras: nodes that capture grey and nothing else.
 pub fn infrared() -> Vec<PathBuf> {
-    let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else { return Vec::new() };
-    let mut out: Vec<PathBuf> = dir
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-            let dev = PathBuf::from("/dev").join(&name);
-            let fd = open_node(&dev).ok()?;
+    use olo_pal_sys::devices::{CameraProvider, CameraProviderTrait as _};
+    let mut out: Vec<PathBuf> = CameraProvider::list_cameras()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|cam| {
+            let fd = open_node(&cam.node).ok()?;
             let f = formats(&fd);
-            (!f.is_empty() && f.iter().all(|x| *x == GREY)).then_some(dev)
+            (!f.is_empty() && f.iter().all(|x| *x == GREY)).then_some(cam.node)
         })
         .collect();
     out.sort();

@@ -587,8 +587,9 @@ async fn terminal(ep: &RexEndpoint, ctrl: &ControlClient, sid: &str, bid: &str) 
 }
 
 fn hwm_kib() -> Result<u64> {
-    let status = fs::read_to_string("/proc/self/status")?;
-    Ok(status.lines().find(|line| line.starts_with("VmHWM:")).unwrap().split_whitespace().nth(1).unwrap().parse()?)
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    let mem = ProcessInspector::memory(ProcessInspector::current_pid())?;
+    Ok(mem.peak_rss_bytes.ok_or("peak_rss_bytes unavailable")? / 1024)
 }
 
 case!(remote_output, {
@@ -677,7 +678,9 @@ case!(remote_slow, {
 });
 
 fn children(pid: i32) -> Result<Vec<i32>> {
-    Ok(fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))?.split_whitespace().map(str::parse).collect::<std::result::Result<_, _>>()?)
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let raw = u32::try_from(pid).map_err(|_| "invalid pid")?;
+    Ok(ProcessInspector::direct_children(Pid(raw))?.into_iter().map(Pid::as_i32).collect())
 }
 
 fn sshd_pid() -> Result<i32> {
@@ -849,7 +852,10 @@ case!(https_carrier, {
 case!(remote_resources, {
     let ep = endpoint("proxied", Some(Ask::new(true, None)));
     let runtime = tokio::runtime::Handle::current();
-    let fds = || fs::read_dir("/proc/self/fd").unwrap().count();
+    let fds = || {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_file_count(ProcessInspector::current_pid()).unwrap()
+    };
     let tasks = || runtime.metrics().num_alive_tasks();
     let pid = std::process::id();
     let children_of_client = || children(pid as i32).unwrap().len();
@@ -998,17 +1004,18 @@ case!(ssh_prompt_time, {
 });
 
 /// Recursively collect descendants of `root_pid` inside this private PID
-/// namespace via `/proc/<pid>/task/<pid>/children` (never `pgrep -f`).
+/// namespace (never `pgrep -f`).
 fn descendant_with_args(root_pid: i32, needles: &[&str]) -> Option<i32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
     let mut stack = vec![root_pid];
     while let Some(pid) = stack.pop() {
         let Ok(kids) = children(pid) else { continue };
         for kid in kids {
-            if let Ok(cmdline) = fs::read(format!("/proc/{kid}/cmdline")) {
-                let argv: Vec<&[u8]> = cmdline.split(|&b| b == 0).filter(|s| !s.is_empty()).collect();
-                if needles.iter().all(|n| argv.contains(&n.as_bytes())) {
-                    return Some(kid);
-                }
+            if let Ok(raw) = u32::try_from(kid)
+                && let Ok(argv) = ProcessInspector::command_line(Pid(raw))
+                && needles.iter().all(|n| argv.iter().any(|a| a == *n))
+            {
+                return Some(kid);
             }
             stack.push(kid);
         }

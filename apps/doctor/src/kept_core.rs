@@ -49,7 +49,8 @@ pub fn steps(on: bool, kept: &[usize], online: &[usize], fs: &Path) -> Vec<Step>
 /// Every process's threads (the kernel's own and realtime ones aside)
 /// kept off `kept`, or let back: the root step.
 pub fn sweep_all(kept: &[usize], on: bool) -> cores::Swept {
-    let pids: Vec<i32> = std::fs::read_dir("/proc").map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()).unwrap_or_default();
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let pids: Vec<i32> = ProcessInspector::list_pids().unwrap_or_default().into_iter().map(|p| p.as_i32()).collect();
     let (online, plain) = (cores::online(), cores::plain());
     let how = if on { cores::Sweep::KeepOff { kept, plain: &plain, online: &online } } else { cores::Sweep::GiveBack { kept, plain: &plain, online: &online } };
     cores::sweep(&pids, how, &[])

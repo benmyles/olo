@@ -362,7 +362,10 @@ fn shell_word(s: &str) -> Option<(String, &str)> {
 /// Where a process's output goes, if to a file, and when that file was
 /// last written.
 fn output_of(pid: i32) -> (Option<String>, Option<u64>) {
-    let Ok(target) = std::fs::read_link(format!("/proc/{pid}/fd/1")) else { return (None, None) };
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let Ok(raw) = u32::try_from(pid) else { return (None, None) };
+    let Ok(files) = ProcessInspector::open_files(Pid(raw)) else { return (None, None) };
+    let Some(target) = files.into_iter().find(|f| f.fd == 1).map(|f| f.target) else { return (None, None) };
     let Ok(meta) = std::fs::metadata(&target) else { return (None, None) };
     if !meta.is_file() {
         return (None, None);
@@ -401,43 +404,47 @@ pub(crate) struct InspectItemResult {
 }
 
 fn read_argv(pid: i32) -> Vec<String> {
-    std::fs::read(format!("/proc/{pid}/cmdline")).map(|c| c.split(|&b| b == 0).filter(|w| !w.is_empty()).map(|w| String::from_utf8_lossy(w).into_owned()).collect()).unwrap_or_default()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    u32::try_from(pid)
+        .ok()
+        .and_then(|raw| ProcessInspector::command_line(Pid(raw)).ok())
+        .map(|args| args.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+        .unwrap_or_default()
 }
 
 fn read_cwd(pid: i32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/cwd")).map(|p| p.display().to_string()).unwrap_or_default()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::working_dir(Pid(raw)).ok()).map(|p| p.display().to_string()).unwrap_or_default()
 }
 
 fn read_exe(pid: i32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.display().to_string()).unwrap_or_default()
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::executable(Pid(raw)).ok()).map(|e| e.path.display().to_string()).unwrap_or_default()
 }
 
-/// Resolves `Places` (`HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) from `/proc/<pid>/environ`
-/// when available so subagents launched with custom `HOME` / config dirs still resolve their
-/// real transcripts and session IDs.
+/// Resolves `Places` (`HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) from the process's
+/// environment when available so subagents launched with custom `HOME` / config dirs
+/// still resolve their real transcripts and session IDs.
 fn places_for_pid(pid: Option<i32>, fallback: &Places) -> Places {
-    let Some(p) = pid else {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let Some(p) = pid.and_then(|p| u32::try_from(p).ok()) else {
         return Places { home: fallback.home.clone(), claude: fallback.claude.clone(), codex: fallback.codex.clone() };
     };
-    let Ok(raw) = std::fs::read(format!("/proc/{p}/environ")) else {
+    let Ok(entries) = ProcessInspector::environment(Pid(p)) else {
         return Places { home: fallback.home.clone(), claude: fallback.claude.clone(), codex: fallback.codex.clone() };
     };
     let mut env_home: Option<PathBuf> = None;
     let mut env_claude: Option<PathBuf> = None;
     let mut env_codex: Option<PathBuf> = None;
-    for entry in raw.split(|&b| b == 0) {
-        if let Some(eq) = entry.iter().position(|&b| b == b'=') {
-            let k = &entry[..eq];
-            let v = String::from_utf8_lossy(&entry[eq + 1..]);
-            if v.is_empty() {
-                continue;
-            }
-            match k {
-                b"HOME" => env_home = Some(PathBuf::from(v.as_ref())),
-                b"CLAUDE_CONFIG_DIR" => env_claude = Some(PathBuf::from(v.as_ref())),
-                b"CODEX_HOME" => env_codex = Some(PathBuf::from(v.as_ref())),
-                _ => {}
-            }
+    for (k, v) in entries {
+        if v.is_empty() {
+            continue;
+        }
+        match k.to_str() {
+            Some("HOME") => env_home = Some(PathBuf::from(v)),
+            Some("CLAUDE_CONFIG_DIR") => env_claude = Some(PathBuf::from(v)),
+            Some("CODEX_HOME") => env_codex = Some(PathBuf::from(v)),
+            _ => {}
         }
     }
     let home = env_home.unwrap_or_else(|| fallback.home.clone());
@@ -727,13 +734,15 @@ fn resolve_session_and_transcript(
     //    (`sessions/...-<UUID>.jsonl`). Across the agent's processes in
     //    the pane's tree.
     if sid.is_none() && cli == "agy" {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
         let presence_dir = places.agy_presence();
         // (Two locks held, as between one conversation and the next: the one locked last.)
         let mut held: Option<(SystemTime, String)> = None;
         for &(p, _) in agent_pids {
-            let Ok(rd) = std::fs::read_dir(format!("/proc/{p}/fd")) else { continue };
-            for entry in rd.flatten() {
-                let Ok(target) = std::fs::read_link(entry.path()) else { continue };
+            let Ok(raw) = u32::try_from(p) else { continue };
+            let Ok(files) = ProcessInspector::open_files(Pid(raw)) else { continue };
+            for file in files {
+                let target = file.target;
                 if target.starts_with(&presence_dir)
                     && let Some(stem) = target.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".lock"))
                     && uuid(stem)
@@ -752,11 +761,13 @@ fn resolve_session_and_transcript(
     }
 
     if sid.is_none() && cli == "codex" {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
         let codex_sessions = places.codex.join("sessions");
         for &(p, _) in agent_pids {
-            let Ok(rd) = std::fs::read_dir(format!("/proc/{p}/fd")) else { continue };
-            for entry in rd.flatten() {
-                let Ok(t) = std::fs::read_link(entry.path()) else { continue };
+            let Ok(raw) = u32::try_from(p) else { continue };
+            let Ok(files) = ProcessInspector::open_files(Pid(raw)) else { continue };
+            for file in files {
+                let t = file.target;
                 if t.extension().is_some_and(|ex| ex == "jsonl")
                     && t.starts_with(&codex_sessions)
                     && let Some(stem) = t.file_stem().and_then(|s| s.to_str())

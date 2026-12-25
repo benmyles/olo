@@ -1068,7 +1068,10 @@ fn many_items_at_once_hold_few_descriptors_and_one_passed_over_stops_none() {
             std::fs::write(home.join(folder).join(name), b"x").unwrap();
         }
     }
-    let held = || std::fs::read_dir("/proc/self/fd").unwrap().flatten().filter_map(|e| std::fs::read_link(e.path()).ok()).filter(|at| at.starts_with(&home)).count();
+    let held = || {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().filter(|f| f.target.starts_with(&home)).count()
+    };
     let files: Vec<String> = taken.iter().map(|name| format!("from/{name}")).collect();
     let mut items: Vec<&str> = files.iter().map(String::as_str).collect();
     let mut s = Stream::person(&eng);
@@ -1918,8 +1921,9 @@ fn a_copy_edited_as_it_is_named_is_not_taken_back() {
 /// the system has had a program wait for as long as it does.
 fn waited_out(path: &Path) {
     let item = std::fs::metadata(path).unwrap();
-    for fd in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
-        let Some(fd) = fd.file_name().to_str().and_then(|fd| fd.parse::<i32>().ok()) else { continue };
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+    for info in ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap() {
+        let fd = info.fd;
         // SAFETY: a plain old type, written by the call; a descriptor of this process's, or none.
         unsafe {
             let mut st: libc::stat = std::mem::zeroed();
@@ -3921,7 +3925,10 @@ fn a_folder_that_cannot_be_listed_is_not_held_open() {
     assert!(home.list("Big", false, &std::sync::atomic::AtomicBool::new(false), |_| true).is_err());
     assert!(super::read_names(&home.find("Big", true).unwrap().fd).is_err());
     drop(watched);
-    let open = std::fs::read_dir("/proc/self/fd").unwrap().flatten().filter(|fd| std::fs::read_link(fd.path()).is_ok_and(|to| to == big)).count();
+    let open = {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().filter(|fd| fd.target == big).count()
+    };
     assert_eq!(open, 0);
 }
 

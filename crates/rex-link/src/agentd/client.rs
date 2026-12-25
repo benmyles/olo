@@ -1085,21 +1085,17 @@ fn exchange_within(mut stream: UnixStream, req: &Request, within: Duration) -> A
     }
 }
 
-/// Peer PID of a connected Unix domain stream via `SO_PEERCRED`.
+/// Peer PID of a connected Unix domain stream.
 fn peer_pid(stream: &UnixStream) -> Option<i32> {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::io::AsRawFd as _;
-        let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
-        let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-        let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) };
-        if rc == 0 && cred.pid > 0 { Some(cred.pid) } else { None }
+    use olo_pal_core::ipc::{LocalSocketCreds, LocalSocketCredsTrait, LocalSocketRef};
+    use std::os::unix::io::AsRawFd as _;
+    struct StreamRef<'a>(&'a UnixStream);
+    impl LocalSocketRef for StreamRef<'_> {
+        fn raw_handle(&self) -> i64 {
+            self.0.as_raw_fd() as i64
+        }
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = stream;
-        None
-    }
+    LocalSocketCreds::peer_credentials(&StreamRef(stream)).ok()?.pid.map(|p| p.as_i32())
 }
 
 type ConnectedSocket = (UnixStream, Option<(u64, u64)>, Option<i32>);

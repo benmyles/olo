@@ -207,16 +207,20 @@ impl Facts {
             }
             f.hardware.push(("CPU".into(), parts.join(", ")));
         }
+        let enabled_outputs: std::collections::HashSet<String> = {
+            use olo_pal_ui::compositor::{CompositorHostBackend, CompositorHostBackendTrait as _};
+            CompositorHostBackend::list_outputs()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|o| o.enabled)
+                .map(|o| o.connector)
+                .collect()
+        };
         for gpu in olo_system::gpus::list() {
             let ports: Vec<_> = gpu
                 .connectors
                 .iter()
-                .filter(|port| {
-                    gpu.card
-                        .as_ref()
-                        .and_then(|p| p.file_name())
-                        .is_some_and(|card| std::fs::read_to_string(format!("/sys/class/drm/{}-{port}/enabled", card.to_string_lossy())).is_ok_and(|s| s.trim() == "enabled"))
-                })
+                .filter(|port| enabled_outputs.contains(port.as_str()))
                 .cloned()
                 .collect();
             let status = if gpu_tuning::asleep(&gpu) {

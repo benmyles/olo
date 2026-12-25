@@ -74,11 +74,9 @@ pub fn claim() {
 ///
 /// `owned` lists children whose exit status the new image handles itself.
 pub fn reap_inherited_except(owned: &[libc::pid_t]) {
-    // (Each of our threads' children: after an exec there is one thread.)
-    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return };
-    let mut pids: Vec<libc::pid_t> =
-        tasks.flatten().filter_map(|t| std::fs::read_to_string(t.path().join("children")).ok()).flat_map(|list| list.split_whitespace().filter_map(|p| p.parse().ok()).collect::<Vec<_>>()).collect();
-    pids.retain(|pid| !owned.contains(pid));
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(children) = ProcessInspector::direct_children(ProcessInspector::current_pid()) else { return };
+    let pids: Vec<libc::pid_t> = children.into_iter().map(|p| p.as_i32()).filter(|pid| !owned.contains(pid)).collect();
     if pids.is_empty() {
         return;
     }
@@ -217,7 +215,7 @@ pub fn exec_new_version() -> std::io::Error {
 /// [`exec_new_version`] with `env` set for the new version: what it is
 /// handed (a listening socket's descriptor, left open across the exec).
 pub fn exec_new_version_with(env: &[(&str, String)]) -> std::io::Error {
-    // (The file it ran from was replaced: /proc names it "(deleted)".)
+    // (The file it ran from was replaced; it may end with "(deleted)".)
     let exe = match std::env::current_exe() {
         Ok(exe) => PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)")),
         Err(e) => return e,
@@ -263,14 +261,14 @@ mod tests {
         assert!(cmd.get_envs().all(|(k, _)| k != ENV));
     }
 
-    // A zombie still has a /proc entry. Waiting on the child here would
-    // collect it ourselves and hide a missing wait in the reaper.
+    // A zombie still appears alive to the process table. Waiting on the child
+    // here would collect it ourselves and hide a missing wait in the reaper.
     fn wait_for_reap(pid: u32) {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         use std::time::{Duration, Instant};
         const REAP_HANG_GUARD: Duration = Duration::from_secs(75);
         let deadline = Instant::now() + REAP_HANG_GUARD;
-        let path = PathBuf::from(format!("/proc/{pid}"));
-        while path.try_exists().unwrap() {
+        while ProcessInspector::is_alive(Pid(pid)) {
             assert!(Instant::now() < deadline, "child {pid} was never reaped");
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -279,6 +277,7 @@ mod tests {
     /// Deskbar's oldest app once held up the wait for every later app.
     #[test]
     fn inherited_children_are_reaped_whichever_ends_first() {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let mut long = Command::new("cat").stdin(std::process::Stdio::piped()).spawn().unwrap();
         let hold = long.stdin.take().unwrap();
         let short = Command::new("true").spawn().unwrap();
@@ -287,7 +286,7 @@ mod tests {
         std::mem::forget(short);
         let reaper = std::thread::spawn(move || super::reap(vec![long_pid as libc::pid_t, short_pid as libc::pid_t]));
         wait_for_reap(short_pid);
-        assert!(std::path::Path::new(&format!("/proc/{long_pid}")).try_exists().unwrap());
+        assert!(ProcessInspector::is_alive(Pid(long_pid)));
         drop(hold);
         wait_for_reap(long_pid);
         reaper.join().unwrap();

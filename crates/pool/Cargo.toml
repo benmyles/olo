@@ -13,6 +13,7 @@ default = ["desktop"]
 desktop = ["dep:olo-system"]
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 olo-net.workspace = true
 olo-protocol.workspace = true

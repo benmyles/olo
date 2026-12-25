@@ -35,6 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
 use olo_protocol::{performance::WasScheduled, program::Program};
 use olo_sync::{Condvar, Mutex};
 use olo_system::cores::{Held, Limit};
@@ -217,9 +218,9 @@ fn meet(pid: i32, shared: &Shared, around: &Around, met: &mpsc::Sender<Started>)
 /// [`meet`], with what reads when a process started and which program it
 /// is (a test's: one that is held up).
 fn meet_by(pid: i32, shared: &Shared, around: &Around, met: &mpsc::Sender<Started>, began: impl Fn(i32) -> io::Result<Option<u64>>, program: impl FnOnce(i32) -> Option<Program>) -> Option<()> {
-    use std::os::unix::fs::MetadataExt as _;
     // (Everyone's programs are heard of: other people's, the system's.)
-    if std::fs::metadata(format!("/proc/{pid}")).ok()?.uid() != around.uid {
+    let pid_u32 = u32::try_from(pid).ok()?;
+    if ProcessInspector::summary(Pid(pid_u32)).ok()?.uid.as_raw() != around.uid {
         return None;
     }
     // (When it started, before what it is: its number may be another's by
@@ -578,7 +579,10 @@ mod tests {
         });
         let tid = ending.recv_timeout(HANG_GUARD).expect("hang guard waiting for the end");
         // (Until it is asleep, waiting, or has ended without that.)
-        let asleep = || std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).is_ok_and(|stat| stat.rsplit_once(')').is_some_and(|(_, rest)| rest.trim_start().starts_with('S')));
+        let asleep = || {
+            ProcessInspector::threads(ProcessInspector::current_pid())
+                .is_ok_and(|ts| ts.iter().any(|t| t.tid.0 == tid as u32 && t.state == olo_pal_core::process::ProcessState::Sleeping))
+        };
         let until = Instant::now() + HANG_GUARD;
         while !supervisor.is_finished() && !asleep() {
             assert!(Instant::now() < until, "hang guard waiting for the supervisor to wait");

@@ -1,0 +1,11 @@
+[package]
+name = "olo-pal-sys-mock"
+description = "In-memory mock backend for Olo's OS desktop services PAL"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-pal-core-api = { path = "../core-api" }
+olo-pal-sys-api = { path = "../sys-api" }
+olo-sync.workspace = true

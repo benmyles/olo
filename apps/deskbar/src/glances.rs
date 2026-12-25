@@ -1031,9 +1031,11 @@ fn launch(dir: &std::path::Path, p: &g::Provider) -> std::io::Result<Running> {
         .find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0))
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, p.program))?;
     if let Some((pid, fd)) = running_provider(dir, p) {
-        let live = std::fs::metadata(format!("/proc/{pid}/exe"))?;
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let live = ProcessInspector::executable_identity(Pid(pid as u32))
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         let installed = program.metadata()?;
-        if (live.dev(), live.ino()) == (installed.dev(), installed.ino()) {
+        if (live.device, live.inode) == (installed.dev(), installed.ino()) {
             return Ok(Running::Inherited { pid, fd });
         }
         // SAFETY: address the verified provider through its pidfd, even
@@ -1087,15 +1089,18 @@ fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, std:
     }
     // SAFETY: raw is the new descriptor above.
     let fd = unsafe { OwnedFd::from_raw_fd(raw) };
-    let proc = PathBuf::from(format!("/proc/{pid}"));
-    let bytes = fs::read(proc.join("cmdline")).ok()?;
-    let mut args = bytes.split(|&c| c == 0);
-    let exe = std::path::Path::new(std::ffi::OsStr::from_bytes(args.next()?));
-    if exe.file_name()? != p.program || args.next()? != p.arg.as_bytes() {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pal_pid = Pid(pid as u32);
+    let args = ProcessInspector::command_line(pal_pid).ok()?;
+    let exe = std::path::Path::new(args.first()?);
+    if exe.file_name()? != p.program || args.get(1)?.as_bytes() != p.arg.as_bytes() {
         return None;
     }
     let file = lock.metadata().ok()?;
-    let holds = fs::read_dir(proc.join("fd")).ok()?.flatten().any(|f| fs::metadata(f.path()).is_ok_and(|m| (file.dev(), file.ino()) == (m.dev(), m.ino())));
+    let holds = ProcessInspector::open_files(pal_pid)
+        .ok()?
+        .into_iter()
+        .any(|f| fs::metadata(&f.target).is_ok_and(|m| (file.dev(), file.ino()) == (m.dev(), m.ino())));
     holds.then_some((pid, fd))
 }
 

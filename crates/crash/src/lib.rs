@@ -99,16 +99,8 @@ fn error_mark() -> &'static [u8] {
 /// if set); a service with no home's (the Wi-Fi healer, as root) in
 /// /var/lib/olo/crashes.
 pub fn dir() -> PathBuf {
-    let absolute = |v: &str| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute());
-    if let Some(state) = absolute("XDG_STATE_HOME") {
-        return state.join("olo/crashes");
-    }
-    match absolute("HOME") {
-        Some(home) if home != Path::new("/") => home.join(".local/state/olo/crashes"),
-        // SAFETY: getuid has no preconditions.
-        _ if unsafe { libc::getuid() } == 0 => PathBuf::from("/var/lib/olo/crashes"),
-        _ => PathBuf::from(format!("/var/tmp/olo-crashes-{}", unsafe { libc::getuid() })),
-    }
+    use olo_pal_core::crash::{CrashContextProvider, CrashContextProviderTrait as _};
+    CrashContextProvider::default_crash_dir()
 }
 
 /// The program's name: its executable's (an upgrade's old one has
@@ -212,21 +204,23 @@ pub fn open_files_to_start(soft: u64, hard: u64) -> u64 {
 /// expected", 2026-11-18). A terminal's shells and a file manager's
 /// folders are files too.
 pub fn raise_open_files() -> Option<(u64, u64)> {
-    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    // SAFETY: getrlimit writes `limit`.
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
-        return None;
-    }
-    let was = limit.rlim_cur;
-    // ("Unlimited" isn't given for files: the kernel's own ceiling then.)
-    let most = if limit.rlim_max == libc::RLIM_INFINITY { std::fs::read_to_string("/proc/sys/fs/nr_open").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(1_048_576) } else { limit.rlim_max };
+    use olo_pal_core::{
+        sched::{ProcessHardening, ProcessHardeningTrait as _, ResourceKind, ResourceLimit},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
+    let limit = ProcessHardening::get_rlimit(ResourceKind::OpenFiles).ok()?;
+    let was = limit.soft;
+    // ("Unlimited" isn't given for files: use the kernel's ceiling then.)
+    let most = if limit.hard == u64::MAX {
+        SystemTelemetry::system_limits().ok().and_then(|l| l.open_files_max).unwrap_or(1_048_576)
+    } else {
+        limit.hard
+    };
     let start = open_files_to_start(was, most);
     if start == was {
         return Some((was, was));
     }
-    limit.rlim_cur = start;
-    // SAFETY: setrlimit reads `limit`; a soft limit up to the hard one needs no privilege.
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
+    if ProcessHardening::set_rlimit(ResourceKind::OpenFiles, ResourceLimit { soft: start, hard: limit.hard }).is_err() {
         return Some((was, was));
     }
     Some((was, start))

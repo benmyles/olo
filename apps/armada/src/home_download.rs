@@ -70,7 +70,7 @@ const MAX_RECORD: u64 = 64 * 1024;
 
 /// The attribute what a download makes is marked with until it is in place: its record's
 /// own random word.
-const TAG: &CStr = c"user.olo.download";
+const TAG: &str = "olo.download";
 
 /// A download: what of the host's home (paths from it) goes where.
 pub(crate) struct Download<'a> {
@@ -406,18 +406,14 @@ fn by_fd(fd: &impl AsRawFd) -> PathBuf {
 /// What `fd` holds marked as the download's whose record's word is `tag`. (A disk that keeps
 /// no attributes: it goes on without, known by its inode and its birth.)
 fn set_tag(fd: &impl AsRawFd, tag: &str) {
-    if let Ok(path) = c(by_fd(fd).as_os_str().as_bytes()) {
-        // SAFETY: two C strings and a buffer of the length given, alive for the call.
-        unsafe { libc::setxattr(path.as_ptr(), TAG.as_ptr(), tag.as_ptr().cast(), tag.len(), 0) };
-    }
+    use olo_pal_core::fs::{ExtendedAttrs, ExtendedAttrsTrait};
+    let _ = ExtendedAttrs::set(&by_fd(fd), TAG, tag.as_bytes());
 }
 
 fn tag_of(fd: &impl AsRawFd) -> Option<String> {
-    let path = c(by_fd(fd).as_os_str().as_bytes()).ok()?;
-    let mut buf = [0u8; 64];
-    // SAFETY: two C strings and a buffer of the length given, alive for the call.
-    let n = unsafe { libc::getxattr(path.as_ptr(), TAG.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
-    std::str::from_utf8(buf.get(..usize::try_from(n).ok()?)?).ok().map(str::to_owned)
+    use olo_pal_core::fs::{ExtendedAttrs, ExtendedAttrsTrait};
+    let bytes = ExtendedAttrs::get(&by_fd(fd), TAG).ok()??;
+    String::from_utf8(bytes).ok()
 }
 
 /// `name` of folder `from` given the name `to` in folder `dir`, in one step and never over
@@ -878,8 +874,10 @@ impl<'a> Arriving<'a> {
         if let Some(marked) = self.marked.take() {
             clear_expected_size(&self.dest.at(&self.name), marked);
         }
-        // SAFETY: an open descriptor and a C string, alive for the call.
-        unsafe { libc::fremovexattr(self.file.as_raw_fd(), TAG.as_ptr()) };
+        {
+            use olo_pal_core::fs::{ExtendedAttrs, ExtendedAttrsTrait};
+            let _ = ExtendedAttrs::remove_file(&self.file, TAG);
+        }
         let path = place(self.dest, &self.dest.fd, &self.name, root, &HashSet::new(), made)?;
         self.placed = true;
         // (In place, and its unfinished name with it where that couldn't be taken away: left
@@ -1703,11 +1701,13 @@ mod tests {
         let originals = said.unwrap().originals.expect("none of the originals can go");
         // (Each still open as it was written, which alone hears of every write that failed.)
         let written_with = || {
-            let to_write = |fd: &std::ffi::OsStr| {
-                let info = std::fs::read_to_string(Path::new("/proc/self/fdinfo").join(fd)).unwrap_or_default();
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+            let to_write = |fd: i32| {
+                // PAL-TODO: OpenFileInfo does not expose fd open flags (O_ACCMODE from fdinfo).
+                let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).unwrap_or_default();
                 info.lines().find_map(|line| i32::from_str_radix(line.strip_prefix("flags:")?.trim(), 8).ok()).is_some_and(|flags| flags & libc::O_ACCMODE != libc::O_RDONLY)
             };
-            std::fs::read_dir("/proc/self/fd").unwrap().flatten().filter(|fd| std::fs::read_link(fd.path()).is_ok_and(|to| to.starts_with(&dest)) && to_write(&fd.file_name())).count()
+            ProcessInspector::open_files(ProcessInspector::current_pid()).unwrap().into_iter().filter(|fd| fd.target.starts_with(&dest) && to_write(fd.fd)).count()
         };
         assert_eq!(written_with(), 3);
         std::fs::write(scratch.join("another"), "mine").unwrap();

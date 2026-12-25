@@ -62,8 +62,11 @@ fn a_command_starts_its_program_apart_and_is_reaped() {
         assert!(said.lines().any(|l| l.starts_with("HOME=")), "the session's variables reach it");
         assert!(!said.contains("OLO_APP_SERVER_ONLY"), "app_server's own variables don't");
         // Once it ends, it is reaped: no zombie left under app_server.
-        let proc = Path::new("/proc").join(&pid);
-        until("the stand-in to be reaped", || !proc.exists());
+        let pid_num: u32 = pid.parse().unwrap();
+        until("the stand-in to be reaped", || {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            !ProcessInspector::is_alive(Pid(pid_num))
+        });
     });
 }
 

@@ -210,7 +210,10 @@ async fn a_lost_links_child_ends_while_another_link_keeps_the_helper() {
     kept.hello().await.expect("answered");
     lost.close_now();
     let gone_by = std::time::Instant::now() + Duration::from_secs(5);
-    let alive = |pid: i32| std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(')').next().unwrap_or_default().trim_start().starts_with('Z'));
+    let alive = |pid: i32| {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        u32::try_from(pid).ok().is_some_and(|p| ProcessInspector::summary(Pid(p)).is_ok_and(|s| s.state != ProcessState::Zombie))
+    };
     while alive(pid) {
         assert!(std::time::Instant::now() < gone_by, "the lost link's child (pid {pid}) lived on beside another link");
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -269,9 +272,11 @@ async fn a_dialled_child_ends_with_the_helper() {
     assert!(ended.success());
     drop(stream);
     let gone_by = std::time::Instant::now() + Duration::from_secs(5);
-    while std::path::Path::new(&format!("/proc/{pid}")).exists()
-        && std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.rsplit(')').next().unwrap_or_default().trim_start().starts_with('Z'))
-    {
+    let is_live = |pid: i32| {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait, ProcessState};
+        u32::try_from(pid).ok().is_some_and(|p| ProcessInspector::is_alive(Pid(p)) && ProcessInspector::summary(Pid(p)).is_ok_and(|s| s.state != ProcessState::Zombie))
+    };
+    while is_live(pid) {
         assert!(std::time::Instant::now() < gone_by, "the dialled child (pid {pid}) outlived its helper");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -617,14 +622,15 @@ async fn review2_w1_quic_bounded_token_and_stdin_discard() {
     let mut line = String::new();
     tokio::time::timeout(Duration::from_secs(5), BufReader::new(good.stdout.take().unwrap()).read_line(&mut line)).await.unwrap().unwrap();
     assert!(announced(&line).is_some(), "expected QUIC announcement, got {line:?}");
-    let rss_before = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok()).unwrap_or(0) * 4096;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let rss_before = ProcessInspector::memory(Pid(pid)).map_or(0, |m| m.rss_bytes);
     let chunk = vec![0x42u8; 64 * 1024];
     for _ in 0..512 {
         good_in.write_all(&chunk).await.unwrap();
     }
     good_in.flush().await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let rss_after = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok()).unwrap_or(0) * 4096;
+    let rss_after = ProcessInspector::memory(Pid(pid)).map_or(0, |m| m.rss_bytes);
     let rss_growth = rss_after.saturating_sub(rss_before);
     assert!(rss_growth < 16 * 1024 * 1024, "Finding 24: streaming 32 MiB to quic stdin grew RSS by {rss_growth} bytes (unbounded read_to_end retention!)");
     drop(good_in);

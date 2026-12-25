@@ -1101,6 +1101,7 @@ impl Drop for Holder<'_> {
 }
 
 fn held_path(fd: i32) -> PathBuf {
+    // PAL-TODO: PinnedPath directory-relative ops (replaces /proc/self/fd paths).
     PathBuf::from(format!("/proc/self/fd/{fd}"))
 }
 
@@ -1915,13 +1916,17 @@ pub(super) mod tests {
 
     /// How many files under `dir` this process has open to write to.
     pub(in super::super) fn being_written(dir: &Path) -> usize {
-        let written = |entry: &fs::DirEntry| {
-            let number = entry.file_name();
-            let info = fs::read_to_string(Path::new("/proc/self/fdinfo").join(&number)).unwrap_or_default();
-            let flags = info.lines().find_map(|line| i32::from_str_radix(line.strip_prefix("flags:")?.trim(), 8).ok());
-            fs::read_link(entry.path()).is_ok_and(|to| to.starts_with(dir)) && flags.is_some_and(|flags| flags & libc::O_ACCMODE != libc::O_RDONLY)
-        };
-        fs::read_dir("/proc/self/fd").unwrap().flatten().filter(written).count()
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+        ProcessInspector::open_files(ProcessInspector::current_pid())
+            .unwrap()
+            .into_iter()
+            .filter(|fd| {
+                // PAL-TODO: OpenFileInfo does not expose fd open flags (O_ACCMODE from fdinfo).
+                let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.fd)).unwrap_or_default();
+                let flags = info.lines().find_map(|line| i32::from_str_radix(line.strip_prefix("flags:")?.trim(), 8).ok());
+                fd.target.starts_with(dir) && flags.is_some_and(|flags| flags & libc::O_ACCMODE != libc::O_RDONLY)
+            })
+            .count()
     }
 
     /// A program that is being started, with all this process has open, until the pipe's writer
@@ -1945,12 +1950,13 @@ pub(super) mod tests {
         _turn: kept::Locked,
         stage: PathBuf,
         /// The folders among that: listed, and open to have what is in them removed.
-        open: Vec<File>,
+        open: Vec<olo_pal_core::fs::PinnedPath>,
     }
 
     impl Emptying {
         /// None while Tracker would wait.
         pub(in super::super) fn begins(trash: &Path) -> Option<Emptying> {
+            use olo_pal_core::fs::{PinnedPath, PinnedPathTrait};
             let turn = kept::Locked::new(File::open(trash).unwrap()).ok()?;
             let _held = hold_folders(&File::open(trash).unwrap(), Folders::Change, &mut || Err(io::ErrorKind::WouldBlock.into())).ok()?;
             let stage = trash.join(".emptying");
@@ -1960,14 +1966,16 @@ pub(super) mod tests {
                 fs::create_dir(trash.join(folder)).unwrap();
             }
             let folders = fs::read_dir(stage.join("files")).unwrap().flatten().filter(|item| item.path().is_dir());
-            Some(Emptying { _turn: turn, open: folders.map(|item| File::open(item.path()).unwrap()).collect(), stage })
+            Some(Emptying { _turn: turn, open: folders.map(|item| PinnedPath::open_dir(&item.path()).unwrap()).collect(), stage })
         }
 
         /// What it took is removed: what is in the folders by what it has open, wherever they are.
         pub(in super::super) fn ends(self) {
+            use olo_pal_core::fs::PinnedPathTrait;
             for folder in &self.open {
-                let there = PathBuf::from(format!("/proc/self/fd/{}", folder.as_raw_fd()));
-                fs::read_dir(there).unwrap().flatten().for_each(|item| fs::remove_file(item.path()).unwrap());
+                for name in folder.read_dir_names().unwrap() {
+                    folder.unlink(&name, false).unwrap();
+                }
             }
             fs::remove_dir_all(&self.stage).unwrap();
         }

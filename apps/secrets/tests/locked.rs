@@ -35,14 +35,13 @@ const PASSWORD: &str = "fixture password";
 const KEY: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
 
 fn join_new_session_keyring() {
-    // SAFETY: KEYCTL_JOIN_SESSION_KEYRING with no name: a new anonymous one.
-    assert!(unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) } > 0);
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    SessionKeyBridge::join_private_session_keyring().unwrap();
 }
 
 fn give_login_key(key: &[u8; 32]) {
-    let name = std::ffi::CString::new(olo_login_key::KEY_NAME).unwrap();
-    // SAFETY: add_key with NUL-terminated strings and a 32-byte payload.
-    assert!(unsafe { libc::syscall(libc::SYS_add_key, c"user".as_ptr(), name.as_ptr(), key.as_ptr(), 32 as libc::size_t, -3 as libc::c_long) } > 0);
+    use olo_pal_sys::auth::{SessionKeyBridge, SessionKeyBridgeTrait as _};
+    SessionKeyBridge::store_login_key(olo_login_key::KEY_NAME, key, 0).unwrap();
 }
 
 fn status(dir: &Path) -> serde_json::Value {

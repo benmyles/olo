@@ -38,6 +38,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
 pub use olo_rex_link::screen_wire::{HostScreen, HostScreenState, HostScreenStatus, OwnerPane};
 use serde::{Deserialize, Serialize};
 
@@ -1444,9 +1445,9 @@ pub fn pid_is_alive(pid: u32) -> bool {
     if rc != 0 {
         return false;
     }
-    // Confirm `/proc/<pid>` is owned by our effective UID (guards against PID
+    // Confirm process is owned by our effective UID (guards against PID
     // belonging to another user if running privileged or in shared namespaces).
-    std::fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == my_euid())
+    ProcessInspector::summary(Pid(pid)).is_ok_and(|s| s.uid == ProcessInspector::effective_uid())
 }
 
 #[cfg(test)]
@@ -1740,7 +1741,7 @@ mod tests {
         // is nothing to check there.
         assert!(pid_is_alive(std::process::id()));
         assert!(!pid_is_alive(0));
-        if !std::fs::metadata("/proc/1").is_ok_and(|m| m.uid() == my_euid()) {
+        if !ProcessInspector::summary(Pid(1)).is_ok_and(|s| s.uid == ProcessInspector::effective_uid()) {
             assert!(!pid_is_alive(1), "another account's PID must not be treated as a live Rex instance");
         }
     }

@@ -5,6 +5,10 @@
 //! account may, else by the privileged helper (helper.rs), which runs
 //! these same functions as root and only for the tunables Olo lists.
 
+use olo_pal_core::{
+    PalError,
+    process::{Pid, ProcessControl, ProcessControlTrait, ProcessInspector, ProcessInspectorTrait},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,7 +82,11 @@ fn os_error(what: &str) -> Refusal {
 
 /// The threads of `pid` (a priority or affinity is per thread).
 fn threads(pid: i32) -> Vec<i32> {
-    let mut v: Vec<i32> = std::fs::read_dir(format!("/proc/{pid}/task")).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect();
+    let mut v: Vec<i32> = u32::try_from(pid)
+        .ok()
+        .and_then(|p| ProcessInspector::threads(Pid(p)).ok())
+        .map(|ts| ts.into_iter().map(|t| t.tid.0 as i32).collect())
+        .unwrap_or_default();
     if v.is_empty() {
         v.push(pid);
     }
@@ -146,7 +154,10 @@ impl Action {
                 }
             }
             Action::OomAdjust { pid, value } => {
-                std::fs::write(format!("/proc/{pid}/oom_score_adj"), (*value).clamp(-1000, 1000).to_string()).map_err(|e| refusal(&what, &e))?;
+                let Ok(raw) = u32::try_from(*pid) else {
+                    return Err(Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false });
+                };
+                ProcessControl::set_oom_score_adj(Pid(raw), *value).map_err(|e| pal_refusal(&what, &e))?;
             }
             Action::Sysctl { name, value } => {
                 if !crate::sample::TUNABLES.iter().any(|(n, _)| n == name) {
@@ -155,9 +166,11 @@ impl Action {
                 if value.contains(['\n', '\0']) {
                     return Err(Refusal { message: olo_kit::words::tr("That isn't a value.").into(), needs_access: false });
                 }
+                // PAL-TODO: PAL lacks generic sysctl write API for TUNABLES.
                 std::fs::write(crate::sample::sysctl_path(name), value.trim()).map_err(|e| refusal(&what, &e))?;
             }
             Action::Governor { policy, governor } => {
+                // PAL-TODO: PAL lacks cpufreq governor write and available-governors query.
                 let dir = format!("/sys/devices/system/cpu/cpufreq/policy{policy}");
                 let offered = std::fs::read_to_string(format!("{dir}/scaling_available_governors")).unwrap_or_default();
                 if !offered.split_whitespace().any(|g| g == governor) {
@@ -167,6 +180,15 @@ impl Action {
             }
         }
         Ok(())
+    }
+}
+
+fn pal_refusal(what: &str, e: &PalError) -> Refusal {
+    match e {
+        PalError::PermissionDenied => Refusal { message: olo_kit::tr!("{} needs full access.", what), needs_access: true },
+        PalError::NotFound => Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false },
+        PalError::Io(io) => refusal(what, io),
+        other => Refusal { message: format!("{what} failed: {other}."), needs_access: false },
     }
 }
 
@@ -192,9 +214,8 @@ mod tests {
         let base = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
         let low = (base + 5).min(19);
         Action::Nice { pid, nice: low }.run().unwrap();
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-        let close = stat.rfind(')').unwrap();
-        assert_eq!(stat[close + 1..].split_whitespace().nth(16), Some(low.to_string().as_str()));
+        let summary = ProcessInspector::summary(Pid(pid as u32)).unwrap();
+        assert_eq!(summary.nice, low);
         Action::Affinity { pid, cores: vec![0] }.run().unwrap();
         assert_eq!(crate::details::affinity(pid), Some(vec![0]));
         Action::Limit { pid, resource: "nofile".into(), soft: Some(64), hard: Some(128) }.run().unwrap();

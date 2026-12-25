@@ -522,25 +522,20 @@ fn state_of(v: &mut PanelView) -> Option<&mut State> {
     }
 }
 
-fn read(path: &str) -> String {
-    std::fs::read_to_string(path).unwrap_or_default().trim_end_matches(['\0', '\n']).trim().to_owned()
-}
-
 fn gather() -> Facts {
-    let machine = [read("/sys/firmware/devicetree/base/model"), read("/sys/class/dmi/id/product_name")].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "Unknown".into());
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let host = SystemTelemetry::host_identity().unwrap_or_default();
+    let machine = host.machine_model.unwrap_or_else(|| "Unknown".into());
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let cpuinfo = read("/proc/cpuinfo");
-    let model = cpuinfo.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.trim().to_owned()));
-    let chip = [read("/sys/firmware/devicetree/base/compatible").split('\0').find(|s| s.starts_with("apple,t")).map(apple_chip)].into_iter().flatten().flatten().next();
-    let processor = match chip.or(model) {
+    let cpu = SystemTelemetry::cpu_snapshot().unwrap_or_default();
+    let processor = match cpu.model_name {
         Some(name) => format!("{name}, {cpus} cores"),
         None => format!("{cpus} × {}", std::env::consts::ARCH),
     };
-    let meminfo = read("/proc/meminfo");
-    let total_kb: u64 = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.split_whitespace().next()?.parse().ok()).unwrap_or(0);
-    let memory = format!("{} GB", installed_gb(total_kb));
-    let kernel = format!("Linux {}", read("/proc/sys/kernel/osrelease"));
-    let uptime = read("/proc/uptime").split_whitespace().next().and_then(|s| s.parse::<f64>().ok()).map(|s| (Duration::from_secs_f64(s), Instant::now()));
+    let mem = SystemTelemetry::memory_snapshot().unwrap_or_default();
+    let memory = format!("{} GB", installed_gb(mem.total_bytes / 1024));
+    let kernel = format!("{} {}", host.os_name, host.os_release);
+    let uptime = SystemTelemetry::uptime().ok().map(|d| (d, Instant::now()));
     Facts { machine, processor, memory, kernel, uptime }
 }
 
@@ -552,7 +547,7 @@ fn installed_gb(total_kb: u64) -> u64 {
     SIZES.iter().copied().find(|&s| s as f64 >= gb).unwrap_or(gb.ceil() as u64)
 }
 
-/// Apple SoC names from the device tree's compatible string.
+#[cfg(test)]
 fn apple_chip(compat: &str) -> Option<String> {
     Some(
         match compat {

@@ -1102,7 +1102,9 @@ mod mic_mute_tests {
     #[test]
     #[ignore]
     fn mic_key() {
-        let led = || std::fs::read_to_string("/sys/class/leds/platform::micmute/brightness").unwrap_or_default().trim().to_owned();
+        use olo_pal_core::hardware::{BacklightId, BacklightProvider, BacklightProviderTrait as _};
+        let id = BacklightId("platform::micmute".into());
+        let led = || BacklightProvider::read_brightness(&id).map(|v| v.to_string()).unwrap_or_default();
         eprintln!("before: light {}", led());
         let muted = super::toggle_input_mute().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));

@@ -320,8 +320,12 @@ mod tests {
 
     #[test]
     fn frames_and_descriptors_arrive_in_order() {
+        use std::os::unix::fs::MetadataExt;
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+
         let (a, b) = UnixStream::pair().unwrap();
-        let file = std::fs::File::open("/proc/self/exe").unwrap();
+        let exe = ProcessInspector::current_executable().unwrap();
+        let file = std::fs::File::open(&exe.path).unwrap();
         let writer = std::thread::spawn(move || {
             write(&a, &Frame::new(OUTPUT, 7, b"hello".to_vec())).unwrap();
             let mut f = Frame::new(ATTACHED, 9, vec![1; 300_000]);
@@ -335,8 +339,9 @@ mod tests {
         let f = r.next().unwrap().unwrap();
         assert_eq!((f.kind, f.id, f.data.len()), (ATTACHED, 9, 300_000));
         let fd = f.fd.expect("descriptor");
-        let link = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap();
-        assert_eq!(link, std::fs::read_link("/proc/self/exe").unwrap());
+        let meta = std::fs::File::from(fd).metadata().unwrap();
+        let id = ProcessInspector::current_executable_identity().unwrap();
+        assert_eq!((meta.dev(), meta.ino()), (id.device, id.inode));
         let f = r.next().unwrap().unwrap();
         assert_eq!(f.parse::<Option<i32>>(), Some(Some(3)));
         writer.join().unwrap();

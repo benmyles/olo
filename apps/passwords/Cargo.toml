@@ -9,6 +9,7 @@ name = "olo-passwords"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-protocol.workspace = true
 olo-kit.workspace = true

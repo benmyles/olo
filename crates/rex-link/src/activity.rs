@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
 use serde::{Deserialize, Serialize};
 
 use crate::panes::{Places, agent_of, argv_session, claude_record, codex_rollouts, codex_threads, found_in, process_json, project_name, sessions, sessions_in, start_ticks, started_at, uuid};
@@ -132,27 +133,28 @@ pub fn run(args: Vec<String>) -> ! {
 
 fn read_environ(pid: i32) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let Ok(bytes) = std::fs::read(format!("/proc/{pid}/environ")) else { return out };
-    for entry in bytes.split(|&b| b == 0) {
-        if let Some(pos) = entry.iter().position(|&b| b == b'=') {
-            let k = String::from_utf8_lossy(&entry[..pos]).into_owned();
-            let v = String::from_utf8_lossy(&entry[pos + 1..]).into_owned();
-            out.insert(k, v);
-        }
+    let Ok(raw) = u32::try_from(pid) else { return out };
+    let Ok(entries) = ProcessInspector::environment(Pid(raw)) else { return out };
+    for (k, v) in entries {
+        out.insert(k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned());
     }
     out
 }
 
 fn read_argv(pid: i32) -> Vec<String> {
-    std::fs::read(format!("/proc/{pid}/cmdline")).map(|c| c.split(|&b| b == 0).filter(|w| !w.is_empty()).map(|w| String::from_utf8_lossy(w).into_owned()).collect()).unwrap_or_default()
+    u32::try_from(pid)
+        .ok()
+        .and_then(|raw| ProcessInspector::command_line(Pid(raw)).ok())
+        .map(|args| args.into_iter().filter(|w| !w.is_empty()).map(|w| w.to_string_lossy().into_owned()).collect())
+        .unwrap_or_default()
 }
 
 fn read_cwd(pid: i32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/cwd")).map(|p| p.display().to_string()).unwrap_or_default()
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::working_dir(Pid(raw)).ok()).map(|p| p.display().to_string()).unwrap_or_default()
 }
 
 fn read_exe(pid: i32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.display().to_string()).unwrap_or_default()
+    u32::try_from(pid).ok().and_then(|raw| ProcessInspector::executable(Pid(raw)).ok()).map(|e| e.path.display().to_string()).unwrap_or_default()
 }
 
 fn system_time_ms(t: SystemTime) -> u64 {
@@ -317,13 +319,12 @@ fn resolve_transcript(
                 return Some(p.clone());
             }
             // Check open fds for a rollout jsonl.
-            if let Ok(rd) = std::fs::read_dir(format!("/proc/{pid}/fd")) {
-                for entry in rd.flatten() {
-                    if let Ok(target) = std::fs::read_link(entry.path())
-                        && target.extension().is_some_and(|e| e == "jsonl")
-                        && target.starts_with(places.codex.join("sessions"))
-                    {
-                        return Some(target);
+            if let Ok(raw) = u32::try_from(pid)
+                && let Ok(files) = ProcessInspector::open_files(Pid(raw))
+            {
+                for file in files {
+                    if file.target.extension().is_some_and(|e| e == "jsonl") && file.target.starts_with(places.codex.join("sessions")) {
+                        return Some(file.target);
                     }
                 }
             }
@@ -337,10 +338,12 @@ fn resolve_transcript(
                 }
             }
             // Check open conversation .db fd -> brain/<id>/.system_generated/logs/transcript.jsonl.
-            if let Ok(rd) = std::fs::read_dir(format!("/proc/{pid}/fd")) {
-                for entry in rd.flatten() {
-                    if let Ok(target) = std::fs::read_link(entry.path())
-                        && target.starts_with(places.agy())
+            if let Ok(raw) = u32::try_from(pid)
+                && let Ok(files) = ProcessInspector::open_files(Pid(raw))
+            {
+                for file in files {
+                    let target = file.target;
+                    if target.starts_with(places.agy())
                         && let Some(name) = target.file_name().and_then(|n| n.to_str())
                     {
                         for suf in [".db", ".db-wal", ".db-shm"] {

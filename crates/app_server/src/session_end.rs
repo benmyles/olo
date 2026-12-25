@@ -329,7 +329,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             return program;
         }
         let pid = crate::state::client_pid(client, &self.display_handle);
-        pid.and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok()).and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())).unwrap_or_default()
+        {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            pid.and_then(|pid| u32::try_from(pid).ok())
+                .and_then(|pid| ProcessInspector::executable(Pid(pid)).ok())
+                .and_then(|e| Some(e.path.file_name()?.to_string_lossy().into_owned()))
+                .unwrap_or_default()
+        }
     }
 
     /// Whether `client` still shows a toplevel window.
@@ -736,16 +742,17 @@ impl<B: Backend + 'static> AnvilState<B> {
 /// app_server as the process at the other end, and its Quit would end
 /// the desktop.
 fn process_of(pid: i32) -> Option<OwnedFd> {
-    use std::os::unix::fs::MetadataExt as _;
-    if u32::try_from(pid).ok() == Some(std::process::id()) {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let raw = u32::try_from(pid).ok()?;
+    if raw == std::process::id() {
         return None;
     }
     let fd = rustix::process::pidfd_open(rustix::process::Pid::from_raw(pid)?, rustix::process::PidfdFlags::empty()).ok()?;
     // (Looked at after the pidfd is taken: had the process gone and its
     // number gone to another between the two, the pidfd's own is gone, and
     // a signal through it reaches nobody.)
-    let theirs = std::fs::metadata(format!("/proc/{pid}")).ok()?.uid();
-    (theirs == rustix::process::getuid().as_raw()).then_some(fd)
+    let theirs = ProcessInspector::summary(Pid(raw)).ok()?.effective_uid;
+    (theirs == ProcessInspector::current_uid()).then_some(fd)
 }
 
 impl<B: Backend + 'static> GlobalDispatch2<OloSessionEndManagerV1, AnvilState<B>> for SessionEndGlobal {

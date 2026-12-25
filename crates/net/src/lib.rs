@@ -40,7 +40,6 @@
 //! touched. With the `ureq` feature, `http::Download` is a download that
 //! goes on where it broke off.
 
-mod netlink;
 mod sockets;
 pub mod tcp_info;
 
@@ -58,7 +57,39 @@ use std::{
     time::{Duration, Instant},
 };
 
-use netlink::{Link, Netlink, Way};
+use olo_pal_core::net::{NetChangeEvent, NetTopologyProvider, NetTopologyProviderTrait as _, RouteWatcher, RouteWatcherTrait as _};
+
+/// A link (an interface).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Link {
+    name: String,
+    /// Up, and with a carrier: packets can go.
+    running: bool,
+    loopback: bool,
+    wired: bool,
+}
+
+/// Which way packets go: out of which link, from which address, through
+/// which gateway.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Way {
+    link: u32,
+    from: Option<IpAddr>,
+    gateway: Option<IpAddr>,
+}
+
+fn is_virtual_interface(name: &str) -> bool {
+    name.starts_with("veth")
+        || name.starts_with("docker")
+        || name.starts_with("br-")
+        || name.starts_with("virbr")
+        || name.starts_with("wg")
+        || name.starts_with("tailscale")
+        || name.starts_with("tun")
+        || name.starts_with("tap")
+        || name.starts_with("podman")
+        || name.starts_with("cni")
+}
 
 struct Net {
     generation: AtomicU64,
@@ -116,12 +147,24 @@ impl Snapshot {
     /// read of the others says nothing whole. (A failed dump was an empty one: every
     /// address counted as gone, the connections on them were cut, and the program was
     /// told there was no way out until the network's next change.)
-    fn read(nl: &Netlink) -> std::io::Result<Snapshot> {
+    fn read() -> Result<Snapshot, olo_pal_core::PalError> {
         let mut ways = [None; 2];
         for (way, to) in ways.iter_mut().zip(INTERNET) {
-            *way = nl.way_to(to)?;
+            *way = NetTopologyProvider::route_for(to)?.map(|r| Way { link: r.interface_index, from: r.pref_src, gateway: r.gateway });
         }
-        Ok(Snapshot { links: nl.links()?, addrs: nl.addresses()?.into_iter().filter(|(_, a)| !a.is_loopback()).collect(), ways })
+        let mut links = BTreeMap::new();
+        let mut addrs = BTreeSet::new();
+        for iface in NetTopologyProvider::list_interfaces()? {
+            let running = iface.is_up && iface.carrier.unwrap_or(true);
+            let wired = !iface.is_loopback && !iface.is_wireless && iface.speed_mbps.is_some() && !is_virtual_interface(&iface.name);
+            for addr in iface.addresses {
+                if !addr.is_loopback() {
+                    addrs.insert((iface.index, addr));
+                }
+            }
+            links.insert(iface.index, Link { name: iface.name, running, loopback: iface.is_loopback, wired });
+        }
+        Ok(Snapshot { links, addrs, ways })
     }
 
     fn online(&self) -> bool {
@@ -132,8 +175,7 @@ impl Snapshot {
     /// its own link (one a network gave it), whichever way the internet
     /// is (a VPN's over the wire is the wire's).
     fn wired(&self) -> bool {
-        let net = std::path::Path::new(SYS_NET);
-        self.links.iter().any(|(i, l)| l.running && !l.loopback && self.addrs.iter().any(|(at, a)| at == i && beyond_link(a)) && wired_port(net, &l.name))
+        self.links.iter().any(|(i, l)| l.running && !l.loopback && l.wired && self.addrs.iter().any(|(at, a)| at == i && beyond_link(a)))
     }
 
     /// What a change is told by: the addresses on links that are up, and
@@ -155,16 +197,16 @@ impl Snapshot {
 /// network is taken to be there, and never to change).
 pub fn watch() {
     START.call_once(|| {
-        let (events, ask) = match (Netlink::open(netlink::GROUPS), Netlink::open(0)) {
-            (Ok(e), Ok(a)) => (e, a),
-            (Err(e), _) | (_, Err(e)) => {
+        let watcher = match RouteWatcher::open() {
+            Ok(w) => w,
+            Err(e) => {
                 tracing::warn!("network: changes can't be followed ({e})");
                 return;
             }
         };
         // (Not read: the network is taken to be there, as when it can't be followed, and
         // the first reading that is whole tells what it is ([`told_of`]).)
-        let was = read_whole(|| Snapshot::read(&ask), settle);
+        let was = read_whole(Snapshot::read, settle);
         match &was {
             Some(was) => {
                 NET.online.store(was.online(), SeqCst);
@@ -173,7 +215,7 @@ pub fn watch() {
             }
             None => tracing::warn!("network: what it is now can't be read"),
         }
-        if let Err(e) = std::thread::Builder::new().name("olo-net".into()).spawn(move || run(events, ask, was)) {
+        if let Err(e) = std::thread::Builder::new().name("olo-net".into()).spawn(move || run(watcher, was)) {
             tracing::warn!("network: changes can't be followed ({e})");
         }
     });
@@ -191,7 +233,7 @@ fn settle() {
 /// The network read whole by `read`: asked again, after `pause`, when a reading fails (a
 /// dump the kernel says changed under it, a question with no room for it), `READ_TRIES`
 /// times at most. None: it can't be read now.
-fn read_whole(mut read: impl FnMut() -> std::io::Result<Snapshot>, mut pause: impl FnMut()) -> Option<Snapshot> {
+fn read_whole<E: std::fmt::Display>(mut read: impl FnMut() -> Result<Snapshot, E>, mut pause: impl FnMut()) -> Option<Snapshot> {
     for left in (0..READ_TRIES).rev() {
         match read() {
             Ok(now) => return Some(now),
@@ -204,53 +246,49 @@ fn read_whole(mut read: impl FnMut() -> std::io::Result<Snapshot>, mut pause: im
     None
 }
 
-fn run(events: Netlink, ask: Netlink, mut was: Option<Snapshot>) {
+fn run(watcher: RouteWatcher, mut was: Option<Snapshot>) {
     loop {
         // The news (waited for), then the rest of its burst, taken whole:
         // let it come for `SETTLE_MS`, then all of it at once, again while
-        // more came meanwhile, for `SETTLE_MOST` at most. (Waiting on the
-        // socket for 150 ms after each message, the thread woke for nearly
-        // every message of a burst: a container Docker starts and stops is
-        // some thirty, and a desktop at rest beside a build in containers
-        // woke for each. The rest check, 2026-11-24.)
-        let mut taken: BTreeSet<IpAddr> = BTreeSet::new();
-        let mut take = |news: Vec<netlink::Received>| {
-            for (kind, _, m, _) in news {
-                if kind == netlink::RTM_DELADDR
-                    && let Some((_, a)) = netlink::address(&m)
-                {
-                    taken.insert(a);
+        // more came meanwhile, for `SETTLE_MOST` at most.
+        let mut addr_changed = false;
+        match watcher.wait_event(None) {
+            Ok(Some(ev)) => {
+                if matches!(ev, NetChangeEvent::AddressChanged | NetChangeEvent::Overflow) {
+                    addr_changed = true;
                 }
             }
-        };
-        let mut wait = true;
-        let mut began: Option<Instant> = None;
+            Ok(None) => continue,
+            Err(e) => {
+                tracing::warn!("network: the kernel's news can't be read ({e}): changes aren't followed from now");
+                return;
+            }
+        }
+        let began = Instant::now();
         loop {
+            std::thread::sleep(Duration::from_millis(SETTLE_MS));
             let mut came = false;
             loop {
-                match events.recv(wait) {
-                    // (Nothing more without waiting: the burst so far is taken.)
-                    Ok(news) if news.is_empty() && !wait => break,
-                    Ok(news) => {
+                match watcher.wait_event(Some(Duration::ZERO)) {
+                    Ok(Some(ev)) => {
                         came = true;
-                        take(news);
+                        if matches!(ev, NetChangeEvent::AddressChanged | NetChangeEvent::Overflow) {
+                            addr_changed = true;
+                        }
                     }
-                    // Some news lost: what's there now tells.
-                    Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => came = true,
+                    Ok(None) => break,
                     Err(e) => {
                         tracing::warn!("network: the kernel's news can't be read ({e}): changes aren't followed from now");
                         return;
                     }
                 }
-                wait = false;
             }
-            if !came || began.get_or_insert_with(Instant::now).elapsed() >= SETTLE_MOST {
+            if !came || began.elapsed() >= SETTLE_MOST {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(SETTLE_MS));
         }
         let started = Instant::now();
-        let Some(now) = read_whole(|| Snapshot::read(&ask), settle) else {
+        let Some(now) = read_whole(Snapshot::read, settle) else {
             // Nothing is known to cut by, and what was known stands. The change is told
             // all the same, so each program asks after its own connections.
             let generation = NET.generation.fetch_add(1, SeqCst) + 1;
@@ -258,7 +296,7 @@ fn run(events: Netlink, ask: Netlink, mut was: Option<Snapshot>) {
             told();
             continue;
         };
-        let Some((gone, back, moved)) = told_of(was.as_ref(), &now, taken) else {
+        let Some((gone, back, moved)) = told_of(was.as_ref(), &now, BTreeSet::new()) else {
             was = Some(now);
             continue;
         };
@@ -272,7 +310,10 @@ fn run(events: Netlink, ask: Netlink, mut was: Option<Snapshot>) {
             let local = t.local.ip();
             if gone.contains(&local) {
                 cut += usize::from(sockets::cut(&t));
-            } else if back.contains(&local) || (moved && ask.way_to(t.peer.ip()).ok().flatten().and_then(|w| w.from) != Some(local)) {
+            } else if back.contains(&local)
+                || addr_changed
+                || (moved && NetTopologyProvider::route_for(t.peer.ip()).ok().flatten().and_then(|w| w.pref_src) != Some(local))
+            {
                 watched += usize::from(sockets::watch_closely(&t));
             }
         }
@@ -375,10 +416,7 @@ pub fn wired() -> bool {
     NET.wired.load(SeqCst)
 }
 
-/// Where the kernel lists the network's links (`/sys/class/net`).
-const SYS_NET: &str = "/sys/class/net";
-
-/// Whether link `name` (in `net`, `/sys/class/net` or a stand-in's) is a
+/// Whether link `name` (in `net`, a sysfs net directory or test fixture) is a
 /// wired Ethernet port: an Ethernet link (`type` 1) of a device (not a
 /// bridge's, a container's or a VPN's, which have none), not Wi-Fi's nor a
 /// mobile modem's (`DEVTYPE`, `wireless`), and not a phone sharing its

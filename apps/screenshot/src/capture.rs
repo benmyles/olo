@@ -130,7 +130,10 @@ fn sweep_in(dir: &Path) {
     for e in entries.flatten() {
         let name = e.file_name();
         let Some(pid) = name.to_str().and_then(|n| n.strip_prefix("olo-screenshot-")).and_then(|n| n.split('.').next()).and_then(|p| p.parse::<u32>().ok()) else { continue };
-        let ours = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-screenshot")));
+        let ours = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            ProcessInspector::executable(Pid(pid)).is_ok_and(|exe| exe.path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-screenshot")))
+        };
         if !ours {
             let _ = std::fs::remove_file(e.path());
         }

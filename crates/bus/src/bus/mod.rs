@@ -1,7 +1,7 @@
 use crate::spawn;
 use anyhow::{Ok, Result, bail};
 use async_io::Async;
-use std::{env, path::Path, str::FromStr, sync::Arc};
+use std::{str::FromStr, sync::Arc};
 use tracing::{debug, info, trace, warn};
 use zbus::{
     Address, AuthMechanism, Connection, Guid, OwnedGuid,
@@ -116,15 +116,6 @@ impl Bus {
         use std::os::unix::net::SocketAddr;
 
         Ok(match unix.path() {
-            #[cfg(target_os = "linux")]
-            UnixSocket::Abstract(name) => {
-                use std::os::linux::net::SocketAddrExt;
-
-                let addr = SocketAddr::from_abstract_name(name.as_encoded_bytes())?;
-                info!("Listening on abstract UNIX socket `{}`.", name.to_string_lossy());
-
-                addr
-            }
             UnixSocket::File(path) => {
                 let addr = SocketAddr::from_pathname(path)?;
                 info!("Listening on UNIX socket file `{}`.", path.to_string_lossy());
@@ -194,7 +185,8 @@ impl Bus {
 }
 
 fn default_address() -> String {
-    let runtime_dir = env::var("XDG_RUNTIME_DIR").as_ref().map(|s| Path::new(s).to_path_buf()).ok().unwrap_or_else(|| Path::new("/run").join("user").join(format!("{}", rustix::process::getuid())));
+    use olo_pal_core::ipc::{RuntimePaths, RuntimePathsTrait as _};
+    let runtime_dir = RuntimePaths::runtime_dir();
 
     format!("unix:dir={}", runtime_dir.display())
 }

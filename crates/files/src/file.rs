@@ -7,19 +7,26 @@ use std::{
     io::{self, Read, Seek},
     os::{
         fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
-        unix::{ffi::OsStrExt as _, fs::OpenOptionsExt as _},
+        unix::ffi::OsStrExt as _,
     },
     path::Path,
 };
 
-/// Open a regular file for reading, following symlinks. Pin its inode with
-/// `O_PATH` so checking its type cannot open a device or wait for a FIFO.
+/// Open a regular file for reading, following symlinks. Pin its inode via PAL
+/// so checking its type cannot open a device or wait for a FIFO.
 pub fn open_regular(path: &Path) -> io::Result<File> {
-    let pinned = File::options().read(true).custom_flags(libc::O_PATH).open(path)?;
-    if !pinned.metadata()?.is_file() {
+    use olo_pal_core::{PalError, fs::{PinnedPath, PinnedPathTrait as _}};
+    let to_io = |err: PalError| match err {
+        PalError::Io(e) => e,
+        PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        other => io::Error::other(other),
+    };
+    let pinned = PinnedPath::open_following(path).map_err(to_io)?;
+    if !pinned.is_regular_file().map_err(to_io)? {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
     }
-    File::options().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))
+    pinned.reopen_read(true).map_err(to_io)
 }
 
 /// Read a regular file from its start, refusing it if it exceeds `limit`
@@ -686,6 +693,7 @@ pub(crate) mod tests {
 
     /// A directory's descriptor, as the Trash's and Tracker's stages open one.
     fn open_dir(p: &Path) -> File {
+        use std::os::unix::fs::OpenOptionsExt as _;
         fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(p).unwrap()
     }
 

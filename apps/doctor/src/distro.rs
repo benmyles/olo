@@ -33,7 +33,12 @@ pub fn of(fs: &Path) -> System {
 /// kernels write beside their modules (`pkgbase`): its headers are
 /// `{pkgbase}-headers`, its start-up image `/boot/initramfs-{pkgbase}.img`.
 pub fn kernel_package(fs: &Path) -> Option<String> {
-    let release = std::fs::read_to_string(fs.join("proc/sys/kernel/osrelease")).ok()?;
+    let release = if fs == Path::new("/") {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        SystemTelemetry::host_identity().ok().map(|h| h.os_release)?
+    } else {
+        std::fs::read_to_string(fs.join("proc/sys/kernel/osrelease")).ok()?
+    };
     let name = std::fs::read_to_string(fs.join("usr/lib/modules").join(release.trim()).join("pkgbase")).ok()?;
     Some(name.trim().to_owned()).filter(|n| !n.is_empty())
 }

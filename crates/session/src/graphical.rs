@@ -864,7 +864,8 @@ mod tests {
                 return; // (Every folder is root's to write in.)
             }
             // (This process stays an olo-session that is running, to the last.)
-            std::fs::write("/proc/self/comm", "olo-session").unwrap();
+            use olo_pal_core::process::{ProcessControl, ProcessControlTrait as _};
+            ProcessControl::set_current_thread_name("olo-session").unwrap();
             let programs = programs_in(root);
             let (bin, run) = (programs.path(), root.join("run"));
             installed(bin);

@@ -678,7 +678,10 @@ fn read(conn: &Connection, tx: &mpsc::Sender<Event>, bus: String, path: String) 
             .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetConnectionUnixProcessID", &(owner.as_str(),))
             .and_then(|m| m.body().deserialize::<u32>())
             .ok()
-            .and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok())
+            .and_then(|pid| {
+                use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+                ProcessInspector::executable(Pid(pid)).ok().map(|e| e.path)
+            })
             .and_then(|exe| Some(exe.file_name()?.to_string_lossy().into_owned()))
             .unwrap_or_default();
         // Neither a title nor a program to name it by: its id, at least.

@@ -197,7 +197,8 @@ pub fn panel_hdr(display: &DisplayColor) -> bool {
 /// ThinkPad P1 Gen 9's OLED has neither of the first two, and HDR on it
 /// sent a PQ signal it read as SDR. Olo Doctor offers the third.
 pub fn kernel_drives_panel_hdr() -> bool {
-    std::fs::read_to_string("/proc/cmdline").is_ok_and(|c| c.split_whitespace().any(|a| a == "xe.enable_dpcd_backlight=3" || a == "i915.enable_dpcd_backlight=3"))
+    use olo_pal_ui::compositor::{CompositorHostBackend, CompositorHostBackendTrait as _};
+    CompositorHostBackend::dpcd_backlight_enabled()
 }
 
 /// What a headless screen pretends to be (`OLO_HEADLESS_COLOR`: "p3",

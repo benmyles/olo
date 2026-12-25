@@ -2353,19 +2353,11 @@ impl PtyManager {
     }
 }
 
-/// Read `(ppid, pgrp, session_id)` from `/proc/<pid>/stat` on Linux.
+/// Read `(ppid, pgrp, session_id)` for `pid` via `olo-pal-core`.
 fn read_proc_lineage(pid: u32) -> Option<(u32, u32, u32)> {
-    let raw = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let rparen = raw.rfind(')')?;
-    let fields: Vec<&str> = raw[rparen + 2..].split_whitespace().collect();
-    // fields[0] = state, fields[1] = ppid, fields[2] = pgrp, fields[3] = session
-    if fields.len() < 4 {
-        return None;
-    }
-    let ppid = fields[1].parse::<u32>().ok()?;
-    let pgrp = fields[2].parse::<u32>().ok()?;
-    let sid = fields[3].parse::<u32>().ok()?;
-    Some((ppid, pgrp, sid))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+    let s = ProcessInspector::summary(Pid(pid)).ok()?;
+    Some((s.parent.map_or(0, Pid::as_raw), s.pgrp.as_raw(), s.session.as_raw()))
 }
 
 #[cfg(test)]
@@ -2409,8 +2401,14 @@ mod tests {
         let text = sess.plain_text(100);
         // (A run may gain privileges as the daemon may: no `PR_SET_NO_NEW_PRIVS` of its own,
         // which kept `sudo` from an agent the host's account lets have it.)
-        let ours = std::fs::read_to_string("/proc/self/status").unwrap().lines().find(|l| l.starts_with("NoNewPrivs:")).map(|l| l.split_whitespace().last().unwrap_or_default().to_owned()).unwrap();
-        assert!(text.lines().any(|l| l.trim_start().starts_with("NoNewPrivs:") && l.trim_end().ends_with(&ours)), "expected NoNewPrivs {ours}, as the daemon's, in the run, got:\n{text}");
+        let ours = {
+            use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait};
+            match ProcessInspector::no_new_privs(ProcessInspector::current_pid()).unwrap().unwrap() {
+                true => "1",
+                false => "0",
+            }
+        };
+        assert!(text.lines().any(|l| l.trim_start().starts_with("NoNewPrivs:") && l.trim_end().ends_with(ours)), "expected NoNewPrivs {ours}, as the daemon's, in the run, got:\n{text}");
         let idx0 = text.find("L00").expect("L00 missing");
         let idx19 = text.find("L19").expect("L19 missing");
         assert!(idx0 < idx19, "expected ordered output, got:\n{text}");
@@ -3195,7 +3193,8 @@ mod tests {
         assert!(within(&|| !of("running").is_alive() && !of("window").is_alive()), "the next build didn't see their end");
         assert_eq!((of("running").exit_code(), of("window").exit_code()), (Some(5), Some(8)));
         for pid in [pid, window_pid] {
-            assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "{pid} was left a zombie");
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait};
+            assert!(!ProcessInspector::is_alive(Pid(pid as u32)), "{pid} was left a zombie");
         }
     }
 

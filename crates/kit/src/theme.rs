@@ -327,14 +327,7 @@ pub fn set_standalone_mode(mode: ThemeMode) {
 
 /// Whether the process is running standalone outside an Olo Desktop session.
 pub fn is_standalone() -> bool {
-    #[cfg(not(target_os = "linux"))]
-    {
-        true
-    }
-    #[cfg(target_os = "linux")]
-    {
-        std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty())
-    }
+    std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty())
 }
 
 #[cfg(test)]

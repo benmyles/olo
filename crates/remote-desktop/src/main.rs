@@ -167,15 +167,14 @@ fn report(settings: &Settings, state: &State, recent: &Recent, by_unit: bool, js
 
 /// The service's process, if it's this user's `olo-remote-desktop`.
 fn service_pid() -> Option<i32> {
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let state = State::load();
-    let pid = i32::try_from(state.pid).ok().filter(|p| *p > 0)?;
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    let name = exe.file_name()?.to_string_lossy().into_owned();
-    let ours = name.trim_end_matches(" (deleted)") == olo_protocol::remote_desktop::PROGRAM;
-    use std::os::unix::fs::MetadataExt as _;
-    // SAFETY: getuid has no failure.
-    let mine = std::fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == unsafe { libc::getuid() });
-    (ours && mine).then_some(pid)
+    let pid = u32::try_from(state.pid).ok().filter(|p| *p > 0)?;
+    let exe = ProcessInspector::executable(Pid(pid)).ok()?;
+    let name = exe.path.file_name()?.to_string_lossy();
+    let ours = name == olo_protocol::remote_desktop::PROGRAM;
+    let mine = ProcessInspector::summary(Pid(pid)).is_ok_and(|s| s.uid == ProcessInspector::current_uid());
+    (ours && mine).then_some(pid as i32)
 }
 
 fn disconnect() -> Result<(), String> {
@@ -458,8 +457,8 @@ fn watch_program(exe: PathBuf, wake: mpsc::UnboundedSender<Wake>) {
     }
 }
 
-/// This program's file as installed: `/proc/self/exe`, less the
-/// " (deleted)" the kernel adds to it once an upgrade has replaced the
+/// This program's file as installed: the running executable path, less any
+/// " (deleted)" suffix added once an upgrade has replaced the
 /// file (taken off once, and not from a file of that name that is the
 /// one running). Kept as bytes, so an install folder whose name isn't
 /// UTF-8 stays as it is.
@@ -477,9 +476,13 @@ fn program_file() -> std::io::Result<PathBuf> {
 /// (an upgrade renamed a new one into place). None while either can't be
 /// looked at.
 fn replaced(path: &Path) -> Option<bool> {
-    use std::os::unix::fs::MetadataExt as _;
-    let (now, running) = (std::fs::metadata(path).ok()?, std::fs::metadata("/proc/self/exe").ok()?);
-    Some((now.dev(), now.ino()) != (running.dev(), running.ino()))
+    use olo_pal_core::{
+        fs::{AtomicFsOps, AtomicFsOpsTrait as _},
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+    };
+    let now = AtomicFsOps::identity(path, true).ok()?;
+    let running = ProcessInspector::current_executable_identity().ok()?;
+    Some(now != running)
 }
 
 /// SIGTERM and SIGINT: stop, and `stop` set (heard also once the runtime

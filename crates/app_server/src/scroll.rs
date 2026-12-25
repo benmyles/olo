@@ -51,7 +51,10 @@ pub fn toolkit(pid: i32) -> Toolkit {
         seen.clear();
     }
     *seen.entry(pid).or_insert_with(|| {
-        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
+        let exe = {
+            use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+            u32::try_from(pid).ok().and_then(|p| ProcessInspector::executable(Pid(p)).ok()).map(|e| e.path)
+        };
         match exe.as_deref().and_then(Path::parent) {
             // Before the socket: olo-chrome answers on one named after
             // Chrome's pid too (its page trees).
