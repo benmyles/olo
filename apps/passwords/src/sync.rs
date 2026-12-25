@@ -314,8 +314,31 @@ fn resolve_unread<'a>(c: &Client, vault: &str, items: impl Iterator<Item = &'a m
     }
 }
 
+/// The client for `account` on `socket`, kept from one sync to the next.
+/// The app's approval belongs to a client's session, and dropping a
+/// client releases it, so a new client every sync meant a new "allow?"
+/// prompt every sync. A kept one stays approved while the syncs keep it
+/// active (the app forgets after 10 idle minutes, or when it locks, and
+/// then the crate registers again by itself).
 fn client(account: &str, socket: &str) -> Result<Client, String> {
-    Client::builder().desktop_app_integration(account).integration_info("Olo Passwords", env!("CARGO_PKG_VERSION")).desktop_socket(socket).build().map_err(|e| describe(&e))
+    let key = (account.to_owned(), socket.to_owned());
+    if let Some(c) = clients().get(&key) {
+        return Ok(c.clone());
+    }
+    // Not under the lock: the app may wait minutes for the person.
+    let c = Client::builder().desktop_app_integration(account).integration_info("Olo Passwords", env!("CARGO_PKG_VERSION")).desktop_socket(socket).build().map_err(|e| describe(&e))?;
+    Ok(clients().entry(key).or_insert(c).clone())
+}
+
+/// Drops the kept client (it may belong to an app that has since
+/// restarted), so the next [`client`] registers anew.
+fn forget_client(account: &str, socket: &str) {
+    clients().remove(&(account.to_owned(), socket.to_owned()));
+}
+
+fn clients() -> std::sync::MutexGuard<'static, HashMap<(String, String), Client>> {
+    static CLIENTS: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, String), Client>>> = std::sync::LazyLock::new(Default::default);
+    CLIENTS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The parts of an item that differ between `old` and `new`, named as
@@ -414,8 +437,16 @@ fn received(e: &Entry, item: &Item, state: ItemState) -> bool {
 
 /// [`plan`] for one account.
 fn plan_account(snap: &Snapshot, socket: &str) -> Result<Part, String> {
-    let c = client(&snap.account, socket)?;
-    let vaults = c.vaults().list(None).map_err(|e| describe(&e))?;
+    let mut c = client(&snap.account, socket)?;
+    let vaults = match c.vaults().list(None) {
+        Ok(vaults) => vaults,
+        // A kept client may be stale: once more with a new one.
+        Err(_) => {
+            forget_client(&snap.account, socket);
+            c = client(&snap.account, socket)?;
+            c.vaults().list(None).map_err(|e| describe(&e))?
+        }
+    };
     let mut p = Part { account: snap.account.clone(), label: snap.label.clone(), rows: Vec::new(), problems: Vec::new(), down: Vec::new(), up: Vec::new(), titles: HashMap::new() };
     // With several accounts, a vault is named with its account's.
     let name = |v: &onepassword::VaultOverview| if snap.label.is_empty() { v.title.clone() } else { format!("{} ({})", v.title, snap.label) };
@@ -945,6 +976,19 @@ mod tests {
     /// A file attached to an item in 1Password is kept here at the next
     /// sync, sealed (not its bytes on disk), and read back whole; fetched
     /// once; and gone from here when its item no longer has it.
+    /// Syncs keep one client, so 1Password asks to allow Olo Passwords
+    /// once, not at every sync (it asked every five minutes, 2026-12-22).
+    #[test]
+    fn syncs_register_with_the_app_once() {
+        use std::sync::atomic::Ordering;
+        let mut w = world("once");
+        let before = w._fake.registrations.load(Ordering::Relaxed);
+        for _ in 0..3 {
+            w.sync();
+        }
+        assert_eq!(w._fake.registrations.load(Ordering::Relaxed) - before, 1, "one registration for all three syncs");
+    }
+
     #[test]
     fn an_items_files_are_kept_here() {
         let mut w = world("files");
