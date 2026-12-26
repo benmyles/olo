@@ -4,12 +4,17 @@
 //! (`airplay/pairings.json` in Olo's state folder). A receiver is known
 //! by its id, which stays the same when it's renamed.
 //!
+//! A Chromecast has no pairing (any sender on its network may use it):
+//! one is kept here when the person adds it, with no keys, so the menus
+//! list the ones they use and not every one a neighbour's Wi-Fi shows.
+//!
 //! (A pairing's key lets its holder send to that receiver, nothing
 //! more; it's kept as others keep theirs, and could move into
 //! Passwords.)
 
 use std::path::PathBuf;
 
+use olo_protocol::airplay::Speaks;
 use serde::{Deserialize, Serialize};
 
 use crate::pairing::Credentials;
@@ -20,11 +25,21 @@ pub struct Kept {
     pub device_id: String,
     /// Its name when it was paired with (it may have been renamed).
     pub name: String,
-    /// [`Credentials::to_line`].
+    /// [`Credentials::to_line`]; nothing for a Chromecast. (Always
+    /// there: an Olo from before Chromecasts reads the whole file only if
+    /// every receiver in it has one, and would forget them all.)
     pub credentials: String,
+    #[serde(default, skip_serializing_if = "Speaks::is_airplay")]
+    pub speaks: Speaks,
 }
 
 impl Kept {
+    /// Whether it's the one `which` names: by its name or its id, in any
+    /// case.
+    pub fn is(&self, which: &str) -> bool {
+        self.name.eq_ignore_ascii_case(which) || self.device_id.eq_ignore_ascii_case(which)
+    }
+
     pub fn credentials(&self) -> Option<Credentials> {
         Credentials::from_line(&self.credentials)
     }
@@ -38,10 +53,11 @@ pub fn all() -> Vec<Kept> {
     std::fs::read_to_string(path()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
-/// The pairing with the receiver of this id, or (it announced none)
-/// this name.
-pub fn of(device_id: &str, name: &str) -> Option<Kept> {
-    let all = all();
+/// The receiver of this id that's kept, or (it announced none) of this
+/// name, among those that speak `speaks`.
+pub fn of(speaks: Speaks, device_id: &str, name: &str) -> Option<Kept> {
+    let mut all = all();
+    all.retain(|k| k.speaks == speaks);
     all.iter().find(|k| !device_id.is_empty() && k.device_id.eq_ignore_ascii_case(device_id)).or_else(|| all.iter().find(|k| k.name == name)).cloned()
 }
 
@@ -56,6 +72,9 @@ pub fn keep(new: Kept) -> std::io::Result<()> {
 }
 
 fn same(a: &Kept, b: &Kept) -> bool {
+    if a.speaks != b.speaks {
+        return false;
+    }
     if a.device_id.is_empty() || b.device_id.is_empty() { a.name == b.name } else { a.device_id.eq_ignore_ascii_case(&b.device_id) }
 }
 
@@ -63,7 +82,7 @@ fn same(a: &Kept, b: &Kept) -> bool {
 pub fn forget(which: &str) -> std::io::Result<usize> {
     let mut all = all();
     let before = all.len();
-    all.retain(|k| !k.name.eq_ignore_ascii_case(which) && !k.device_id.eq_ignore_ascii_case(which));
+    all.retain(|k| !k.is(which));
     if all.len() != before {
         write(&all)?;
     }
@@ -91,7 +110,7 @@ mod tests {
     use super::*;
 
     fn kept(id: &str, name: &str) -> Kept {
-        Kept { device_id: id.into(), name: name.into(), credentials: String::new() }
+        Kept { device_id: id.into(), name: name.into(), credentials: String::new(), speaks: Speaks::AirPlay }
     }
 
     #[test]
@@ -100,5 +119,25 @@ mod tests {
         assert!(!same(&kept("AA:BB", "Front Room"), &kept("CC:DD", "Front Room")));
         assert!(same(&kept("", "Front Room"), &kept("CC:DD", "Front Room")));
         assert!(!same(&kept("", "Front Room"), &kept("", "Den")));
+        // A television kept both ways is two, whatever its name.
+        assert!(!same(&kept("", "Front Room"), &Kept { speaks: Speaks::Cast, ..kept("0123abcd", "Front Room") }));
+    }
+
+    /// An AirPlay pairing is written as it was before Chromecasts, and a
+    /// Chromecast with every field that Olo asks for.
+    #[test]
+    fn an_olo_from_before_chromecasts_reads_the_file() {
+        #[derive(Deserialize)]
+        #[allow(dead_code)]
+        struct Before {
+            device_id: String,
+            name: String,
+            credentials: String,
+        }
+        let all = [kept("AA:BB", "Front Room"), Kept { speaks: Speaks::Cast, ..kept("0123abcd", "Den") }];
+        let text = serde_json::to_string(&all).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<Before>>(&text).unwrap().len(), 2);
+        assert_eq!(serde_json::from_str::<Vec<Kept>>(&text).unwrap(), all);
+        assert_eq!(text.matches("speaks").count(), 1);
     }
 }

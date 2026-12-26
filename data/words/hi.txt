@@ -963,6 +963,9 @@ Google खाता जोड़ें…
 Add a Kind
 प्रकार जोड़ें
 
+Add a Receiver…
+रिसीवर जोड़ें…
+
 Add a Second Key
 दूसरी कुंजी जोड़ें
 
@@ -1026,8 +1029,14 @@ Added By
 Added by a busy line
 व्यस्त लाइन से बढ़ी देरी
 
+Added to menus
+मेन्यू में है
+
 Added turned off.
 जोड़ा गया, अभी बंद है।
+
+Added {}.
+{} जोड़ा गया।
 
 Added “{}” to the Vault.
 “{}” तिजोरी में जोड़ा गया।
@@ -1226,11 +1235,11 @@ Agents stop being able to read it from the Vault, and an SSH key in it stops sig
 Agree
 सहमत
 
-AirPlay
-AirPlay
+AirPlay & Chromecast
+AirPlay और Chromecast
 
-AirPlay Preferences…
-AirPlay वरीयताएँ…
+AirPlay & Chromecast Preferences…
+AirPlay और Chromecast वरीयताएँ…
 
 AirPlay Settings…
 AirPlay सेटिंग…
@@ -3565,6 +3574,9 @@ Chrome: टैब और विंडो
 
 Chrome: View
 Chrome: दृश्य
+
+Chromecast
+Chromecast
 
 City or region
 शहर या क्षेत्र
@@ -7022,8 +7034,14 @@ Forget My Model
 Forget Saved Group
 सहेजा गया समूह हटाएँ
 
+Forgetting…
+भूला जा रहा है…
+
 Forget…
 भूलें…
+
+Forgot {}: add it again to use it.
+{} हट गया। इस्तेमाल के लिए फिर जोड़ें।
 
 Forgot {}: pair with it again to use it.
 {} की पेयरिंग हट गई। इस्तेमाल के लिए फिर पेयर करें।
@@ -9144,8 +9162,8 @@ one: {n} मिलान
 other: {n} मिलान
 
 {n} new
-one: {n} नई
-other: {n} नई
+one: {n} नया
+other: {n} नए
 
 {n} new comments
 one: {n} नई टिप्पणी
@@ -9154,6 +9172,10 @@ other: {n} नई टिप्पणियाँ
 {n} pins changed since you last looked
 one: पिछली बार देखने के बाद से {n} पिन बदला
 other: पिछली बार देखने के बाद से {n} पिन बदले
+
+{n} playing and shown on TVs. Click to pause or stop them.
+one: टीवी पर {n} आइटम चल या दिख रहा है। थामने या बंद करने के लिए क्लिक करें।
+other: टीवी पर {n} आइटम चल या दिख रहे हैं। थामने या बंद करने के लिए क्लिक करें।
 
 {n} updating
 one: {n} अपडेट हो रहा है
@@ -10441,6 +10463,9 @@ Looking for network devices…
 Looking for phones nearby…
 आसपास के फ़ोन खोजे जा रहे हैं…
 
+Looking for receivers…
+रिसीवर खोजे जा रहे हैं…
+
 Looking for releases in {}…
 {} में संस्करण खोजे जा रहे हैं…
 
@@ -11671,6 +11696,9 @@ No Agent Selected
 No Agent of {} Has a Screen
 {} के किसी एजेंट की स्क्रीन नहीं है
 
+No AirPlay receivers or Chromecasts answered on this network.
+इस नेटवर्क पर किसी AirPlay रिसीवर या Chromecast ने जवाब नहीं दिया।
+
 No Conversation Yet
 अभी कोई बातचीत नहीं
 
@@ -11773,8 +11801,8 @@ No Projects Yet
 No Pull Request
 कोई पुल अनुरोध नहीं
 
-No Receivers Paired
-कोई रिसीवर पेयर नहीं है
+No Receivers Added
+कोई रिसीवर नहीं जोड़ा गया
 
 No Reminders
 कोई रिमाइंडर नहीं
@@ -12204,6 +12232,9 @@ Not a due: keep the words in its title
 
 Not a number
 संख्या नहीं है
+
+Not added
+नहीं जोड़ा गया
 
 Not all of it applied: {}.
 कुछ सेटिंग लागू नहीं हुईं: {}।
@@ -13174,9 +13205,6 @@ Olo की विंडो तुरंत बदलेंगी। दूसर
 On
 चालू
 
-On AirPlay
-AirPlay पर
-
 On All Workspaces
 सभी कार्यक्षेत्रों में
 
@@ -13185,6 +13213,9 @@ On Battery
 
 On Custom {}
 कस्टम {} चालू
+
+On TV
+टीवी पर
 
 On This Computer
 इस कंप्यूटर पर
@@ -13726,9 +13757,6 @@ Pair
 Pair a Device
 डिवाइस पेयर करें
 
-Pair a Receiver…
-रिसीवर पेयर करें…
-
 Paired
 पेयर किया हुआ
 
@@ -14189,6 +14217,9 @@ Playback
 
 Playback Speed
 प्लेबैक गति
+
+Playing
+चल रहा है
 
 Playing the original at {} s.
 मूल आवाज़ {} सेकंड पर चल रही है।
@@ -16900,9 +16931,6 @@ Show Stopped
 Show Toolbars
 टूलबार दिखाएँ
 
-Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
-विंडो का शीर्षक राइट-क्लिक करें या Deskbar में उसकी पंक्ति खोलें और “AirPlay पर दिखाएँ” चुनें। Viewer या Tracker से फ़िल्म चलाने के लिए “यहाँ चलाएँ” चुनें।
-
 Show banners for:
 बैनर दिखाने की अवधि:
 
@@ -16942,14 +16970,14 @@ Show its name
 Show its value
 मान दिखाएँ
 
-Show on AirPlay
-AirPlay पर दिखाएँ
-
 Show on All Workspaces
 सभी कार्यक्षेत्रों में दिखाएँ
 
 Show on Status
 स्थिति में दिखाएँ
+
+Show on TV
+टीवी पर दिखाएँ
 
 Show on all workspaces
 सभी कार्यक्षेत्रों में दिखाएँ
@@ -16995,6 +17023,9 @@ Show what's used, not what's left
 
 Show:
 दिखाएँ:
+
+Showing
+दिख रहा है
 
 Showing its code
 कोड दिख रहा है
@@ -19453,8 +19484,8 @@ This computer has no Bluetooth.
 This computer has no battery.
 इस कंप्यूटर में बैटरी नहीं है।
 
-This computer is “{}” to AirPlay receivers.
-AirPlay रिसीवर पर यह कंप्यूटर “{}” नाम से दिखता है।
+This computer is “{}” to receivers.
+रिसीवर पर यह कंप्यूटर “{}” नाम से दिखता है।
 
 This computer is “{}”.
 इस कंप्यूटर का नाम “{}” है।
@@ -24278,9 +24309,9 @@ other: {} के फ़ोल्डर से {n} फ़ाइलें हट�
 one: {n} फ़ाइल कॉपी करनी है
 other: {n} फ़ाइलें कॉपी करनी हैं
 
-{n} films playing on AirPlay receivers. Click to pause or stop them.
-one: AirPlay रिसीवर पर {n} फ़िल्म चल रही है। थामने या बंद करने के लिए क्लिक करें।
-other: AirPlay रिसीवर पर {n} फ़िल्में चल रही हैं। थामने या बंद करने के लिए क्लिक करें।
+{n} films playing on TVs. Click to pause or stop them.
+one: टीवी पर {n} फ़िल्म चल रही है। थामने या बंद करने के लिए क्लिक करें।
+other: टीवी पर {n} फ़िल्में चल रही हैं। थामने या बंद करने के लिए क्लिक करें।
 
 {n} folder programs
 one: फ़ोल्डर के {n} प्रोग्राम
@@ -24397,10 +24428,6 @@ other: {n} और प्रतीक्षा में
 one: {n} को आपकी ज़रूरत है
 other: {n} को आपकी ज़रूरत है
 
-{n} new
-one: {n} नया
-other: {n} नए
-
 {n} new items in Activity
 one: गतिविधि में {n} नया आइटम
 other: गतिविधि में {n} नए आइटम
@@ -24480,10 +24507,6 @@ other: {n} पिन आपकी प्रतीक्षा कर रहे �
 one: {n} पिन आपके उत्तर की प्रतीक्षा कर रहा है
 other: {n} पिन आपके उत्तर की प्रतीक्षा कर रहे हैं
 
-{n} playing and shown on AirPlay receivers. Click to pause or stop them.
-one: AirPlay रिसीवर पर {n} आइटम चल या दिख रहा है। थामने या बंद करने के लिए क्लिक करें।
-other: AirPlay रिसीवर पर {n} आइटम चल या दिख रहे हैं। थामने या बंद करने के लिए क्लिक करें।
-
 {n} ports forwarded here.
 one: {n} पोर्ट यहाँ फ़ॉरवर्ड है।
 other: {n} पोर्ट यहाँ फ़ॉरवर्ड हैं।
@@ -24551,9 +24574,9 @@ other: दूसरे प्रोजेक्टों में {n} स्क
 {n} screens reloaded.
 other: {n} स्क्रीन फिर से लोड हुईं।
 
-{n} screens shown on AirPlay receivers. Click to pause or stop them.
-one: AirPlay रिसीवर पर {n} स्क्रीन दिख रही है। थामने या बंद करने के लिए क्लिक करें।
-other: AirPlay रिसीवर पर {n} स्क्रीन दिख रही हैं। थामने या बंद करने के लिए क्लिक करें।
+{n} screens shown on TVs. Click to pause or stop them.
+one: टीवी पर {n} स्क्रीन दिख रही है। थामने या बंद करने के लिए क्लिक करें।
+other: टीवी पर {n} स्क्रीन दिख रही हैं। थामने या बंद करने के लिए क्लिक करें।
 
 {n} seconds
 one: {n} सेकंड
@@ -24851,6 +24874,9 @@ other: {n} कार्यरत
 {} answering now
 अभी जवाब: {}
 
+{} answers.
+{} जवाब दे रहा है।
+
 {} applications are keeping the display awake.
 {} ऐप डिस्प्ले को जागता रख रहे हैं।
 
@@ -24964,6 +24990,9 @@ other: {n} कार्यरत
 
 {} copied: 1Password doesn’t let other apps read its archive.
 {} कॉपी हुए। 1Password दूसरे ऐप को अपना संग्रह पढ़ने नहीं देता।
+
+{} couldn't be added: {}.
+{} को जोड़ा नहीं जा सका: {}।
 
 {} couldn't be found: {}
 {} नहीं मिला: {}
@@ -34452,6 +34481,9 @@ Settings matching “{}”
 Show a red dot for unread items
 बिना पढ़े आइटम पर लाल बिंदु दिखाएँ
 
+Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on TV. Play a film from Viewer or Tracker: Play On.
+विंडो का शीर्षक राइट-क्लिक करें या Deskbar में उसकी पंक्ति खोलें और “टीवी पर दिखाएँ” चुनें। Viewer या Tracker से फ़िल्म चलाने के लिए “यहाँ चलाएँ” चुनें।
+
 System tools
 सिस्टम टूल
 
@@ -35220,12 +35252,6 @@ Connected, no router
 
 sign-in needed
 साइन इन करें
-
-Looking for AirPlay receivers…
-AirPlay रिसीवर खोजे जा रहे हैं…
-
-No AirPlay receivers answered on this network.
-इस नेटवर्क पर किसी AirPlay रिसीवर ने जवाब नहीं दिया।
 
 Above Normal
 सामान्य से अधिक

@@ -414,7 +414,7 @@ impl Panel {
         const CAMERA: &[Section] = &[section("General", "camera", Page::Camera)];
         const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];
         const WEATHER: &[Section] = &[section("Assistant", "ai", Ai(&[ai::Part::Weather]))];
-        const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay", "airplay", Whole(Panel::AirPlay))];
+        const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay & Chromecast", "airplay", Whole(Panel::AirPlay))];
         const STYLED_EDIT: &[Section] =
             &[section("Saving", "save-document", Page::StyledEdit), section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("Appearance", "appearance", Whole(Panel::Appearance))];
         const DOCTOR: &[Section] = &[section("Performance", "performance", Whole(Panel::Performance)), section("Power", "power", Whole(Panel::Power))];
@@ -424,7 +424,7 @@ impl Panel {
         const SCREENS: &[Section] = &[
             section("History", "agent-screens", Ai(&[ai::Part::Screens])),
             section("Coding Agents", "terminal", Page::Terminal(terminal::Page::Agents)),
-            section("AirPlay", "airplay", Whole(Panel::AirPlay)),
+            section("AirPlay & Chromecast", "airplay", Whole(Panel::AirPlay)),
         ];
         match self {
             Panel::Network => NETWORK,
@@ -535,7 +535,7 @@ impl Panel {
             "bt" => Some(Panel::Bluetooth),
             "airpods" | "airpod" | "headphones" => Some(Panel::AirPods),
             "iphone" | "messages" | "sms" | "codes" | "one-time-codes" | "blueferry" => Some(Panel::Phone),
-            "air-play" | "mirroring" | "screen-mirroring" | "apple-tv" | "tv" => Some(Panel::AirPlay),
+            "air-play" | "mirroring" | "screen-mirroring" | "apple-tv" | "tv" | "chromecast" | "google-cast" | "cast" => Some(Panel::AirPlay),
             "wifi" | "wi-fi" | "networks" => Some(Panel::Network),
             "rdp" | "remote" | "remote-access" | "screen-sharing" => Some(Panel::RemoteDesktop),
             "notification" | "dnd" | "do-not-disturb" => Some(Panel::Notifications),
@@ -627,7 +627,7 @@ impl Panel {
     pub fn title(self) -> &'static str {
         match self {
             Panel::Ai => "AI",
-            Panel::AirPlay => "AirPlay",
+            Panel::AirPlay => "AirPlay & Chromecast",
             Panel::AirPods => "AirPods",
             Panel::Appearance => "Appearance",
             Panel::Backgrounds => "Backgrounds",

@@ -39,11 +39,14 @@ struct Shared {
     /// The connections open, each with a number, to close them at the
     /// end.
     open: Mutex<Vec<(u64, TcpStream)>>,
+    headers: &'static str,
 }
 
 impl Served {
-    /// Serving `file` from a port of this address until dropped.
-    pub fn start(file: &Path, kind: Kind, ip: IpAddr) -> std::io::Result<Served> {
+    /// Serving `file` from a port of this address until dropped, with
+    /// `headers` (whole lines) of the receiver's own needing in every
+    /// answer that has some of it.
+    pub fn start(file: &Path, kind: Kind, ip: IpAddr, headers: &'static str) -> std::io::Result<Served> {
         let listener = TcpListener::bind((ip, 0))?;
         let at = listener.local_addr()?;
         let path = format!("/{}/film.{}", random::<16>().iter().map(|b| format!("{b:02x}")).collect::<String>(), kind.ext);
@@ -51,7 +54,7 @@ impl Served {
             SocketAddr::V4(a) => format!("http://{a}{path}"),
             SocketAddr::V6(a) => format!("http://[{}]:{}{path}", a.ip(), a.port()),
         };
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), open: Mutex::new(Vec::new()) });
+        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), open: Mutex::new(Vec::new()), headers });
         let (theirs, file) = (shared.clone(), file.to_owned());
         let thread = std::thread::Builder::new().name("airplay-file".into()).spawn(move || {
             for (number, stream) in (0u64..).zip(listener.incoming()) {
@@ -147,7 +150,7 @@ fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>,
         Err(()) => return plain(stream, "416 Range Not Satisfiable", &format!("Content-Range: bytes */{len}\r\n")),
     };
     let count = if len == 0 { 0 } else { to - from + 1 };
-    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: keep-alive\r\n", kind.mime);
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: keep-alive\r\n{}", kind.mime, shared.headers);
     if status.starts_with("206") {
         head.push_str(&format!("Content-Range: bytes {from}-{to}/{len}\r\n"));
     }
@@ -230,12 +233,13 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let film: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.join("a film.mp4"), &film).unwrap();
-        let served = Served::start(&dir.join("a film.mp4"), Kind { mime: "video/mp4", ext: "mp4" }, "127.0.0.1".parse().unwrap()).unwrap();
+        let served = Served::start(&dir.join("a film.mp4"), Kind { mime: "video/mp4", ext: "mp4" }, "127.0.0.1".parse().unwrap(), "X-Asked-For: yes\r\n").unwrap();
         let (at, path) = served.url.strip_prefix("http://").unwrap().split_once('/').map(|(a, p)| (a.to_owned(), format!("/{p}"))).unwrap();
         assert!(path.ends_with("/film.mp4") && path.len() == "/film.mp4".len() + 33, "{path}");
 
         let (head, body) = ask(&at, &format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n"));
         assert!(head.starts_with("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 50000\r\nAccept-Ranges: bytes"), "{head}");
+        assert!(head.contains("\r\nX-Asked-For: yes"), "{head}");
         assert_eq!(body, film);
         // Two on one connection: a part, then the end.
         let (head, body) = ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=100-199\r\n\r\nGET {path} HTTP/1.1\r\nrange: bytes=-10\r\n\r\n"));

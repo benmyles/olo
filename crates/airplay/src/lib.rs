@@ -1,12 +1,13 @@
-//! Sending to AirPlay receivers (an Apple TV, a Mac, a television with
-//! AirPlay built in): Ben, 2026-11-12, "add airplay support to olo so
-//! that i can broadcast/stream either a specific window, a specific
-//! workspace, an agent screen or a video file to an airplay compatible
-//! display/receiver". docs/TODO.md has the plan and what is and isn't
-//! open to a sender that isn't Apple's.
+//! Sending to receivers in the room: AirPlay's (an Apple TV, a Mac, a
+//! television with AirPlay built in) and Google Cast's (a Chromecast, a
+//! television with it built in: [`cast`]). (AirPlay's: Ben, 2026-11-12,
+//! "add airplay support to olo so that i can broadcast/stream either a
+//! specific window, a specific workspace, an agent screen or a video
+//! file to an airplay compatible display/receiver". docs/TODO.md has the
+//! plan and what is and isn't open to a sender that isn't Apple's.)
 //!
-//! So far: finding the receivers, pairing with one, and playing a film
-//! on one. They announce themselves by mDNS (`_airplay._tcp`), which
+//! AirPlay's so far: finding the receivers, pairing with one, and
+//! playing a film on one. They announce themselves by mDNS (`_airplay._tcp`), which
 //! this asks itself ([`dns`], [`browse`]: no Avahi, no tool), and each
 //! says in its announcement what it is and what it takes ([`Receiver`]).
 //! Every one of today's wants to be paired with before it takes anything
@@ -19,6 +20,7 @@
 //! questions (a responder of its own on the loopback, `Via`).
 
 pub mod browse;
+pub mod cast;
 pub mod dns;
 pub mod kept;
 pub mod mirror;
@@ -27,23 +29,37 @@ pub mod play;
 mod receiver;
 
 pub use browse::{Service, Via, browse};
+pub use olo_protocol::airplay::Speaks;
 pub use receiver::{Kind, Receiver};
 
 /// AirPlay's service, as receivers announce it.
 pub const SERVICE: &str = "_airplay._tcp";
 
 /// A test's own receivers, in place of the network's:
-/// "Front Room=127.0.0.1:7000;Den=127.0.0.1:7001". With it set the
-/// network is never asked (a window looked at headless finds a receiver
-/// of the test's own, and nobody else's).
+/// "Front Room=127.0.0.1:7000;Den=cast:127.0.0.1:8009" (`cast:`, a
+/// Chromecast). With it set the network is never asked (a window looked
+/// at headless finds a receiver of the test's own, and nobody else's).
 pub const RECEIVERS_ENV: &str = "OLO_AIRPLAY_RECEIVERS";
 
 /// The receivers that answer within `wait` on the networks this
-/// computer is on, by name. Blocks for `wait`: off a looper.
+/// computer is on, by name: AirPlay's and Chromecasts, both asked for at
+/// once. Blocks for `wait`: off a looper.
 pub fn receivers(wait: std::time::Duration) -> std::io::Result<Vec<Receiver>> {
     let mut found: Vec<Receiver> = match std::env::var(RECEIVERS_ENV) {
         Ok(given) => of_a_test(&given),
-        Err(_) => browse(SERVICE, wait, &Via::lan())?.iter().map(Receiver::of).collect(),
+        Err(_) => {
+            let via = Via::lan();
+            let casts = {
+                let via = via.clone();
+                std::thread::Builder::new().name("cast-browse".into()).spawn(move || browse(cast::SERVICE, wait, &via))?
+            };
+            let mut found: Vec<Receiver> = browse(SERVICE, wait, &via)?.iter().map(Receiver::of).collect();
+            match casts.join() {
+                Ok(casts) => found.extend(casts?.iter().map(Receiver::of_cast)),
+                Err(_) => return Err(std::io::Error::other("asking for Chromecasts failed")),
+            }
+            found
+        }
     };
     found.sort_by_key(|a| a.name.to_lowercase());
     Ok(found)
@@ -51,7 +67,14 @@ pub fn receivers(wait: std::time::Duration) -> std::io::Result<Vec<Receiver>> {
 
 fn of_a_test(given: &str) -> Vec<Receiver> {
     use std::net::ToSocketAddrs as _;
-    given.split(';').filter_map(|one| one.split_once('=')).filter_map(|(name, at)| Some(Receiver::of_a_test(name.trim(), at.trim().to_socket_addrs().ok()?.next()?))).collect()
+    given
+        .split(';')
+        .filter_map(|one| one.split_once('='))
+        .filter_map(|(name, at)| {
+            let of: fn(&str, std::net::SocketAddr) -> Receiver = if at.trim().starts_with("cast:") { Receiver::of_a_test_cast } else { Receiver::of_a_test };
+            Some(of(name.trim(), at.trim().trim_start_matches("cast:").to_socket_addrs().ok()?.next()?))
+        })
+        .collect()
 }
 
 /// What a receiver lists this computer as.
@@ -86,7 +109,8 @@ impl Pairing {
         let paired = self.setup.finish(&mut self.http, code, &our_name()).map_err(|e| e.to_string())?;
         // (One that announced no id: the one it gave in pairing.)
         let device_id = if self.device_id.is_empty() { String::from_utf8_lossy(&paired.credentials.receiver_id).into_owned() } else { self.device_id };
-        kept::keep(kept::Kept { device_id, name: self.name, credentials: paired.credentials.to_line() }).map_err(|e| format!("paired, but the pairing couldn't be kept: {e}"))?;
+        kept::keep(kept::Kept { device_id, name: self.name, credentials: paired.credentials.to_line(), speaks: Speaks::AirPlay })
+            .map_err(|e| format!("paired, but the pairing couldn't be kept: {e}"))?;
         Ok(paired.signed)
     }
 }
@@ -110,6 +134,8 @@ mod tests {
         assert!(found[0].device_id != found[1].device_id && found[0].device_id.len() == 17);
         assert!(found[0].plays_video && found[0].asks_to_pair);
         assert_eq!(found[0].at(), Some("127.0.0.1:7000".parse().unwrap()));
+        let cast = &of_a_test("Kitchen=cast:127.0.0.1:8009")[0];
+        assert_eq!((cast.speaks, cast.at(), cast.asks_to_pair, cast.device_id.len()), (Speaks::Cast, Some("127.0.0.1:8009".parse().unwrap()), false, 32));
         // Its IPv4 address is where it's reached, when it has both.
         let mut both = found[0].clone();
         both.addrs = vec!["fe80::1".parse().unwrap(), "10.0.0.7".parse().unwrap()];

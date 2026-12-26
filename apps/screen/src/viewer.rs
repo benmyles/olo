@@ -2836,7 +2836,7 @@ impl Viewer {
     }
 
     fn run(&mut self, command: &str, cx: &mut Cx<Self>) {
-        // Agy-review R1 #1: dispatch `Show on AirPlay` menu items for a single
+        // Agy-review R1 #1: dispatch `Show on TV` menu items for a single
         // running local screen before falling through to `ScreenPane::run_command`.
         if let Some(shown) = airplay_shown_for(&self.chosen(), |id| self.is_id_running(id))
             && olo_kit::airplay::show_from_menu(command, &shown)
@@ -3044,7 +3044,7 @@ impl Viewer {
         let (stop, archive, unarchive, delete) = (count(&running), count(&|id| !running(id) && !archived(id)), count(&archived), count(&|id| !running(id)));
         let say = |verb: &str, k: usize, dots: &str| if k > 1 { format!("{verb} {k} Screens{dots}") } else { format!("{verb} Screen{dots}") };
         let menu = match chosen.as_slice() {
-            [one] if one.is_local() && running(one) => menu.submenu(Menu::airplay("Show on AirPlay", &olo_kit::airplay::paired(), "")).separator(),
+            [one] if one.is_local() && running(one) => menu.submenu(Menu::airplay("Show on TV", &olo_kit::airplay::paired(), "")).separator(),
             _ => menu,
         };
         menu.item("Rename…", "rename")

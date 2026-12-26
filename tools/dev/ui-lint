@@ -120,13 +120,13 @@ PANES = {
     "camera": ["General"],
     "telegram": ["Account", "Notifications"],
     "weather": ["Assistant"],
-    "viewer": ["Default Apps", "AirPlay"],
+    "viewer": ["Default Apps", "AirPlay & Chromecast"],
     "styled-edit": ["Saving", "Default Apps", "Appearance"],
     "doctor": ["Performance", "Power"],
     "updates": ["General"],
     "passwords": ["Passwords"],
     "pool": ["AI", "Deskbar"],
-    "screens": ["History", "Coding Agents", "AirPlay"],
+    "screens": ["History", "Coding Agents", "AirPlay & Chromecast"],
 }
 
 

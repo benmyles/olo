@@ -217,6 +217,15 @@ impl Quality {
             Quality::Low => "low",
         }
     }
+
+    /// The finest whose H.264 never needs more than `bps` bits a second
+    /// for `width` × `height` pictures at `fps` (Low, if none does).
+    pub fn within(width: u32, height: u32, fps: u32, bps: u32) -> Quality {
+        let most = |q| match quality(Codec::H264, bitrate(width, height, fps), q) {
+            nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap) => cap,
+        };
+        [Quality::High, Quality::Medium].into_iter().find(|q| most(*q) <= bps).unwrap_or(Quality::Low)
+    }
 }
 
 /// Which encoder a recording uses.
@@ -436,6 +445,29 @@ impl Encoder {
         }
     }
 
+    /// The last picture encoded again, as [`encode`](Self::encode) does
+    /// one: a receiver that lost it, or wants to hear that nothing
+    /// changed, without its rows kept by whoever gave it. H.264 only.
+    pub fn again(&mut self) -> Result<(Vec<u8>, bool), String> {
+        match self {
+            Encoder::Cpu(e) => e.again(),
+            Encoder::Nvidia(e, _) => e.again(),
+            Encoder::VaapiH264(e) => e.again(),
+            Encoder::Vaapi(_) => Err("pictures are sent again as H.264 only".into()),
+        }
+    }
+
+    /// The next picture a key frame, whenever the gap would be: a
+    /// receiver that lost one asks for it. H.264 only.
+    pub fn key_next(&mut self) {
+        match self {
+            Encoder::Cpu(e) => e.key_next(),
+            Encoder::Nvidia(e, _) => e.key_next(),
+            Encoder::VaapiH264(e) => e.key_next(),
+            Encoder::Vaapi(_) => {}
+        }
+    }
+
     /// The GPU that can encode pictures in its memory as they are
     /// ([`encode_prime`](Self::encode_prime)), as its render node's
     /// device number: VA-API's (NVENC can't take another GPU's buffers,
@@ -488,6 +520,8 @@ pub struct H264 {
     height: usize,
     /// One picture's rows, packed (a capture's may be wider).
     packed: Vec<u8>,
+    /// How its bytes are laid out (None: no picture yet).
+    order: Option<Order>,
     /// Each picture flipped left to right as it is packed.
     mirrored: bool,
     /// Where pictures are made full-range BT.709 (Remote Desktop's), else
@@ -561,7 +595,7 @@ impl H264 {
             None => config,
         };
         let encoder = OpenH264Encoder::with_api_config(OpenH264API::from_source(), config).map_err(|e| e.to_string())?;
-        Ok(H264 { encoder, width: w, height: h, packed: vec![0; w * h * 4], mirrored: false, full: None })
+        Ok(H264 { encoder, width: w, height: h, packed: vec![0; w * h * 4], order: None, mirrored: false, full: None })
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -598,15 +632,30 @@ impl H264 {
             };
             convert(planes, &data[..stride * (self.height - 1) + row], stride as u32, yuv::YuvRange::Full, yuv::YuvStandardMatrix::Bt709, yuv::YuvConversionMode::Balanced)
                 .map_err(|e| e.to_string())?;
-            let (w, h) = (self.width, self.height);
+            self.order = Some(order);
+            return self.again();
+        }
+        pack(&mut self.packed, data, stride, row, self.mirrored);
+        self.order = Some(order);
+        self.again()
+    }
+
+    /// The next picture a key frame, whenever the gap would be.
+    pub fn key_next(&mut self) {
+        self.encoder.force_intra_frame();
+    }
+
+    /// The last picture encoded again (its rows are still here).
+    pub fn again(&mut self) -> Result<(Vec<u8>, bool), String> {
+        let order = self.order.ok_or("no picture yet")?;
+        let size = (self.width, self.height);
+        if let Some(planes) = &self.full {
             let slices =
-                YUVSlices::new((planes.y_plane.borrow(), planes.u_plane.borrow(), planes.v_plane.borrow()), (w, h), (planes.y_stride as usize, planes.u_stride as usize, planes.v_stride as usize));
+                YUVSlices::new((planes.y_plane.borrow(), planes.u_plane.borrow(), planes.v_plane.borrow()), size, (planes.y_stride as usize, planes.u_stride as usize, planes.v_stride as usize));
             let bits = self.encoder.encode(&slices).map_err(|e| e.to_string())?;
             let key = matches!(bits.frame_type(), FrameType::IDR | FrameType::I);
             return Ok((bits.to_vec(), key));
         }
-        pack(&mut self.packed, data, stride, row, self.mirrored);
-        let size = (self.width, self.height);
         let yuv = match order {
             Order::Bgra => YUVBuffer::from_rgb_source(BgraSliceU8::new(&self.packed, size)),
             Order::Rgba => YUVBuffer::from_rgb_source(RgbaSliceU8::new(&self.packed, size)),
@@ -1167,6 +1216,73 @@ mod tests {
 
     /// A few pictures encoded and written, held for their durations: the
     /// file's boxes where they should be, its samples and times as given.
+    #[test]
+    fn the_finest_quality_within_a_rate() {
+        // What a Chromecast takes (10 Mbit/s), at the sizes it's shown.
+        let of = |w, h, fps| Quality::within(w, h, fps, 10_000_000);
+        assert_eq!([of(1280, 720, 30), of(1920, 1080, 60)], [Quality::High, Quality::Low]);
+        // Never one that may need more, unless none needs less.
+        for (w, h) in [(640, 360), (1280, 720), (1920, 1080), (3840, 2160)] {
+            for bps in [1_000_000, 4_000_000, 10_000_000, 40_000_000] {
+                let q = Quality::within(w, h, 30, bps);
+                let most = match quality(Codec::H264, bitrate(w, h, 30), q) {
+                    nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap) => cap,
+                };
+                assert!(most <= bps || q == Quality::Low, "{w} × {h} at {bps}: {q:?} may need {most}");
+            }
+        }
+    }
+
+    /// An encoder's last picture encoded again, and a key frame when one
+    /// is asked for: each decoded, the same picture every time.
+    fn again_and_a_key_frame(e: &mut Encoder) {
+        let (w, h) = (320u32, 192u32);
+        let mut decoder = openh264::decoder::Decoder::new().unwrap();
+        let mut seen = |bits: &[u8]| -> Vec<u8> {
+            use openh264::formats::YUVSource as _;
+            let p = decoder.decode(bits).unwrap().expect("a picture");
+            (0..h as usize).flat_map(|y| p.y()[y * p.strides().0..][..w as usize].to_vec()).collect()
+        };
+        assert!(e.again().is_err(), "{}: no picture yet", e.name());
+        let mut last = Vec::new();
+        for shade in [40u8, 200] {
+            // (Its left half that dark, its right plain.)
+            let px: Vec<u8> = (0..w * h).flat_map(|p| if p % w < w / 2 { [shade, shade, shade, 255] } else { [128, 128, 128, 255] }).collect();
+            last = seen(&e.encode(&px, w as usize * 4, Order::Bgra).unwrap().0);
+        }
+        let near = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) < 12);
+        assert!(last[0] > 150, "{}: the second picture", e.name());
+        let (bits, key) = e.again().unwrap();
+        assert!(!key && near(&seen(&bits), &last), "{}: the same picture again", e.name());
+        e.key_next();
+        let (bits, key) = e.again().unwrap();
+        // One a decoder can start from, with the parameters it needs.
+        let kinds: Vec<u8> = nal_units(&bits).iter().map(|u| u[0] & 0x1f).collect();
+        assert!(key && kinds.contains(&7) && kinds.contains(&8) && kinds.contains(&5), "{}: {kinds:?}", e.name());
+        assert!(near(&seen(&bits), &last), "{}: the same picture, as a key frame", e.name());
+        assert!(!e.again().unwrap().1, "{}: one key frame for one asked", e.name());
+    }
+
+    #[test]
+    fn a_picture_again_and_a_key_frame_when_asked() {
+        again_and_a_key_frame(&mut Encoder::new(320, 192, 30, Choice::Cpu, Codec::H264).unwrap());
+    }
+
+    /// The same of the GPUs' (`--ignored`: it needs them).
+    #[test]
+    #[ignore]
+    fn gpu_encoders_send_a_picture_again() {
+        for choice in [Choice::Nvidia, Choice::Vaapi] {
+            match Encoder::new(320, 192, 30, choice, Codec::H264) {
+                Ok(mut e) => {
+                    again_and_a_key_frame(&mut e);
+                    eprintln!("{}: again, and a key frame", e.name());
+                }
+                Err(why) => eprintln!("{choice:?}: not here ({why})"),
+            }
+        }
+    }
+
     /// How long opening an encoder takes (NVENC's CUDA context), run by
     /// hand: `cargo test -p olo-video encoder_opening -- --ignored --nocapture`.
     #[test]

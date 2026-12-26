@@ -1,5 +1,6 @@
-//! `olo-airplay`: AirPlay from the command line, for people and agents.
-//! It prints and ends; it never opens a window.
+//! `olo-airplay`: AirPlay receivers and Chromecasts from the command
+//! line, for people and agents. It prints and ends; it never opens a
+//! window.
 //!
 //!   olo-airplay list [--json] [--wait SECONDS]
 //!       the receivers on the networks this computer is on (asked by
@@ -7,15 +8,18 @@
 //!       what it takes, and whether it's paired with
 //!   olo-airplay pair NAME [--code CODE] [--at HOST:PORT]
 //!       pair with a receiver: it shows a code on its screen, which is
-//!       typed here (or given with --code); once for each receiver
+//!       typed here (or given with --code); once for each receiver. A
+//!       Chromecast has no code: it's added, which puts it in the menus
 //!   olo-airplay check NAME [--at HOST:PORT]
-//!       whether a receiver paired with still knows this computer
+//!       whether a receiver paired with still knows this computer (a
+//!       Chromecast: whether it answers)
 //!   olo-airplay play NAME FILE|ADDRESS [--from TIME] [--json] [--trace] [--notify] [--at HOST:PORT]
 //!   olo-airplay play --on NAME FILE|ADDRESS …
-//!       play a film (or sound) on a receiver paired with: a file here,
-//!       which it fetches from this computer while it plays, or
-//!       something on the web (http, https). It says how the play goes
-//!       and ends when the film does; Ctrl-C stops it there. --from
+//!       play a film (or sound) on a receiver paired with, or on any
+//!       Chromecast: a file here, which it fetches from this computer
+//!       while it plays, or something on the web (http, https). It says
+//!       how the play goes and ends when the film does; Ctrl-C stops it
+//!       there. --from
 //!       begins at a place (seconds, or 1:02:03); --json says it as a
 //!       line of JSON for each change; --trace says each step and what
 //!       the receiver answered (for finding out why one won't play);
@@ -26,9 +30,10 @@
 //!                   [--no-sound] [--fps N] [--encoder auto|vaapi|nvidia|cpu] [--lead MS]
 //!                   [--json] [--trace] [--notify] [--at HOST:PORT]
 //!   olo-airplay show --on NAME …
-//!       show a screen on a receiver paired with, live, a few dozen
-//!       milliseconds behind: a display (the first, or --display NAME),
-//!       a window (--window ID, as Olo numbers windows), a workspace
+//!       show a screen on a receiver paired with, or on any Chromecast,
+//!       live, a few dozen milliseconds behind (a Chromecast, 400): a
+//!       display (the first, or --display NAME), a window (--window ID,
+//!       as Olo numbers windows), a workspace
 //!       (--workspace N, from 1, of the first display or --display's:
 //!       its windows as they are, though the display shows another) or
 //!       an agent screen (--screen NAME), with its sound, which plays
@@ -52,7 +57,8 @@
 //!
 //! NAME is a receiver's name or the start of it, in any case, or its id
 //! as `list --json` has it; --at says where it is instead of asking the
-//! network (one on another network).
+//! network (one on another network): HOST:PORT, or cast:HOST for a
+//! Chromecast.
 
 use std::{
     io::{BufRead as _, Write as _},
@@ -63,8 +69,8 @@ use std::{
 };
 
 use olo_airplay::{
-    Kind, Pairing, Receiver, kept, our_name,
-    pairing::Error,
+    Kind, Pairing, Receiver, Speaks, cast, kept, our_name,
+    pairing::{Credentials, Error},
     play::{Now, Options, Play, State, Trace, What},
 };
 use olo_protocol::airplay::{self, Playing};
@@ -81,14 +87,15 @@ const USAGE: &str = "usage: olo-airplay list [--json] [--wait SECONDS]
        olo-airplay stop [NAME] | pause [NAME] | resume [NAME]
        olo-airplay paired
        olo-airplay unpair NAME
-  list     the AirPlay receivers on the network: name, kind, what each takes
-  pair     pair with one: the code it shows on its screen is typed here, once
+  list     the AirPlay receivers and Chromecasts on the network: name, kind, what each takes
+  pair     pair with one: the code it shows on its screen is typed here, once (a Chromecast has none, and is only added)
   check    whether one paired with still knows this computer
   play     play a film on one: a file here or an address on the web; Ctrl-C stops it
   show     show a display, a workspace, a window or an agent screen on one, live, with sound; Ctrl-C stops it
   playing  the films playing and screens shown; stop, pause and resume act on them
   paired   the receivers paired with
-  unpair   forget a pairing here";
+  unpair   forget a pairing here
+  --at takes cast:HOST for a Chromecast";
 
 /// How long a receiver is waited on to answer.
 const WAIT: Duration = Duration::from_secs(8);
@@ -112,18 +119,22 @@ fn main() -> ExitCode {
                 println!("No receiver is paired with.");
             }
             for k in all {
-                println!("{}  ({})", k.name, k.device_id);
+                println!("{}  ({}{})", k.name, if k.speaks == Speaks::Cast { "Chromecast, " } else { "" }, k.device_id);
             }
             Ok(())
         }
         Some("unpair") => match name_in(&args[1..]) {
-            Some(which) => match kept::forget(&which) {
-                Ok(0) => Err(format!("no pairing with {which}")),
-                Ok(_) => {
+            Some(which) => match (kept::all().iter().any(|k| k.speaks == Speaks::AirPlay && k.is(&which)), kept::forget(&which)) {
+                (_, Ok(0)) => Err(format!("no pairing with {which}")),
+                (false, Ok(_)) => {
+                    println!("Forgotten here.");
+                    Ok(())
+                }
+                (true, Ok(_)) => {
                     println!("Forgotten here. {which} keeps its side until this computer is removed there.");
                     Ok(())
                 }
-                Err(e) => Err(format!("the pairings couldn't be written: {e}")),
+                (_, Err(e)) => Err(format!("the pairings couldn't be written: {e}")),
             },
             None => Err(USAGE.into()),
         },
@@ -179,7 +190,7 @@ fn list(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     if found.is_empty() {
-        println!("No AirPlay receiver answered.");
+        println!("No AirPlay receiver or Chromecast answered.");
         return Ok(());
     }
     let width = found.iter().map(|r| r.name.chars().count()).max().unwrap_or(0);
@@ -195,6 +206,7 @@ fn kind(r: &Receiver) -> &'static str {
         Kind::Mac => "Mac",
         Kind::Speaker => "speaker",
         Kind::Television => "television",
+        Kind::Chromecast => "Chromecast",
     }
 }
 
@@ -204,7 +216,8 @@ fn takes(r: &Receiver) -> String {
     if what.is_empty() {
         what.push("nothing it says");
     }
-    let pairing = match (kept::of(&r.device_id, &r.name).is_some(), r.asks_to_pair) {
+    let pairing = match (kept::of(r.speaks, &r.device_id, &r.name).is_some(), r.asks_to_pair) {
+        (true, _) if r.speaks == Speaks::Cast => "; added",
         (true, _) => "; paired",
         (false, true) => "; pairs first",
         (false, false) => "",
@@ -217,6 +230,9 @@ struct Found {
     at: SocketAddr,
     device_id: String,
     name: String,
+    speaks: Speaks,
+    /// It says it has no screen.
+    blind: bool,
     /// What it announced it takes, and the AirPlay it runs (none known
     /// for one given by --at: it says in its answers).
     features: u64,
@@ -228,9 +244,15 @@ struct Found {
 /// whose name is `name` or alone begins with it.
 fn find(name: &str, args: &[String]) -> Result<Found, String> {
     if let Some(at) = option(args, "--at") {
-        let addr = at.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or_else(|| format!("{at} isn't an address (HOST:PORT)"))?;
-        let id = kept::all().into_iter().find(|k| k.name.eq_ignore_ascii_case(name)).map(|k| k.device_id).unwrap_or_default();
-        return Ok(Found { at: addr, device_id: id, name: name.to_owned(), features: 0, version: String::new() });
+        let (speaks, host) = at.strip_prefix("cast:").map_or((Speaks::AirPlay, at), |host| (Speaks::Cast, host));
+        let mut addrs = host.to_socket_addrs().ok();
+        // (A Chromecast's port is nearly always the one.)
+        if speaks == Speaks::Cast && addrs.is_none() {
+            addrs = (host.trim_matches(['[', ']']), cast::PORT).to_socket_addrs().ok();
+        }
+        let addr = addrs.and_then(|mut a| a.next()).ok_or_else(|| format!("{at} isn't an address (HOST:PORT, or cast:HOST)"))?;
+        let id = kept::all().into_iter().find(|k| k.speaks == speaks && k.name.eq_ignore_ascii_case(name)).map(|k| k.device_id).unwrap_or_default();
+        return Ok(Found { at: addr, device_id: id, name: name.to_owned(), speaks, blind: false, features: 0, version: String::new() });
     }
     let found = olo_airplay::receivers(Duration::from_secs(2)).map_err(|e| format!("the network couldn't be asked: {e}"))?;
     let wanted = name.to_lowercase();
@@ -240,13 +262,42 @@ fn find(name: &str, args: &[String]) -> Result<Found, String> {
     let begins: Vec<&Receiver> = found.iter().filter(|r| r.name.to_lowercase().starts_with(&wanted)).collect();
     // (What it's called, for saying so: a receiver known by its id here.)
     let called = kept::all().into_iter().find(|k| k.device_id.to_lowercase() == wanted).map_or_else(|| name.to_owned(), |k| k.name);
+    // (A television that is both answers twice to one name: the one
+    // paired with or added is meant.)
+    let meant = |all: &[&Receiver]| match all {
+        [a, b] if a.speaks != b.speaks && a.name == b.name => {
+            let kept = |r: &Receiver| kept::of(r.speaks, &r.device_id, &r.name).is_some();
+            match (kept(a), kept(b)) {
+                (true, false) => vec![(*a).clone()],
+                (false, true) => vec![(*b).clone()],
+                _ => all.iter().map(|r| (*r).clone()).collect(),
+            }
+        }
+        _ => all.iter().map(|r| (*r).clone()).collect::<Vec<_>>(),
+    };
+    let (exact, begins) = (meant(&exact), meant(&begins));
     let r = match (by_id.as_slice(), exact.as_slice(), begins.as_slice()) {
-        ([one], ..) | ([], [one], _) | ([], [], [one]) => *one,
+        ([one], ..) => (*one).clone(),
+        ([], [one], _) | ([], [], [one]) => one.clone(),
+        ([], [a, b], _) | ([], [], [a, b]) if a.speaks != b.speaks && a.name == b.name => {
+            let (airplay, cast) = if a.speaks == Speaks::AirPlay { (a, b) } else { (b, a) };
+            return Err(format!("{} takes AirPlay and is a Chromecast too: say which by its id, {} or {}", a.name, airplay.device_id, cast.device_id));
+        }
         ([], [], []) => return Err(format!("{called} didn't answer: is it on, and on this network? (olo-airplay list says who is)")),
         _ => return Err(format!("more than one receiver is called {name}: say more of its name")),
     };
     let at = r.at().ok_or_else(|| format!("{} didn't say where it is", r.name))?;
-    Ok(Found { at, device_id: r.device_id.clone(), name: r.name.clone(), features: r.features, version: r.version.clone() })
+    Ok(Found { at, blind: r.speaks == Speaks::Cast && !r.shows_screens, device_id: r.device_id, name: r.name, speaks: r.speaks, features: r.features, version: r.version })
+}
+
+/// What proves this computer to an AirPlay receiver paired with; None: a
+/// Chromecast, which asks for nothing.
+fn credentials(speaks: Speaks, device_id: &str, name: &str) -> Result<Option<Credentials>, String> {
+    if speaks == Speaks::Cast {
+        return Ok(None);
+    }
+    let kept = kept::of(speaks, device_id, name).ok_or_else(|| format!("{name} isn't paired with (olo-airplay pair)"))?;
+    kept.credentials().map(Some).ok_or_else(|| "its pairing here can't be read: pair with it again".into())
 }
 
 fn said(e: Error) -> String {
@@ -255,7 +306,14 @@ fn said(e: Error) -> String {
 
 fn pair(args: &[String]) -> Result<(), String> {
     let name = name_in(args).ok_or(USAGE)?;
-    let Found { at, device_id, name, .. } = find(&name, args)?;
+    let Found { at, device_id, name, speaks, .. } = find(&name, args)?;
+    if speaks == Speaks::Cast {
+        // (That it's there, and speaks Cast: nothing else is to be proved.)
+        cast::check(at, WAIT).map_err(|e| e.to_string())?;
+        kept::keep(kept::Kept { device_id, name: name.clone(), credentials: String::new(), speaks }).map_err(|e| format!("it couldn't be written down: {e}"))?;
+        println!("Added {name}. (A Chromecast asks for no code: whoever is on its network may use it.)");
+        return Ok(());
+    }
     let pairing = Pairing::begin(at, &device_id, &name, WAIT).map_err(said)?;
     let code = match option(args, "--code") {
         Some(code) => code.to_owned(),
@@ -280,8 +338,13 @@ fn pair(args: &[String]) -> Result<(), String> {
 
 fn check(args: &[String]) -> Result<(), String> {
     let name = name_in(args).ok_or(USAGE)?;
-    let Found { at, device_id, name, .. } = find(&name, args)?;
-    let kept = kept::of(&device_id, &name).ok_or_else(|| format!("{name} isn't paired with (olo-airplay pair)"))?;
+    let Found { at, device_id, name, speaks, .. } = find(&name, args)?;
+    if speaks == Speaks::Cast {
+        cast::check(at, WAIT).map_err(|e| e.to_string())?;
+        println!("{name} answers.");
+        return Ok(());
+    }
+    let kept = kept::of(speaks, &device_id, &name).ok_or_else(|| format!("{name} isn't paired with (olo-airplay pair)"))?;
     olo_airplay::check(at, &kept, WAIT)?;
     println!("{name} knows this computer.");
     Ok(())
@@ -310,14 +373,14 @@ fn thousandths(seconds: f64) -> f64 {
 fn tell(receiver: &str, title: &str, why: &str) {
     use olo_kit_base::notify::{Note, NoteEvent, Notifier};
     let (tx, rx) = std::sync::mpsc::channel();
-    let notes = Notifier::with_events("AirPlay", "olo-preferences", move |e| {
+    let notes = Notifier::with_events("AirPlay & Chromecast", "olo-preferences", move |e| {
         let _ = tx.send(e);
     });
     let mut why = why.to_owned();
     if let Some(first) = why.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    notes.show(None, Note::new(format!("{receiver} didn’t play {title}")).body(format!("{}.", why.trim_end_matches('.'))).icon("airplay").action("default", "AirPlay Preferences"));
+    notes.show(None, Note::new(format!("{receiver} didn’t play {title}")).body(format!("{}.", why.trim_end_matches('.'))).icon("airplay").action("default", "Preferences"));
     while let Ok(event) = rx.recv_timeout(Duration::from_secs(30)) {
         match event {
             NoteEvent::Action { .. } => {
@@ -339,7 +402,7 @@ fn play(args: &[String]) -> Result<(), String> {
         let words = words_in(args);
         let what = words.last().map_or("it", |w| w.rsplit('/').next().unwrap_or(w));
         let receiver = option(args, "--on").map(|on| kept::all().into_iter().find(|k| k.device_id.eq_ignore_ascii_case(on)).map_or_else(|| on.to_owned(), |k| k.name));
-        tell(receiver.as_deref().unwrap_or("AirPlay"), what, why);
+        tell(receiver.as_deref().unwrap_or("The receiver"), what, why);
     }
     asked
 }
@@ -362,9 +425,8 @@ fn play_asked(args: &[String]) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     };
     let what = what.as_str();
-    let Found { at, device_id, name, .. } = find(&receiver, args)?;
-    let kept = kept::of(&device_id, &name).ok_or_else(|| format!("{name} isn't paired with (olo-airplay pair)"))?;
-    let credentials = kept.credentials().ok_or("its pairing here can't be read: pair with it again")?;
+    let Found { at, device_id, name, speaks, .. } = find(&receiver, args)?;
+    let credentials = credentials(speaks, &device_id, &name)?;
     let (what, title) = if what.starts_with("http://") || what.starts_with("https://") {
         (What::Address(what.to_owned()), what.to_owned())
     } else {
@@ -386,7 +448,12 @@ fn play_asked(args: &[String]) -> Result<(), String> {
         set
     };
     let trace: Option<Trace> = trace.then(|| Arc::new(|line: &str| eprintln!("  {line}")) as Trace);
-    let play = Play::begin(at, &credentials, &what, &Options { from, name: our_name(), trace, ..Options::default() }).map_err(|e| e.to_string())?;
+    let options = Options { from, name: our_name(), trace, ..Options::default() };
+    let play = match &credentials {
+        Some(credentials) => Play::begin(at, credentials, &what, &options),
+        None => cast::play(at, &what, &title, &options),
+    }
+    .map_err(|e| e.to_string())?;
     let remote = play.remote();
     std::thread::spawn(move || {
         loop {
@@ -418,6 +485,7 @@ fn play_asked(args: &[String]) -> Result<(), String> {
         let new = Playing {
             pid,
             receiver: name.clone(),
+            speaks,
             title: title.clone(),
             path: path.clone(),
             state: state.into(),
@@ -566,6 +634,7 @@ mod tests {
         let mut p = Playing {
             pid: 1,
             receiver: "Front Room".into(),
+            speaks: Speaks::AirPlay,
             title: "A film.mp4".into(),
             path: None,
             state: "paused".into(),

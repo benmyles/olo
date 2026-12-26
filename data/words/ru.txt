@@ -973,6 +973,9 @@ Add a Google Account…
 Add a Kind
 Добавить тип
 
+Add a Receiver…
+Добавить приёмник…
+
 Add a Second Key
 Добавить вторую клавишу
 
@@ -1036,8 +1039,14 @@ Added By
 Added by a busy line
 Дополнительная задержка под нагрузкой
 
+Added to menus
+Есть в меню
+
 Added turned off.
 Добавлено в выключенном состоянии.
+
+Added {}.
+{}: добавлено.
 
 Added “{}” to the Vault.
 «{}» добавлен в Сейф.
@@ -1240,11 +1249,11 @@ Agents stop being able to read it from the Vault, and an SSH key in it stops sig
 Agree
 Согласиться
 
-AirPlay
-AirPlay
+AirPlay & Chromecast
+AirPlay и Chromecast
 
-AirPlay Preferences…
-Настройки AirPlay…
+AirPlay & Chromecast Preferences…
+Настройки AirPlay и Chromecast…
 
 AirPlay Settings…
 Настройки AirPlay…
@@ -3603,6 +3612,9 @@ Chrome: вкладки и окна
 
 Chrome: View
 Chrome: вид
+
+Chromecast
+Chromecast
 
 City or region
 Город или регион
@@ -7114,8 +7126,14 @@ Forget My Model
 Forget Saved Group
 Забыть сохранённую группу
 
+Forgetting…
+Удаление…
+
 Forget…
 Забыть…
+
+Forgot {}: add it again to use it.
+{}: удалено. Чтобы использовать, добавьте снова.
 
 Forgot {}: pair with it again to use it.
 Сопряжение с {} удалено. Для использования выполните его заново.
@@ -9283,6 +9301,12 @@ few: {n} закрепа изменено с вашего последнего п
 many: {n} закрепов изменено с вашего последнего просмотра
 other: {n} закрепа изменено с вашего последнего просмотра
 
+{n} playing and shown on TVs. Click to pause or stop them.
+one: Трансляций на телевизоры: {n}. Нажмите, чтобы приостановить или остановить показ.
+few: Трансляций на телевизоры: {n}. Нажмите, чтобы приостановить или остановить показ.
+many: Трансляций на телевизоры: {n}. Нажмите, чтобы приостановить или остановить показ.
+other: Трансляций на телевизоры: {n}. Нажмите, чтобы приостановить или остановить показ.
+
 {n} updating
 one: {n} обновляется
 few: {n} обновляются
@@ -10579,6 +10603,9 @@ Looking for network devices…
 Looking for phones nearby…
 Поиск телефонов поблизости…
 
+Looking for receivers…
+Поиск приёмников…
+
 Looking for releases in {}…
 Поиск выпусков в {}…
 
@@ -11809,6 +11836,9 @@ No Agent Selected
 No Agent of {} Has a Screen
 Ни у одного агента проекта {} нет экрана
 
+No AirPlay receivers or Chromecasts answered on this network.
+В этой сети не ответил ни один приёмник AirPlay или Chromecast.
+
 No Conversation Yet
 Беседы пока нет
 
@@ -11911,8 +11941,8 @@ No Projects Yet
 No Pull Request
 Нет запроса на слияние
 
-No Receivers Paired
-Нет сопряжённых приёмников
+No Receivers Added
+Нет добавленных приёмников
 
 No Reminders
 Нет напоминаний
@@ -12342,6 +12372,9 @@ Not a due: keep the words in its title
 
 Not a number
 Не число
+
+Not added
+Не добавлен
 
 Not all of it applied: {}.
 Часть настроек не применилась: {}.
@@ -13312,9 +13345,6 @@ Olo’s windows change at once. Other programs take it as they next start, in th
 On
 Включено
 
-On AirPlay
-По AirPlay
-
 On All Workspaces
 Во всех пространствах
 
@@ -13323,6 +13353,9 @@ On Battery
 
 On Custom {}
 Свой режим {}
+
+On TV
+На телевизоре
 
 On This Computer
 На этом компьютере
@@ -13864,9 +13897,6 @@ Pair
 Pair a Device
 Создать пару с устройством
 
-Pair a Receiver…
-Создать пару с приёмником…
-
 Paired
 В паре
 
@@ -14331,6 +14361,9 @@ Playback
 
 Playback Speed
 Скорость воспроизведения
+
+Playing
+Воспроизводится
 
 Playing the original at {} s.
 Исходная запись: {} с.
@@ -17056,9 +17089,6 @@ Show Stopped
 Show Toolbars
 Показать панели инструментов
 
-Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
-В меню заголовка окна (правая кнопка мыши) или в его строке в Deskbar выберите «Показать по AirPlay». Для показа фильма выберите «Воспроизвести на» в Viewer или Tracker.
-
 Show banners for:
 Показывать баннеры:
 
@@ -17098,14 +17128,14 @@ Show its name
 Show its value
 Показывать значение
 
-Show on AirPlay
-Показать по AirPlay
-
 Show on All Workspaces
 Показать во всех пространствах
 
 Show on Status
 Открыть в Состоянии
+
+Show on TV
+Показать на телевизоре
 
 Show on all workspaces
 Показать во всех пространствах
@@ -17151,6 +17181,9 @@ Show what's used, not what's left
 
 Show:
 Показать:
+
+Showing
+Показывается
 
 Showing its code
 Показывается код
@@ -19627,8 +19660,8 @@ This computer has no Bluetooth.
 This computer has no battery.
 В этом компьютере нет батареи.
 
-This computer is “{}” to AirPlay receivers.
-Приёмники AirPlay видят компьютер под именем «{}».
+This computer is “{}” to receivers.
+Приёмники видят компьютер под именем «{}».
 
 This computer is “{}”.
 Имя этого компьютера — «{}».
@@ -24622,11 +24655,11 @@ few: {n} файла к копированию
 many: {n} файлов к копированию
 other: {n} файла к копированию
 
-{n} films playing on AirPlay receivers. Click to pause or stop them.
-one: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
-few: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
-many: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
-other: На приёмниках AirPlay воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
+{n} films playing on TVs. Click to pause or stop them.
+one: На телевизорах воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
+few: На телевизорах воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
+many: На телевизорах воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
+other: На телевизорах воспроизводится видео: {n}. Нажмите, чтобы приостановить или остановить показ.
 
 {n} folder programs
 one: {n} программа папки
@@ -24799,12 +24832,6 @@ few: {n} ждут вас
 many: {n} ждут вас
 other: {n} ждут вас
 
-{n} new
-one: {n} новый
-few: {n} новых
-many: {n} новых
-other: {n} новых
-
 {n} new items in Activity
 one: {n} новый элемент в «Активности»
 few: {n} новых элемента в «Активности»
@@ -24925,12 +24952,6 @@ few: {n} закрепа ждут вашего ответа
 many: {n} закрепов ждут вашего ответа
 other: {n} закрепа ждут вашего ответа
 
-{n} playing and shown on AirPlay receivers. Click to pause or stop them.
-one: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
-few: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
-many: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
-other: Трансляций на приёмники AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
-
 {n} ports forwarded here.
 one: Сюда перенаправлен {n} порт.
 few: Сюда перенаправлено {n} порта.
@@ -25033,11 +25054,11 @@ few: Перезагружено {n} экрана.
 many: Перезагружено {n} экранов.
 other: Перезагружено {n} экрана.
 
-{n} screens shown on AirPlay receivers. Click to pause or stop them.
-one: На приёмниках AirPlay виден {n} экран. Нажмите, чтобы приостановить или остановить показ.
-few: На приёмниках AirPlay видны {n} экрана. Нажмите, чтобы приостановить или остановить показ.
-many: На приёмниках AirPlay видно {n} экранов. Нажмите, чтобы приостановить или остановить показ.
-other: Экранов на приёмниках AirPlay: {n}. Нажмите, чтобы приостановить или остановить показ.
+{n} screens shown on TVs. Click to pause or stop them.
+one: На телевизорах виден {n} экран. Нажмите, чтобы приостановить или остановить показ.
+few: На телевизорах видны {n} экрана. Нажмите, чтобы приостановить или остановить показ.
+many: На телевизорах видно {n} экранов. Нажмите, чтобы приостановить или остановить показ.
+other: Экранов на телевизорах: {n}. Нажмите, чтобы приостановить или остановить показ.
 
 {n} seconds
 one: {n} секунда
@@ -25384,6 +25405,9 @@ Armada удалён: {}
 {} answering now
 {} сейчас отвечает
 
+{} answers.
+{} отвечает.
+
 {} applications are keeping the display awake.
 Приложения не дают экрану погаснуть: {}.
 
@@ -25497,6 +25521,9 @@ Armada удалён: {}
 
 {} copied: 1Password doesn’t let other apps read its archive.
 {}: 1Password не даёт другим приложениям читать свой архив.
+
+{} couldn't be added: {}.
+Не удалось добавить {}: {}.
 
 {} couldn't be found: {}
 Не удалось найти {}: {}
@@ -35092,6 +35119,9 @@ Settings matching “{}”
 Show a red dot for unread items
 Отмечать непрочитанное красной точкой
 
+Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on TV. Play a film from Viewer or Tracker: Play On.
+В меню заголовка окна (правая кнопка мыши) или в его строке в Deskbar выберите «Показать на телевизоре». Для показа фильма выберите «Воспроизвести на» в Viewer или Tracker.
+
 System tools
 Системные инструменты
 
@@ -35862,12 +35892,6 @@ Connected, no router
 
 sign-in needed
 требуется вход
-
-Looking for AirPlay receivers…
-Поиск приёмников AirPlay…
-
-No AirPlay receivers answered on this network.
-В этой сети не ответил ни один приёмник AirPlay.
 
 Above Normal
 Выше обычного

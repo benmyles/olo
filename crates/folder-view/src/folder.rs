@@ -4291,8 +4291,9 @@ fn paint_path_tail(g: &mut Painter, x: Pixels, baseline: Pixels, path: &str, fon
     g.note_cut(SharedString::from(path.to_owned()), at);
 }
 
-/// Play On ▸ for a film (one, not a folder): the AirPlay receivers paired
-/// with, each fetching and playing the file itself (`olo-airplay play`).
+/// Play On ▸ for a film (one, not a folder): the AirPlay receivers
+/// paired with and the Chromecasts added, each fetching and playing the
+/// file itself (`olo-airplay play`).
 pub fn play_on_menu(entries: &[Entry]) -> Option<Menu> {
     let [e] = entries else { return None };
     (!e.is_dir && olo_xdg::open::kind_of(&e.name, false).starts_with("video/")).then(|| Menu::airplay("Play On", &olo_kit::airplay::paired(), ""))

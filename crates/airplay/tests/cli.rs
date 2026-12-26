@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use olo_airplay::{pairing::fake, play};
+use olo_airplay::{cast, pairing::fake, play};
 
 /// The command, with its pairings and its plays said in folders of the
 /// test's own (never the person's: a film of theirs may be playing).
@@ -223,5 +223,70 @@ fn asked_as_an_apps_menu_asks() {
     let (ok, said) = run(&["play", "--on", "02:00:00:00:00:99", film.to_str().unwrap()]);
     assert!(!ok && said.contains("didn't answer"), "{said}");
     assert!(!run(&["play", "--on", &id]).0);
+    let _ = std::fs::remove_dir_all(&state);
+}
+
+/// A Chromecast from the command line: found beside an AirPlay receiver
+/// of the same name, added and forgotten without a code, played to by
+/// its id whether it's added or not, and by its name once that says
+/// which of the two is meant.
+#[test]
+fn a_chromecast() {
+    let state = std::path::PathBuf::from(format!("/var/tmp/olo-airplay-cli-cast-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::create_dir_all(&state).unwrap();
+    // (WebM: a Chromecast plays it, and an AirPlay receiver doesn't.)
+    let mut bytes = b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm".to_vec();
+    bytes.extend((0..20_000u32).map(|i| (i % 239) as u8));
+    let film = state.join("A film.webm");
+    std::fs::write(&film, &bytes).unwrap();
+    let film = film.to_str().unwrap();
+    let tv = Arc::new(Mutex::new(cast::fake::Tv::default()));
+    let at = cast::fake::serve(tv.clone());
+    let receivers = format!("Den=127.0.0.1:9;Den=cast:{at}");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_olo-airplay"))
+            .args(args)
+            .env("XDG_STATE_HOME", &state)
+            .env("XDG_RUNTIME_DIR", state.join("run"))
+            .env("OLO_AIRPLAY_RECEIVERS", &receivers)
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("OLO_SOCKET")
+            .output()
+            .expect("olo-airplay runs");
+        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+
+    let (ok, said) = run(&["list"]);
+    assert!(ok && said.contains("Den  Chromecast  video, screens, sound\n") && said.contains("Den  Apple TV"), "{said}");
+    let listed: serde_json::Value = serde_json::from_str(&run(&["list", "--json"]).1).unwrap();
+    let id = listed.as_array().unwrap().iter().find(|r| r["speaks"] == "cast").unwrap()["device_id"].as_str().unwrap().to_owned();
+    // By its name alone it could be either; by its id, it's played to.
+    let (ok, said) = run(&["play", "Den", film]);
+    assert!(!ok && said.contains("say which by its id") && said.contains(&id), "{said}");
+    let (ok, said) = run(&["play", "--on", &id, film, "--from", "1:30"]);
+    assert!(ok && said.contains("Playing on Den, from 1:30 (it is 10:00 long).\nIt played to its end.\n"), "{said}");
+    assert_eq!(cast::fake::asked(&tv), ["LAUNCH CC1AD845", "LOAD", "STOP", "CLOSE"]);
+    {
+        let tv = tv.lock().unwrap();
+        assert!(tv.fetched == bytes && tv.kind == "video/webm" && tv.load["media"]["metadata"]["title"] == "A film.webm");
+    }
+
+    // Added, its name means it; the menus' list has it.
+    let (ok, said) = run(&["pair", &id]);
+    assert!(ok && said.starts_with("Added Den."), "{said}");
+    assert_eq!(run(&["paired"]).1, format!("Den  (Chromecast, {id})\n"));
+    assert!(run(&["list"]).1.contains("sound; added\n"));
+    assert_eq!(run(&["check", "den"]), (true, "Den answers.\n".into()));
+    let (ok, said) = run(&["play", "den", film, "--trace"]);
+    assert!(ok && said.contains("LOAD") && !said.contains("/film.webm"), "{said}");
+    assert_eq!(run(&["unpair", "den"]), (true, "Forgotten here.\n".into()));
+    assert_eq!(run(&["paired"]).1, "No receiver is paired with.\n");
+
+    // By where it is; and where none is.
+    let (ok, said) = run(&["check", "Attic", "--at", &format!("cast:{at}")]);
+    assert!(ok && said == "Attic answers.\n", "{said}");
+    let (ok, said) = run(&["play", "Attic", film, "--at", "cast:127.0.0.1:9"]);
+    assert!(!ok && said.contains("couldn't be reached"), "{said}");
     let _ = std::fs::remove_dir_all(&state);
 }

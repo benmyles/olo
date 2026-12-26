@@ -958,6 +958,9 @@ Google 계정 추가…
 Add a Kind
 종류 추가
 
+Add a Receiver…
+수신기 추가…
+
 Add a Second Key
 두 번째 키 추가
 
@@ -1021,8 +1024,14 @@ Added By
 Added by a busy line
 회선 혼잡으로 늘어난 시간
 
+Added to menus
+메뉴에 추가됨
+
 Added turned off.
 꺼진 상태로 추가했습니다.
+
+Added {}.
+{} 기기를 추가했습니다.
 
 Added “{}” to the Vault.
 “{}”을(를) 금고에 추가했습니다.
@@ -1219,11 +1228,11 @@ Agents stop being able to read it from the Vault, and an SSH key in it stops sig
 Agree
 동의
 
-AirPlay
-AirPlay
+AirPlay & Chromecast
+AirPlay 및 Chromecast
 
-AirPlay Preferences…
-AirPlay 환경설정…
+AirPlay & Chromecast Preferences…
+AirPlay 및 Chromecast 환경설정…
 
 AirPlay Settings…
 AirPlay 설정…
@@ -3546,6 +3555,9 @@ Chrome: 탭 및 창
 
 Chrome: View
 Chrome: 보기
+
+Chromecast
+Chromecast
 
 City or region
 도시 또는 지역
@@ -6976,8 +6988,14 @@ Forget My Model
 Forget Saved Group
 저장한 그룹 지우기
 
+Forgetting…
+제거하는 중…
+
 Forget…
 기억 지우기…
+
+Forgot {}: add it again to use it.
+{} 등록을 해제했습니다. 다시 사용하려면 추가하세요.
 
 Forgot {}: pair with it again to use it.
 {} 등록을 해제했습니다. 다시 사용하려면 페어링하세요.
@@ -9091,6 +9109,9 @@ other: 새 댓글 {n}개
 {n} pins changed since you last looked
 other: 마지막으로 본 이후 핀 {n}개 변경됨
 
+{n} playing and shown on TVs. Click to pause or stop them.
+other: TV에서 재생·표시 중인 항목 {n}개. 클릭해 일시 정지하거나 중지하세요.
+
 {n} updating
 other: {n}개 업데이트 중
 
@@ -10372,6 +10393,9 @@ Looking for network devices…
 Looking for phones nearby…
 주변 휴대전화를 찾는 중…
 
+Looking for receivers…
+수신기 찾는 중…
+
 Looking for releases in {}…
 {}에서 릴리스 확인 중…
 
@@ -11602,6 +11626,9 @@ No Agent Selected
 No Agent of {} Has a Screen
 {}의 에이전트에게 화면이 없음
 
+No AirPlay receivers or Chromecasts answered on this network.
+이 네트워크에서 응답한 AirPlay 수신기나 Chromecast가 없습니다.
+
 No Conversation Yet
 아직 대화 없음
 
@@ -11704,8 +11731,8 @@ No Projects Yet
 No Pull Request
 풀 리퀘스트 없음
 
-No Receivers Paired
-페어링된 수신기 없음
+No Receivers Added
+추가된 수신기 없음
 
 No Reminders
 리마인더 없음
@@ -12135,6 +12162,9 @@ Not a due: keep the words in its title
 
 Not a number
 숫자가 아님
+
+Not added
+추가 안 됨
 
 Not all of it applied: {}.
 일부 설정을 적용하지 못했습니다: {}.
@@ -13105,9 +13135,6 @@ Olo 창에는 바로 적용됩니다. 다른 프로그램은 해당 언어를 �
 On
 켬
 
-On AirPlay
-AirPlay로
-
 On All Workspaces
 모든 작업 공간에
 
@@ -13116,6 +13143,9 @@ On Battery
 
 On Custom {}
 사용자 설정 {} 사용
+
+On TV
+TV에
 
 On This Computer
 이 컴퓨터
@@ -13657,9 +13687,6 @@ Pair
 Pair a Device
 기기 페어링
 
-Pair a Receiver…
-수신기 페어링…
-
 Paired
 페어링됨
 
@@ -14118,6 +14145,9 @@ Playback
 
 Playback Speed
 재생 속도
+
+Playing
+재생 중
 
 Playing the original at {} s.
 원본 재생 중: {}초.
@@ -16822,9 +16852,6 @@ Show Stopped
 Show Toolbars
 도구 막대 표시
 
-Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
-창 제목을 오른쪽 클릭하거나 Deskbar에서 해당 창의 메뉴를 열어 ‘AirPlay로 표시’를 선택하세요. Viewer나 Tracker에서 영화를 보내려면 ‘재생 기기’를 선택하세요.
-
 Show banners for:
 배너 표시 시간:
 
@@ -16864,14 +16891,14 @@ Show its name
 Show its value
 값 표시
 
-Show on AirPlay
-AirPlay로 표시
-
 Show on All Workspaces
 모든 작업 공간에 표시
 
 Show on Status
 상태에서 보기
+
+Show on TV
+TV에 표시
 
 Show on all workspaces
 모든 작업 공간에 표시
@@ -16917,6 +16944,9 @@ Show what's used, not what's left
 
 Show:
 표시:
+
+Showing
+표시 중
 
 Showing its code
 코드 표시 중
@@ -19366,8 +19396,8 @@ This computer has no Bluetooth.
 This computer has no battery.
 이 컴퓨터에는 배터리가 없습니다.
 
-This computer is “{}” to AirPlay receivers.
-AirPlay 수신기에 이 컴퓨터가 ‘{}’ 이름으로 표시됩니다.
+This computer is “{}” to receivers.
+수신기에 이 컴퓨터가 ‘{}’ 이름으로 표시됩니다.
 
 This computer is “{}”.
 이 컴퓨터의 이름은 ‘{}’입니다.
@@ -24109,8 +24139,8 @@ other: {} 폴더에서 파일 {n}개를 제거했습니다.
 {n} files to copy
 other: 복사할 파일 {n}개
 
-{n} films playing on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 수신기에서 동영상 {n}개를 재생 중입니다. 클릭해 일시 정지하거나 중지하세요.
+{n} films playing on TVs. Click to pause or stop them.
+other: TV에서 동영상 {n}개를 재생 중입니다. 클릭해 일시 정지하거나 중지하세요.
 
 {n} folder programs
 other: 폴더 프로그램 {n}개
@@ -24199,9 +24229,6 @@ other: {n}개 더 대기 중
 {n} need you
 other: {n}개 확인 필요
 
-{n} new
-other: 새 항목 {n}개
-
 {n} new items in Activity
 other: 활동에 새 항목 {n}개
 
@@ -24262,9 +24289,6 @@ other: 핀 {n}개가 기다리고 있습니다
 {n} pins wait for your answer
 other: 핀 {n}개가 답변을 기다립니다
 
-{n} playing and shown on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 수신기에서 재생·표시 중인 항목 {n}개. 클릭해 일시 정지하거나 중지하세요.
-
 {n} ports forwarded here.
 other: 포트 {n}개가 여기에 포워딩됨.
 
@@ -24316,8 +24340,8 @@ other: 다른 프로젝트의 화면 {n}개
 {n} screens reloaded.
 other: 화면 {n}개가 다시 로드되었습니다.
 
-{n} screens shown on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 수신기에 화면 {n}개를 표시 중입니다. 클릭해 일시 정지하거나 중지하세요.
+{n} screens shown on TVs. Click to pause or stop them.
+other: TV에 화면 {n}개를 표시 중입니다. 클릭해 일시 정지하거나 중지하세요.
 
 {n} seconds
 other: {n}초
@@ -24592,6 +24616,9 @@ other: {n}개 작업 중
 {} answering now
 현재 {} 응답 중
 
+{} answers.
+{} 기기가 응답합니다.
+
 {} applications are keeping the display awake.
 앱 {}개가 화면이 꺼지지 않게 하고 있습니다.
 
@@ -24705,6 +24732,9 @@ other: {n}개 작업 중
 
 {} copied: 1Password doesn’t let other apps read its archive.
 {} 복사됨: 1Password는 다른 앱에서 보관함을 읽지 못하게 합니다.
+
+{} couldn't be added: {}.
+{} 기기를 추가할 수 없습니다: {}.
 
 {} couldn't be found: {}
 {} 찾기 실패: {}
@@ -34132,6 +34162,9 @@ Settings matching “{}”
 Show a red dot for unread items
 읽지 않은 항목에 빨간 점 표시
 
+Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on TV. Play a film from Viewer or Tracker: Play On.
+창 제목을 오른쪽 클릭하거나 Deskbar에서 해당 창의 메뉴를 열어 ‘TV에 표시’를 선택하세요. Viewer나 Tracker에서 영화를 보내려면 ‘재생 기기’를 선택하세요.
+
 System tools
 시스템 도구
 
@@ -34899,12 +34932,6 @@ Connected, no router
 
 sign-in needed
 로그인 필요
-
-Looking for AirPlay receivers…
-AirPlay 수신기 찾는 중…
-
-No AirPlay receivers answered on this network.
-이 네트워크에서 응답한 AirPlay 수신기가 없습니다.
 
 Above Normal
 보통 이상

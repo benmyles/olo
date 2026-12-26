@@ -1,7 +1,7 @@
-//! A film playing on an AirPlay receiver (`olo-airplay play`), or a
-//! window, a display, a workspace or an agent screen shown live on one
-//! (`olo-airplay show`, [`Shown`]): each is a process, and says how it
-//! goes in a file of its own,
+//! A film playing on a receiver, AirPlay's or a Chromecast (`olo-airplay
+//! play`), or a window, a display, a workspace or an agent screen shown
+//! live on one (`olo-airplay show`, [`Shown`]): each is a process, and
+//! says how it goes in a file of its own,
 //! `$XDG_RUNTIME_DIR/olo-airplay/<pid>.json`, there while it plays and
 //! written again when what it's doing changes: for Deskbar's tray (which
 //! follows the folder), `olo-airplay playing|stop|pause|resume`, and
@@ -17,6 +17,9 @@ pub struct Playing {
     pub pid: u32,
     /// The receiver's name.
     pub receiver: String,
+    /// What it speaks: a television may be there both ways under one name.
+    #[serde(default, skip_serializing_if = "Speaks::is_airplay")]
+    pub speaks: Speaks,
     /// What plays: the file's name, or its address on the web.
     pub title: String,
     /// The file, where it is one on this computer.
@@ -143,13 +146,33 @@ pub fn pairings_path() -> PathBuf {
     olo_xdg::state_dir().join("airplay/pairings.json")
 }
 
-/// A receiver paired with, as a menu names it (its keys stay in the
-/// file, unread here).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// What a receiver speaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Speaks {
+    #[default]
+    AirPlay,
+    /// Google Cast: a Chromecast, or a television or speaker with it
+    /// built in.
+    Cast,
+}
+
+impl Speaks {
+    pub fn is_airplay(&self) -> bool {
+        *self == Speaks::AirPlay
+    }
+}
+
+/// A receiver paired with (a Chromecast, which has no pairing: added),
+/// as a menu names it (its keys stay in the file, unread here).
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub struct Paired {
     /// Its id as it announces it: the same whatever it's renamed to.
     pub device_id: String,
     pub name: String,
+    /// (A pairing kept before Chromecasts were says nothing: AirPlay's.)
+    #[serde(default)]
+    pub speaks: Speaks,
 }
 
 impl Paired {
@@ -157,6 +180,17 @@ impl Paired {
     /// name.
     pub fn key(&self) -> &str {
         if self.device_id.is_empty() { &self.name } else { &self.device_id }
+    }
+
+    /// What a menu calls it among `all` of them: its name, and which of
+    /// the two it is where a television is there both ways under one name
+    /// (many speak AirPlay and Cast).
+    pub fn label(&self, all: &[Paired]) -> String {
+        if all.iter().any(|p| p.speaks != self.speaks && p.name == self.name) {
+            format!("{} ({})", self.name, if self.speaks.is_airplay() { "AirPlay" } else { "Chromecast" })
+        } else {
+            self.name.clone()
+        }
     }
 }
 
@@ -204,7 +238,7 @@ pub enum Shown {
 
 /// The command that shows `what` on `receiver` ([`Paired::key`], or a
 /// name), with its sound (there and not here), and tells the person if it
-/// couldn't: what "Show on AirPlay" runs.
+/// couldn't: what "Show on TV" runs.
 pub fn show_command(receiver: &str, what: &Shown) -> String {
     let mut c = format!("olo-airplay show --notify --on {}", quoted(receiver));
     let titled = |c: &mut String, title: &str| {
@@ -244,13 +278,13 @@ pub fn show_on(receiver: &str, what: &Shown) -> std::io::Result<()> {
 }
 
 /// A menu item's command for a receiver (its [`Paired::key`] after it),
-/// and for AirPlay's preferences (pairing one): what `Menu::airplay`
+/// and for the receivers' preferences (pairing one): what `Menu::airplay`
 /// gives its items.
 pub const MENU_COMMAND: &str = "airplay-on:";
 pub const SETTINGS_COMMAND: &str = "airplay-settings";
 
 /// The receiver a menu's command names: Some(Some(KEY)), Some(None) for
-/// AirPlay's preferences; None if it isn't one of these.
+/// the receivers' preferences; None if it isn't one of these.
 pub fn menu_command(command: &str) -> Option<Option<&str>> {
     if command == SETTINGS_COMMAND {
         return Some(None);
@@ -258,7 +292,7 @@ pub fn menu_command(command: &str) -> Option<Option<&str>> {
     command.strip_prefix(MENU_COMMAND).filter(|k| !k.is_empty()).map(Some)
 }
 
-/// Open Preferences ▸ AirPlay (to pair with a receiver).
+/// Open Preferences ▸ AirPlay & Chromecast (to pair with a receiver).
 pub fn open_settings() -> std::io::Result<()> {
     olo_xdg::spawn_detached("olo-preferences airplay")
 }
@@ -271,11 +305,20 @@ mod tests {
     fn a_play_asked_for_in_words_a_shell_takes() {
         assert_eq!(play_command("AA:BB:CC:DD:EE:FF", "/home/me/Films/A film.mp4"), "olo-airplay play --notify --on 'AA:BB:CC:DD:EE:FF' '/home/me/Films/A film.mp4'");
         assert_eq!(play_command("Ben's Room", "it's.mp4"), r"olo-airplay play --notify --on 'Ben'\''s Room' 'it'\''s.mp4'");
-        let p = Paired { device_id: String::new(), name: "Den".into() };
+        let p = Paired { name: "Den".into(), ..Paired::default() };
         assert_eq!((p.key(), Paired { device_id: "AA".into(), ..p.clone() }.key()), ("Den", "AA"));
         // The pairings' file, read for its names: the keys in it aren't.
-        let read: Vec<Paired> = serde_json::from_str(r#"[{"device_id":"AA:BB","name":"Front Room","credentials":"aa:bb:cc:dd"}]"#).unwrap();
-        assert_eq!(read, [Paired { device_id: "AA:BB".into(), name: "Front Room".into() }]);
+        // One kept before Chromecasts were is AirPlay's.
+        let read: Vec<Paired> =
+            serde_json::from_str(r#"[{"device_id":"AA:BB","name":"Front Room","credentials":"aa:bb:cc:dd"},{"device_id":"0123abcd","name":"Den","credentials":"","speaks":"cast"}]"#).unwrap();
+        assert_eq!(read, [Paired { device_id: "AA:BB".into(), name: "Front Room".into(), speaks: Speaks::AirPlay }, Paired { device_id: "0123abcd".into(), name: "Den".into(), speaks: Speaks::Cast }]);
+    }
+
+    #[test]
+    fn a_television_there_both_ways_is_told_apart() {
+        let of = |name: &str, speaks| Paired { device_id: format!("{name}{speaks:?}"), name: name.into(), speaks };
+        let all = [of("Den", Speaks::AirPlay), of("Den", Speaks::Cast), of("Kitchen", Speaks::Cast)];
+        assert_eq!(all.iter().map(|p| p.label(&all)).collect::<Vec<_>>(), ["Den (AirPlay)", "Den (Chromecast)", "Kitchen"]);
     }
 
     #[test]
@@ -302,6 +345,7 @@ mod tests {
         let mut p = Playing {
             pid: 1,
             receiver: "Front Room".into(),
+            speaks: Speaks::AirPlay,
             title: "A film.mp4".into(),
             path: None,
             state: "playing".into(),

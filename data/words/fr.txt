@@ -963,6 +963,9 @@ Ajouter un compte Google…
 Add a Kind
 Ajouter un type
 
+Add a Receiver…
+Ajouter un récepteur…
+
 Add a Second Key
 Ajouter une seconde touche
 
@@ -1026,8 +1029,14 @@ Ajouté par
 Added by a busy line
 Ajouté par une ligne chargée
 
+Added to menus
+Dans les menus
+
 Added turned off.
 Ajouté désactivé.
+
+Added {}.
+{} ajouté.
 
 Added “{}” to the Vault.
 « {} » ajouté au coffre.
@@ -1226,11 +1235,11 @@ Les agents ne peuvent plus le lire depuis le coffre, et une clé SSH qu’il con
 Agree
 J’accepte
 
-AirPlay
-AirPlay
+AirPlay & Chromecast
+AirPlay et Chromecast
 
-AirPlay Preferences…
-Préférences AirPlay…
+AirPlay & Chromecast Preferences…
+Préférences AirPlay et Chromecast…
 
 AirPlay Settings…
 Réglages AirPlay…
@@ -3565,6 +3574,9 @@ Chrome : onglets et fenêtres
 
 Chrome: View
 Chrome : présentation
+
+Chromecast
+Chromecast
 
 City or region
 Ville ou région
@@ -7022,8 +7034,14 @@ Oublier
 Forget Saved Group
 Oublier le groupe enregistré
 
+Forgetting…
+Oubli en cours…
+
 Forget…
 Oublier…
+
+Forgot {}: add it again to use it.
+{} oublié : ajoutez-le de nouveau pour l’utiliser.
 
 Forgot {}: pair with it again to use it.
 {} oublié : jumelez-le de nouveau pour l’utiliser.
@@ -9155,6 +9173,10 @@ other: {n} nouveaux commentaires
 one: {n} épingle modifiée depuis votre dernier passage
 other: {n} épingles modifiées depuis votre dernier passage
 
+{n} playing and shown on TVs. Click to pause or stop them.
+one: {n} en lecture ou affiché sur une télé. Cliquez pour le mettre en pause ou l’arrêter.
+other: {n} en lecture et affichés sur des télés. Cliquez pour les mettre en pause ou les arrêter.
+
 {n} updating
 one: {n} en mise à jour
 other: {n} en mise à jour
@@ -10441,6 +10463,9 @@ Recherche d’appareils réseau…
 Looking for phones nearby…
 Recherche de téléphones à proximité…
 
+Looking for receivers…
+Recherche de récepteurs…
+
 Looking for releases in {}…
 Recherche de versions dans {}…
 
@@ -11671,6 +11696,9 @@ Aucun agent sélectionné
 No Agent of {} Has a Screen
 Aucun agent de {} n’a d’écran
 
+No AirPlay receivers or Chromecasts answered on this network.
+Aucun récepteur AirPlay ni Chromecast n’a répondu sur ce réseau.
+
 No Conversation Yet
 Pas encore de conversation
 
@@ -11773,8 +11801,8 @@ Aucun projet pour l’instant
 No Pull Request
 Aucune pull request
 
-No Receivers Paired
-Aucun récepteur jumelé
+No Receivers Added
+Aucun récepteur ajouté
 
 No Reminders
 Aucun rappel
@@ -12204,6 +12232,9 @@ Ce n’est pas une échéance : garder ces mots dans le titre
 
 Not a number
 Pas un nombre
+
+Not added
+Non ajouté
 
 Not all of it applied: {}.
 Pas entièrement appliqué : {}.
@@ -13174,9 +13205,6 @@ Les fenêtres d’Olo changent aussitôt. Les autres programmes l’adoptent à 
 On
 Activé
 
-On AirPlay
-Sur AirPlay
-
 On All Workspaces
 Dans tous les espaces de travail
 
@@ -13185,6 +13213,9 @@ Sur batterie
 
 On Custom {}
 Sur Personnalisé {}
+
+On TV
+Sur la télé
 
 On This Computer
 Sur cet ordinateur
@@ -13726,9 +13757,6 @@ Jumeler
 Pair a Device
 Jumeler un appareil
 
-Pair a Receiver…
-Jumeler un récepteur…
-
 Paired
 Jumelé
 
@@ -14189,6 +14217,9 @@ Lecture
 
 Playback Speed
 Vitesse de lecture
+
+Playing
+En lecture
 
 Playing the original at {} s.
 Lecture de l’original à {} s.
@@ -16900,9 +16931,6 @@ Afficher les arrêtés
 Show Toolbars
 Afficher les barres d’outils
 
-Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
-Montrez une fenêtre depuis le menu de son onglet (clic droit sur son titre) ou sa ligne dans la Deskbar : Afficher sur AirPlay. Lisez un film depuis Viewer ou Tracker : Lire sur.
-
 Show banners for:
 Afficher les bannières pendant :
 
@@ -16942,14 +16970,14 @@ Afficher son nom
 Show its value
 Afficher sa valeur
 
-Show on AirPlay
-Afficher sur AirPlay
-
 Show on All Workspaces
 Afficher dans tous les espaces de travail
 
 Show on Status
 Afficher dans État
+
+Show on TV
+Afficher sur la télé
 
 Show on all workspaces
 Afficher dans tous les espaces de travail
@@ -16995,6 +17023,9 @@ Afficher l’utilisé, pas le restant
 
 Show:
 Afficher :
+
+Showing
+Affiché
 
 Showing its code
 Affichage de son code
@@ -19453,8 +19484,8 @@ Cet ordinateur n’a pas de Bluetooth.
 This computer has no battery.
 Cet ordinateur n’a pas de batterie.
 
-This computer is “{}” to AirPlay receivers.
-Cet ordinateur s’appelle « {} » pour les récepteurs AirPlay.
+This computer is “{}” to receivers.
+Cet ordinateur s’appelle « {} » pour les récepteurs.
 
 This computer is “{}”.
 Cet ordinateur s’appelle « {} ».
@@ -24279,9 +24310,9 @@ other: {n} fichiers retirés du dossier de {}.
 one: {n} fichier à copier
 other: {n} fichiers à copier
 
-{n} films playing on AirPlay receivers. Click to pause or stop them.
-one: {n} film en lecture sur un récepteur AirPlay. Cliquez pour le mettre en pause ou l’arrêter.
-other: {n} films en lecture sur des récepteurs AirPlay. Cliquez pour les mettre en pause ou les arrêter.
+{n} films playing on TVs. Click to pause or stop them.
+one: {n} film en lecture sur une télé. Cliquez pour le mettre en pause ou l’arrêter.
+other: {n} films en lecture sur des télés. Cliquez pour les mettre en pause ou les arrêter.
 
 {n} folder programs
 one: {n} programme du dossier
@@ -24398,10 +24429,6 @@ other: {n} autres en attente
 one: {n} vous attend
 other: {n} vous attendent
 
-{n} new
-one: {n} nouveau
-other: {n} nouveaux
-
 {n} new items in Activity
 one: {n} nouvel élément dans Activité
 other: {n} nouveaux éléments dans Activité
@@ -24482,10 +24509,6 @@ other: {n} épingles vous attendent
 one: {n} épingle attend votre réponse
 other: {n} épingles attendent votre réponse
 
-{n} playing and shown on AirPlay receivers. Click to pause or stop them.
-one: {n} en lecture ou affiché sur un récepteur AirPlay. Cliquez pour le mettre en pause ou l’arrêter.
-other: {n} en lecture et affichés sur des récepteurs AirPlay. Cliquez pour les mettre en pause ou les arrêter.
-
 {n} ports forwarded here.
 one: {n} port redirigé ici.
 other: {n} ports redirigés ici.
@@ -24554,9 +24577,9 @@ other: {n} écrans dans d’autres projets
 one: {n} écran rechargé.
 other: {n} écrans rechargés.
 
-{n} screens shown on AirPlay receivers. Click to pause or stop them.
-one: {n} écran affiché sur un récepteur AirPlay. Cliquez pour le mettre en pause ou l’arrêter.
-other: {n} écrans affichés sur des récepteurs AirPlay. Cliquez pour les mettre en pause ou les arrêter.
+{n} screens shown on TVs. Click to pause or stop them.
+one: {n} écran affiché sur une télé. Cliquez pour le mettre en pause ou l’arrêter.
+other: {n} écrans affichés sur des télés. Cliquez pour les mettre en pause ou les arrêter.
 
 {n} seconds
 one: {n} seconde
@@ -24855,6 +24878,9 @@ Restés dans la corbeille : {}, et {} de plus.
 {} answering now
 {} en cours
 
+{} answers.
+{} répond.
+
 {} applications are keeping the display awake.
 {} applications gardent l’écran allumé.
 
@@ -24968,6 +24994,9 @@ Impossible de lire {} : permission refusée.
 
 {} copied: 1Password doesn’t let other apps read its archive.
 {} : 1Password ne laisse pas les autres apps lire son archive.
+
+{} couldn't be added: {}.
+{} n’a pas pu être ajouté : {}.
 
 {} couldn't be found: {}
 {} est introuvable : {}
@@ -34455,6 +34484,9 @@ Réglages correspondant à « {} »
 Show a red dot for unread items
 Afficher un point rouge pour les éléments non lus
 
+Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on TV. Play a film from Viewer or Tracker: Play On.
+Montrez une fenêtre depuis le menu de son onglet (clic droit sur son titre) ou sa ligne dans la Deskbar : Afficher sur la télé. Lisez un film depuis Viewer ou Tracker : Lire sur.
+
 System tools
 Outils système
 
@@ -35223,12 +35255,6 @@ Connecté sans routeur
 
 sign-in needed
 connexion requise
-
-Looking for AirPlay receivers…
-Recherche de récepteurs AirPlay…
-
-No AirPlay receivers answered on this network.
-Aucun récepteur AirPlay n’a répondu sur ce réseau.
 
 Above Normal
 Supérieure à la normale

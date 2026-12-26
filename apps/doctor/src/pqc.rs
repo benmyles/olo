@@ -179,6 +179,7 @@ pub fn olo_builtin_layers() -> Vec<ProtectedLayer> {
 pub fn external_standard_notes() -> Vec<ProtectedLayer> {
     vec![
         ProtectedLayer { name: "Apple AirPlay & AirPods BLE".into(), detail: "Fixed by Apple hardware protocols (HomeKit HAP X25519/Ed25519 and AES-128 RPA).".into() },
+        ProtectedLayer { name: "Google Cast (Chromecast)".into(), detail: "Fixed by Google's Cast protocol (TLS with a certificate the receiver signs itself, AES-128-CTR for a live screen).".into() },
         ProtectedLayer {
             name: "FIDO2 / WebAuthn Passkeys".into(),
             detail: "Fixed by CTAP2 hardware keys and WebAuthn ES256 relying parties (local Olo FIDO seal uses 256-bit XChaCha20-Poly1305).".into(),
