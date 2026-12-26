@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-26
 
+### Olo Rescue: End keeps to the process you chose
+
+*11:31* — Above, before: the chosen process had quit by itself, the row below it was chosen in its place, and End would have ended that one. Now nothing is chosen once a process has quit, and End and Force End are dimmed. If it quits as End is clicked, Rescue says that it has already quit.
+
+![Olo Rescue: End keeps to the process you chose](2026-12-26/113110-olo-rescue-end-keeps-to-the-process-you-chose.png)
+
 ### Deskbar: drag running apps into another order
 
 *06:27* — Drag a running app along Deskbar to change its place, in a corner column or in a row. A blue line shows where it will go, and Escape puts it back. Dragged 24 points past Deskbar's edge, it is a link to its program as before.

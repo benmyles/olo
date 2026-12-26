@@ -28,12 +28,14 @@
 //! Locked, the chord changes the displays (a lock screen must be seen to
 //! be unlocked) and olo-rescue comes once the screen is unlocked: Rescue
 //! is no way past the lock. Pressed in Rescue, it brings olo-rescue back
-//! if it had gone. An app_server restarted in place stays in Rescue
-//! (handover.rs), and one started with `OLO_RESCUE` set starts in it.
+//! if it had gone, or once the one before has ended. An app_server
+//! restarted in place stays in Rescue (handover.rs), and one started with
+//! `OLO_RESCUE` set starts in it.
 
 use std::{
     collections::HashMap,
-    sync::atomic::{AtomicBool, AtomicU32, Ordering},
+    process::Child,
+    sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
 
@@ -41,7 +43,12 @@ use olo_protocol::{
     DisplaySettings, KeyboardSettings, NightLightMode, Settings, Shortcut,
     rescue::{BACKSPACE, DELETE, NAMESPACE},
 };
-use smithay::{desktop::LayerSurface, output::Output};
+use olo_sync::Mutex;
+use smithay::{
+    desktop::LayerSurface,
+    output::Output,
+    reexports::calloop::{Interest, Mode, PostAction, Readiness, generic::Generic},
+};
 use tracing::{info, warn};
 
 use crate::{
@@ -52,8 +59,9 @@ use crate::{
 
 /// Rescue is on (for what draws and finds surfaces, which has no state).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
-/// olo-rescue's process while it runs (0: none).
-static CHILD: AtomicU32 = AtomicU32::new(0);
+/// olo-rescue, until it has ended and [`rescue_app_is_there`] has waited for
+/// it: its number is its own that long.
+static CHILD: Mutex<Option<Child>> = Mutex::new(None);
 /// app_server was started with `OLO_RESCUE` set (main.rs).
 static START: AtomicBool = AtomicBool::new(false);
 
@@ -256,12 +264,15 @@ pub struct Rescue {
     /// The saved modes before Rescue, in case the driver rejects a change.
     modes: HashMap<String, olo_protocol::Mode>,
     pub since: Instant,
+    /// olo-rescue was wanted while the one before was still there, and
+    /// starts once that has ended.
+    again: bool,
 }
 
 impl Rescue {
     pub(crate) fn new(real: Settings, workspace: u32, before: HashMap<String, u32>) -> Self {
         let modes = real.display.outputs.iter().filter_map(|(key, entry)| Some((key.clone(), entry.mode.clone()?))).collect();
-        Self { real, workspace, before, modes, since: Instant::now() }
+        Self { real, workspace, before, modes, since: Instant::now(), again: false }
     }
 }
 
@@ -458,12 +469,21 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    /// Start olo-rescue, unless it's running. It asks rtkit for Rescue's
-    /// priority itself as it starts (`RESCUE_NICE`), before its threads.
+    /// Start olo-rescue, unless it's running: one that Rescue ended as it
+    /// was left can take seconds to go, and the next starts then. It asks
+    /// rtkit for Rescue's priority itself as it starts (`RESCUE_NICE`),
+    /// before its threads.
     pub fn start_rescue_app(&mut self) {
         // (Never in this crate's own tests, whose app_server is in the test
         // binary: `find_program` looks beside it before PATH.)
-        if cfg!(test) || CHILD.load(Ordering::Relaxed) != 0 {
+        if cfg!(test) {
+            return;
+        }
+        let there = rescue_app_is_there();
+        if let Some(r) = &mut self.rescue {
+            r.again = there;
+        }
+        if there {
             return;
         }
         let program = olo_protocol::rescue::PROGRAM;
@@ -477,20 +497,32 @@ impl<B: Backend + 'static> AnvilState<B> {
             cmd.env("WAYLAND_DISPLAY", socket);
         }
         match cmd.spawn() {
-            Ok(mut child) => {
-                let pid = child.id();
-                CHILD.store(pid, Ordering::Relaxed);
-                info!(pid, "olo-rescue started");
-                let reaped = std::thread::Builder::new().name("olo-rescue".into()).spawn(move || {
-                    let status = child.wait();
-                    let _ = CHILD.compare_exchange(pid, 0, Ordering::Relaxed, Ordering::Relaxed);
-                    info!(pid, ?status, "olo-rescue ended");
+            Ok(child) => {
+                info!(pid = child.id(), "olo-rescue started");
+                let end = rustix::process::pidfd_open(rustix::process::Pid::from_child(&child), rustix::process::PidfdFlags::empty());
+                *CHILD.lock().unwrap() = Some(child);
+                let followed = end.map_err(|e| e.to_string()).and_then(|end| {
+                    let ended = |_: Readiness, _: &mut _, state: &mut Self| {
+                        state.rescue_app_ended();
+                        Ok(PostAction::Remove)
+                    };
+                    self.handle.insert_source(Generic::new(end, Interest::READ, Mode::Level), ended).map_err(|e| e.to_string())
                 });
-                if let Err(e) = reaped {
-                    warn!("olo-rescue's watcher: {e}");
+                if let Err(e) = followed {
+                    // (The keys still bring the next one.)
+                    warn!("olo-rescue can't be followed: {e}");
                 }
             }
             Err(e) => warn!(program, %e, "could not start"),
+        }
+    }
+
+    /// The next olo-rescue, where it was wanted while this one was still
+    /// there. (Locked, it comes as the screen is unlocked. One that ends by
+    /// itself is back with the keys, not over and over.)
+    fn rescue_app_ended(&mut self) {
+        if !rescue_app_is_there() && !self.lock.locked() && self.rescue.as_ref().is_some_and(|r| r.again) {
+            self.start_rescue_app();
         }
     }
 
@@ -517,13 +549,25 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 }
 
+/// Whether olo-rescue is running, or ending. One that has ended is waited
+/// for here and nowhere else.
+fn rescue_app_is_there() -> bool {
+    let mut child = CHILD.lock().unwrap();
+    let Some(running) = child.as_mut() else { return false };
+    let status = running.try_wait();
+    if let Ok(None) = status {
+        return true;
+    }
+    info!(pid = running.id(), ?status, "olo-rescue ended");
+    *child = None;
+    false
+}
+
 /// olo-rescue asked to go (Rescue over).
 fn stop_rescue_app() {
-    let pid = CHILD.load(Ordering::Relaxed);
-    if pid != 0 {
-        // SAFETY: a signal to our own child (reaped by its watcher, so
-        // the pid is still its until then).
-        unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    if let Some(child) = &*CHILD.lock().unwrap() {
+        // SAFETY: a signal to our own child, not waited for yet.
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
     }
 }
 

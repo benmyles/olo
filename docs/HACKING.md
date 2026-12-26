@@ -14847,7 +14847,10 @@ the profile's platform, so every default can be recorded again: ⌃⌥⌫ is
 "Back to its own size" on a Mac profile. Release keyboard capture always
 has one chord. `shortcuts::release_keys` gives it the platform's where
 the settings leave it none, a group of two or keys that would be missed
-while the keyboard is captured.
+while the keyboard is captured. A key written by its place counts as the
+key it is (`Key4211` is volume up). Preferences refuses to put Release on
+one of `HARDWARE_KEYS`. Play/Pause can be recorded there while Olo
+follows no player.
 
 `shortcuts::FIXED` lists the keys that no setting changes, today Olo
 Rescue's (`rescue::chord`), under the group they are read with. The
@@ -38401,17 +38404,23 @@ In Rescue:
   the wheel and ⇧Page Up/Down for the scrollback; selection by the
   pointer; deliberately apart from Terminal, no olo-termd or saved
   windows), the person's processes (busiest first, read on a thread
-  every two seconds while it's up; End and Force End), Preferences'
-  panels (`olo_xdg::apps::PREFERENCE_PANELS`; what's changed applies as
+  every two seconds while it's up; End and Force End act on the chosen
+  process's `olo_system::process::Id`, and once it has quit nothing is
+  chosen), Preferences' panels
+  (`olo_xdg::apps::PREFERENCE_PANELS`; what's changed applies as
   Rescue ends), Reset Display Settings… (every display Olo's own again,
   brightness kept), Start Over (`olo-session reload`: Rescue stays on),
   Log Out… and Restart…, and Leave Rescue. While an app may capture the
   keyboard, a strip under the heading names it and has End Keyboard
   Capture ("Keyboard capture", below).
 
-Pressed in Rescue, the keys bring olo-rescue back if it had gone. While
-locked they change the displays (a lock screen must be seen to be
-unlocked) and olo-rescue comes once the screen is unlocked: Rescue is
+Pressed in Rescue, the keys bring olo-rescue back if it had gone. The one
+that Rescue ends as it is left can take seconds to go on a busy computer.
+Where Rescue is entered again by then, the next one starts as app_server
+hears from its pidfd that the first has ended
+(`AnvilState::rescue_app_ended`). One that crashes waits for the keys, so
+that it can't start over and over. While locked they change the displays
+(a lock screen must be seen to be unlocked) and olo-rescue comes once the screen is unlocked: Rescue is
 no way past the lock. Leaving (`Request::Rescue { on: false }`, Leave
 Rescue) brings the person's settings back, each display's mode,
 colours and VRR, and what was opened in Rescue onto the workspace its
@@ -38510,7 +38519,10 @@ since it started: its name, app id, pid, window title, state
 whether any of its windows has an Olo tab, whose menu could allow it
 again. Olo Rescue names that menu only when every app it speaks of has
 one. `EventKind::KeyboardCapture` tells of each change, and of the end of
-the last program that asked. It has to be named, and an app_server from
+the last program that asked. A name read late from a desktop entry, a
+window's title and its tab change with nothing else happening, so
+`AnvilState::tick` compares the list with the one it told last, while
+there is a program in it and somebody listens. It has to be named, and an app_server from
 before it refuses a subscription that names it, so subscribe on a
 connection of its own as Rescue does.
 `release_keyboard_capture` ends capture for every program. No request
@@ -38523,7 +38535,10 @@ tab menu (`ChooseKeyboardCapture`, private to olo-palette, spends what
 Wayland clients in the test. `apps/rescue/tests/keyboard_capture.rs` runs
 a plain Wayland client and a kit app on a private desktop, with the real
 dialog, tab menu and Olo Rescue, and in a second case kills app_server
-under the supervisor and olo-wlproxy.
+under the supervisor and olo-wlproxy. Two more are Olo Rescue's own:
+entered again while the first olo-rescue is held, and a chosen process
+that quits. The last runs in a PID namespace, so that End can reach only
+the test's processes.
 
 ## DiskBackup (crates/diskbackup, `olo-diskbackup`)
 

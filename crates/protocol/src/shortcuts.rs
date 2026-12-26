@@ -144,11 +144,11 @@ pub fn key_word(key: u32) -> String {
 pub const MODIFIER_KEYS: &[u32] = &[29, 97, 42, 54, 56, 100, 125, 126, 58];
 
 /// evdev codes of the keys for the computer's own hardware (mute, volume,
-/// brightness, the keyboard's light, the microphone, the radios, the
+/// power, brightness, the keyboard's light, the microphone, the radios, the
 /// cameras, sleep) and of the playback keys. app_server acts on them before
 /// it looks for a shortcut, while an app has captured the keyboard too, so
 /// a shortcut on one would never work.
-pub const HARDWARE_KEYS: &[u32] = &[113, 114, 115, 142, 163, 164, 165, 166, 200, 201, 224, 225, 228, 229, 230, 247, 248, 589];
+pub const HARDWARE_KEYS: &[u32] = &[113, 114, 115, 116, 142, 163, 164, 165, 166, 200, 201, 224, 225, 228, 229, 230, 247, 248, 589];
 
 impl Chord {
     pub fn new(key: u32) -> Chord {
@@ -1446,9 +1446,11 @@ pub fn keys_for(info: &ShortcutInfo, profile: &KeyboardProfile) -> Vec<Keys> {
 /// while the keyboard is captured, or one of [`HARDWARE_KEYS`].
 pub fn release_keys(profile: &KeyboardProfile) -> Vec<Keys> {
     let letters = letters::current();
+    // (Settled first: a key named by its place, as `Key4211` is the volume
+    // key, is that key.)
     let works = |keys: &Keys| {
-        let chord = keys.single().filter(|c| !MODIFIER_KEYS.contains(&c.key) && !HARDWARE_KEYS.contains(&c.key) && *c != Chord::new(ESCAPE));
-        chord.is_some_and(|c| reserved(RELEASE, c, true, profile).is_none()) && letters.settled(*keys).is_some()
+        let chord = letters.settled(*keys).and_then(|k| k.single()).filter(|c| !MODIFIER_KEYS.contains(&c.key) && !HARDWARE_KEYS.contains(&c.key) && *c != Chord::new(ESCAPE));
+        chord.is_some_and(|c| reserved(RELEASE, c, true, profile).is_none())
     };
     let theirs = profile.shortcuts.get(RELEASE).into_iter().flatten().filter_map(|k| k.parse().ok()).filter(works);
     let theirs: Vec<Keys> = theirs.collect();
@@ -1616,6 +1618,8 @@ pub enum Refusal {
     Reserved(Reserved, Chord),
     /// The key types: alone, or with Shift, it is for typing.
     Types,
+    /// [`RELEASE`] can't be on one of [`HARDWARE_KEYS`].
+    Hardware,
 }
 
 /// Why shortcut `id` (app_server's or an app's) can't be given `keys` in
@@ -1637,6 +1641,9 @@ pub fn refuse_keys(id: &str, keys: Option<Keys>, profile: &KeyboardProfile) -> O
     let desktop = entry(id).is_none_or(|e| e.scope.is_none());
     if id != RELEASE && release().into_iter().any(|k| pressed_as(&keys).into_iter().any(|(_, chord)| settled(k).first == chord)) {
         return release().first().map(|k| Refusal::Release(k.first));
+    }
+    if id == RELEASE && HARDWARE_KEYS.contains(&keys.first.key) {
+        return Some(Refusal::Hardware);
     }
     pressed_as(&keys).into_iter().find_map(|(first, chord)| reserved(id, chord, first && desktop, profile))
 }
@@ -2784,8 +2791,19 @@ mod tests {
                 assert_eq!(release_keys(&p), [default], "{platform:?}: {bad:?}");
                 assert_eq!(entry(RELEASE).unwrap().keys(&p), [default], "Preferences would show other keys than work");
             }
+            // The power key, and keys written by their places: volume,
+            // power, Escape, a modifier and a console switch.
+            for bad in ["Ctrl+Alt+Key116", "Ctrl+Alt+Key4211", "Ctrl+Alt+Key4212", "Key4097", "Ctrl+Key4125", "Ctrl+Alt+Key4155"] {
+                p.shortcuts.insert(RELEASE.into(), vec![bad.into()]);
+                assert_eq!(release_keys(&p), [default], "{platform:?}: {bad:?}");
+            }
             p.shortcuts.insert(RELEASE.into(), vec!["Shift+Cmd+F12".into()]);
             assert_eq!(release_keys(&p), ["Shift+Cmd+F12".parse::<Keys>().unwrap()]);
+            // Play/Pause can be recorded where Olo follows no player. It was
+            // taken for Release, which then had its first keys again.
+            for hardware in ["Ctrl+Alt+Key164", "Ctrl+Alt+Key4211"] {
+                assert_eq!(refuse_keys(RELEASE, hardware.parse().ok(), &p), Some(Refusal::Hardware), "{hardware}");
+            }
             assign(&mut p, RELEASE, None);
             assign(&mut p, "zoom", "Shift+Cmd+F12".parse().ok());
             assert_eq!(release_keys(&p), ["Shift+Cmd+F12".parse::<Keys>().unwrap()], "taken away");

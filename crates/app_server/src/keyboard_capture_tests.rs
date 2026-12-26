@@ -407,6 +407,39 @@ fn the_last_program_s_end_is_told() {
     });
 }
 
+/// Rescue called a program by its app id for as long as it was up, and sent
+/// the person to the menu of a tab that the window had given up. Neither
+/// comes with an answer, a key or another window in front.
+#[test]
+fn a_late_name_and_a_tab_that_goes_are_told() {
+    isolated("input_handler::keyboard_capture_tests::a_late_name_and_a_tab_that_goes_are_told", || {
+        let entries = std::path::Path::new(&std::env::var_os("XDG_DATA_HOME").unwrap()).join("applications");
+        std::fs::create_dir_all(&entries).unwrap();
+        std::fs::write(entries.join("olo.test.touch-0.desktop"), "[Desktop Entry]\nType=Application\nName=Virtual Machines\nExec=true\n").unwrap();
+        let mut rig = Rig::start();
+        let mut events = rig.request_ok(Request::SubscribeTo { events: vec![EventKind::KeyboardCapture] });
+        let mut line = String::new();
+        let mut told = |rig: &mut Rig, never: &str, name: &str, has_tab: bool| {
+            rig.until(never, |rig| {
+                rig.state.tick();
+                // (A read with nothing there keeps what it had of a line.)
+                let _ = events.read_line(&mut line);
+                if !line.ends_with('\n') {
+                    return false;
+                }
+                let told = serde_json::from_str(&std::mem::take(&mut line)).unwrap();
+                matches!(told, Reply::Event { event: Event::KeyboardCapture { apps } } if apps.iter().any(|a| (&*a.name, a.has_tab) == (name, has_tab)))
+            });
+        };
+        let mut guest = Window::framed(&mut rig, 0);
+        focus(&mut rig, 0);
+        let _inhibitor = guest.inhibit_shortcuts(&mut rig);
+        told(&mut rig, "the name in its desktop entry was told to nobody", "Virtual Machines", true);
+        guest.drop_decoration(&mut rig);
+        told(&mut rig, "nobody was told that it has no tab now", "Virtual Machines", false);
+    });
+}
+
 /// Nobody gets keys that are typed to something else: over the lock
 /// screen, in the Palette or in another program's window. The pointer is
 /// over the window that captured all along, and it was the pointer that

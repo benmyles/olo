@@ -4,7 +4,8 @@
 //! kit's. The apps are this program run again, and each says in its title
 //! what it was told. keyboard_capture.py is the person. In a second case
 //! app_server crashes under an app of someone else's that keeps its one
-//! request, as a remote desktop's viewer does.
+//! request, as a remote desktop's viewer does. Two more have the person use
+//! Olo Rescue alone.
 
 use std::{
     io::Write as _,
@@ -53,6 +54,23 @@ fn a_crash_ends_capture_until_the_person_allows_it_again() {
     on_a_desktop("crash", &["olo-app-server", "olo-palette", "olo-session", "olo-wlproxy"]);
 }
 
+/// Rescue left and entered again while the first olo-rescue was still
+/// ending showed nothing at all, no terminal and no Leave Rescue, until the
+/// keys were pressed once more. And none may start over a locked screen.
+#[test]
+#[ignore = "live: Olo Rescue on a private desktop, with app_server built"]
+fn rescue_entered_again_at_once_has_its_screen() {
+    on_a_desktop("again", &["olo-app-server"]);
+}
+
+/// The process chosen in Rescue's list quit by itself, and End ended the one
+/// that had come to its place in the list: once it was app_server.
+#[test]
+#[ignore = "live: Olo Rescue on a private desktop, with app_server built"]
+fn end_never_moves_on_to_another_process() {
+    on_a_desktop("processes", &["olo-app-server"]);
+}
+
 /// keyboard_capture.py's `case`, with the programs it needs built.
 fn on_a_desktop(case: &str, programs: &[&str]) {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
@@ -62,8 +80,11 @@ fn on_a_desktop(case: &str, programs: &[&str]) {
     let scratch = test_dir::new("kc");
     let dir = scratch.path();
     let deadline = Instant::now() + Duration::from_secs(75);
-    let mut child = Command::new("/usr/bin/python3")
-        .args(["-I", "tests/keyboard_capture.py"])
+    // (Where the person may end a process, only the desktop's are there.)
+    let apart: &[&str] = if case == "processes" { &["/usr/bin/unshare", "--user", "--map-current-user", "--pid", "--fork", "--mount-proc", "--kill-child"] } else { &[] };
+    let command = [apart, &["/usr/bin/python3", "-I", "tests/keyboard_capture.py"]].concat();
+    let mut child = Command::new(command[0])
+        .args(&command[1..])
         .arg(std::env::current_exe().unwrap())
         .arg(case)
         .env_clear()

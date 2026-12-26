@@ -337,6 +337,7 @@ fn refused(why: Refusal, platform: Platform) -> String {
         Refusal::Reserved(Reserved::Quit, chord) => olo_kit::tr!("{} is kept for quitting Olo in an emergency. Choose other keys.", chord.label(platform)),
         Refusal::Reserved(Reserved::Console, chord) => olo_kit::tr!("{} is kept for switching to a text console. Choose other keys.", chord.label(platform)),
         Refusal::Reserved(Reserved::Rescue, chord) => olo_kit::tr!("{} is kept for Olo Rescue. Choose other keys.", chord.label(platform)),
+        Refusal::Hardware => olo_kit::words::tr("Olo keeps these keys for typing or desktop shortcuts. Choose other keys.").to_owned(),
         Refusal::Types => {
             let [a, b, c] = match platform {
                 Platform::Mac => ["⌃", "⌥", "⌘"],

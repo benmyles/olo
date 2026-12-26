@@ -10580,6 +10580,22 @@ pid named `olo-app-server` and signal it through a pidfd
 itself when app_server goes. A fault in what `olo-wlproxy` keeps for a
 program shows only in a Wayland client that isn't on the kit.
 
+## A stopped process may still take the next signal (2026-12-26)
+
+`kill -STOP` returns before the threads of the process have stopped, and on
+a busy host one that still runs takes the `SIGTERM` that comes next. A test
+that holds a process waits until every `/proc/PID/task/*/stat` says `T`
+(`hold` in `apps/rescue/tests/keyboard_capture.py`).
+
+## Test Olo Rescue's End in a PID namespace (2026-12-26)
+
+Rescue lists every process of the account, other agents' too, and End ends
+one. Run the desktop with `unshare --user --map-current-user --pid --fork
+--mount-proc --kill-child`, where only its own processes are listed.
+With `--map-root-user` tsession looks for its busd in root's home, and
+doesn't start. `unshare` goes on after a `SIGTERM`, so a limit on it is
+`timeout -s KILL`.
+
 ## A click can come before what it is for is on the screen (2026-12-26)
 
 An app's tree (`{"tree":true}`) lists a surface's controls once they are

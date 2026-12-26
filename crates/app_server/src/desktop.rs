@@ -2436,6 +2436,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.last_window_infos = infos.clone();
             self.ipc.broadcast(Event::WindowsChanged { windows: infos });
         }
+        self.keyboard_capture_tell();
         self.finish_maps(maps);
         self.sight_tick();
     }
