@@ -140,6 +140,10 @@ fn list_with(sys: &Path, name_for: impl Fn(u16, u16) -> Option<String>) -> Vec<G
             };
             (m, name, false)
         };
+        let dri_dir = {
+            use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+            GpuHardwareProvider::drm_device_dir().ok().flatten()
+        };
         out.push(Gpu {
             pci,
             vendor,
@@ -148,8 +152,8 @@ fn list_with(sys: &Path, name_for: impl Fn(u16, u16) -> Option<String>) -> Vec<G
             name,
             maker: m,
             boot: inventory.choice.as_ref().is_some_and(|c| c.boot.is_some() && c.gpu.device == device),
-            card: Some(PathBuf::from("/dev/dri").join(&card_name)),
-            render: render.map(|r| PathBuf::from("/dev/dri").join(r)),
+            card: dri_dir.as_ref().map(|d| d.join(&card_name)),
+            render: render.and_then(|r| dri_dir.as_ref().map(|d| d.join(r))),
             scanout_only,
             connectors,
             sysfs: device,

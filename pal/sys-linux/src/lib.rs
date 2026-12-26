@@ -16,12 +16,13 @@ fn unsupported<T>(feature: &'static str) -> olo_pal_core_api::PalResult<T> {
 }
 
 pub mod power {
-    use std::fs;
-    use olo_pal_core_api::PalResult;
+    use std::{ffi::CString, fs};
+    use olo_pal_core_api::{PalError, PalResult};
     use olo_pal_sys_api::power::{
         LidState, PowerAction, PowerControl as PowerControlTrait, PowerProfile,
         PowerProfileControl as PowerProfileControlTrait,
         SessionInhibitor as SessionInhibitorTrait,
+        VirtualTerminalControl as VirtualTerminalControlTrait,
     };
     use crate::unsupported;
 
@@ -90,6 +91,64 @@ pub mod power {
     impl SessionInhibitorTrait for SessionInhibitor {
         fn inhibit(_who: &str, _why: &str, _block_sleep: bool, _block_idle: bool) -> PalResult<Self> {
             unsupported("sys::power::SessionInhibitor::inhibit")
+        }
+    }
+
+    const VT_ACTIVATE: libc::c_ulong = 0x5606;
+    const VT_WAITACTIVE: libc::c_ulong = 0x5607;
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct VirtualTerminalControl;
+
+    impl VirtualTerminalControlTrait for VirtualTerminalControl {
+        fn activate_vt(vt: u32) -> PalResult<()> {
+            // SAFETY: open /dev/tty0 and invoke Linux VT_ACTIVATE / VT_WAITACTIVE ioctls.
+            unsafe {
+                let fd = libc::open(c"/dev/tty0".as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
+                if fd < 0 {
+                    return Err(PalError::from_io(std::io::Error::last_os_error()));
+                }
+                let r1 = libc::ioctl(fd, VT_ACTIVATE as _, vt as libc::c_ulong);
+                let r2 = if r1 == 0 {
+                    libc::ioctl(fd, VT_WAITACTIVE as _, vt as libc::c_ulong)
+                } else {
+                    0
+                };
+                let err = if r1 < 0 || r2 < 0 {
+                    Some(std::io::Error::last_os_error())
+                } else {
+                    None
+                };
+                libc::close(fd);
+                match err {
+                    Some(e) => Err(PalError::from_io(e)),
+                    None => Ok(()),
+                }
+            }
+        }
+
+        fn attach_session_tty(tty_name: &str) -> PalResult<()> {
+            if tty_name.is_empty() || tty_name.contains('/') || tty_name.contains('\0') || tty_name == "." || tty_name == ".." {
+                return Err(PalError::InvalidInput(format!("invalid tty name: {tty_name}")));
+            }
+            let path = CString::new(format!("/dev/{tty_name}"))
+                .map_err(|_| PalError::InvalidInput("NUL in tty name".into()))?;
+            // SAFETY: setsid + open controlling tty + TIOCSCTTY + dup2 onto stdio.
+            unsafe {
+                libc::setsid();
+                let fd = libc::open(path.as_ptr(), libc::O_RDWR | libc::O_NOCTTY);
+                if fd < 0 {
+                    return Err(PalError::from_io(std::io::Error::last_os_error()));
+                }
+                libc::ioctl(fd, libc::TIOCSCTTY as _, 1);
+                for to in 0..3 {
+                    libc::dup2(fd, to);
+                }
+                if fd > 2 {
+                    libc::close(fd);
+                }
+            }
+            Ok(())
         }
     }
 }
@@ -413,7 +472,7 @@ pub mod desktop {
 }
 
 pub mod devices {
-    use std::{fs, path::{Path, PathBuf}};
+    use std::{fs, io::Read as _, path::{Path, PathBuf}};
     use olo_pal_core_api::{PalError, PalResult};
     use olo_pal_sys_api::devices::{
         AmbientLightReading, BacklightDeviceInfo, BacklightProvider as BacklightProviderTrait,
@@ -421,6 +480,7 @@ pub mod devices {
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
         HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
         KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
+        PresenceStream as PresenceStreamTrait,
         SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
         SoundHardwareProvider as SoundHardwareProviderTrait,
     };
@@ -465,6 +525,26 @@ pub mod devices {
                 return Ok(None);
             };
             Ok(Some(CameraUsbId { vendor_id, product_id, interface_number }))
+        }
+
+        fn read_usb_descriptors(usb: &CameraUsbId) -> PalResult<Option<Vec<u8>>> {
+            let Ok(buses) = fs::read_dir("/dev/bus/usb") else {
+                return Ok(None);
+            };
+            for bus in buses.flatten() {
+                for dev in fs::read_dir(bus.path()).into_iter().flatten().flatten() {
+                    let Ok(bytes) = fs::read(dev.path()) else { continue };
+                    if bytes.len() >= 18
+                        && bytes[0] == 18
+                        && bytes[1] == 1
+                        && u16::from_le_bytes([bytes[8], bytes[9]]) == usb.vendor_id
+                        && u16::from_le_bytes([bytes[10], bytes[11]]) == usb.product_id
+                    {
+                        return Ok(Some(bytes));
+                    }
+                }
+            }
+            Ok(None)
         }
     }
 
@@ -653,6 +733,136 @@ pub mod devices {
         }
     }
 
+    #[derive(Debug, Clone)]
+    struct IioScanElement {
+        name: String,
+        offset: usize,
+        bytes: usize,
+        signed: bool,
+        bits: u32,
+        shift: u32,
+        big_endian: bool,
+    }
+
+    fn parse_iio_scan_type(name: &str, ty: &str) -> Option<IioScanElement> {
+        let (endian, rest) = ty.split_once(':')?;
+        let signed = rest.starts_with('s');
+        let rest = &rest[1..];
+        let (bits, rest) = rest.split_once('/')?;
+        let (storage, shift) = rest.split_once(">>").unwrap_or((rest, "0"));
+        let storage: usize = storage.split('X').next()?.parse().ok()?;
+        Some(IioScanElement {
+            name: name.to_owned(),
+            offset: 0,
+            bytes: storage / 8,
+            signed,
+            bits: bits.parse().ok()?,
+            shift: shift.parse().ok()?,
+            big_endian: endian == "be",
+        })
+    }
+
+    fn iio_scan_layout(sensor: &Path) -> (Vec<IioScanElement>, usize) {
+        let dir = sensor.join("scan_elements");
+        let read_t = |p: PathBuf| fs::read_to_string(p).ok().map(|s| s.trim().to_owned());
+        let mut found: Vec<(u32, String, String)> = fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let f = e.file_name().to_string_lossy().into_owned();
+                let name = f.strip_suffix("_en")?.to_owned();
+                (read_t(dir.join(&f))? == "1").then_some(())?;
+                Some((
+                    read_t(dir.join(format!("{name}_index")))?.parse().ok()?,
+                    name.clone(),
+                    read_t(dir.join(format!("{name}_type")))?,
+                ))
+            })
+            .collect();
+        found.sort();
+        let mut offset: usize = 0;
+        let mut out = Vec::new();
+        for (_, name, ty) in found {
+            let Some(e) = parse_iio_scan_type(&name, &ty) else { continue };
+            offset = offset.div_ceil(e.bytes) * e.bytes;
+            out.push(IioScanElement { offset, ..e });
+            offset += out.last().map_or(0, |e| e.bytes);
+        }
+        let largest = out.iter().map(|e| e.bytes).max().unwrap_or(1);
+        (out, offset.div_ceil(largest) * largest)
+    }
+
+    fn iio_element_value(e: &IioScanElement, sample: &[u8]) -> Option<i64> {
+        let b = sample.get(e.offset..e.offset + e.bytes)?;
+        let mut raw: u64 = 0;
+        for (i, byte) in b.iter().enumerate() {
+            let at = if e.big_endian { e.bytes - 1 - i } else { i };
+            raw |= u64::from(*byte) << (8 * at);
+        }
+        raw >>= e.shift;
+        let mask = if e.bits >= 64 { u64::MAX } else { (1u64 << e.bits) - 1 };
+        raw &= mask;
+        Some(if e.signed && e.bits < 64 && (raw >> (e.bits - 1)) & 1 == 1 {
+            (raw | !mask) as i64
+        } else {
+            raw as i64
+        })
+    }
+
+    #[derive(Debug)]
+    pub struct PresenceStream {
+        file: fs::File,
+        elements: Vec<IioScanElement>,
+        sample_size: usize,
+        buf: Vec<u8>,
+        pending: std::collections::VecDeque<PresenceReading>,
+    }
+
+    impl PresenceStreamTrait for PresenceStream {
+        fn open() -> PalResult<Self> {
+            let sensor = find_iio_presence().ok_or(PalError::NotFound)?;
+            let name = sensor.file_name().ok_or(PalError::NotFound)?;
+            let file = fs::File::open(Path::new("/dev").join(name)).map_err(PalError::from_io)?;
+            let (elements, sample_size) = iio_scan_layout(&sensor);
+            if sample_size == 0 {
+                return Err(PalError::NotFound);
+            }
+            Ok(Self {
+                file,
+                elements,
+                sample_size,
+                buf: vec![0u8; sample_size * 16],
+                pending: std::collections::VecDeque::new(),
+            })
+        }
+
+        fn next_reading(&mut self, last: PresenceReading) -> PalResult<Option<PresenceReading>> {
+            if let Some(next) = self.pending.pop_front() {
+                return Ok(Some(next));
+            }
+            let n = self.file.read(&mut self.buf).map_err(PalError::from_io)?;
+            if n == 0 {
+                return Ok(None);
+            }
+            let mut cur = last;
+            for sample in self.buf[..n].chunks_exact(self.sample_size) {
+                let get = |name: &str| {
+                    self.elements
+                        .iter()
+                        .find(|e| e.name == name)
+                        .and_then(|e| iio_element_value(e, sample))
+                };
+                cur = PresenceReading {
+                    present: get("in_proximity0").map_or(cur.present, |v| v > 0),
+                    attentive: get("in_attention").map(|v| v != 0).or(cur.attentive),
+                };
+                self.pending.push_back(cur);
+            }
+            Ok(self.pending.pop_front())
+        }
+    }
+
     #[derive(Debug, Default, Clone, Copy)]
     pub struct BacklightProvider;
 
@@ -819,7 +1029,13 @@ pub mod devices {
                         }
                     }
                 }
-                out.push(FidoDevice { id, product, vendor_id: vid, product_id: pid });
+                out.push(FidoDevice {
+                    device_path: PathBuf::from("/dev").join(&id),
+                    id,
+                    product,
+                    vendor_id: vid,
+                    product_id: pid,
+                });
             }
             out.sort_by(|a, b| a.id.cmp(&b.id));
             Ok(out)

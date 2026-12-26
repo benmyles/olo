@@ -277,9 +277,8 @@ pub fn cursor_test(node: u32, secs: u64) -> Result<(), String> {
 
 /// The first render node's allocator, to read dmabufs back with.
 fn render_node() -> Result<gbm::Device<std::fs::File>, String> {
-    let mut nodes: Vec<_> =
-        std::fs::read_dir("/dev/dri").map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("renderD"))).collect();
-    nodes.sort();
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    let nodes = GpuHardwareProvider::list_render_nodes().map_err(|e| e.to_string())?;
     let file = std::fs::OpenOptions::new().read(true).write(true).open(nodes.first().ok_or("no render node")?).map_err(|e| e.to_string())?;
     gbm::Device::new(file).map_err(|e| e.to_string())
 }

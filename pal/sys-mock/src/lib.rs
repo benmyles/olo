@@ -74,6 +74,7 @@ pub struct MockCameraProvider;
 impl CameraProviderTrait for MockCameraProvider {
     fn list_cameras() -> PalResult<Vec<CameraDevice>> { Ok(with_state(|s| s.cameras.clone())) }
     fn usb_interface(_node: &std::path::Path) -> PalResult<Option<CameraUsbId>> { Ok(None) }
+    fn read_usb_descriptors(_usb: &CameraUsbId) -> PalResult<Option<Vec<u8>>> { Ok(None) }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

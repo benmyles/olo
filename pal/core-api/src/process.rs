@@ -228,6 +228,8 @@ pub struct OpenFileInfo {
     pub target: PathBuf,
     /// Socket inode or kernel object identifier, when the descriptor refers to a socket.
     pub socket_id: Option<u64>,
+    /// True if the descriptor targets a terminal or pseudo-terminal device.
+    pub is_tty: bool,
 }
 
 /// Context-switch counters for a process.

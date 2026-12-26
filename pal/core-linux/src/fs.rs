@@ -136,6 +136,25 @@ impl MountTableProviderTrait for MountTableProvider {
             block_size: frsize,
         })
     }
+
+    fn volume_labels() -> PalResult<Vec<(PathBuf, String)>> {
+        let mut out = Vec::new();
+        let Ok(rd) = std::fs::read_dir("/dev/disk/by-label") else {
+            return Ok(out);
+        };
+        for entry in rd.flatten() {
+            if let Ok(dev) = std::fs::canonicalize(entry.path()) {
+                let raw = entry.file_name().to_string_lossy().replace("\\x20", "\\040");
+                let decoded = unescape_mountinfo(raw.as_bytes()).to_string_lossy().into_owned();
+                out.push((dev, decoded));
+            }
+        }
+        Ok(out)
+    }
+
+    fn is_loop_source(source: &str) -> bool {
+        source.starts_with("/dev/loop")
+    }
 }
 
 #[derive(Debug)]
@@ -510,6 +529,37 @@ impl AtomicFsOpsTrait for AtomicFsOps {
 
     fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf> {
         Ok(PathBuf::from(format!("/proc/self/fd/{raw_fd}")))
+    }
+
+    fn open_shared_memory_readonly(name: &str) -> PalResult<File> {
+        let trimmed = name.trim_start_matches('/');
+        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\0') {
+            return Err(PalError::InvalidInput("invalid shared memory name".into()));
+        }
+        let cname = CString::new(format!("/{trimmed}"))
+            .map_err(|_| PalError::InvalidInput("NUL in shared memory name".into()))?;
+        // SAFETY: shm_open with valid NUL-terminated name and O_RDONLY | O_CLOEXEC.
+        let fd = unsafe { libc::shm_open(cname.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC, 0) };
+        if fd < 0 {
+            return Err(last_os_err());
+        }
+        // SAFETY: fd is a freshly created owned descriptor.
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+
+    fn unlink_shared_memory(name: &str) -> PalResult<()> {
+        let trimmed = name.trim_start_matches('/');
+        if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\0') {
+            return Err(PalError::InvalidInput("invalid shared memory name".into()));
+        }
+        let cname = CString::new(format!("/{trimmed}"))
+            .map_err(|_| PalError::InvalidInput("NUL in shared memory name".into()))?;
+        // SAFETY: shm_unlink with valid NUL-terminated name.
+        if unsafe { libc::shm_unlink(cname.as_ptr()) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
     }
 }
 

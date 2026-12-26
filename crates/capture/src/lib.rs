@@ -1015,15 +1015,9 @@ fn connect(display: Option<&str>) -> Result<Connection, wayland_client::ConnectE
 
 /// The render node whose device number is `dev`.
 fn open_render_node(dev: libc::dev_t) -> Result<std::fs::File, String> {
-    use std::os::unix::fs::MetadataExt;
-    let dir = std::fs::read_dir("/dev/dri").map_err(|e| format!("/dev/dri: {e}"))?;
-    for entry in dir.flatten() {
-        let path = entry.path();
-        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("renderD")) && std::fs::metadata(&path).is_ok_and(|m| m.rdev() == dev) {
-            return std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(|e| format!("{}: {e}", path.display()));
-        }
-    }
-    Err(format!("no render node for device {dev:#x}"))
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    GpuHardwareProvider::open_render_node_by_dev(dev as u64)
+        .map_err(|e| format!("no render node for device {dev:#x}: {e}"))
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {

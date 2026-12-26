@@ -140,6 +140,9 @@ pub struct VmWritebackStats {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwapDeviceInfo {
     pub path: String,
+    /// Short device name without OS device-directory prefix (e.g. `"zram0"`).
+    pub device_name: String,
+    pub is_zram: bool,
     pub kind: String,
     pub size_bytes: u64,
     pub used_bytes: u64,

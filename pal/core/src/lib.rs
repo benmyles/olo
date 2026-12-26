@@ -170,6 +170,8 @@ pub mod fs {
     impl MountTableProviderTrait for MountTableProvider {
         #[inline] fn list_mounts() -> PalResult<Vec<MountEntry>> { imp::MountTableProvider::list_mounts() }
         #[inline] fn space_info(path: &Path) -> PalResult<FsSpaceInfo> { imp::MountTableProvider::space_info(path) }
+        #[inline] fn volume_labels() -> PalResult<Vec<(PathBuf, String)>> { imp::MountTableProvider::volume_labels() }
+        #[inline] fn is_loop_source(source: &str) -> bool { imp::MountTableProvider::is_loop_source(source) }
     }
 
     #[repr(transparent)]
@@ -224,6 +226,8 @@ pub mod fs {
         #[inline] fn link_file_at(file: &File, dest: &Path) -> PalResult<()> { imp::AtomicFsOps::link_file_at(file, dest) }
         #[inline] fn command_for_open_file(file: &File) -> PalResult<std::process::Command> { imp::AtomicFsOps::command_for_open_file(file) }
         #[inline] fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf> { imp::AtomicFsOps::fd_path_for_tool(raw_fd) }
+        #[inline] fn open_shared_memory_readonly(name: &str) -> PalResult<File> { imp::AtomicFsOps::open_shared_memory_readonly(name) }
+        #[inline] fn unlink_shared_memory(name: &str) -> PalResult<()> { imp::AtomicFsOps::unlink_shared_memory(name) }
     }
 
     #[repr(transparent)]
@@ -565,6 +569,11 @@ pub mod hardware {
         #[inline] fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>> { imp::GpuHardwareProvider::list_connector_edids() }
         #[inline] fn char_device_driver(major: u32, minor: u32) -> PalResult<Option<String>> { imp::GpuHardwareProvider::char_device_driver(major, minor) }
         #[inline] fn nvidia_runtime_pm(pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>> { imp::GpuHardwareProvider::nvidia_runtime_pm(pci_id) }
+        #[inline] fn list_render_nodes() -> PalResult<Vec<std::path::PathBuf>> { imp::GpuHardwareProvider::list_render_nodes() }
+        #[inline] fn open_render_node_by_dev(dev: u64) -> PalResult<std::fs::File> { imp::GpuHardwareProvider::open_render_node_by_dev(dev) }
+        #[inline] fn boot_render_node() -> PalResult<Option<std::path::PathBuf>> { imp::GpuHardwareProvider::boot_render_node() }
+        #[inline] fn nvidia_device_nodes() -> PalResult<Vec<std::path::PathBuf>> { imp::GpuHardwareProvider::nvidia_device_nodes() }
+        #[inline] fn drm_device_dir() -> PalResult<Option<std::path::PathBuf>> { imp::GpuHardwareProvider::drm_device_dir() }
     }
 
     #[repr(transparent)]

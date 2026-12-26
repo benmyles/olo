@@ -78,6 +78,10 @@ pub enum LockMode {
 pub trait MountTableProvider {
     fn list_mounts() -> PalResult<Vec<MountEntry>>;
     fn space_info(path: &Path) -> PalResult<FsSpaceInfo>;
+    /// Map canonical block-device paths to user-visible filesystem labels.
+    fn volume_labels() -> PalResult<Vec<(PathBuf, String)>>;
+    /// True if a mount source string identifies a loopback or memory-disk device.
+    fn is_loop_source(source: &str) -> bool;
 }
 
 /// Event-driven mount-table change watcher (no polling).
@@ -150,6 +154,10 @@ pub trait AtomicFsOps {
     fn command_for_open_file(file: &File) -> PalResult<std::process::Command>;
     /// Return a best-effort OS path referencing an open file descriptor when passing to external tools (e.g. ffmpeg).
     fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf>;
+    /// Open a POSIX shared memory object read-only (`shm_open`), independent of `/dev/shm`.
+    fn open_shared_memory_readonly(name: &str) -> PalResult<File>;
+    /// Unlink a POSIX shared memory object (`shm_unlink`), independent of `/dev/shm`.
+    fn unlink_shared_memory(name: &str) -> PalResult<()>;
 }
 
 /// Advisory file locking on open files (ZST).

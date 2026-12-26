@@ -51,6 +51,12 @@ pub struct SysCapabilities {
     pub zram_swap: bool,
     /// Device rule / uevent trigger management.
     pub udev_rules: bool,
+    /// Virtual terminal (VT) switching and controlling-TTY attachment.
+    pub virtual_terminals: bool,
+    /// NVMe SMART health log admin passthrough.
+    pub nvme_smart: bool,
+    /// Raw USB descriptor inspection for camera extension units.
+    pub usb_raw_descriptors: bool,
 }
 
 impl SysCapabilities {
@@ -76,6 +82,9 @@ impl SysCapabilities {
         cgroup_v2: false,
         zram_swap: false,
         udev_rules: false,
+        virtual_terminals: false,
+        nvme_smart: false,
+        usb_raw_descriptors: false,
     };
 }
 

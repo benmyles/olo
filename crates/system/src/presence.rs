@@ -8,10 +8,7 @@
 //! on. Nothing polls: `_raw` is read once at the start (each read asks
 //! the sensor), then the buffer is waited on.
 
-use std::{
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 /// What the sensor says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -33,13 +30,11 @@ pub fn sensor() -> Option<PathBuf> {
 }
 
 /// Whether the session may read it (Olo's udev rule is in).
-pub fn readable(sensor: &Path) -> bool {
-    if !sensor.is_absolute() {
-        use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
-        return IioSensorProvider::presence_sensor_readable();
-    }
-    let dev = Path::new("/dev").join(sensor.file_name().unwrap_or_default());
-    std::fs::File::open(dev).is_ok()
+pub fn readable(_sensor: &Path) -> bool {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+    SysCapabilityProvider::capabilities().human_presence_sensor
+        && IioSensorProvider::presence_sensor_readable()
 }
 
 fn read(p: impl AsRef<Path>) -> Option<String> {
@@ -61,6 +56,7 @@ pub fn now(sensor: &Path) -> Presence {
 }
 
 /// One element of a buffered sample: where it is and how it's stored.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 struct Element {
     name: String,
@@ -72,36 +68,8 @@ struct Element {
     big_endian: bool,
 }
 
-/// The buffer's layout, from `scan_elements` (the enabled elements, by
-/// index, each aligned to its own storage size).
-fn layout(sensor: &Path) -> (Vec<Element>, usize) {
-    let dir = sensor.join("scan_elements");
-    let mut found: Vec<(u32, String, String)> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let f = e.file_name().to_string_lossy().into_owned();
-            let name = f.strip_suffix("_en")?.to_owned();
-            (read(dir.join(&f))? == "1").then_some(())?;
-            Some((read(dir.join(format!("{name}_index")))?.parse().ok()?, name.clone(), read(dir.join(format!("{name}_type")))?))
-        })
-        .collect();
-    found.sort();
-    let mut offset: usize = 0;
-    let mut out: Vec<Element> = Vec::new();
-    for (_, name, ty) in found {
-        let Some(e) = parse_type(&name, &ty) else { continue };
-        offset = offset.div_ceil(e.bytes) * e.bytes;
-        out.push(Element { offset, ..e });
-        offset += out.last().map_or(0, |e| e.bytes);
-    }
-    // (A sample is padded to its largest element.)
-    let largest = out.iter().map(|e| e.bytes).max().unwrap_or(1);
-    (out, offset.div_ceil(largest) * largest)
-}
-
 /// "le:s8/32>>0": little-endian, signed, 8 bits stored in 32, shifted 0.
+#[cfg(test)]
 fn parse_type(name: &str, ty: &str) -> Option<Element> {
     let (endian, rest) = ty.split_once(':')?;
     let signed = rest.starts_with('s');
@@ -112,6 +80,7 @@ fn parse_type(name: &str, ty: &str) -> Option<Element> {
     Some(Element { name: name.to_owned(), offset: 0, bytes: storage / 8, signed, bits: bits.parse().ok()?, shift: shift.parse().ok()?, big_endian: endian == "be" })
 }
 
+#[cfg(test)]
 fn value(e: &Element, sample: &[u8]) -> Option<i64> {
     let b = sample.get(e.offset..e.offset + e.bytes)?;
     let mut raw: u64 = 0;
@@ -129,9 +98,13 @@ fn value(e: &Element, sample: &[u8]) -> Option<i64> {
 /// thread of its own, until `changed` answers false. None if there's no
 /// sensor the session can read.
 pub fn watch(mut changed: impl FnMut(Presence) -> bool + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{PresenceReading, PresenceStream, PresenceStreamTrait as _};
+    if !SysCapabilityProvider::capabilities().human_presence_sensor {
+        return None;
+    }
     let sensor = sensor()?;
-    let dev = Path::new("/dev").join(sensor.file_name()?);
-    let mut file = std::fs::File::open(&dev).ok()?;
+    let mut stream = PresenceStream::open().ok()?;
     std::thread::Builder::new()
         .name("presence".into())
         .spawn(move || {
@@ -139,31 +112,16 @@ pub fn watch(mut changed: impl FnMut(Presence) -> bool + Send + 'static) -> Opti
             if !changed(last) {
                 return;
             }
-            let layout_dir = if sensor.is_absolute() {
-                sensor.clone()
-            } else {
-                Path::new("/").join("sys").join("bus/iio/devices").join(&sensor)
-            };
-            let (elements, size) = layout(&layout_dir);
-            if size == 0 {
-                tracing::warn!("presence: its buffer has nothing enabled");
-                return;
-            }
-            let mut buf = vec![0u8; size * 16];
             loop {
-                // (Blocks until the sensor says something.)
-                let n = match file.read(&mut buf) {
-                    Ok(0) | Err(_) => return,
-                    Ok(n) => n,
+                let prev = PresenceReading { present: last.present, attentive: last.attentive };
+                let next = match stream.next_reading(prev) {
+                    Ok(Some(r)) => Presence { present: r.present, attentive: r.attentive },
+                    Ok(None) | Err(_) => return,
                 };
-                for sample in buf[..n].chunks_exact(size) {
-                    let get = |name: &str| elements.iter().find(|e| e.name == name).and_then(|e| value(e, sample));
-                    let next = Presence { present: get("in_proximity0").map_or(last.present, |v| v > 0), attentive: get("in_attention").map(|v| v != 0).or(last.attentive) };
-                    if next != last {
-                        last = next;
-                        if !changed(next) {
-                            return;
-                        }
+                if next != last {
+                    last = next;
+                    if !changed(next) {
+                        return;
                     }
                 }
             }

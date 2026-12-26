@@ -147,6 +147,8 @@ pub mod fs {
     impl MountTableProviderTrait for MountTableProvider {
         fn list_mounts() -> PalResult<Vec<MountEntry>> { unsupported("fs::list_mounts") }
         fn space_info(_path: &Path) -> PalResult<FsSpaceInfo> { unsupported("fs::space_info") }
+        fn volume_labels() -> PalResult<Vec<(PathBuf, String)>> { Ok(Vec::new()) }
+        fn is_loop_source(_source: &str) -> bool { false }
     }
 
     #[derive(Debug)]
@@ -194,6 +196,8 @@ pub mod fs {
         fn link_file_at(_file: &File, _dest: &Path) -> PalResult<()> { unsupported("fs::link_file_at") }
         fn command_for_open_file(_file: &File) -> PalResult<std::process::Command> { unsupported("fs::command_for_open_file") }
         fn fd_path_for_tool(_raw_fd: i32) -> PalResult<PathBuf> { unsupported("fs::fd_path_for_tool") }
+        fn open_shared_memory_readonly(_name: &str) -> PalResult<File> { unsupported("fs::open_shared_memory_readonly") }
+        fn unlink_shared_memory(_name: &str) -> PalResult<()> { unsupported("fs::unlink_shared_memory") }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -518,6 +522,11 @@ pub mod hardware {
         fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>> { Ok(Vec::new()) }
         fn char_device_driver(_major: u32, _minor: u32) -> PalResult<Option<String>> { Ok(None) }
         fn nvidia_runtime_pm(_pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>> { Ok(None) }
+        fn list_render_nodes() -> PalResult<Vec<std::path::PathBuf>> { Ok(Vec::new()) }
+        fn open_render_node_by_dev(_dev: u64) -> PalResult<std::fs::File> { unsupported("hardware::open_render_node_by_dev") }
+        fn boot_render_node() -> PalResult<Option<std::path::PathBuf>> { Ok(None) }
+        fn nvidia_device_nodes() -> PalResult<Vec<std::path::PathBuf>> { Ok(Vec::new()) }
+        fn drm_device_dir() -> PalResult<Option<std::path::PathBuf>> { Ok(None) }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

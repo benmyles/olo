@@ -189,63 +189,14 @@ pub fn drives_under(class: &Path) -> Vec<Drive> {
     v
 }
 
-/// The kernel's admin passthrough command (`struct nvme_passthru_cmd`).
-#[repr(C)]
-#[derive(Default)]
-struct Passthru {
-    opcode: u8,
-    flags: u8,
-    rsvd1: u16,
-    nsid: u32,
-    cdw2: u32,
-    cdw3: u32,
-    metadata: u64,
-    addr: u64,
-    metadata_len: u32,
-    data_len: u32,
-    cdw10: u32,
-    cdw11: u32,
-    cdw12: u32,
-    cdw13: u32,
-    cdw14: u32,
-    cdw15: u32,
-    timeout_ms: u32,
-    result: u32,
-}
-
-/// `_IOWR('N', 0x41, struct nvme_passthru_cmd)`.
-const NVME_IOCTL_ADMIN_CMD: libc::c_ulong = (3 << 30) | ((std::mem::size_of::<Passthru>() as libc::c_ulong) << 16) | ((b'N' as libc::c_ulong) << 8) | 0x41;
-const IDENTIFY: u8 = 0x06;
-const SET_FEATURES: u8 = 0x09;
-const GET_FEATURES: u8 = 0x0a;
-/// The Power Management feature.
-const POWER_MANAGEMENT: u32 = 0x02;
-
-fn admin(dev: &std::fs::File, cmd: &mut Passthru) -> std::io::Result<u32> {
-    use std::os::fd::AsRawFd;
-    cmd.timeout_ms = 5_000;
-    // SAFETY: `cmd` is a valid nvme_passthru_cmd for the call's length,
-    // and `addr`, when set, points at a buffer of `data_len` bytes that
-    // outlives the call.
-    let r = unsafe { libc::ioctl(dev.as_raw_fd(), NVME_IOCTL_ADMIN_CMD, cmd as *mut Passthru) };
-    match r {
-        0 => Ok(cmd.result),
-        r if r < 0 => Err(std::io::Error::last_os_error()),
-        // (A positive answer is the drive's status: it refused.)
-        status => Err(std::io::Error::other(format!("the drive refused (status {status:#x})"))),
-    }
-}
-
-fn open(drive: &str) -> std::io::Result<std::fs::File> {
-    std::fs::File::open(Path::new("/dev").join(drive))
-}
-
 /// Its power states, from its Identify Controller data (root).
 pub fn power_states(drive: &str) -> std::io::Result<Vec<PowerState>> {
-    let dev = open(drive)?;
-    let mut data = vec![0u8; 4096];
-    let mut cmd = Passthru { opcode: IDENTIFY, cdw10: 1, addr: data.as_mut_ptr() as u64, data_len: data.len() as u32, ..Default::default() };
-    admin(&dev, &mut cmd)?;
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{NvmeAdminProvider, NvmeAdminProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().nvme_power_tuning {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "NVMe power tuning unsupported on this platform"));
+    }
+    let data = NvmeAdminProvider::identify_controller(drive).map_err(|e| std::io::Error::other(e.to_string()))?;
     Ok(parse_states(&data))
 }
 
@@ -267,17 +218,23 @@ pub fn parse_states(id: &[u8]) -> Vec<PowerState> {
 
 /// The working state it's on now (root).
 pub fn current(drive: &str) -> std::io::Result<u8> {
-    let dev = open(drive)?;
-    let mut cmd = Passthru { opcode: GET_FEATURES, cdw10: POWER_MANAGEMENT, ..Default::default() };
-    Ok((admin(&dev, &mut cmd)? & 0x1f) as u8)
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{NvmeAdminProvider, NvmeAdminProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().nvme_power_tuning {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "NVMe power tuning unsupported on this platform"));
+    }
+    NvmeAdminProvider::get_power_state(drive).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 /// Put it on working state `state` (root): not saved on the drive, so
 /// it lasts until it's reset or the computer restarts.
 pub fn set(drive: &str, state: u8) -> std::io::Result<()> {
-    let dev = std::fs::OpenOptions::new().read(true).write(true).open(Path::new("/dev").join(drive))?;
-    let mut cmd = Passthru { opcode: SET_FEATURES, cdw10: POWER_MANAGEMENT, cdw11: u32::from(state & 0x1f), ..Default::default() };
-    admin(&dev, &mut cmd).map(|_| ())
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{NvmeAdminProvider, NvmeAdminProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().nvme_power_tuning {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "NVMe power tuning unsupported on this platform"));
+    }
+    NvmeAdminProvider::set_power_state(drive, state).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 /// A drive as the follower found and left it: its power states and the
@@ -329,13 +286,6 @@ mod tests {
         assert_eq!(choice_name(NvmePreset::Coolest, &states), "Coolest (5.4 W)");
         // One working state: nothing cooler to be had.
         assert_eq!((NvmePreset::Cooler.state(&states[..1]), NvmePreset::Coolest.state(&states[..1])), (None, None));
-    }
-
-    /// The ioctl's number, as the kernel's header makes it.
-    #[test]
-    fn the_admin_ioctl() {
-        assert_eq!(std::mem::size_of::<Passthru>(), 72);
-        assert_eq!(NVME_IOCTL_ADMIN_CMD, 0xC048_4E41);
     }
 
     #[test]

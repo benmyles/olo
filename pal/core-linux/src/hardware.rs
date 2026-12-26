@@ -339,6 +339,18 @@ impl GpuHardwareProviderTrait for GpuHardwareProvider {
                     cn.starts_with(&format!("{name}-"))
                         && read_str(c.path().join("status")).as_deref() == Some("connected")
                 });
+            let card_node = {
+                let p = PathBuf::from("/dev/dri").join(&name);
+                p.exists().then_some(p)
+            };
+            let render_node = fs::read_dir(dev.join("drm"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("renderD") && n[7..].chars().all(|c| c.is_ascii_digit()))
+                .min()
+                .map(|n| PathBuf::from("/dev/dri").join(n));
             out.push(GpuDeviceInfo {
                 id,
                 name,
@@ -348,6 +360,8 @@ impl GpuHardwareProviderTrait for GpuHardwareProvider {
                 is_boot_gpu,
                 drives_displays,
                 power_state,
+                card_node,
+                render_node,
             });
         }
         out.sort_by(|a, b| b.is_boot_gpu.cmp(&a.is_boot_gpu).then_with(|| a.id.cmp(&b.id)));
@@ -422,6 +436,69 @@ impl GpuHardwareProviderTrait for GpuHardwareProvider {
             t.lines().find_map(|l| l.strip_prefix("DynamicPowerManagement:").map(|v| v.trim().to_owned()))
         });
         Ok(Some(NvidiaRuntimePm { runtime_d3_status, dynamic_power_management }))
+    }
+
+    fn list_render_nodes() -> PalResult<Vec<PathBuf>> {
+        let Ok(rd) = fs::read_dir("/dev/dri") else {
+            return Ok(Vec::new());
+        };
+        let mut nodes: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("renderD")))
+            .collect();
+        nodes.sort();
+        Ok(nodes)
+    }
+
+    fn open_render_node_by_dev(dev: u64) -> PalResult<std::fs::File> {
+        use std::os::unix::fs::MetadataExt as _;
+        for path in Self::list_render_nodes()? {
+            if fs::metadata(&path).is_ok_and(|m| m.rdev() == dev) {
+                return fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&path)
+                    .map_err(PalError::from_io);
+            }
+        }
+        Err(PalError::NotFound)
+    }
+
+    fn boot_render_node() -> PalResult<Option<PathBuf>> {
+        let gpus = Self::list_gpus()?;
+        let chosen = gpus.iter().find(|g| g.is_boot_gpu).or_else(|| {
+            let mut display_gpus = gpus.iter().filter(|g| g.drives_displays);
+            let first = display_gpus.next()?;
+            display_gpus.next().is_none().then_some(first)
+        });
+        if let Some(node) = chosen.and_then(|g| g.render_node.clone()).filter(|p| p.exists()) {
+            return Ok(Some(node));
+        }
+        Ok(Self::list_render_nodes()?.into_iter().next())
+    }
+
+    fn nvidia_device_nodes() -> PalResult<Vec<PathBuf>> {
+        let Ok(rd) = fs::read_dir("/dev") else {
+            return Ok(Vec::new());
+        };
+        let mut out: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .and_then(|n| n.strip_prefix("nvidia"))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+            })
+            .map(|e| e.path())
+            .collect();
+        out.sort();
+        Ok(out)
+    }
+
+    fn drm_device_dir() -> PalResult<Option<PathBuf>> {
+        let p = PathBuf::from("/dev/dri");
+        Ok(p.is_dir().then_some(p))
     }
 }
 

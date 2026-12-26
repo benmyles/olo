@@ -37,15 +37,14 @@ fn add(fd: &File, watches: &mut HashMap<i32, Watch>, path: &Path, mask: u32, kin
 }
 
 fn devices(fd: &File, watches: &mut HashMap<i32, Watch>) {
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
     for g in olo_system::gpus::list().into_iter().filter(|g| g.vendor == 0x10de) {
         for path in [g.card, g.render].into_iter().flatten() {
             add(fd, watches, &path, libc::IN_OPEN, Watch::Device);
         }
     }
-    for entry in std::fs::read_dir("/dev").into_iter().flatten().flatten() {
-        if entry.file_name().to_str().and_then(|n| n.strip_prefix("nvidia")).is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
-            add(fd, watches, &entry.path(), libc::IN_OPEN, Watch::Device);
-        }
+    for path in GpuHardwareProvider::nvidia_device_nodes().unwrap_or_default() {
+        add(fd, watches, &path, libc::IN_OPEN, Watch::Device);
     }
 }
 
@@ -58,8 +57,13 @@ pub fn watch(send: impl Fn(Event) -> bool + Send + 'static) -> std::io::Result<(
     let mut fd = unsafe { File::from_raw_fd(fd) };
     let mut watches = HashMap::new();
     let node_mask = libc::IN_CREATE | libc::IN_MOVED_TO;
-    for path in ["/dev", "/dev/dri"] {
-        add(&fd, &mut watches, Path::new(path), node_mask, Watch::Nodes);
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    let drm_dir = GpuHardwareProvider::drm_device_dir().ok().flatten();
+    if let Some(dir) = &drm_dir {
+        if let Some(parent) = dir.parent() {
+            add(&fd, &mut watches, parent, node_mask, Watch::Nodes);
+        }
+        add(&fd, &mut watches, dir, node_mask, Watch::Nodes);
     }
     add(&fd, &mut watches, Path::new("/run"), libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_DELETE, Watch::Run);
     let fans = PathBuf::from("/run/olo-fans");
@@ -106,7 +110,9 @@ pub fn watch(send: impl Fn(Event) -> bool + Send + 'static) -> std::io::Result<(
             }
             if scan {
                 // The first graphics device can arrive after the service started.
-                add(&fd, &mut watches, Path::new("/dev/dri"), node_mask, Watch::Nodes);
+                if let Some(dir) = GpuHardwareProvider::drm_device_dir().ok().flatten() {
+                    add(&fd, &mut watches, &dir, node_mask, Watch::Nodes);
+                }
                 devices(&fd, &mut watches);
                 if !send(Event::Topology) {
                     break;

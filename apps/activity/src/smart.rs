@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 /// `struct nvme_admin_cmd` (linux/nvme_ioctl.h), 72 bytes.
+#[cfg(test)]
 #[repr(C)]
 #[derive(Default)]
 struct AdminCmd {
@@ -30,9 +31,8 @@ struct AdminCmd {
 }
 
 /// `NVME_IOCTL_ADMIN_CMD`: `_IOWR('N', 0x41, struct nvme_admin_cmd)`.
+#[cfg(test)]
 const ADMIN_CMD: libc::c_ulong = (3 << 30) | ((std::mem::size_of::<AdminCmd>() as libc::c_ulong) << 16) | ((b'N' as libc::c_ulong) << 8) | 0x41;
-const GET_LOG_PAGE: u8 = 0x02;
-const HEALTH_LOG: u32 = 0x02;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Health {
@@ -90,23 +90,13 @@ pub fn parse(log: &[u8; 512]) -> Health {
 
 /// Controller `nvme0`'s health log.
 pub fn read(controller: &str) -> std::io::Result<Health> {
-    use std::os::fd::AsRawFd;
-    let dev = std::fs::File::open(format!("/dev/{controller}"))?;
-    let mut log = [0u8; 512];
-    let mut cmd = AdminCmd {
-        opcode: GET_LOG_PAGE,
-        nsid: 0xFFFF_FFFF,
-        addr: log.as_mut_ptr() as u64,
-        data_len: log.len() as u32,
-        // The number of dwords, less one, and which log.
-        cdw10: ((log.len() as u32 / 4 - 1) << 16) | HEALTH_LOG,
-        ..Default::default()
-    };
-    // SAFETY: an admin command whose buffer is `log`, alive and as long as
-    // it says, for the length of the call.
-    if unsafe { libc::ioctl(dev.as_raw_fd(), ADMIN_CMD as _, &mut cmd) } != 0 {
-        return Err(std::io::Error::last_os_error());
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{NvmeAdminProvider, NvmeAdminProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().nvme_smart {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "NVMe SMART unsupported on this platform"));
     }
+    let log = NvmeAdminProvider::smart_health_log(controller)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
     Ok(parse(&log))
 }
 

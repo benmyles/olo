@@ -520,7 +520,8 @@ impl ProcessInspectorTrait for ProcessInspector {
             let socket_id = target
                 .to_str()
                 .and_then(|s| s.strip_prefix("socket:[")?.strip_suffix(']')?.parse::<u64>().ok());
-            out.push(OpenFileInfo { fd, target, socket_id });
+            let is_tty = target.starts_with("/dev/pts/") || target.starts_with("/dev/tty");
+            out.push(OpenFileInfo { fd, target, socket_id, is_tty });
         }
         Ok(out)
     }

@@ -53,6 +53,16 @@ pub mod tuning {
         fn cpu_shared_cache_key(_cpu: usize) -> PalResult<Option<String>> { Ok(None) }
         fn fan_hardware_info() -> PalResult<FanHardwareInfo> { Ok(FanHardwareInfo::default()) }
     }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct NvmeAdminProvider;
+
+    impl olo_pal_sys_api::tuning::NvmeAdminProvider for NvmeAdminProvider {
+        fn identify_controller(_controller: &str) -> PalResult<Vec<u8>> { unsupported("sys::tuning::NvmeAdminProvider::identify_controller") }
+        fn get_power_state(_controller: &str) -> PalResult<u8> { unsupported("sys::tuning::NvmeAdminProvider::get_power_state") }
+        fn set_power_state(_controller: &str, _state: u8) -> PalResult<()> { unsupported("sys::tuning::NvmeAdminProvider::set_power_state") }
+        fn smart_health_log(_controller: &str) -> PalResult<[u8; 512]> { unsupported("sys::tuning::NvmeAdminProvider::smart_health_log") }
+    }
 }
 
 pub mod power {
@@ -83,6 +93,13 @@ pub mod power {
         fn inhibit(_who: &str, _why: &str, _block_sleep: bool, _block_idle: bool) -> PalResult<Self> {
             unsupported("sys::power::SessionInhibitor::inhibit")
         }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct VirtualTerminalControl;
+    impl olo_pal_sys_api::power::VirtualTerminalControl for VirtualTerminalControl {
+        fn activate_vt(_vt: u32) -> PalResult<()> { unsupported("sys::power::VirtualTerminalControl::activate_vt") }
+        fn attach_session_tty(_tty_name: &str) -> PalResult<()> { unsupported("sys::power::VirtualTerminalControl::attach_session_tty") }
     }
 }
 
@@ -222,6 +239,7 @@ pub mod devices {
     impl olo_pal_sys_api::devices::CameraProvider for CameraProvider {
         fn list_cameras() -> PalResult<Vec<CameraDevice>> { Ok(Vec::new()) }
         fn usb_interface(_node: &std::path::Path) -> PalResult<Option<CameraUsbId>> { Ok(None) }
+        fn read_usb_descriptors(_usb: &CameraUsbId) -> PalResult<Option<Vec<u8>>> { Ok(None) }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -247,6 +265,15 @@ pub mod devices {
         fn presence_sensor_name() -> PalResult<Option<String>> { Ok(None) }
         fn presence_sensor_readable() -> bool { false }
         fn read_presence() -> PalResult<Option<PresenceReading>> { Ok(None) }
+    }
+
+    #[derive(Debug)]
+    pub struct PresenceStream(());
+    impl olo_pal_sys_api::devices::PresenceStream for PresenceStream {
+        fn open() -> PalResult<Self> { unsupported("sys::devices::PresenceStream::open") }
+        fn next_reading(&mut self, _last: PresenceReading) -> PalResult<Option<PresenceReading>> {
+            unsupported("sys::devices::PresenceStream::next_reading")
+        }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

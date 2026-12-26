@@ -52,6 +52,15 @@ pub mod power {
     pub trait SessionInhibitor: Sized + Send {
         fn inhibit(who: &str, why: &str, block_sleep: bool, block_idle: bool) -> PalResult<Self>;
     }
+
+    /// Virtual terminal switching and session controlling-TTY attachment (ZST).
+    pub trait VirtualTerminalControl {
+        /// Activate virtual terminal `vt` (1-indexed) and wait for it to become active.
+        fn activate_vt(vt: u32) -> PalResult<()>;
+        /// Detach into a new session, open the named terminal (e.g. `"tty2"`), acquire it
+        /// as the controlling terminal, and redirect stdin/stdout/stderr to it.
+        fn attach_session_tty(tty_name: &str) -> PalResult<()>;
+    }
 }
 
 pub mod audio {
@@ -269,6 +278,7 @@ pub mod devices {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct FidoDevice {
         pub id: String,
+        pub device_path: PathBuf,
         pub product: String,
         pub vendor_id: u16,
         pub product_id: u16,
@@ -343,6 +353,7 @@ pub mod devices {
     pub trait CameraProvider {
         fn list_cameras() -> PalResult<Vec<CameraDevice>>;
         fn usb_interface(node: &std::path::Path) -> PalResult<Option<CameraUsbId>>;
+        fn read_usb_descriptors(usb: &CameraUsbId) -> PalResult<Option<Vec<u8>>>;
     }
 
     pub trait HidProvider {
@@ -362,6 +373,13 @@ pub mod devices {
         fn presence_sensor_name() -> PalResult<Option<String>>;
         fn presence_sensor_readable() -> bool;
         fn read_presence() -> PalResult<Option<PresenceReading>>;
+    }
+
+    /// Blocking event stream for human presence and attention changes.
+    pub trait PresenceStream: Sized + Send {
+        fn open() -> PalResult<Self>;
+        /// Block until the next buffered presence update arrives. Returns `Ok(None)` on EOF.
+        fn next_reading(&mut self, last: PresenceReading) -> PalResult<Option<PresenceReading>>;
     }
 
     pub trait BacklightProvider {

@@ -17,6 +17,7 @@ olo-kit-base.workspace = true
 olo-xdg.workspace = true
 olo-system.workspace = true
 olo-pal-core.workspace = true
+olo-pal-sys.workspace = true
 # The palm model, judging the touchpad's touches live (palms.rs).
 olo-palm.workspace = true
 olo-protocol.workspace = true

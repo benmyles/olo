@@ -229,6 +229,12 @@ impl MountTableProviderTrait for MockMountTableProvider {
     fn space_info(path: &Path) -> PalResult<FsSpaceInfo> {
         with_state(|s| s.space_by_path.get(path).copied().ok_or(PalError::NotFound))
     }
+    fn volume_labels() -> PalResult<Vec<(PathBuf, String)>> {
+        Ok(Vec::new())
+    }
+    fn is_loop_source(source: &str) -> bool {
+        source.starts_with("/dev/loop")
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

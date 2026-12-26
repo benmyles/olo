@@ -32,8 +32,8 @@ pub mod tuning {
     use olo_pal_core_api::PalResult;
     pub use olo_pal_sys_api::tuning::{
         BlockDeviceInfo, CpuTuningSnapshot, FanHardwareInfo,
-        KernelTuningProvider as KernelTuningProviderTrait, NvmeControllerInfo, SchedExtInfo,
-        ThunderboltDeviceInfo,
+        KernelTuningProvider as KernelTuningProviderTrait, NvmeAdminProvider as NvmeAdminProviderTrait,
+        NvmeControllerInfo, SchedExtInfo, ThunderboltDeviceInfo,
     };
     use crate::backend::tuning as imp;
 
@@ -63,6 +63,17 @@ pub mod tuning {
         #[inline] fn cpu_shared_cache_key(cpu: usize) -> PalResult<Option<String>> { imp::KernelTuningProvider::cpu_shared_cache_key(cpu) }
         #[inline] fn fan_hardware_info() -> PalResult<FanHardwareInfo> { imp::KernelTuningProvider::fan_hardware_info() }
     }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct NvmeAdminProvider(imp::NvmeAdminProvider);
+
+    impl NvmeAdminProviderTrait for NvmeAdminProvider {
+        #[inline] fn identify_controller(controller: &str) -> PalResult<Vec<u8>> { imp::NvmeAdminProvider::identify_controller(controller) }
+        #[inline] fn get_power_state(controller: &str) -> PalResult<u8> { imp::NvmeAdminProvider::get_power_state(controller) }
+        #[inline] fn set_power_state(controller: &str, state: u8) -> PalResult<()> { imp::NvmeAdminProvider::set_power_state(controller, state) }
+        #[inline] fn smart_health_log(controller: &str) -> PalResult<[u8; 512]> { imp::NvmeAdminProvider::smart_health_log(controller) }
+    }
 }
 
 pub mod power {
@@ -71,6 +82,7 @@ pub mod power {
         LidState, PowerAction, PowerControl as PowerControlTrait, PowerProfile,
         PowerProfileControl as PowerProfileControlTrait,
         SessionInhibitor as SessionInhibitorTrait,
+        VirtualTerminalControl as VirtualTerminalControlTrait,
     };
     use crate::backend::power as imp;
 
@@ -101,6 +113,14 @@ pub mod power {
         fn inhibit(who: &str, why: &str, block_sleep: bool, block_idle: bool) -> PalResult<Self> {
             imp::SessionInhibitor::inhibit(who, why, block_sleep, block_idle).map(Self)
         }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct VirtualTerminalControl(imp::VirtualTerminalControl);
+    impl VirtualTerminalControlTrait for VirtualTerminalControl {
+        #[inline] fn activate_vt(vt: u32) -> PalResult<()> { imp::VirtualTerminalControl::activate_vt(vt) }
+        #[inline] fn attach_session_tty(tty_name: &str) -> PalResult<()> { imp::VirtualTerminalControl::attach_session_tty(tty_name) }
     }
 }
 
@@ -262,6 +282,7 @@ pub mod devices {
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
         HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
         KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
+        PresenceStream as PresenceStreamTrait,
         SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
         SoundHardwareProvider as SoundHardwareProviderTrait,
     };
@@ -273,6 +294,7 @@ pub mod devices {
     impl CameraProviderTrait for CameraProvider {
         #[inline] fn list_cameras() -> PalResult<Vec<CameraDevice>> { imp::CameraProvider::list_cameras() }
         #[inline] fn usb_interface(node: &Path) -> PalResult<Option<CameraUsbId>> { imp::CameraProvider::usb_interface(node) }
+        #[inline] fn read_usb_descriptors(usb: &CameraUsbId) -> PalResult<Option<Vec<u8>>> { imp::CameraProvider::read_usb_descriptors(usb) }
     }
 
     #[repr(transparent)]
@@ -301,6 +323,14 @@ pub mod devices {
         #[inline] fn presence_sensor_name() -> PalResult<Option<String>> { imp::IioSensorProvider::presence_sensor_name() }
         #[inline] fn presence_sensor_readable() -> bool { imp::IioSensorProvider::presence_sensor_readable() }
         #[inline] fn read_presence() -> PalResult<Option<PresenceReading>> { imp::IioSensorProvider::read_presence() }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug)]
+    pub struct PresenceStream(imp::PresenceStream);
+    impl PresenceStreamTrait for PresenceStream {
+        #[inline] fn open() -> PalResult<Self> { imp::PresenceStream::open().map(Self) }
+        #[inline] fn next_reading(&mut self, last: PresenceReading) -> PalResult<Option<PresenceReading>> { self.0.next_reading(last) }
     }
 
     #[repr(transparent)]
@@ -350,13 +380,14 @@ mod tests {
         auth::PasswordAuth,
         capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _},
         devices::{BacklightProvider, CameraProvider, HidProvider, IioSensorProvider, SoundHardwareProvider},
-        power::PowerControl,
-        tuning::KernelTuningProvider,
+        power::{PowerControl, VirtualTerminalControl},
+        tuning::{KernelTuningProvider, NvmeAdminProvider},
     };
 
     #[test]
     fn sys_zst_wrappers_are_zero_sized() {
         assert_eq!(std::mem::size_of::<PowerControl>(), 0);
+        assert_eq!(std::mem::size_of::<VirtualTerminalControl>(), 0);
         assert_eq!(std::mem::size_of::<PasswordAuth>(), 0);
         assert_eq!(std::mem::size_of::<CameraProvider>(), 0);
         assert_eq!(std::mem::size_of::<HidProvider>(), 0);
@@ -365,6 +396,7 @@ mod tests {
         assert_eq!(std::mem::size_of::<BacklightProvider>(), 0);
         assert_eq!(std::mem::size_of::<SysCapabilityProvider>(), 0);
         assert_eq!(std::mem::size_of::<KernelTuningProvider>(), 0);
+        assert_eq!(std::mem::size_of::<NvmeAdminProvider>(), 0);
     }
 
     #[cfg(not(all(target_os = "linux", not(olo_pal_stub))))]

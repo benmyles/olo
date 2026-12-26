@@ -101,3 +101,16 @@ pub trait KernelTuningProvider {
     fn cpu_shared_cache_key(cpu: usize) -> PalResult<Option<String>>;
     fn fan_hardware_info() -> PalResult<FanHardwareInfo>;
 }
+
+/// Stateless NVMe admin command passthrough provider (ZST).
+/// Linux: `NVME_IOCTL_ADMIN_CMD` on `/dev/<controller>`; BSD: `NVME_PASSTHROUGH_CMD`.
+pub trait NvmeAdminProvider {
+    /// Return raw 4096-byte NVMe Identify Controller data.
+    fn identify_controller(controller: &str) -> PalResult<Vec<u8>>;
+    /// Read the active NVMe operational power state index (0..=31).
+    fn get_power_state(controller: &str) -> PalResult<u8>;
+    /// Set the active NVMe operational power state index (non-persistent).
+    fn set_power_state(controller: &str, state: u8) -> PalResult<()>;
+    /// Read the raw 512-byte NVMe SMART / Health Information Log (Log ID 0x02).
+    fn smart_health_log(controller: &str) -> PalResult<[u8; 512]>;
+}

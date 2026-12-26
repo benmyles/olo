@@ -9,6 +9,7 @@ name = "olo-portal"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-sync.workspace = true
 wayland-client = "0.31"

@@ -777,7 +777,7 @@ fn volumes_from_mounts(mounts: &[MountEntry]) -> Vec<Volume> {
         if !m.source.starts_with("/dev/") && !remote {
             continue;
         }
-        if m.source.starts_with("/dev/loop") || mount.starts_with("/var/lib/snapd") {
+        if MountTableProvider::is_loop_source(&m.source) || mount.starts_with("/var/lib/snapd") {
             continue;
         }
         if let Some(v) = out.iter_mut().find(|v| v.device == m.source) {

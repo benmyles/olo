@@ -1588,7 +1588,7 @@ impl Supervisor {
                     && u32::try_from(p.pid)
                         .ok()
                         .and_then(|pid| ProcessInspector::open_files(Pid(pid)).ok())
-                        .is_some_and(|fds| fds.iter().any(|f| f.fd == 0 && (f.target.starts_with("/dev/pts/") || f.target.starts_with("/dev/tty"))))
+                        .is_some_and(|fds| fds.iter().any(|f| f.fd == 0 && f.is_tty))
             };
             let Some(nice) = olo_protocol::performance::tier(&p.name).or_else(|| typed_into().then_some(olo_protocol::performance::SHELL_NICE)) else { continue };
             if p.state == 'Z' || self.raise_again.get(&p.pid).is_some_and(|at| t < *at) {

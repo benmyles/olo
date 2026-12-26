@@ -4,7 +4,7 @@
 //!
 //! Replaces direct `/sys/class/*` and `/sys/bus/*` traversal in platform-independent crates.
 
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +114,8 @@ pub struct GpuDeviceInfo {
     pub is_boot_gpu: bool,
     pub drives_displays: bool,
     pub power_state: GpuPowerState,
+    pub card_node: Option<PathBuf>,
+    pub render_node: Option<PathBuf>,
 }
 
 /// Point-in-time GPU load and memory sample.
@@ -227,6 +229,16 @@ pub trait GpuHardwareProvider {
     fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>>;
     fn char_device_driver(major: u32, minor: u32) -> PalResult<Option<String>>;
     fn nvidia_runtime_pm(pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>>;
+    /// List available GPU render device nodes in deterministic order.
+    fn list_render_nodes() -> PalResult<Vec<PathBuf>>;
+    /// Open the GPU render device node matching the given OS device number (`rdev`).
+    fn open_render_node_by_dev(dev: u64) -> PalResult<std::fs::File>;
+    /// Preferred render node for the boot or primary display-driving GPU.
+    fn boot_render_node() -> PalResult<Option<PathBuf>>;
+    /// Vendor-specific NVIDIA GPU device nodes, if present.
+    fn nvidia_device_nodes() -> PalResult<Vec<PathBuf>>;
+    /// Directory containing GPU device nodes, if applicable for hotplug watching.
+    fn drm_device_dir() -> PalResult<Option<PathBuf>>;
 }
 
 /// Stateless block device enumeration (ZST).

@@ -8,8 +8,8 @@ use std::{
 use olo_pal_core_api::{PalError, PalResult};
 use olo_pal_sys_api::tuning::{
     BlockDeviceInfo, CpuTuningSnapshot, FanHardwareInfo,
-    KernelTuningProvider as KernelTuningProviderTrait, NvmeControllerInfo, SchedExtInfo,
-    ThunderboltDeviceInfo,
+    KernelTuningProvider as KernelTuningProviderTrait, NvmeAdminProvider as NvmeAdminProviderTrait,
+    NvmeControllerInfo, SchedExtInfo, ThunderboltDeviceInfo,
 };
 
 fn read_trim(path: impl AsRef<Path>) -> Option<String> {
@@ -391,5 +391,124 @@ impl KernelTuningProviderTrait for KernelTuningProvider {
             has_asus_custom_curves,
             platform_profile,
         })
+    }
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct NvmePassthruCmd {
+    opcode: u8,
+    flags: u8,
+    rsvd1: u16,
+    nsid: u32,
+    cdw2: u32,
+    cdw3: u32,
+    metadata: u64,
+    addr: u64,
+    metadata_len: u32,
+    data_len: u32,
+    cdw10: u32,
+    cdw11: u32,
+    cdw12: u32,
+    cdw13: u32,
+    cdw14: u32,
+    cdw15: u32,
+    timeout_ms: u32,
+    result: u32,
+}
+
+const NVME_IOCTL_ADMIN_CMD: libc::c_ulong =
+    (3 << 30) | ((std::mem::size_of::<NvmePassthruCmd>() as libc::c_ulong) << 16) | ((b'N' as libc::c_ulong) << 8) | 0x41;
+const NVME_ADMIN_GET_LOG_PAGE: u8 = 0x02;
+const NVME_ADMIN_IDENTIFY: u8 = 0x06;
+const NVME_ADMIN_SET_FEATURES: u8 = 0x09;
+const NVME_ADMIN_GET_FEATURES: u8 = 0x0a;
+const NVME_FEAT_POWER_MGMT: u32 = 0x02;
+const NVME_LOG_SMART_HEALTH: u32 = 0x02;
+
+fn nvme_admin(dev: &fs::File, cmd: &mut NvmePassthruCmd) -> PalResult<u32> {
+    use std::os::fd::AsRawFd as _;
+    cmd.timeout_ms = 5_000;
+    // SAFETY: `cmd` matches Linux `struct nvme_passthru_cmd`, and `addr` points
+    // to a live buffer of `data_len` bytes for the duration of the ioctl.
+    let rc = unsafe { libc::ioctl(dev.as_raw_fd(), NVME_IOCTL_ADMIN_CMD as _, cmd as *mut NvmePassthruCmd) };
+    match rc {
+        0 => Ok(cmd.result),
+        r if r < 0 => Err(PalError::from_io(std::io::Error::last_os_error())),
+        status => Err(PalError::Backend(format!("the drive refused (status {status:#x})"))),
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NvmeAdminProvider;
+
+impl NvmeAdminProviderTrait for NvmeAdminProvider {
+    fn identify_controller(controller: &str) -> PalResult<Vec<u8>> {
+        sanitize_single_segment(controller, "nvme controller")?;
+        let dev = fs::File::open(Path::new("/dev").join(controller)).map_err(PalError::from_io)?;
+        let mut data = vec![0u8; 4096];
+        let mut cmd = NvmePassthruCmd {
+            opcode: NVME_ADMIN_IDENTIFY,
+            cdw10: 1,
+            addr: data.as_mut_ptr() as u64,
+            data_len: data.len() as u32,
+            ..Default::default()
+        };
+        nvme_admin(&dev, &mut cmd)?;
+        Ok(data)
+    }
+
+    fn get_power_state(controller: &str) -> PalResult<u8> {
+        sanitize_single_segment(controller, "nvme controller")?;
+        let dev = fs::File::open(Path::new("/dev").join(controller)).map_err(PalError::from_io)?;
+        let mut cmd = NvmePassthruCmd {
+            opcode: NVME_ADMIN_GET_FEATURES,
+            cdw10: NVME_FEAT_POWER_MGMT,
+            ..Default::default()
+        };
+        Ok((nvme_admin(&dev, &mut cmd)? & 0x1f) as u8)
+    }
+
+    fn set_power_state(controller: &str, state: u8) -> PalResult<()> {
+        sanitize_single_segment(controller, "nvme controller")?;
+        let dev = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(Path::new("/dev").join(controller))
+            .map_err(PalError::from_io)?;
+        let mut cmd = NvmePassthruCmd {
+            opcode: NVME_ADMIN_SET_FEATURES,
+            cdw10: NVME_FEAT_POWER_MGMT,
+            cdw11: u32::from(state & 0x1f),
+            ..Default::default()
+        };
+        nvme_admin(&dev, &mut cmd).map(|_| ())
+    }
+
+    fn smart_health_log(controller: &str) -> PalResult<[u8; 512]> {
+        sanitize_single_segment(controller, "nvme controller")?;
+        let dev = fs::File::open(Path::new("/dev").join(controller)).map_err(PalError::from_io)?;
+        let mut log = [0u8; 512];
+        let mut cmd = NvmePassthruCmd {
+            opcode: NVME_ADMIN_GET_LOG_PAGE,
+            nsid: 0xFFFF_FFFF,
+            addr: log.as_mut_ptr() as u64,
+            data_len: log.len() as u32,
+            cdw10: ((log.len() as u32 / 4 - 1) << 16) | NVME_LOG_SMART_HEALTH,
+            ..Default::default()
+        };
+        nvme_admin(&dev, &mut cmd)?;
+        Ok(log)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NVME_IOCTL_ADMIN_CMD, NvmePassthruCmd};
+
+    #[test]
+    fn nvme_admin_ioctl_layout_matches_kernel() {
+        assert_eq!(std::mem::size_of::<NvmePassthruCmd>(), 72);
+        assert_eq!(NVME_IOCTL_ADMIN_CMD, 0xC048_4E41);
     }
 }

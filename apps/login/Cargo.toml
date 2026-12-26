@@ -13,6 +13,7 @@ path = "src/main.rs"
 libc = "0.2"
 olo-crash.workspace = true
 olo-greet = { path = "../../crates/greet" }
+olo-pal-sys.workspace = true
 olo-system.workspace = true
 serde_json.workspace = true
 

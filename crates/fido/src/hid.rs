@@ -31,7 +31,7 @@ pub fn devices() -> Vec<Device> {
         .unwrap_or_default()
         .into_iter()
         .map(|k| Device {
-            path: PathBuf::from("/dev").join(&k.id),
+            path: k.device_path,
             name: k.product,
             vendor: u32::from(k.vendor_id),
             product: u32::from(k.product_id),

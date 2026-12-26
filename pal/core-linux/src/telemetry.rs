@@ -566,8 +566,13 @@ impl SystemTelemetryTrait for SystemTelemetry {
             if cols.len() < 5 {
                 continue;
             }
+            let path = cols[0].to_owned();
+            let device_name = path.strip_prefix("/dev/").unwrap_or(&path).to_owned();
+            let is_zram = device_name.starts_with("zram");
             out.push(SwapDeviceInfo {
-                path: cols[0].to_owned(),
+                path,
+                device_name,
+                is_zram,
                 kind: cols[1].to_owned(),
                 size_bytes: cols[2].parse::<u64>().unwrap_or(0).saturating_mul(1024),
                 used_bytes: cols[3].parse::<u64>().unwrap_or(0).saturating_mul(1024),

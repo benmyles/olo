@@ -75,23 +75,14 @@ pub fn set(fd: &OwnedFd, unit: u8, selector: u8, value: &[u8]) -> io::Result<()>
     query(fd, unit, selector, SET_CUR, &mut b)
 }
 
-/// Read the raw USB descriptor stream for `usb` from `/dev/bus/usb`.
+/// Read the raw USB descriptor stream for `usb` via `olo-pal-sys`.
 fn read_usb_descriptors(usb: &CameraUsbId) -> Option<Vec<u8>> {
-    for bus in std::fs::read_dir("/dev/bus/usb").ok()?.flatten() {
-        for dev in std::fs::read_dir(bus.path()).into_iter().flatten().flatten() {
-            let Ok(bytes) = std::fs::read(dev.path()) else { continue };
-            // USB Device Descriptor: bLength=18, bDescriptorType=1, idVendor@8..10, idProduct@10..12.
-            if bytes.len() >= 18
-                && bytes[0] == 18
-                && bytes[1] == 1
-                && u16::from_le_bytes([bytes[8], bytes[9]]) == usb.vendor_id
-                && u16::from_le_bytes([bytes[10], bytes[11]]) == usb.product_id
-            {
-                return Some(bytes);
-            }
-        }
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{CameraProvider, CameraProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().usb_raw_descriptors {
+        return None;
     }
-    None
+    CameraProvider::read_usb_descriptors(usb).ok().flatten()
 }
 
 /// The extension units of a camera's USB interface: each unit's id and

@@ -32,6 +32,7 @@ struct Mount {
 }
 
 /// mountinfo escapes spaces and the like as `\040`.
+#[cfg(test)]
 fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -82,15 +83,9 @@ pub fn space(path: &Path) -> Option<(u64, u64)> {
     Some((info.total_bytes, info.available_bytes))
 }
 
-/// Labels by device (/dev/disk/by-label).
+/// Labels by canonical block device path.
 fn labels() -> HashMap<PathBuf, String> {
-    let mut out = HashMap::new();
-    for e in std::fs::read_dir("/dev/disk/by-label").into_iter().flatten().flatten() {
-        if let Ok(dev) = std::fs::canonicalize(e.path()) {
-            out.insert(dev, unescape(&e.file_name().to_string_lossy().replace("\\x20", "\\040")));
-        }
-    }
-    out
+    MountTableProvider::volume_labels().unwrap_or_default().into_iter().collect()
 }
 
 /// The boot volume's name, as Tracker shows it.

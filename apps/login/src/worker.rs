@@ -328,18 +328,9 @@ fn become_and_exec(setup: &Setup, account: &Account, tty: &str, command: &[Strin
     // SAFETY: plain system calls in the forked child, on our own values.
     unsafe {
         if setup.test.is_none() {
-            libc::setsid();
-            let path = CString::new(format!("/dev/{tty}")).unwrap_or_default();
-            let fd = libc::open(path.as_ptr(), libc::O_RDWR | libc::O_NOCTTY);
-            if fd < 0 {
-                return format!("/dev/{tty}: {}", std::io::Error::last_os_error());
-            }
-            libc::ioctl(fd, libc::TIOCSCTTY, 1);
-            for to in 0..3 {
-                libc::dup2(fd, to);
-            }
-            if fd > 2 {
-                libc::close(fd);
+            use olo_pal_sys::power::{VirtualTerminalControl, VirtualTerminalControlTrait as _};
+            if let Err(e) = VirtualTerminalControl::attach_session_tty(&tty) {
+                return format!("{tty}: {e}");
             }
             // What it says to the journal, as GDM's sessions do, not to
             // the terminal: on a terminal another took (Fedora 45's

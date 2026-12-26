@@ -284,8 +284,12 @@ fn medium_bytes(p: &Params, payload: Vec<u8>) -> Result<Vec<u8>, &'static str> {
         'd' => Ok(payload),
         'f' | 't' | 's' => {
             let name = String::from_utf8(payload).map_err(|_| "EINVAL:bad file name")?;
-            let path = if p.medium == 's' { format!("/dev/shm/{}", name.trim_start_matches('/')) } else { name.clone() };
-            let mut f = std::fs::File::open(&path).map_err(|_| "EBADF:could not open file")?;
+            let mut f = if p.medium == 's' {
+                use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+                AtomicFsOps::open_shared_memory_readonly(&name).map_err(|_| "EBADF:could not open file")?
+            } else {
+                std::fs::File::open(&name).map_err(|_| "EBADF:could not open file")?
+            };
             let mut data = Vec::new();
             if p.offset > 0 {
                 use std::io::Seek;
@@ -293,8 +297,11 @@ fn medium_bytes(p: &Params, payload: Vec<u8>) -> Result<Vec<u8>, &'static str> {
             }
             if p.size > 0 { f.take(p.size as u64).read_to_end(&mut data) } else { f.read_to_end(&mut data) }.map_err(|_| "EBADF:could not read file")?;
             // Temporary files and shared memory are ours to remove.
-            if p.medium == 't' && path.contains("tty-graphics-protocol") || p.medium == 's' {
-                let _ = std::fs::remove_file(&path);
+            if p.medium == 's' {
+                use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+                let _ = AtomicFsOps::unlink_shared_memory(&name);
+            } else if p.medium == 't' && name.contains("tty-graphics-protocol") {
+                let _ = std::fs::remove_file(&name);
             }
             Ok(data)
         }

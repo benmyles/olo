@@ -55,6 +55,9 @@ impl SysCapabilityProviderTrait for SysCapabilityProvider {
             cgroup_v2: has_cgroup_v2,
             zram_swap: Path::new("/proc/swaps").exists(),
             udev_rules: Path::new("/run/udev").is_dir() || Path::new("/etc/udev/rules.d").is_dir(),
+            virtual_terminals: Path::new("/dev/tty0").exists(),
+            nvme_smart: has_nvme,
+            usb_raw_descriptors: Path::new("/dev/bus/usb").is_dir(),
         }
     }
 }
