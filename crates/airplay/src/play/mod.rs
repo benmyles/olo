@@ -497,10 +497,10 @@ impl Play {
 
         let older = control.stream.is_none();
         let control = Arc::new(Mutex::new(control));
-        let sent = served.as_ref().map(|s| Box::new(s.counter()) as Box<dyn Fn() -> u64 + Send>);
+        let came = served.as_ref().map(|s| Box::new(s.came()) as Box<dyn Fn() -> bool + Send>);
         let (theirs, with, options) = (shared.clone(), control.clone(), options.clone());
         let keep =
-            std::thread::Builder::new().name("airplay-keep".into()).spawn(move || keep(&theirs, &with, &options, older, sent)).map_err(|e| Error::Receiver(pairing::Error::Io(e.to_string())))?;
+            std::thread::Builder::new().name("airplay-keep".into()).spawn(move || keep(&theirs, &with, &options, older, came)).map_err(|e| Error::Receiver(pairing::Error::Io(e.to_string())))?;
         let session = Session { shared: shared.clone(), control: control.clone(), closer, keep: Some(keep), events: Some(events), timing: Some(timing) };
         Ok(Play { shared, control, session: Some(Box::new(session)), served })
     }
@@ -706,7 +706,7 @@ fn heard(shared: &Shared, event: Event) {
 /// The session kept alive while the film plays, and (the older way) the
 /// receiver asked every second how it goes; given up on if it never
 /// starts.
-fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: bool, sent: Option<Box<dyn Fn() -> u64 + Send>>) {
+fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: bool, came: Option<Box<dyn Fn() -> bool + Send>>) {
     let begun = Instant::now();
     let tick = if older { options.feedback.min(Duration::from_secs(1)) } else { options.feedback };
     let mut fed = Instant::now();
@@ -777,17 +777,17 @@ fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: boo
             Err(None) => return,
         }
         if !shared.started.load(Relaxed) && begun.elapsed() >= options.start {
-            return shared.over(State::Failed, Some(never_began(sent.as_ref().map(|sent| sent())).to_owned()));
+            return shared.over(State::Failed, Some(never_began(came.as_ref().map(|came| came())).to_owned()));
         }
     }
 }
 
-/// Why a film never began, as far as can be told: by how much of the
-/// file was fetched (None: it isn't served from here).
-pub(crate) fn never_began(sent: Option<u64>) -> &'static str {
-    match sent {
-        Some(0) => "the receiver never came for the film (is a firewall on this computer in its way?)",
-        Some(_) => "the receiver fetched the film and didn't play it (not a film of a kind it plays?)",
+/// Why a film never began, as far as can be told: by whether the
+/// receiver came for the file (None: it isn't served from here).
+pub(crate) fn never_began(came: Option<bool>) -> &'static str {
+    match came {
+        Some(false) => "the receiver never came for the film (is a firewall on this computer in its way?)",
+        Some(true) => "the receiver fetched the film and didn't play it (not a film of a kind it plays?)",
         None => "the receiver didn't play it (can it reach that address, and is it a film of a kind it plays?)",
     }
 }

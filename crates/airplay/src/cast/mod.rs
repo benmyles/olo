@@ -74,7 +74,7 @@ impl std::fmt::Display for Error {
             Error::Unreachable(e) => write!(f, "the receiver couldn't be reached: {e}"),
             Error::Closed => write!(f, "the receiver closed the connection"),
             Error::Silent => write!(f, "the receiver didn't answer in time"),
-            Error::NeverCame => f.write_str(crate::play::never_began(Some(0))),
+            Error::NeverCame => f.write_str(crate::play::never_began(Some(false))),
             Error::Refused(what, why) if why.is_empty() => write!(f, "the receiver refused {what}"),
             Error::Refused(what, why) => write!(f, "the receiver refused {what} ({why})"),
             Error::Unexpected(what) => write!(f, "the receiver answered with something unexpected ({what})"),

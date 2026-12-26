@@ -36,7 +36,7 @@ pub fn play(at: SocketAddr, what: &What, title: &str, options: &Options) -> Resu
         What::Address(a) if a.starts_with("http://") || a.starts_with("https://") => None,
         What::Address(a) => return Err(play::Error::Address(a.clone())),
     };
-    let film = Arc::new(Film { shared: Shared::new(options), app: OnceLock::new(), media: Mutex::default() });
+    let film = Arc::new(Film { shared: Shared::new(options), app: OnceLock::new(), media: Mutex::default(), came: OnceLock::new() });
     let channel = {
         let film = film.clone();
         Channel::open(at, options.wait, options.trace.clone(), Box::new(move |said| film.heard(said)))?
@@ -47,6 +47,7 @@ pub fn play(at: SocketAddr, what: &What, title: &str, options: &Options) -> Resu
             // isn't from a place of its own.)
             let served = Served::start(&path, kind, channel.local().ip(), "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range\r\n")
                 .map_err(|e| play::Error::File(format!("the film couldn't be served: {e}")))?;
+            let _ = film.came.set(Box::new(served.came()));
             (served.url.clone(), kind.mime, Some(served))
         }
         (None, What::Address(a)) => (a.clone(), cast_kind_at(a), None),
@@ -85,9 +86,9 @@ pub fn play(at: SocketAddr, what: &What, title: &str, options: &Options) -> Resu
             return Err(Error::Refused("to play it", "something else was played on it".into()).into());
         }
         Some("LOAD_FAILED") => {
-            let why = match &served {
-                Some(s) if s.sent() == 0 => return Err(Error::NeverCame.into()),
-                Some(_) => "is it a film of a kind it plays?",
+            let why = match film.came() {
+                Some(false) => return Err(Error::NeverCame.into()),
+                Some(true) => "is it a film of a kind it plays?",
                 None => "can it reach that address, and is it a film of a kind it plays?",
             };
             return Err(Error::Refused("to play it", why.into()).into());
@@ -100,12 +101,12 @@ pub fn play(at: SocketAddr, what: &What, title: &str, options: &Options) -> Resu
 
     // Given up on if it never begins.
     let keep = {
-        let (film, start, sent) = (film.clone(), options.start, served.as_ref().map(Served::counter));
+        let (film, start) = (film.clone(), options.start);
         std::thread::Builder::new()
             .name("cast-start".into())
             .spawn(move || {
                 if !film.shared.begins(start) {
-                    film.shared.over(State::Failed, Some(play::never_began(sent.map(|sent| sent())).to_owned()));
+                    film.shared.over(State::Failed, Some(play::never_began(film.came()).to_owned()));
                 }
             })
             .map_err(|e| Error::Unreachable(e.to_string()))?
@@ -121,6 +122,8 @@ struct Film {
     /// The app that plays it, once it runs.
     app: OnceLock<App>,
     media: Mutex<Media>,
+    /// Whether it has come for the file, if it's served from here.
+    came: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
 }
 
 /// Which film is ours: the app numbers each it's given, and one another
@@ -140,6 +143,10 @@ impl Film {
         for status in std::mem::take(&mut media.early) {
             self.goes(&status, number);
         }
+    }
+
+    fn came(&self) -> Option<bool> {
+        self.came.get().map(|came| came())
     }
 
     fn heard(&self, said: Option<(&str, &Value)>) {
@@ -194,6 +201,7 @@ impl Film {
             "IDLE" => {
                 return match s["idleReason"].as_str() {
                     Some("FINISHED") => shared.over(State::Ended, None),
+                    Some("ERROR") if self.came() == Some(false) => shared.over(State::Failed, Some(play::never_began(Some(false)).into())),
                     Some("ERROR") => shared.over(State::Failed, Some("the receiver couldn't play it (is it a film of a kind it plays?)".into())),
                     Some("INTERRUPTED") => left("something else was played on the receiver"),
                     Some("CANCELLED") => left("it was stopped at the receiver"),
@@ -338,7 +346,7 @@ mod tests {
     /// last of it is kept.
     #[test]
     fn what_is_said_early_is_bounded() {
-        let film = Film { shared: Shared::new(&quick()), app: OnceLock::new(), media: Mutex::default() };
+        let film = Film { shared: Shared::new(&quick()), app: OnceLock::new(), media: Mutex::default(), came: OnceLock::new() };
         let _ = film.app.set(App { session: "s".into(), name: "a".into(), joined: false });
         for n in 0..1000 {
             film.heard(Some(("a", &json!({ "type": "MEDIA_STATUS", "status": [{ "mediaSessionId": 1, "playerState": "PLAYING", "currentTime": n }] }))));
@@ -364,7 +372,7 @@ mod tests {
         assert_eq!(asked, ["LAUNCH CC1AD845", "LOAD", "STOP", "CLOSE"]);
         // It never came for it: that's what is said.
         let (ended, _) = try_on(Tv { refuses: true, fetches: false, ..Tv::default() }, quick());
-        assert_eq!(ended, Err(play::never_began(Some(0)).into()));
+        assert_eq!(ended, Err(play::never_began(Some(false)).into()));
         // It has no such app; or asks whoever is there, who says no.
         let (ended, asked) = try_on(Tv { without: Some(PLAYER.into()), ..Tv::default() }, quick());
         assert_eq!((ended, asked.len()), (Err("the receiver refused to start (not_found)".into()), 2));
@@ -383,9 +391,16 @@ mod tests {
             assert_eq!(ended, Ok((State::Left, why.into())));
             assert_eq!(asked, ["LAUNCH CC1AD845", "LOAD", "CLOSE"]);
         }
+        // It gives up on it after it said it had begun: because of the
+        // film, or without ever coming for it.
+        for (fetches, why) in [(true, "the receiver couldn't play it (is it a film of a kind it plays?)"), (false, play::never_began(Some(false)))] {
+            let gone = json!([{ "mediaSessionId": 7, "playerState": "IDLE", "idleReason": "ERROR" }]);
+            let (ended, _) = try_on(Tv { fetches, ends: Some(gone), ..Tv::default() }, quick());
+            assert_eq!(ended, Ok((State::Failed, why.into())));
+        }
         // It takes the film, and never comes for it.
         let (ended, _) = try_on(Tv { fetches: false, ..Tv::default() }, Options { start: Duration::from_millis(600), ..quick() });
-        assert_eq!(ended, Ok((State::Failed, play::never_began(Some(0)).into())));
+        assert_eq!(ended, Ok((State::Failed, play::never_began(Some(false)).into())));
         // Someone plays something else on it: that isn't stopped.
         let (ended, asked) = try_on(Tv { leaves: Some(Duration::from_millis(200)), ..Tv::default() }, quick());
         assert_eq!(ended, Ok((State::Left, "the receiver went on to something else".into())));

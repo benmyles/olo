@@ -36,6 +36,8 @@ struct Shared {
     stop: AtomicBool,
     /// How many bytes of the file have gone out.
     sent: AtomicU64,
+    /// It was asked for, if only once and whatever came of it.
+    came: AtomicBool,
     /// The connections open, each with a number, to close them at the
     /// end.
     open: Mutex<Vec<(u64, TcpStream)>>,
@@ -54,7 +56,7 @@ impl Served {
             SocketAddr::V4(a) => format!("http://{a}{path}"),
             SocketAddr::V6(a) => format!("http://[{}]:{}{path}", a.ip(), a.port()),
         };
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), open: Mutex::new(Vec::new()), headers });
+        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), came: AtomicBool::new(false), open: Mutex::new(Vec::new()), headers });
         let (theirs, file) = (shared.clone(), file.to_owned());
         let thread = std::thread::Builder::new().name("airplay-file".into()).spawn(move || {
             for (number, stream) in (0u64..).zip(listener.incoming()) {
@@ -82,10 +84,11 @@ impl Served {
         self.shared.sent.load(Ordering::Relaxed)
     }
 
-    /// The same count, for another thread to read after this is moved.
-    pub fn counter(&self) -> impl Fn() -> u64 + Send + 'static {
+    /// Whether the receiver has come for the file, to be asked at any
+    /// time, by another thread too.
+    pub fn came(&self) -> impl Fn() -> bool + Send + Sync + 'static {
         let shared = self.shared.clone();
-        move || shared.sent.load(Ordering::Relaxed)
+        move || shared.came.load(Ordering::Relaxed)
     }
 }
 
@@ -139,6 +142,7 @@ fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>,
     if !ours {
         return plain(stream, "404 Not Found", shared.headers);
     }
+    shared.came.store(true, Ordering::Relaxed);
     // (A web page's player asks first whether it may ask for a part.)
     if method == "OPTIONS" && !shared.headers.is_empty() {
         return plain(
@@ -244,6 +248,11 @@ mod tests {
         let served = Served::start(&dir.join("a film.mp4"), Kind { mime: "video/mp4", ext: "mp4" }, "127.0.0.1".parse().unwrap(), "X-Asked-For: yes\r\n").unwrap();
         let (at, path) = served.url.strip_prefix("http://").unwrap().split_once('/').map(|(a, p)| (a.to_owned(), format!("/{p}"))).unwrap();
         assert!(path.ends_with("/film.mp4") && path.len() == "/film.mp4".len() + 33, "{path}");
+        // Whoever asks for something else hasn't come for the film. One
+        // who asks and leaves has.
+        let came = served.came();
+        assert!(ask(&at, "GET / HTTP/1.1\r\n\r\n").0.starts_with("HTTP/1.1 404") && !came());
+        assert!(ask(&at, &format!("OPTIONS {path} HTTP/1.1\r\n\r\n")).0.starts_with("HTTP/1.1 204") && came());
 
         let (head, body) = ask(&at, &format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n"));
         assert!(head.starts_with("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 50000\r\nAccept-Ranges: bytes"), "{head}");

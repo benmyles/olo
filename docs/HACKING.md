@@ -24664,7 +24664,8 @@ here from that.
   are the same. It plays WebM and Matroska too, and Ogg; AVI is refused
   before anything is sent. A receiver that gives up on a file here
   without ever coming for it is said to have (a firewall on this
-  computer does that, `Error::NeverCame`).
+  computer does that, `Error::NeverCame`), at once or after it said it
+  had begun (`Film::came`).
 - **Whose app it is**: an app already running there may be another
   sender's, and the receiver may give both the same session
   (`App::joined`). It's told to stop only once it has this computer's
@@ -24773,7 +24774,10 @@ nothing is ever sent to a real receiver by a test: pairing with one
 and playing to one are the person's to do, at the receiver. Cast has
 been tried by hand with AirScreen on a phone: a film from the web
 (played, paused, stopped) and a screen with its sound (a browser
-playing a video) both got there. It takes one sender at a time.
+playing a video) both got there. It takes one sender at a time, and
+never comes for a film whose address has a number for its host, as those
+served from here do; by a name it plays the same film from the same
+computer.
 **No Chromecast, Apple TV or television has been tried yet**, and
 AirPlay has met no receiver but the tests' (AirScreen doesn't answer
 HomeKit's pairing): the pairing follows HomeKit's published

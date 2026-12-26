@@ -329,6 +329,9 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                     says.say(&m.to, MEDIA, &json!({ "type": "MEDIA_STATUS", "requestId": 0, "status": [{ "mediaSessionId": 6, "playerState": "IDLE", "idleReason": "INTERRUPTED" }] }));
                     answer(&m.to, film("IDLE", json!({ "extendedStatus": { "playerState": "LOADING" } })));
                     if !fetches {
+                        if let Some(ends) = &tv.lock().unwrap().ends {
+                            says.say(&m.to, MEDIA, &json!({ "type": "MEDIA_STATUS", "requestId": 0, "status": ends }));
+                        }
                         continue;
                     }
                     if let Some((whole, part, kind)) = said["media"]["contentId"].as_str().and_then(crate::play::fake::fetch) {
