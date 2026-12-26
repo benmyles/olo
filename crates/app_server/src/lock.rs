@@ -455,9 +455,19 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
         // (Its lock screen leaves now: the next lock starts another,
         // without taking this one's leaving for a crash.)
         self.lock.locker = None;
-        let focus = self.lock.focus_before.take().filter(smithay::utils::IsAlive::alive);
-        let keyboard = self.seat.get_keyboard().unwrap();
-        keyboard.set_focus(self, focus, SERIAL_COUNTER.next_serial());
+        // A layer can give up the keyboard or lose its display while
+        // locked. The front window may have withdrawn its buffer too.
+        let before = self.lock.focus_before.take();
+        let had_layer = matches!(before, Some(KeyboardFocusTarget::LayerSurface(_)));
+        let focus = before.filter(smithay::utils::IsAlive::alive).filter(|target| match target {
+            KeyboardFocusTarget::LayerSurface(layer) => self.restore_layer_keyboard(layer),
+            _ => true,
+        });
+        if had_layer && focus.is_none() && !crate::rescue::active() {
+            self.focus_front_drawn(None);
+        } else {
+            self.seat.get_keyboard().unwrap().set_focus(self, focus, SERIAL_COUNTER.next_serial());
+        }
         self.power_activity();
         if let Some(p) = marker() {
             let _ = std::fs::remove_file(p);

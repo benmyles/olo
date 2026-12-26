@@ -1063,6 +1063,12 @@ impl KeyboardLayer {
         Self { connection, queue, client, _surface: surface, layer }
     }
 
+    fn set_keyboard(&mut self, rig: &mut Rig, mode: zwlr_layer_surface_v1::KeyboardInteractivity) {
+        self.layer.set_keyboard_interactivity(mode);
+        self._surface.commit();
+        self.sync(rig);
+    }
+
     fn sync(&mut self, rig: &mut Rig) {
         Window::roundtrip(rig, &self.connection, &mut self.queue, &mut self.client);
     }
@@ -1164,6 +1170,150 @@ pub(super) fn lock_cycle_last(rig: &mut Rig, start: impl FnOnce(&mut Rig), locke
     Window::roundtrip(rig, &connection, &mut queue, &mut client);
     assert!(!rig.state.lock.locked());
     assert!(rig.state.overview.is_none() && !rig.state.hints.active(), "an overlay survived unlock");
+}
+
+#[test]
+fn a_layer_that_gave_up_the_keyboard_while_locked_leaves_the_first_key_to_the_app() {
+    isolated("input_handler::touch_input_tests::a_layer_that_gave_up_the_keyboard_while_locked_leaves_the_first_key_to_the_app", || {
+        use zwlr_layer_surface_v1::KeyboardInteractivity as Keyboard;
+        let mut rig = Rig::start();
+        let mut app = Window::framed(&mut rig, 0);
+        let mut bar = KeyboardLayer::open_with_keyboard(&mut rig, "deskbar", Keyboard::None);
+        bar.client.keyboard = Some(bar.client.seat.as_ref().unwrap().get_keyboard(&bar.queue.handle(), ()));
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        let bar_focused = || matches!(keyboard.current_focus(), Some(crate::focus::KeyboardFocusTarget::LayerSurface(_)));
+        for mode in [Keyboard::Exclusive, Keyboard::None, Keyboard::OnDemand] {
+            // The next drag must take the keyboard on its first commit, before Escape.
+            bar.set_keyboard(&mut rig, Keyboard::Exclusive);
+            assert!(bar_focused(), "Deskbar did not get the keyboard at the start of the drag");
+            lock_cycle(
+                &mut rig,
+                |r| r.state.lock_screen(),
+                |r| {
+                    bar.set_keyboard(r, mode);
+                    assert!(matches!(keyboard.current_focus(), Some(crate::focus::KeyboardFocusTarget::Surface(_))));
+                },
+            );
+            let focused = bar_focused();
+            rig.state.press_physical(&[30]);
+            bar.sync(&mut rig);
+            let first = (focused, app.take_keys(&mut rig), std::mem::take(&mut bar.client.keys));
+            if mode == Keyboard::None {
+                assert_eq!(first, (false, vec![30, 30], vec![]), "the app should get both the press and release of A");
+            } else {
+                assert_eq!(first, (true, vec![], vec![30, 30]), "the layer still wants the keyboard in {mode:?}");
+            }
+        }
+    });
+}
+
+#[test]
+fn unlock_skips_a_layer_whose_display_left() {
+    isolated("input_handler::touch_input_tests::unlock_skips_a_layer_whose_display_left", || {
+        let mut rig = Rig::start();
+        // Use separate clients so we can tell which one got the key.
+        let mut bar = Window::framed(&mut rig, 1);
+        let id = rig.state.focused_window().unwrap().id();
+        rig.request_ok(Request::Minimize { id });
+        let mut app = Window::framed(&mut rig, 0);
+        let front = rig.state.focused_window().unwrap();
+        let (surface, layer) = bar.open_deskbar(&mut rig, "DSI-2");
+        layer.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive);
+        surface.commit();
+        bar.sync(&mut rig);
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        assert!(matches!(keyboard.current_focus(), Some(crate::focus::KeyboardFocusTarget::LayerSurface(_))));
+        let gone = rig.panels[1].clone();
+        lock_cycle_last(
+            &mut rig,
+            |r| r.state.lock_screen(),
+            |_| {},
+            |r| {
+                r.state.test_display_gone(&gone);
+                bar.sync(r);
+                // The client heard Closed but hasn't destroyed its layer yet.
+                assert_eq!(bar.client.layer_closes, 1);
+                assert!(!layer_shows(r, "deskbar"));
+            },
+        );
+        let focused = rig.state.has_keyboard(&front);
+        rig.state.press_physical(&[30]);
+        assert_eq!((focused, app.take_keys(&mut rig), bar.take_keys(&mut rig)), (true, vec![30, 30], vec![]));
+    });
+}
+
+#[test]
+fn unlock_skips_windows_that_withdrew_their_buffers() {
+    isolated("input_handler::touch_input_tests::unlock_skips_windows_that_withdrew_their_buffers", || {
+        use zwlr_layer_surface_v1::KeyboardInteractivity as Keyboard;
+        let mut rig = Rig::start();
+        let mut back = Window::framed(&mut rig, 0);
+        let back_id = rig.state.focused_window().unwrap().id();
+        let mut front = Window::framed(&mut rig, 2);
+        let id = rig.state.focused_window().unwrap().id();
+        rig.request_ok(Request::Activate { id });
+        assert_eq!(rig.state.space.elements().next_back().unwrap().id(), id);
+        let mut bar = KeyboardLayer::open_with_keyboard(&mut rig, "deskbar", Keyboard::None);
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        let mut results = Vec::new();
+        for last in [false, true] {
+            bar.set_keyboard(&mut rig, Keyboard::Exclusive);
+            assert!(matches!(keyboard.current_focus(), Some(crate::focus::KeyboardFocusTarget::LayerSurface(_))));
+            lock_cycle(
+                &mut rig,
+                |r| r.state.lock_screen(),
+                |r| {
+                    let leaving = if last { &mut back } else { &mut front };
+                    leaving.unmap_for_good(r);
+                    bar.set_keyboard(r, Keyboard::None);
+                },
+            );
+            let focused = rig.state.focused_window().map(|w| w.id());
+            let cleared = keyboard.current_focus().is_none();
+            rig.state.press_physical(&[30]);
+            results.push((focused, cleared, back.take_keys(&mut rig), front.take_keys(&mut rig)));
+        }
+        assert_eq!(results, [(Some(back_id), false, vec![30, 30], vec![]), (None, true, vec![], vec![])]);
+    });
+}
+
+#[test]
+fn unlock_leaves_a_new_exclusive_request_for_the_next_commit() {
+    isolated("input_handler::touch_input_tests::unlock_leaves_a_new_exclusive_request_for_the_next_commit", || {
+        use zwlr_layer_surface_v1::KeyboardInteractivity as Keyboard;
+        let mut rig = Rig::start();
+        let _app = Window::framed(&mut rig, 0);
+        let front = rig.state.focused_window().unwrap();
+        let mut bar = KeyboardLayer::open_with_keyboard(&mut rig, "deskbar", Keyboard::None);
+        let keyboard = rig.state.seat.get_keyboard().unwrap();
+        let bar_focused = || matches!(keyboard.current_focus(), Some(crate::focus::KeyboardFocusTarget::LayerSurface(_)));
+        lock_cycle(&mut rig, |r| r.state.lock_screen(), |r| bar.set_keyboard(r, Keyboard::Exclusive));
+        assert!(rig.state.has_keyboard(&front));
+        bar._surface.commit();
+        bar.sync(&mut rig);
+        assert!(bar_focused(), "the first commit after unlock should take the keyboard before the first key");
+
+        // A layer that got focus back at unlock has no request left to serve.
+        for release in [false, true] {
+            lock_cycle(
+                &mut rig,
+                |r| r.state.lock_screen(),
+                |r| {
+                    if release {
+                        bar.set_keyboard(r, Keyboard::None);
+                    }
+                    bar.set_keyboard(r, Keyboard::Exclusive);
+                },
+            );
+            assert!(bar_focused());
+            rig.state.focus_window(&front);
+            bar._surface.commit();
+            bar.sync(&mut rig);
+            assert!(rig.state.has_keyboard(&front), "an ordinary commit took focus twice");
+            rig.state.press_physical(&[30]);
+            assert!(bar_focused());
+        }
+    });
 }
 
 /// A locker can replace a window as soon as either its lock role or
