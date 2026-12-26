@@ -48,7 +48,17 @@ pub struct Receiver {
     /// Wants to be paired with before it takes anything (a code it
     /// shows, typed here once), or a password.
     pub asks_to_pair: bool,
+    /// Has only the AirPlay from before AirPlay 2, which pairs another
+    /// way (an Apple TV of the third generation, an app that says it is
+    /// one). It never answers the pairing here, so it's not to be asked.
+    pub older: bool,
 }
+
+/// The features that come with AirPlay 2, any of which says its pairing
+/// is there: its media control (38), pairing as part of the system (43),
+/// HomeKit's (46), the same without a code (48), and the one way to set
+/// up them all (51). pyatv goes by 38 and 48.
+const AIRPLAY_2: [u32; 5] = [38, 43, 46, 48, 51];
 
 impl Receiver {
     /// Where it's reached: its IPv4 address where it has one (a film's
@@ -79,6 +89,7 @@ impl Receiver {
             shows_screens: true,
             plays_sound: true,
             asks_to_pair: true,
+            older: false,
         }
     }
 
@@ -102,6 +113,8 @@ impl Receiver {
             // A PIN (3), a password (7), pairing once (9), or HomeKit's
             // say on who may (10).
             asks_to_pair: flags & (1 << 3 | 1 << 7 | 1 << 9 | 1 << 10) != 0,
+            // (One that says nothing of what it can do may have it.)
+            older: features != 0 && !AIRPLAY_2.into_iter().any(bit),
             features,
             flags,
             model,
@@ -165,8 +178,12 @@ mod tests {
         // A speaker: sound alone, and nothing asked.
         let speaker = said("Kitchen", &[("model", "AudioAccessory5,1"), ("features", "0x4A7FCA00,0x3C356BD0"), ("flags", "0x4")]);
         assert_eq!((speaker.kind, speaker.shows_screens, speaker.plays_sound, speaker.asks_to_pair), (Kind::Speaker, false, true, false));
+        assert!([&tv, &mac, &set, &speaker].iter().all(|r| !r.older));
+        // An Apple TV of the third generation, as an app says it is one.
+        let old = said("Phone", &[("model", "AppleTV3,1"), ("features", "0x5A7FFFF7,0xE"), ("flags", "0x24c"), ("srcvers", "220.68")]);
+        assert_eq!((old.kind, old.plays_video, old.shows_screens, old.asks_to_pair, old.older), (Kind::AppleTv, true, true, true, true));
         // One that says nothing of itself is still one to list.
         let bare = said("Bare", &[]);
-        assert_eq!((bare.features, bare.flags, bare.plays_video, bare.asks_to_pair), (0, 0, false, false));
+        assert_eq!((bare.features, bare.flags, bare.plays_video, bare.asks_to_pair, bare.older), (0, 0, false, false, false));
     }
 }

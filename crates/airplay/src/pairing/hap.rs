@@ -26,6 +26,8 @@ pub trait Post {
 pub enum Error {
     /// The receiver couldn't be reached, or went away.
     Io(String),
+    /// It was reached, and never answered what it was asked.
+    Silent,
     /// The code typed isn't the one it shows.
     WrongCode,
     /// It wants to be left alone for this many seconds (too many tries).
@@ -49,6 +51,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Io(e) => write!(f, "the receiver couldn't be reached ({e})"),
+            Error::Silent => write!(f, "the receiver was reached and didn't answer"),
             Error::WrongCode => write!(f, "that isn't the code it shows"),
             Error::BackOff(s) => write!(f, "too many tries: it takes no more for {s} seconds"),
             Error::Refused(4) => write!(f, "it has as many senders paired as it keeps"),

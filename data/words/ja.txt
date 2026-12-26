@@ -12757,6 +12757,9 @@ Offline (Everything Lost)
 Offset
 オフセット
 
+Older AirPlay
+旧版のAirPlay
+
 Older Versions…
 以前のバージョン…
 
@@ -36723,6 +36726,9 @@ The accent colour of “{}” wasn’t changed: {}
 
 {} on {}, {}
 {}（{}）、{}
+
+{} only has an older AirPlay, which Olo can't send to.
+{}は旧版のAirPlayにしか対応していないため、Oloから送信できません。
 
 {} changed the accent colour of the project “{}” to {}
 {} がプロジェクト「{}」のアクセントカラーを {} に変更しました
