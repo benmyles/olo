@@ -21,6 +21,7 @@ use crate::{Mp4, aac};
 /// What was made.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trimmed {
+    /// Visible video after clipping to the available samples, excluding preroll.
     pub seconds: f64,
     pub frames: usize,
     pub sound: bool,
@@ -43,18 +44,78 @@ pub fn trim_into(src: &Path, out: File, start: f64, end: f64, cancel: &AtomicBoo
     })
 }
 
+/// One stretch of a track. Playback starts at `start` seconds in the
+/// movie, at tick `offset` in the media. Empty edits delay playback.
+struct Playback {
+    start: f64,
+    end: f64,
+    offset: u64,
+    scale: u32,
+}
+
+impl Playback {
+    fn of(track: &mp4::Mp4Track, movie_scale: u32, end: f64) -> Result<Self, &'static str> {
+        const UNSUPPORTED: &str = "Trim needs one continuous edit at normal speed on each track";
+        if movie_scale == 0 || track.timescale() == 0 {
+            return Err("a movie or track clock is missing");
+        }
+        let mut play = Self { start: 0.0, end, offset: 0, scale: track.timescale() };
+        if let Some(edits) = &track.trak.edts {
+            let list = edits.elst.as_ref().ok_or(UNSUPPORTED)?;
+            let (media, gaps) = list.entries.split_last().ok_or(UNSUPPORTED)?;
+            // The reader gives us the unsigned bits of a signed media
+            // time. Only -1 means an empty edit.
+            let (empty, max) = match list.version {
+                0 => (u64::from(u32::MAX), i32::MAX as u64),
+                1 => (u64::MAX, i64::MAX as u64),
+                _ => return Err(UNSUPPORTED),
+            };
+            if media.media_time > max || gaps.iter().any(|e| e.media_time != empty) || list.entries.iter().any(|e| e.media_rate != 1 || e.media_rate_fraction != 0) {
+                return Err(UNSUPPORTED);
+            }
+            let before = gaps.iter().try_fold(0u64, |sum, e| sum.checked_add(e.segment_duration)).ok_or("edit duration overflow")?;
+            let until = before.checked_add(media.segment_duration).ok_or("edit duration overflow")?;
+            play.start = before as f64 / f64::from(movie_scale);
+            play.end = end.min(until as f64 / f64::from(movie_scale));
+            play.offset = media.media_time;
+        }
+        // Check the requested end even if the edit or sample EOF clips it.
+        play.ticks(end)?;
+        Ok(play)
+    }
+
+    fn ticks(&self, seconds: f64) -> Result<u64, &'static str> {
+        const OUT_OF_RANGE: &str = "the trim range doesn't fit the track's clock";
+        let ticks = ((seconds - self.start).max(0.0) * f64::from(self.scale)).round();
+        if ticks >= u64::MAX as f64 {
+            return Err(OUT_OF_RANGE);
+        }
+        (ticks as u64).checked_add(self.offset).ok_or(OUT_OF_RANGE)
+    }
+
+    fn seconds(&self, tick: u64) -> f64 {
+        self.start + (tick - self.offset) as f64 / f64::from(self.scale)
+    }
+}
+
 /// Wait for a usable key frame before creating or truncating a destination.
 fn trim_with(src: &Path, start: f64, end: f64, cancel: &AtomicBool, create: impl FnOnce(u32, u32, u32, Vec<u8>) -> std::io::Result<Mp4>) -> Result<(Trimmed, File), String> {
     let check = || if cancel.load(Ordering::Relaxed) { Err("cancelled") } else { Ok(()) };
     check()?;
-    if !(start >= 0.0 && end > start) {
+    if !start.is_finite() || !end.is_finite() || start < 0.0 || end <= start {
         return Err("the end must come after the start".into());
     }
     let f = File::open(src).map_err(|e| format!("{}: {e}", src.display()))?;
     let size = f.metadata().map_err(|e| e.to_string())?.len();
     let mut r = mp4::Mp4Reader::read_header(BufReader::new(f), size).map_err(|e| format!("not a video Olo can read: {e}"))?;
-    let starts = edit_starts(src).unwrap_or_default();
+    let movie_scale = r.moov.mvhd.timescale;
     let (&vt, video) = r.tracks().iter().find(|(_, t)| t.track_type().ok() == Some(mp4::TrackType::Video)).ok_or("no video in it")?;
+    let play = Playback::of(video, movie_scale, end)?;
+    let from_ticks = play.ticks(start)?;
+    let to_ticks = play.ticks(play.end)?;
+    if from_ticks >= to_ticks {
+        return Err("nothing between the start and the end".into());
+    }
     let entries = video_entries(src).ok_or("no video Olo can trim in it (H.264, HEVC or AV1)")?;
     // (The sample entry sample `i` is in.)
     let entry_of = |i: u32| entries.iter().rev().find(|(from, _)| *from <= i).map_or(&entries[0].1, |(_, e)| e);
@@ -63,16 +124,7 @@ fn trim_with(src: &Path, start: f64, end: f64, cancel: &AtomicBool, create: impl
     // (The entry's width and height: the mp4 crate knows them only for
     // the codecs it reads.)
     let (w, h) = (u32::from(u16::from_be_bytes([entry[32], entry[33]])), u32::from(u16::from_be_bytes([entry[34], entry[35]])));
-    let sound = r.tracks().iter().find(|(_, t)| t.track_type().ok() == Some(mp4::TrackType::Audio) && t.media_type().ok() == Some(mp4::MediaType::AAC)).map(|(&id, t)| {
-        let aot = t.audio_profile().map(|p| p as u8).unwrap_or(2);
-        let freq = t.sample_freq_index().map(|f| f as u8).unwrap_or(3);
-        let chans = t.channel_config().map(|c| c as u8).unwrap_or(2);
-        let config = vec![(aot << 3) | (freq >> 1), ((freq & 1) << 7) | (chans << 3)];
-        (id, t.timescale(), t.sample_count(), config, u32::from(chans), t.bitrate())
-    });
-    // The pictures: from the key frame at or before the start.
-    let from_ticks = (start * f64::from(vscale)).round() as u64;
-    let to_ticks = (end * f64::from(vscale)).round() as u64;
+    let mut visible_end = 0;
     let mut samples = Vec::new();
     for i in 1..=vcount {
         check()?;
@@ -80,7 +132,7 @@ fn trim_with(src: &Path, start: f64, end: f64, cancel: &AtomicBool, create: impl
         if s.rendering_offset != 0 {
             return Err("this video's frames are reordered (B-frames): it can't be trimmed without encoding it again".into());
         }
-        let ends = s.start_time + u64::from(s.duration);
+        let ends = s.start_time.checked_add(u64::from(s.duration)).ok_or("video sample time overflow")?;
         if ends <= from_ticks {
             if s.is_sync {
                 samples.clear();
@@ -93,45 +145,70 @@ fn trim_with(src: &Path, start: f64, end: f64, cancel: &AtomicBool, create: impl
         if s.start_time >= to_ticks {
             break;
         }
+        visible_end = ends.min(to_ticks);
         samples.push((i, s));
     }
     // (Before the start: only from its last key frame.)
     let first_key = samples.iter().position(|(_, s)| s.is_sync).ok_or("no key frame before the start")?;
     samples.drain(..first_key);
     let Some((first_i, first)) = samples.first() else { return Err("nothing between the start and the end".into()) };
-    let lead = from_ticks.saturating_sub(first.start_time).min(u64::from(u32::MAX)) as u32;
+    // A key frame retained for decoding can be all that's left at EOF.
+    let visible_start = from_ticks.max(first.start_time);
+    if visible_end <= visible_start {
+        return Err("nothing between the start and the end".into());
+    }
+    if visible_end - first.start_time > u64::from(u32::MAX) {
+        return Err("the trimmed video is too long for this MP4".into());
+    }
+    let lead = (visible_start - first.start_time) as u32;
+    let seconds = (visible_end - visible_start) as f64 / f64::from(vscale);
     let mut entry_now = entry_of(*first_i);
+    // Keep the audio clock's precision. Convert a video sample time back
+    // to playback time only when a missing key frame or EOF cut the range.
+    let mut audio_samples = Vec::new();
+    let sound = r.tracks().iter().find(|(_, t)| t.track_type().ok() == Some(mp4::TrackType::Audio) && t.media_type().ok() == Some(mp4::MediaType::AAC));
+    let audio = if let Some((&at, t)) = sound {
+        let from = if visible_start > from_ticks { play.seconds(visible_start) } else { start.max(play.start) };
+        let to = if visible_end < to_ticks { play.seconds(visible_end) } else { play.end };
+        let sound = Playback::of(t, movie_scale, end)?;
+        let frame = aac::FRAME as u64;
+        let m0 = sound.ticks(from)?;
+        let m1 = sound.ticks(to.min(sound.end))?.min(u64::from(t.sample_count()) * frame);
+        // Include a packet of decoder overlap only if some sound will play.
+        if m0 >= m1 {
+            None
+        } else {
+            if sound.start > from {
+                return Err("Trim can't keep a gap before the sound starts".into());
+            }
+            let aot = t.audio_profile().map(|p| p as u8).unwrap_or(2);
+            let freq = t.sample_freq_index().map(|f| f as u8).unwrap_or(3);
+            let chans = t.channel_config().map(|c| c as u8).unwrap_or(2);
+            let config = vec![(aot << 3) | (freq >> 1), ((freq & 1) << 7) | (chans << 3)];
+            let bitrate = t.bitrate();
+            let a0 = (m0 / frame).saturating_sub(1);
+            let a1 = m1.div_ceil(frame);
+            let track = aac::Track { config, channels: u32::from(chans), delay: (m0 - a0 * frame) as u32 };
+            for i in a0..a1 {
+                check()?;
+                if let Some(s) = r.read_sample(at, i as u32 + 1).map_err(|e| e.to_string())? {
+                    audio_samples.push(s.bytes.to_vec());
+                }
+            }
+            Some((track, sound.scale, bitrate))
+        }
+    } else {
+        None
+    };
     check()?;
     let mut mp4 = create(w, h, vscale, entry_now.clone()).map_err(|e| e.to_string())?;
-    // (A trim of Olo's recording is one too.)
     if crate::made_by_olo(src) {
         mp4.mark_olo();
     }
-    let has_sound = sound.is_some();
-    let audio_samples = match &sound {
-        Some((at, ascale, acount, config, chans, bitrate)) => {
-            let rate = *ascale;
-            let delay = starts.get(&2).copied().unwrap_or(0) as u64;
-            // The sound frame holding the start, and one before it (the
-            // decoder's overlap); to the one holding the end.
-            let frame = aac::FRAME as u64;
-            let m0 = (start * f64::from(rate)).round() as u64 + delay;
-            let m1 = (end * f64::from(rate)).round() as u64 + delay;
-            let a0 = (m0 / frame).saturating_sub(1);
-            let a1 = m1.div_ceil(frame).min(u64::from(*acount));
-            let track = aac::Track { config: config.clone(), channels: *chans, delay: (m0 - a0 * frame) as u32 };
-            mp4.with_sound(&track, rate, *bitrate);
-            let mut aus = Vec::new();
-            for i in a0..a1 {
-                check()?;
-                if let Some(s) = r.read_sample(*at, i as u32 + 1).map_err(|e| e.to_string())? {
-                    aus.push(s.bytes.to_vec());
-                }
-            }
-            aus
-        }
-        None => Vec::new(),
-    };
+    if let Some((track, rate, bitrate)) = audio {
+        mp4.with_sound(&track, rate, bitrate);
+    }
+    let has_sound = !audio_samples.is_empty();
     // Written: the pictures as they were, each shown its time, the last
     // cut at the end; the sound between them.
     let n = samples.len();
@@ -160,7 +237,7 @@ fn trim_with(src: &Path, start: f64, end: f64, cancel: &AtomicBool, create: impl
     mp4.start_at(lead);
     let file = mp4.finish_file().map_err(|e| e.to_string())?;
     check()?;
-    Ok((Trimmed { seconds: end - start, frames: n, sound: has_sound }, file))
+    Ok((Trimmed { seconds, frames: n, sound: has_sound }, file))
 }
 
 /// The video track's first sample entry (the whole box: `avc1`, `hvc1`,
@@ -313,11 +390,17 @@ fn child(data: &[u8], at: usize) -> Option<([u8; 4], &[u8], usize)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::{H264, Order};
 
     /// Four seconds, a picture a second and a key frame every two seconds.
-    fn recording(src: &Path) {
+    fn recording(src: &Path, sound: bool) {
+        recording_with_audio(src, if sound { 190 } else { 0 }, 1024);
+    }
+
+    fn recording_with_audio(src: &Path, packets: u32, delay: u32) {
         let (w, h) = (64u32, 48u32);
         let mut enc = H264::new(w, h, 1).unwrap();
         let mut mp4 = Mp4::create(src, w, h, 1000).unwrap();
@@ -326,6 +409,13 @@ mod tests {
             let (bits, key) = enc.encode(&px, w as usize * 4, Order::Bgra).unwrap();
             mp4.add(&bits, key, 1000).unwrap();
         }
+        if packets != 0 {
+            // Mark each AAC packet with its index so we can check which ones Trim copied.
+            mp4.with_sound(&aac::Track { config: vec![0x11, 0x90], channels: 2, delay }, 48_000, 128_000);
+            for i in 0..packets {
+                mp4.add_sound(&i.to_be_bytes()).unwrap();
+            }
+        }
         mp4.finish().unwrap();
     }
 
@@ -333,7 +423,7 @@ mod tests {
     fn a_recording_trimmed() {
         let dir = tempfile::tempdir().unwrap();
         let (src, dst) = (dir.path().join("r.mp4"), dir.path().join("t.mp4"));
-        recording(&src);
+        recording(&src, false);
         let t = trim(&src, &dst, 1.5, 3.2).unwrap();
         assert!(t.frames >= 3, "{t:?}");
         let f = std::fs::File::open(&dst).unwrap();
@@ -353,7 +443,7 @@ mod tests {
         use std::os::fd::AsRawFd as _;
         let dir = tempfile::tempdir().unwrap();
         let path = |name: &str| dir.path().join(name);
-        recording(&path("input"));
+        recording(&path("input"), false);
         let expected = trim(&path("input"), &path("expected"), 1.5, 3.2).unwrap();
         let out = File::create_new(path("draft")).unwrap();
         let fd = out.as_raw_fd();
@@ -364,6 +454,204 @@ mod tests {
         assert_eq!(made, expected);
         assert_eq!(std::fs::read(path("moved")).unwrap(), std::fs::read(path("expected")).unwrap());
         assert_eq!(std::fs::read(path("draft")).unwrap(), b"other file");
+    }
+
+    #[test]
+    fn trim_regression_recut_keeps_the_same_pictures_and_audio_as_a_direct_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        recording(&path("src"), true);
+        trim(&path("src"), &path("first"), 1.5, 3.2).unwrap();
+        assert!(edit_starts(&path("first")).unwrap()[&1] > 0);
+        for start in [0.0, 0.75] {
+            let direct = trim(&path("src"), &path("direct"), 1.5 + start, 2.75).unwrap();
+            let out = File::create(path("recut")).unwrap();
+            let (recut, _) = trim_into(&path("first"), out, start, 1.25, &AtomicBool::new(false)).unwrap();
+            assert_eq!(edit_starts(&path("recut")), edit_starts(&path("direct")));
+            assert_eq!(recut, direct);
+            assert!(std::fs::read(path("recut")).unwrap() == std::fs::read(path("direct")).unwrap());
+        }
+    }
+
+    #[test]
+    fn trim_regression_reports_the_visible_length_at_eof() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        recording(&path("src"), false);
+        assert_eq!(trim(&path("src"), &path("last"), 3.0, 8.0).unwrap().seconds, 1.0);
+        trim(&path("src"), &path("first"), 1.5, 3.2).unwrap();
+        assert_eq!(trim(&path("first"), &path("last"), 1.0, 8.0).unwrap().seconds, 0.7);
+    }
+
+    /// Both writers must make the same copy or leave both destinations alone.
+    fn cut(src: &Path, start: f64, end: f64) -> Result<(Trimmed, PathBuf), String> {
+        let dst = src.with_extension("copy");
+        let draft = src.with_extension("draft");
+        std::fs::write(&dst, b"earlier copy").unwrap();
+        let saved = trim(src, &dst, start, end);
+        let open = trim_into(src, File::create(&draft).unwrap(), start, end, &AtomicBool::new(false)).map(|(made, _)| made);
+        assert_eq!(saved, open, "{start}..{end}");
+        if saved.is_err() {
+            assert!(std::fs::read(&dst).unwrap() == b"earlier copy", "{start}..{end}");
+            assert_eq!(draft.metadata().unwrap().len(), 0, "{start}..{end}");
+        } else {
+            assert!(std::fs::read(&dst).unwrap() == std::fs::read(&draft).unwrap());
+        }
+        saved.map(|made| (made, dst))
+    }
+
+    fn rejected_ranges(sound: bool, ranges: &[(f64, f64)]) {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, sound);
+        for &(start, end) in ranges {
+            assert!(cut(&src, start, end).is_err(), "{start}..{end}");
+        }
+    }
+
+    /// Replace the recording's final moov box. Each edit gives the duration
+    /// on the movie clock, the start on its track's clock and the rate.
+    fn edits(src: &Path, version: u8, movie_scale: u32, video: &[(u64, i64, u16)], audio: &[(u64, i64, u16)]) {
+        use mp4::WriteBox as _;
+        let mut index = mp4::read_mp4(File::open(src).unwrap()).unwrap().moov;
+        index.mvhd.timescale = movie_scale;
+        for (track, rows) in index.traks.iter_mut().zip([video, audio]) {
+            if rows.is_empty() {
+                track.edts = None;
+                continue;
+            }
+            track.tkhd.duration = rows.iter().map(|e| e.0).sum();
+            let list = track.edts.get_or_insert_default().elst.get_or_insert_default();
+            list.version = version;
+            list.entries.resize_with(rows.len(), Default::default);
+            for (e, &(duration, start, rate)) in list.entries.iter_mut().zip(rows) {
+                e.segment_duration = duration;
+                e.media_time = start as u64;
+                e.media_rate = rate;
+            }
+        }
+        index.mvhd.duration = index.traks.iter().map(|t| t.tkhd.duration).max().unwrap();
+        let mut bytes = std::fs::read(src).unwrap();
+        bytes.truncate(bytes.len() - moov(src).unwrap().len() - 8);
+        index.write_box(&mut bytes).unwrap();
+        std::fs::write(src, bytes).unwrap();
+    }
+
+    #[test]
+    fn trim_regression_edit_skips_empty_movie_time_before_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, false);
+        for (version, scale, rows) in [(0, 1000, &[(500, -1, 1), (4000, 0, 1)][..]), (1, 60_000, &[(12_000, -1, 1), (18_000, -1, 1), (240_000, 0, 1)][..])] {
+            edits(&src, version, scale, rows, &[]);
+            assert!(cut(&src, 0.1, 0.5).is_err());
+            let (made, dst) = cut(&src, 1.0, 2.0).unwrap();
+            assert_eq!(made.seconds, 1.0);
+            assert_eq!(edit_starts(&dst).unwrap()[&1], 500);
+            assert_eq!(mp4::read_mp4(File::open(dst).unwrap()).unwrap().tracks()[&1].trak.mdia.mdhd.duration, 1500);
+            assert_eq!(cut(&src, 0.0, 1.0).unwrap().0.seconds, 0.5);
+        }
+    }
+
+    #[test]
+    fn trim_regression_edit_clips_video_and_audio_before_hidden_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, true);
+        for version in [0, 1] {
+            edits(&src, version, 1000, &[(2000, 1000, 1)], &[(4000, 1024, 1)]);
+            let (made, dst) = cut(&src, 1.0, 3.0).unwrap();
+            assert_eq!(made.seconds, 1.0);
+            let mut copy = mp4::read_mp4(File::open(dst).unwrap()).unwrap();
+            let mut original = mp4::read_mp4(File::open(&src).unwrap()).unwrap();
+            let last = copy.read_sample(1, copy.sample_count(1).unwrap()).unwrap().unwrap();
+            assert_eq!(last.bytes, original.read_sample(1, 3).unwrap().unwrap().bytes);
+            let last = copy.read_sample(2, copy.sample_count(2).unwrap()).unwrap().unwrap();
+            assert_eq!(last.bytes[..], 94u32.to_be_bytes());
+        }
+    }
+
+    #[test]
+    fn trim_regression_edit_uses_the_audio_tracks_own_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, true);
+        for version in [0, 1] {
+            edits(&src, version, 1000, &[(4000, 0, 1)], &[(500, -1, 1), (1000, 1024, 1)]);
+            let (made, dst) = cut(&src, 1.0, 2.0).unwrap();
+            assert!(made.sound);
+            let mut copy = mp4::read_mp4(File::open(dst).unwrap()).unwrap();
+            // Audible time 0.5..1.0 s in the audio edit, plus its priming and one packet of overlap.
+            assert_eq!(copy.read_sample(2, 1).unwrap().unwrap().bytes[..], 23u32.to_be_bytes());
+            assert_eq!(copy.read_sample(2, copy.sample_count(2).unwrap()).unwrap().unwrap().bytes[..], 47u32.to_be_bytes());
+            assert!(!cut(&src, 0.0, 0.5).unwrap().0.sound);
+            assert!(!cut(&src, 1.5, 2.0).unwrap().0.sound);
+        }
+    }
+
+    #[test]
+    fn trim_regression_edit_never_moves_delayed_sound_earlier() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, true);
+        let audio = [(500, -1, 1), (3500, 1024, 1)];
+        edits(&src, 0, 1000, &[(4000, 0, 1)], &audio);
+        assert!(cut(&src, 0.0, 1.0).is_err());
+        // If both tracks start late, the same half second comes off both.
+        edits(&src, 0, 1000, &[(500, -1, 1), (3500, 0, 1)], &audio);
+        let (made, dst) = cut(&src, 0.0, 1.0).unwrap();
+        assert_eq!(made.seconds, 0.5);
+        let mut copy = mp4::read_mp4(File::open(dst).unwrap()).unwrap();
+        assert_eq!(copy.read_sample(2, 1).unwrap().unwrap().bytes[..], 0u32.to_be_bytes());
+        assert_eq!(copy.read_sample(2, copy.sample_count(2).unwrap()).unwrap().unwrap().bytes[..], 24u32.to_be_bytes());
+    }
+
+    #[test]
+    fn trim_regression_edit_refuses_a_cut_entirely_past_the_movie() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, false);
+        edits(&src, 0, 1000, &[(2000, 1000, 1)], &[]);
+        assert!(cut(&src, 2.1, 2.8).is_err());
+    }
+
+    #[test]
+    fn trim_regression_edit_refuses_unsupported_lists_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording(&src, true);
+        for rows in [&[(1000, 0, 1), (1000, 2000, 1)][..], &[(2000, 0, 2)], &[(2000, -1, 1)], &[(2000, -2, 1)]] {
+            edits(&src, 0, 1000, rows, &[]);
+            assert!(cut(&src, 0.0, 1.0).is_err());
+            edits(&src, 1, 1000, &[(4000, 0, 1)], rows);
+            assert!(cut(&src, 0.0, 1.0).is_err());
+        }
+    }
+
+    #[test]
+    fn trim_regression_edit_omits_audio_when_only_decoder_overlap_remains() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        recording_with_audio(&src, 48, 0);
+        edits(&src, 0, 1000, &[], &[]);
+        assert!(cut(&src, 1.023, 2.0).unwrap().0.sound);
+        let (made, dst) = cut(&src, 1.024, 2.0).unwrap();
+        assert!(!made.sound);
+        assert_eq!(mp4::read_mp4(File::open(dst).unwrap()).unwrap().tracks().len(), 1);
+    }
+
+    #[test]
+    fn trim_regression_preroll_alone_is_not_a_clip() {
+        rejected_ranges(false, &[(5.0, 6.0), (4.0, 5.0), (3.0001, 3.0002)]);
+    }
+
+    #[test]
+    fn trim_regression_checks_bounds_before_writing_or_adding_audio_delay() {
+        let ranges = [(0.0, f64::INFINITY), (0.0, f64::MAX), (f64::NAN, 1.0), (0.0, f64::NAN), (f64::NEG_INFINITY, 1.0)];
+        rejected_ranges(true, &ranges);
+        rejected_ranges(false, &ranges);
+        // Fits a 1000 Hz video clock but overflows the 48 kHz audio clock.
+        rejected_ranges(true, &[(0.0, 1e16)]);
     }
 
     #[test]
