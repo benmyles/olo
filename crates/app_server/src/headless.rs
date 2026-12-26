@@ -727,17 +727,25 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
         state.tick();
         state.timings.phase("tick", t);
         state.timings.handled(|| "tick".into(), start);
-        for output in &outputs {
-            for shot in state.ipc.take_shots(output, |s| !s.reads_display()) {
-                let color = state.desktop_color(output);
-                let mut overlays = twitcher_overlay(&mut state, output);
+        // Remote Desktop can add a screen after startup. Only look for
+        // it while there are pictures to take.
+        for i in 0..state.backend_data.screens.len() {
+            if state.ipc.pending_screenshots.is_empty() {
+                break;
+            }
+            let output = state.backend_data.screens[i].output.clone();
+            for shot in state.ipc.take_shots(&output, |s| !s.reads_display()) {
+                let source = crate::render::mirror_source(&output);
+                let scene = source.as_ref().unwrap_or(&output);
+                let color = state.desktop_color(scene);
+                let mut overlays = twitcher_overlay(&mut state, scene);
                 let locked = state.lock.locked();
                 let pointer = state.pointer.current_location();
                 // What is being dragged, under the pointer (on top).
                 if let Some(icon) = state.dnd_icon.as_ref().filter(|i| smithay::utils::IsAlive::alive(&i.surface) && !locked) {
                     use smithay::backend::renderer::element::AsRenderElements;
-                    let origin = state.space.output_geometry(output).map(|g| g.loc).unwrap_or_default();
-                    let scale = output.current_scale().fractional_scale();
+                    let origin = state.space.output_geometry(scene).map(|g| g.loc).unwrap_or_default();
+                    let scale = scene.current_scale().fractional_scale();
                     let at = (pointer - origin.to_f64() + icon.offset.to_f64()).to_physical(scale).to_i32_round();
                     let tree = smithay::desktop::space::SurfaceTree::from_surface(&icon.surface);
                     let dragged: Vec<crate::render::CustomRenderElements<GlesRenderer>> =
@@ -748,7 +756,7 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
                 let pending = crate::screenshot::start::<_, GlesTexture>(
                     shot,
                     &mut state.backend_data.renderer,
-                    output,
+                    &output,
                     &state.space,
                     overlays,
                     state.overview.as_ref(),
@@ -759,8 +767,10 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
                 state.backend_data.readbacks.push(pending);
                 state.timings.phase("screenshot", t);
             }
-            read_back(&mut state);
-            crate::render::let_go_of_kept_target();
+        }
+        read_back(&mut state);
+        crate::render::let_go_of_kept_target();
+        for output in &outputs {
             // Frames programs asked for (screen sharing).
             state.captures.finish();
             let here = if state.captures.pending() { state.capture_windows_on(output, state.lock.locked()) } else { Vec::new() };
@@ -1078,19 +1088,20 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize) -> Option<bo
             }
             crate::color::Drawing::Hdr { blend, signal } => {
                 drop(fb);
-                // Composed into the blending buffer, then what changed
-                // encoded into the screen's signal.
-                let size = smithay::backend::renderer::Texture::size(&screen.target);
-                let size: Size<i32, smithay::utils::Physical> = (size.w, size.h).into();
+                // Compose the desktop as the viewer sees it. The final
+                // pass turns it into the panel's native orientation.
+                let size = crate::capture::size(&screen.output)?;
+                let scale = output.current_scale().fractional_scale();
                 if screen.hdr.as_ref().is_none_or(|h| h.size() != size) {
                     let Ok(t) = bound_target(&mut data.renderer, Fourcc::Abgr16161616f, (size.w, size.h).into()) else {
                         free_textures(&mut data.renderer);
                         warn!("no float buffer for HDR");
                         return None;
                     };
-                    screen.hdr = Some(crate::color::HdrFrame::new(t, size, output.current_scale().fractional_scale()));
+                    screen.hdr = Some(crate::color::HdrFrame::new(t, size, scale));
                 }
                 let hdr = screen.hdr.as_mut().expect("made above");
+                hdr.set_scale(scale);
                 data.renderer.set_color_target(Some(blend));
                 let composed = match data.renderer.bind(&mut hdr.texture) {
                     Ok(mut fb) => render_output(&screen.output, &state.space, overlay, &mut data.renderer, &mut fb, &mut hdr.tracker, 1, state.overview.as_ref(), desktop_color, locked, mirror)

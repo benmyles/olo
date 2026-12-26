@@ -18,7 +18,10 @@ use std::{
 
 use olo_protocol::{ImageFormat, Reply};
 use smithay::{
-    backend::renderer::{Color32F, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, element::AsRenderElements},
+    backend::renderer::{
+        Color32F, ExportMem, ImportAll, ImportMem, Offscreen, Renderer,
+        element::{AsRenderElements, Kind},
+    },
     desktop::{Space, space::SpaceElement},
     output::Output,
     utils::{Logical, Point, Rectangle},
@@ -259,7 +262,7 @@ pub fn start<R, T>(
     renderer: &mut R,
     output: &Output,
     space: &Space<WindowElement>,
-    overlays: Vec<CustomRenderElements<R>>,
+    mut overlays: Vec<CustomRenderElements<R>>,
     overview: Option<&crate::overview::Overview>,
     clear_color: Color32F,
     locked: bool,
@@ -271,17 +274,38 @@ where
     R::TextureId: Clone + Send + 'static,
     R::Error: std::fmt::Display,
 {
-    let scale = output.current_scale().fractional_scale();
+    let icon = shape.filter(|_| shot.pointer && !locked);
+    let source = if shot.window.is_none() && icon.is_some() { crate::render::mirror_source(output) } else { None };
+    let scene = source.as_ref().unwrap_or(output);
+    let scale = scene.current_scale().fractional_scale();
+    let area = space.output_geometry(scene).unwrap_or_default();
+    let fit = source.as_ref().map(|s| crate::render::fit_outputs(output, s, space));
+    // A scaled mirror fits the source cursor with the windows. Use its
+    // normal image without caching a new one for every mirror size.
+    let scaled = fit.is_some_and(|f| f.factor != 1.0);
+    if scaled && let Some(icon) = icon.filter(|_| area.to_f64().contains(pointer)) {
+        let (buffer, image) = crate::cursor::buffer(icon, scale);
+        let hotspot = Point::from((f64::from(image.hotspot.0), f64::from(image.hotspot.1)));
+        let corner = (pointer - area.loc.to_f64()).to_physical(scale) - hotspot;
+        let size = (image.size.0 as i32, image.size.1 as i32);
+        let Some(cursor) = crate::render::picture(renderer, corner, &buffer, size, None, Kind::Cursor) else {
+            return Pending { shot, readback: Err("could not draw the pointer".into()), cursor: None };
+        };
+        overlays.insert(0, CustomRenderElements::Pointer(cursor.into()));
+    }
     let started = match shot.window {
         _ if shot.window.is_some() && locked => Err("the screen is locked".to_owned()),
         Some(id) => capture_window(renderer, space, id, scale, shot.border),
-        None => crate::render::capture_start(renderer, output, space, overlays, overview, clear_color, locked).map(|r| (r, space.output_geometry(output).unwrap_or_default())),
+        None => crate::render::capture_start(renderer, output, space, overlays, overview, clear_color, locked).map(|r| (r, area)),
     };
     let mut cursor = None;
     let readback = started.map(|(r, rect)| {
-        // Where the pointer is in the picture, in pixels (if it's in it).
-        let at = (pointer - rect.loc.to_f64()).to_physical(scale);
-        cursor = shape.filter(|_| shot.pointer && !locked && rect.to_f64().contains(pointer)).map(|icon| (at, crate::cursor::image(icon, scale)));
+        // An unscaled copy uses the same cursor pixels as its source.
+        if !scaled && let Some(icon) = icon.filter(|_| rect.to_f64().contains(pointer)) {
+            let at = (pointer - rect.loc.to_f64()).to_physical(scale);
+            let offset = fit.map(|f| f.offset.to_f64()).unwrap_or_default();
+            cursor = Some((at + offset, crate::cursor::image(icon, scale)));
+        }
         r
     });
     Pending { shot, readback, cursor }

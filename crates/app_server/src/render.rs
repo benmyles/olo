@@ -1023,7 +1023,9 @@ where
     R::Error: std::fmt::Display,
 {
     let size = crate::capture::size(output).ok_or("output has no mode")?;
-    let scale = output.current_scale().fractional_scale();
+    // The mirror fits elements measured at the source's scale into its
+    // own buffer. The offscreen tracker needs that same scale.
+    let scale = mirror_source(output).as_ref().unwrap_or(output).current_scale().fractional_scale();
     // (A screenshot is the screen as it is: never a recording's zoom.)
     let (elements, clear_color) = capture_elements(renderer, output, space, overlays, overview, clear_color, locked, None, false);
     offscreen_start(renderer, size, scale, &elements, clear_color)

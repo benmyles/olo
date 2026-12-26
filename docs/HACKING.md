@@ -21130,9 +21130,12 @@ becomes a `screenshot::Shot` for one output, which every backend takes
 with that output's next frame (`screenshot::take`): the screen via
 `render::capture`, or the window alone over transparency via
 `render::offscreen` (its tab and border with `border`, keeping the tab's
-shape, or only the client's area). A thread then draws the pointer in
-(the cursor it is showing, from `cursor.rs`), unpremultiplies and encodes
-the picture. Each ordinary screenshot gets its own private file beside
+shape, or only the client's area). Headless looks up the current displays
+for each batch, including `REMOTE-1` while a device is connected.
+A mirror shows its source's workspace. If it scales the picture, the
+renderer fits the pointer along with the windows. Otherwise the save
+thread draws the pointer from `cursor.rs`. It then unpremultiplies and
+encodes the picture. Each ordinary screenshot gets its own private file beside
 the destination. The worker renames it into place once the write
 finishes. If two requests use the same destination, the last rename
 wins. A failed write or rename removes that request's temporary file.
