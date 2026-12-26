@@ -114,7 +114,7 @@ fn state(name: &str, more: &[(&str, Value)]) -> Value {
 
 /// The film at this address: the whole, bytes 10 to 19 by themselves,
 /// and its kind.
-fn fetch(address: &str) -> Option<(Vec<u8>, Vec<u8>, String)> {
+pub(crate) fn fetch(address: &str) -> Option<(Vec<u8>, Vec<u8>, String)> {
     let (host, path) = address.strip_prefix("http://")?.split_once('/')?;
     let get = |range: &str| -> Option<(String, Vec<u8>)> {
         let mut stream = TcpStream::connect(host).ok()?;

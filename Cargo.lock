@@ -8031,7 +8031,9 @@ dependencies = [
 name = "olo-airplay"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "chacha20poly1305",
+ "ctr",
  "curve25519-dalek",
  "ed25519-dalek",
  "fast_image_resize",
@@ -8042,12 +8044,16 @@ dependencies = [
  "olo-capture",
  "olo-crash",
  "olo-kit-base",
+ "olo-pqc",
  "olo-protocol",
  "olo-system",
  "olo-video",
  "olo-xdg",
+ "openh264",
+ "opus-decoder",
  "pipewire",
  "plist",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.1",

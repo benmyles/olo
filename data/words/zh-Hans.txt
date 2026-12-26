@@ -958,6 +958,9 @@ Add a Google Account…
 Add a Kind
 添加类型
 
+Add a Receiver…
+添加接收器…
+
 Add a Second Key
 添加第二个按键
 
@@ -1021,8 +1024,14 @@ Added By
 Added by a busy line
 线路繁忙增加的延迟
 
+Added to menus
+已添加到菜单
+
 Added turned off.
 已添加，尚未启用。
+
+Added {}.
+已添加 {}。
 
 Added “{}” to the Vault.
 已将“{}”添加到保险库。
@@ -1219,11 +1228,11 @@ Agents stop being able to read it from the Vault, and an SSH key in it stops sig
 Agree
 同意
 
-AirPlay
-AirPlay
+AirPlay & Chromecast
+AirPlay 和 Chromecast
 
-AirPlay Preferences…
-AirPlay 偏好设置…
+AirPlay & Chromecast Preferences…
+AirPlay 和 Chromecast 偏好设置…
 
 AirPlay Settings…
 AirPlay 设置…
@@ -3546,6 +3555,9 @@ Chrome：标签页和窗口
 
 Chrome: View
 Chrome：显示
+
+Chromecast
+Chromecast
 
 City or region
 城市或地区
@@ -6976,8 +6988,14 @@ Forget My Model
 Forget Saved Group
 移除已保存的组
 
+Forgetting…
+正在忘记…
+
 Forget…
 忘记…
+
+Forgot {}: add it again to use it.
+已忘记 {}。要再次使用，请重新添加。
 
 Forgot {}: pair with it again to use it.
 已忘记 {}。要再次使用，请重新配对。
@@ -9083,13 +9101,16 @@ other: {n} 个中断的下载
 other: {n} 个匹配
 
 {n} new
-other: {n} 条新的
+other: {n} 项新内容
 
 {n} new comments
 other: {n} 条新评论
 
 {n} pins changed since you last looked
 other: 自您上次查看后有 {n} 个置顶项更改
+
+{n} playing and shown on TVs. Click to pause or stop them.
+other: 电视上有 {n} 项正在播放或显示。点击暂停或停止。
 
 {n} updating
 other: {n} 个正在更新
@@ -10372,6 +10393,9 @@ Looking for network devices…
 Looking for phones nearby…
 正在查找附近的手机…
 
+Looking for receivers…
+正在查找接收器…
+
 Looking for releases in {}…
 正在 {} 中查找发布版本…
 
@@ -11602,6 +11626,9 @@ No Agent Selected
 No Agent of {} Has a Screen
 {} 的代理没有屏幕
 
+No AirPlay receivers or Chromecasts answered on this network.
+此网络上没有 AirPlay 接收器或 Chromecast 响应。
+
 No Conversation Yet
 还没有对话
 
@@ -11704,8 +11731,8 @@ No Projects Yet
 No Pull Request
 没有拉取请求
 
-No Receivers Paired
-没有已配对的接收器
+No Receivers Added
+没有已添加的接收器
 
 No Reminders
 没有提醒
@@ -12135,6 +12162,9 @@ Not a due: keep the words in its title
 
 Not a number
 不是数字
+
+Not added
+未添加
 
 Not all of it applied: {}.
 部分设置未能应用：{}。
@@ -13105,9 +13135,6 @@ Olo 窗口会立即切换语言。其他程序会在下次启动时切换到各�
 On
 开
 
-On AirPlay
-通过 AirPlay
-
 On All Workspaces
 在所有工作区
 
@@ -13116,6 +13143,9 @@ On Battery
 
 On Custom {}
 使用自定义{}
+
+On TV
+在电视上
 
 On This Computer
 在这台电脑上
@@ -13657,9 +13687,6 @@ Pair
 Pair a Device
 配对设备
 
-Pair a Receiver…
-配对接收器…
-
 Paired
 已配对
 
@@ -14118,6 +14145,9 @@ Playback
 
 Playback Speed
 播放速度
+
+Playing
+正在播放
 
 Playing the original at {} s.
 正在播放原声，位置 {} 秒。
@@ -16822,9 +16852,6 @@ Show Stopped
 Show Toolbars
 显示工具栏
 
-Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on AirPlay. Play a film from Viewer or Tracker: Play On.
-右键点击窗口标题或打开其 Deskbar 菜单，选择“通过 AirPlay 显示”即可投送窗口。在 Viewer 或 Tracker 中选择“播放到”可投送影片。
-
 Show banners for:
 横幅显示时长：
 
@@ -16864,14 +16891,14 @@ Show its name
 Show its value
 显示数值
 
-Show on AirPlay
-通过 AirPlay 显示
-
 Show on All Workspaces
 在所有工作区显示
 
 Show on Status
 在状态中显示
+
+Show on TV
+在电视上显示
 
 Show on all workspaces
 在所有工作区显示
@@ -16917,6 +16944,9 @@ Show what's used, not what's left
 
 Show:
 显示：
+
+Showing
+正在显示
 
 Showing its code
 正在显示验证码
@@ -19366,8 +19396,8 @@ This computer has no Bluetooth.
 This computer has no battery.
 这台电脑没有电池。
 
-This computer is “{}” to AirPlay receivers.
-AirPlay 接收器会将这台电脑显示为“{}”。
+This computer is “{}” to receivers.
+接收器会将这台电脑显示为“{}”。
 
 This computer is “{}”.
 这台电脑的名称是“{}”。
@@ -24109,8 +24139,8 @@ other: 已从 {} 的文件夹中移除 {n} 个文件。
 {n} files to copy
 other: 待复制 {n} 个文件
 
-{n} films playing on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 接收器正在播放 {n} 部影片。点击暂停或停止。
+{n} films playing on TVs. Click to pause or stop them.
+other: 电视正在播放 {n} 部影片。点击暂停或停止。
 
 {n} folder programs
 other: {n} 个文件夹程序
@@ -24199,9 +24229,6 @@ other: 另有 {n} 项正在等待
 {n} need you
 other: {n} 个待处理
 
-{n} new
-other: {n} 项新内容
-
 {n} new items in Activity
 other: “活动”中有 {n} 个新项目
 
@@ -24262,9 +24289,6 @@ other: {n} 个置顶项在等您
 {n} pins wait for your answer
 other: {n} 个置顶项等待您的回答
 
-{n} playing and shown on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 接收器上有 {n} 项正在播放或显示。点击暂停或停止。
-
 {n} ports forwarded here.
 other: 已转发 {n} 个端口到此电脑。
 
@@ -24316,8 +24340,8 @@ other: 其他项目中的 {n} 个屏幕
 {n} screens reloaded.
 other: 已重新加载 {n} 个屏幕。
 
-{n} screens shown on AirPlay receivers. Click to pause or stop them.
-other: AirPlay 接收器上正在显示 {n} 个屏幕。点击暂停或停止。
+{n} screens shown on TVs. Click to pause or stop them.
+other: 电视上正在显示 {n} 个屏幕。点击暂停或停止。
 
 {n} seconds
 other: {n} 秒
@@ -24592,6 +24616,9 @@ other: {n} 个工作中
 {} answering now
 {} 个正在响应
 
+{} answers.
+{} 有响应。
+
 {} applications are keeping the display awake.
 有 {} 个应用正在阻止显示器休眠。
 
@@ -24705,6 +24732,9 @@ other: {n} 个工作中
 
 {} copied: 1Password doesn’t let other apps read its archive.
 已复制 {}。1Password 不允许其他应用读取归档。
+
+{} couldn't be added: {}.
+无法添加 {}：{}。
 
 {} couldn't be found: {}
 找不到 {}：{}
@@ -34132,6 +34162,9 @@ Settings matching “{}”
 Show a red dot for unread items
 用红点标记未读项目
 
+Show a window from its tab's menu (right-click its title) or its row in Deskbar: Show on TV. Play a film from Viewer or Tracker: Play On.
+右键点击窗口标题或打开其 Deskbar 菜单，选择“在电视上显示”即可投送窗口。在 Viewer 或 Tracker 中选择“播放到”可投送影片。
+
 System tools
 系统工具
 
@@ -34899,12 +34932,6 @@ Connected, no router
 
 sign-in needed
 需要登录
-
-Looking for AirPlay receivers…
-正在查找 AirPlay 接收器…
-
-No AirPlay receivers answered on this network.
-此网络上没有 AirPlay 接收器响应。
 
 Above Normal
 高于正常

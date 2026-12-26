@@ -1568,7 +1568,7 @@ impl Deskbar {
         // Live on a television, though the display shows another (Ben,
         // 2026-11-12: "a specific workspace … by right clicking the …
         // workspace").
-        m = m.submenu(Menu::airplay("Show on AirPlay", &self.status.airplay_paired, &format!("ws-airplay:{ws}:")));
+        m = m.submenu(Menu::airplay("Show on TV", &self.status.airplay_paired, &format!("ws-airplay:{ws}:")));
         m = m.separator().item("Close All", format!("ws-close:{ws}")).enabled(any);
         m.separator().settings_item("workspaces", "pref:workspaces")
     }
@@ -1577,7 +1577,7 @@ impl Deskbar {
     /// (`heading_menu`); false if it isn't one. `drawn` are the windows
     /// on the workspace when the menu opened: Show All, Hide All, Close
     /// All and Agent Screen take those of them still open, and no window
-    /// that came to the workspace since. Move All and Show on AirPlay
+    /// that came to the workspace since. Move All and Show on TV
     /// are the workspace's own, whatever is on it.
     fn heading_command(&mut self, display: Option<&str>, cmd: &str, drawn: &[u64]) -> bool {
         if let Some((ws, chosen)) = cmd.strip_prefix("ws-airplay:").and_then(|r| r.split_once(':')) {
@@ -1690,9 +1690,9 @@ impl Deskbar {
         // right clicking the … deskbar row"): its window, or one of them.
         let paired = &self.status.airplay_paired;
         m = match &team.windows[..] {
-            [_] => m.submenu(Menu::airplay("Show on AirPlay", paired, "")),
+            [_] => m.submenu(Menu::airplay("Show on TV", paired, "")),
             windows => {
-                let mut each = Menu::new("Show on AirPlay");
+                let mut each = Menu::new("Show on TV");
                 for w in windows {
                     let title = if w.title.is_empty() { team.name.clone() } else { w.title.chars().take(60).collect() };
                     each = each.submenu(Menu::airplay(&title, paired, &format!("airplay-win:{}:", w.id)));
@@ -1948,7 +1948,7 @@ impl Deskbar {
                     olo_system::network::open_portal(p);
                 }
             }
-            // An agent screen shown on an AirPlay receiver (its tray item's
+            // An agent screen shown on a receiver (its tray item's
             // menu).
             Some(("screen-airplay", rest)) => {
                 if let Some((name, chosen)) = rest.split_once(':') {
@@ -1986,7 +1986,7 @@ impl Deskbar {
             // stays locked), or its panel opens.
             Some(("remote-desktop", "disconnect")) => spawn("olo-remote-desktop --disconnect"),
             Some(("remote-desktop", "preferences")) => spawn("olo-preferences remote-desktop"),
-            // A film on an AirPlay receiver: its play is told (a process
+            // A film on a receiver: its play is told (a process
             // of olo-airplay's, by its number), or every one.
             Some(("airplay", told)) => match told.split_once(':') {
                 Some((verb @ ("stop" | "pause" | "resume"), "all")) => spawn(&format!("olo-airplay {verb}")),
@@ -2308,7 +2308,7 @@ impl Deskbar {
             }
             return;
         }
-        // Show on AirPlay: the team's one window, or the one chosen.
+        // Show on TV: the team's one window, or the one chosen.
         let (window, airplay) = match cmd.strip_prefix("airplay-win:").and_then(|r| r.split_once(':')) {
             Some((id, rest)) => (id.parse::<u64>().ok(), olo_protocol::airplay::menu_command(rest)),
             None => (ids.first().copied().filter(|_| drawn.len() == 1), olo_protocol::airplay::menu_command(cmd)),
@@ -2318,7 +2318,7 @@ impl Deskbar {
                 if let Some(w) = window.and_then(|id| self.windows.iter().find(|w| w.id == id)) {
                     let what = olo_protocol::airplay::Shown::Window { id: w.id, title: w.title.clone() };
                     if let Err(e) = olo_protocol::airplay::show_on(receiver, &what) {
-                        tracing::warn!("couldn't show the window on AirPlay: {e}");
+                        tracing::warn!("couldn't show the window on the receiver: {e}");
                     }
                 }
                 return;
@@ -2952,10 +2952,10 @@ fn play_going(p: &olo_protocol::airplay::Playing) -> bool {
     p.state == "playing" || p.state == "showing"
 }
 
-/// The films playing on AirPlay receivers: each with Pause (or Resume)
-/// and Stop.
+/// What plays or shows on AirPlay receivers and Chromecasts: each with
+/// Pause (or Resume) and Stop.
 fn airplay_menu(plays: &[olo_protocol::airplay::Playing]) -> Menu {
-    let mut m = Menu::new("AirPlay");
+    let mut m = Menu::new("AirPlay & Chromecast");
     for (i, p) in plays.iter().enumerate() {
         if i > 0 {
             m = m.separator();
@@ -2970,14 +2970,14 @@ fn airplay_menu(plays: &[olo_protocol::airplay::Playing]) -> Menu {
     m.separator().settings_item("airplay", "pref:airplay")
 }
 
-/// The agent screens' menu (right click): watch them, or show one on an
-/// AirPlay receiver.
+/// The agent screens' menu (right click): watch them, or show one on a
+/// television.
 fn screens_menu(screens: &[olo_kit::moving::RunningScreen], paired: &[olo_protocol::airplay::Paired]) -> Menu {
     let m = Menu::new("Agent Screens").item(if screens.len() == 1 { "Watch Agent Screen" } else { "Watch Agent Screens" }, "run:olo-screen watch").separator();
     match screens {
-        [one] => m.submenu(Menu::airplay("Show on AirPlay", paired, &format!("screen-airplay:{}:", one.name))),
+        [one] => m.submenu(Menu::airplay("Show on TV", paired, &format!("screen-airplay:{}:", one.name))),
         many => {
-            let mut each = Menu::new("Show on AirPlay");
+            let mut each = Menu::new("Show on TV");
             for s in many {
                 each = each.submenu(Menu::airplay(&s.label, paired, &format!("screen-airplay:{}:", s.name)));
             }
@@ -4621,27 +4621,19 @@ impl Deskbar {
                 }
             }));
         }
-        // A film playing on an AirPlay receiver, or a screen shown on
+        // A film playing on a receiver, or a screen shown on
         // one: what, where, and Pause and Stop.
         if !st.airplay.is_empty() {
             let tip_text = match st.airplay.as_slice() {
                 [one] if one.paused() => olo_kit::tr!("{}. Click to resume or stop.", play_said(one)),
                 [one] => olo_kit::tr!("{}. Click to pause or stop.", play_said(one)),
-                many if many.iter().all(|p| p.live) => olo_kit::words::count(
-                    many.len() as u64,
-                    "1 screen shown on an AirPlay receiver. Click to pause or stop it.",
-                    "{n} screens shown on AirPlay receivers. Click to pause or stop them.",
-                ),
-                many if many.iter().any(|p| p.live) => olo_kit::words::count(
-                    many.len() as u64,
-                    "1 playing or shown on an AirPlay receiver. Click to pause or stop it.",
-                    "{n} playing and shown on AirPlay receivers. Click to pause or stop them.",
-                ),
-                many => olo_kit::words::count(
-                    many.len() as u64,
-                    "1 film playing on an AirPlay receiver. Click to pause or stop it.",
-                    "{n} films playing on AirPlay receivers. Click to pause or stop them.",
-                ),
+                many if many.iter().all(|p| p.live) => {
+                    olo_kit::words::count(many.len() as u64, "1 screen shown on a TV. Click to pause or stop it.", "{n} screens shown on TVs. Click to pause or stop them.")
+                }
+                many if many.iter().any(|p| p.live) => {
+                    olo_kit::words::count(many.len() as u64, "1 playing or shown on a TV. Click to pause or stop it.", "{n} playing and shown on TVs. Click to pause or stop them.")
+                }
+                many => olo_kit::words::count(many.len() as u64, "1 film playing on a TV. Click to pause or stop it.", "{n} films playing on TVs. Click to pause or stop them."),
             };
             let (paused, count) = (st.airplay.iter().all(|p| p.paused()), st.airplay.len());
             let (r, h) = tray_item(&mut d, "airplay", tip_text, Box::new(move |g, r| status::draw_airplay(g, r, &theme::palette(), paused, count)));
@@ -4684,7 +4676,7 @@ impl Deskbar {
             }));
         }
         // Agents at work on screens of their own: click to watch them;
-        // the right button, a menu with each shown on AirPlay too.
+        // the right button, a menu with each shown on a TV too.
         if !st.agent_screens.is_empty() {
             let n = st.agent_screens.len();
             let tip_text = olo_kit::words::count(n as u64, "An agent screen is running. Click to watch it.", "{n} agent screens are running. Click to watch them.");

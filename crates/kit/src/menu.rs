@@ -157,7 +157,7 @@ pub enum MenuItem {
 /// grouped (HACKING, "Menus in groups"), a line each: in a submenu named
 /// for a verb, an item or a submenu that says the verb again before
 /// where it goes or what with ("Move ▸ Move to Workspace 2", "Show ▸
-/// Show on AirPlay": the verb is the menu's). The verb itself, or the
+/// Show on TV": the verb is the menu's). The verb itself, or the
 /// verb and how ("Zoom ▸ Zoom Vertically"), is as it should be. By the
 /// words as the app wrote them, in English: in another language a
 /// submenu's title is that language's, and nothing is found.
@@ -396,11 +396,13 @@ impl Menu {
         m.item("New Agent Screen", format!("{prefix}{}", olo_kit_base::moving::NEW_SCREEN_COMMAND))
     }
 
-    /// Show on AirPlay ▸ or Play On ▸ (titled `title`): each AirPlay
-    /// receiver paired with, by name (`olo_protocol::airplay::paired`: a
-    /// small file, no network asked), then Pair a Receiver… for another
-    /// (greyed "No Receivers Paired" above it when there are none): what
-    /// one goes to AirPlay's panel from here to do, said as that. (It
+    /// Show on TV ▸ or Play On ▸ (titled `title`): each AirPlay receiver
+    /// paired with and Chromecast added, by name
+    /// (`olo_protocol::airplay::paired`: a small file, no network asked;
+    /// `Paired::label`, for a television there both ways), then Add a
+    /// Receiver… for another (greyed "No Receivers Added" above it when
+    /// there are none): what one goes to the receivers' panel from here
+    /// to do, said as that. (It
     /// said "AirPlay Settings…": a second settings item in the bars of
     /// the apps that have this menu, whose one way to settings is their
     /// Preferences…, `Menu::app_items`.) Commands are `prefix` and
@@ -412,12 +414,12 @@ impl Menu {
         use olo_protocol::airplay::{MENU_COMMAND, SETTINGS_COMMAND};
         let mut m = Menu::new(title);
         if paired.is_empty() {
-            m = m.item("No Receivers Paired", "none").enabled(false);
+            m = m.item("No Receivers Added", "none").enabled(false);
         }
         for p in paired {
-            m = m.item(p.name.clone(), format!("{prefix}{MENU_COMMAND}{}", p.key()));
+            m = m.item(p.label(paired), format!("{prefix}{MENU_COMMAND}{}", p.key()));
         }
-        m.separator().item("Pair a Receiver…", format!("{prefix}{SETTINGS_COMMAND}"))
+        m.separator().item("Add a Receiver…", format!("{prefix}{SETTINGS_COMMAND}"))
     }
 
     /// Move to Window ▸ (titled `title`): every tabbed app's tab, and tab
@@ -3413,12 +3415,13 @@ mod tests {
         assert!(matches!(&none.items[..], [MenuItem::Action(a)] if a.label.to_string() == "No Other Windows" && !a.enabled));
     }
 
-    /// Show on AirPlay ▸: each receiver paired with, its command the
+    /// Show on TV ▸: each receiver paired with or added, its command the
     /// receiver's key (its id, or its name without one), then the way to
-    /// pair another; none, a greyed line above it.
+    /// add another; none, a greyed line above it. A television there as
+    /// an AirPlay receiver and as a Chromecast says which each is.
     #[test]
     fn airplay_lists_the_receivers_paired_with() {
-        use olo_protocol::airplay::{Paired, menu_command};
+        use olo_protocol::airplay::{Paired, Speaks, menu_command};
         let said = |m: &Menu| -> Vec<(String, String, bool)> {
             m.items
                 .iter()
@@ -3428,15 +3431,21 @@ mod tests {
                 })
                 .collect()
         };
-        let paired = [Paired { device_id: "AA:BB:CC:DD:EE:FF".into(), name: "Front Room".into() }, Paired { device_id: String::new(), name: "Den".into() }];
-        let m = Menu::airplay("Show on AirPlay", &paired, "w:");
+        let of = |device_id: &str, name: &str, speaks| Paired { device_id: device_id.into(), name: name.into(), speaks };
+        let paired = [of("AA:BB:CC:DD:EE:FF", "Front Room", Speaks::AirPlay), of("", "Den", Speaks::AirPlay), of("0123abcd", "Den", Speaks::Cast)];
+        let m = Menu::airplay("Show on TV", &paired, "w:");
         assert_eq!(
             said(&m),
-            [("Front Room".into(), "w:airplay-on:AA:BB:CC:DD:EE:FF".into(), true), ("Den".into(), "w:airplay-on:Den".into(), true), ("Pair a Receiver…".into(), "w:airplay-settings".into(), true)]
+            [
+                ("Front Room".into(), "w:airplay-on:AA:BB:CC:DD:EE:FF".into(), true),
+                ("Den (AirPlay)".into(), "w:airplay-on:Den".into(), true),
+                ("Den (Chromecast)".into(), "w:airplay-on:0123abcd".into(), true),
+                ("Add a Receiver…".into(), "w:airplay-settings".into(), true)
+            ]
         );
         assert_eq!(menu_command(&said(&m)[0].1["w:".len()..]), Some(Some("AA:BB:CC:DD:EE:FF")));
         let none = said(&Menu::airplay("Play On", &[], ""));
-        assert_eq!(none, [("No Receivers Paired".into(), "none".into(), false), ("Pair a Receiver…".into(), "airplay-settings".into(), true)]);
+        assert_eq!(none, [("No Receivers Added".into(), "none".into(), false), ("Add a Receiver…".into(), "airplay-settings".into(), true)]);
     }
 
     #[test]

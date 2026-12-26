@@ -2025,9 +2025,9 @@ pub struct ScreenNow {
 
 impl ScreenNow {
     /// The screen counts as shared while the portal shares any of it, and
-    /// while anything is shown live on an AirPlay receiver (Show on
-    /// AirPlay): a display shown on a room's TV has the banners in it. As
-    /// with the portal's shares, a window shown alone counts too. A film
+    /// while anything is shown live on an AirPlay receiver or a Chromecast
+    /// (Show on TV): a display shown on a room's TV has the banners in it.
+    /// As with the portal's shares, a window shown alone counts too. A film
     /// played on a receiver doesn't.
     pub fn read() -> ScreenNow {
         let going = olo_protocol::recording::going_on(&olo_protocol::recording::this_display());
@@ -3157,6 +3157,7 @@ mod tests {
             let play = |live: bool| olo_protocol::airplay::Playing {
                 pid: std::process::id(),
                 receiver: "Meeting Room".into(),
+                speaks: Default::default(),
                 title: if live { "Built-in Display" } else { "Holiday.mp4" }.into(),
                 path: None,
                 state: if live { "showing" } else { "playing" }.into(),

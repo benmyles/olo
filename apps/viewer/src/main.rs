@@ -354,7 +354,7 @@ struct Doc {
     fullscreen: bool,
     /// Presentation: still a window, with nothing in it but what it
     /// shows (no menu bar, no tool bar), for sharing the window as it is
-    /// (in a call, over AirPlay). A PDF is then a page at a time, as
+    /// (in a call, on a television). A PDF is then a page at a time, as
     /// full screen.
     presenting: bool,
     /// The window's size before Presentation took it to its page's shape.

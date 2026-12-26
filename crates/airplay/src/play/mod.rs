@@ -1,4 +1,6 @@
-//! Playing a film on a receiver by its address: the receiver is told
+//! Playing a film on a receiver by its address (how a play goes is said
+//! the same way for AirPlay's, here, and a Chromecast's,
+//! [`crate::cast`]): the receiver is told
 //! where the film is, fetches it and plays it itself, so the picture
 //! and the sound are the file's own, untouched ([`Play::begin`]). A file
 //! on this computer is served to it for the length of the play
@@ -22,9 +24,9 @@ pub(crate) mod events;
 #[doc(hidden)]
 pub mod fake;
 pub(crate) mod lists;
-mod media;
+pub(crate) mod media;
 pub(crate) mod rtsp;
-mod serve;
+pub(crate) mod serve;
 pub(crate) mod timing;
 
 use std::{
@@ -40,7 +42,7 @@ use std::{
 
 use ::plist::Value;
 
-pub use self::media::{Kind, kind_of};
+pub use self::media::{Kind, cast_kind_of, kind_of};
 use self::{
     events::{Event, Events},
     lists as pl,
@@ -83,6 +85,14 @@ pub enum Error {
     Refused(&'static str, u16),
     /// It answered a step with something that isn't that step's answer.
     Unexpected(&'static str),
+    /// A Chromecast's.
+    Cast(crate::cast::Error),
+}
+
+impl From<crate::cast::Error> for Error {
+    fn from(e: crate::cast::Error) -> Error {
+        Error::Cast(e)
+    }
 }
 
 impl From<pairing::Error> for Error {
@@ -101,6 +111,7 @@ impl std::fmt::Display for Error {
             Error::Refused(step, 403) => write!(f, "the receiver refused {step} (403: it doesn't take it from this sender)"),
             Error::Refused(step, status) => write!(f, "the receiver refused {step} ({status})"),
             Error::Unexpected(what) => write!(f, "the receiver answered with something unexpected ({what})"),
+            Error::Cast(e) => write!(f, "{e}"),
         }
     }
 }
@@ -167,7 +178,7 @@ pub struct Now {
     pub rate: f64,
     /// Why, where the state wants saying why.
     pub why: Option<String>,
-    learnt: Instant,
+    pub(crate) learnt: Instant,
 }
 
 impl PartialEq for Now {
@@ -192,25 +203,30 @@ impl Now {
     }
 }
 
-struct Shared {
+pub(crate) struct Shared {
     now: Mutex<Now>,
     changed: Condvar,
     /// Asked to stop: no more is said to the receiver but goodbye.
     stop: AtomicBool,
     /// It has played, so its stopping is the film's end and not its
     /// beginning.
-    started: AtomicBool,
+    pub(crate) started: AtomicBool,
     trace: Option<Trace>,
 }
 
 impl Shared {
-    fn say(&self, text: impl FnOnce() -> String) {
+    pub(crate) fn new(options: &Options) -> Arc<Shared> {
+        Arc::new(Shared { now: Mutex::new(Now::loading(options.from)), changed: Condvar::new(), stop: AtomicBool::new(false), started: AtomicBool::new(false), trace: options.trace.clone() })
+    }
+
+    pub(crate) fn say(&self, text: impl FnOnce() -> String) {
         if let Some(trace) = &self.trace {
             trace(&text());
         }
     }
 
-    fn set(&self, change: impl FnOnce(&mut Now)) {
+    /// How it's doing, changed (when it was learnt, too).
+    pub(crate) fn set(&self, change: impl FnOnce(&mut Now)) {
         let mut now = self.now.lock().unwrap();
         if now.state.over() {
             return;
@@ -222,21 +238,33 @@ impl Shared {
         }
     }
 
-    fn over(&self, state: State, why: Option<String>) {
+    pub(crate) fn over(&self, state: State, why: Option<String>) {
         self.set(|now| {
             (now.position, now.learnt) = (now.position_now(), Instant::now());
             (now.state, now.rate, now.why) = (state, 0.0, why);
         });
     }
 
-    fn stopping(&self) -> bool {
+    pub(crate) fn stopping(&self) -> bool {
         self.stop.load(Relaxed)
+    }
+
+    pub(crate) fn state(&self) -> State {
+        self.now.lock().unwrap().state
+    }
+
+    /// Until it's over, stopped, or `started`: false if `wait` went by
+    /// with none of them.
+    pub(crate) fn begins(&self, wait: Duration) -> bool {
+        let now = self.now.lock().unwrap();
+        let waiting = |now: &mut Now| !(self.stopping() || now.state.over() || self.started.load(Relaxed));
+        !self.changed.wait_timeout_while(now, wait, waiting).unwrap().1.timed_out()
     }
 }
 
 /// The control connection and what is said on it, by whichever way the
 /// receiver took.
-struct Control {
+pub(crate) struct Control {
     rtsp: Rtsp,
     session: String,
     /// The newer way's stream of commands; None: the older way.
@@ -263,14 +291,34 @@ impl Control {
     }
 }
 
+/// What a play is paused by, whichever way the receiver is spoken to.
+pub(crate) trait Pauses: Send + Sync {
+    fn pause(&self, paused: bool) -> Result<(), Error>;
+}
+
+impl Pauses for Mutex<Control> {
+    fn pause(&self, paused: bool) -> Result<(), Error> {
+        let answer = self.lock().unwrap().rate(if paused { 0.0 } else { 1.0 })?;
+        if answer.status < 300 { Ok(()) } else { Err(Error::Refused(if paused { "to pause" } else { "to go on" }, answer.status)) }
+    }
+}
+
 /// A film playing on a receiver. Dropped, it's stopped there.
 pub struct Play {
+    shared: Arc<Shared>,
+    control: Arc<dyn Pauses>,
+    /// The session with the receiver: dropped, it says goodbye.
+    session: Option<Box<dyn Send>>,
+    served: Option<Served>,
+}
+
+/// An AirPlay play's session.
+struct Session {
     shared: Arc<Shared>,
     control: Arc<Mutex<Control>>,
     closer: Option<Closer>,
     keep: Option<JoinHandle<()>>,
     events: Option<Events>,
-    served: Option<Served>,
     timing: Option<Timing>,
 }
 
@@ -279,7 +327,7 @@ pub struct Play {
 #[derive(Clone)]
 pub struct Remote {
     shared: Arc<Shared>,
-    control: Arc<Mutex<Control>>,
+    control: Arc<dyn Pauses>,
 }
 
 impl Remote {
@@ -292,12 +340,17 @@ impl Remote {
 
     /// Pause it, or go on (the receiver says when it has).
     pub fn pause(&self, paused: bool) -> Result<(), Error> {
-        let answer = self.control.lock().unwrap().rate(if paused { 0.0 } else { 1.0 })?;
-        if answer.status < 300 { Ok(()) } else { Err(Error::Refused(if paused { "to pause" } else { "to go on" }, answer.status)) }
+        self.control.pause(paused)
     }
 }
 
 impl Play {
+    /// A play begun some other way (a Chromecast's), its session handed
+    /// over.
+    pub(crate) fn of(shared: Arc<Shared>, control: Arc<dyn Pauses>, session: Box<dyn Send>, served: Option<Served>) -> Play {
+        Play { shared, control, session: Some(session), served }
+    }
+
     /// Ask the receiver at `at`, paired with (`credentials`), to play
     /// `what`. It returns when the receiver has taken the request: the
     /// film is then loading ([`Play::next`] says how it goes on). It
@@ -306,12 +359,11 @@ impl Play {
     pub fn begin(at: SocketAddr, credentials: &Credentials, what: &What, options: &Options) -> Result<Play, Error> {
         // What it is, before anything is said to anyone.
         let file = match what {
-            What::File(path) => Some((path.clone(), media::kind_of_file(path)?)),
+            What::File(path) => Some((path.clone(), media::kind_of_file(path, kind_of)?)),
             What::Address(a) if a.starts_with("http://") || a.starts_with("https://") => None,
             What::Address(a) => return Err(Error::Address(a.clone())),
         };
-        let shared =
-            Arc::new(Shared { now: Mutex::new(Now::loading(options.from)), changed: Condvar::new(), stop: AtomicBool::new(false), started: AtomicBool::new(false), trace: options.trace.clone() });
+        let shared = Shared::new(options);
         let told = |step: &str, answer: &Answer| shared.say(|| format!("{step}: {}{}", answer.status, pl::read(&answer.body).map(|v| format!(" {}", brief(&v))).unwrap_or_default()));
         let refused = |step: &'static str, answer: &Answer| if answer.status < 300 { Ok(()) } else { Err(Error::Refused(step, answer.status)) };
 
@@ -376,7 +428,7 @@ impl Play {
         // Where the film is, for the receiver.
         let (address, served) = match (&file, what) {
             (Some((path, kind)), _) => {
-                let served = Served::start(path, *kind, local.ip()).map_err(|e| Error::File(format!("the film couldn't be served: {e}")))?;
+                let served = Served::start(path, *kind, local.ip(), "").map_err(|e| Error::File(format!("the film couldn't be served: {e}")))?;
                 (served.url.clone(), Some(served))
             }
             (None, What::Address(a)) => (a.clone(), None),
@@ -445,11 +497,12 @@ impl Play {
 
         let older = control.stream.is_none();
         let control = Arc::new(Mutex::new(control));
-        let sent = served.as_ref().map(|s| Box::new(s.counter()) as Box<dyn Fn() -> u64 + Send>);
+        let came = served.as_ref().map(|s| Box::new(s.came()) as Box<dyn Fn() -> bool + Send>);
         let (theirs, with, options) = (shared.clone(), control.clone(), options.clone());
         let keep =
-            std::thread::Builder::new().name("airplay-keep".into()).spawn(move || keep(&theirs, &with, &options, older, sent)).map_err(|e| Error::Receiver(pairing::Error::Io(e.to_string())))?;
-        Ok(Play { shared, control, closer, keep: Some(keep), events: Some(events), served, timing: Some(timing) })
+            std::thread::Builder::new().name("airplay-keep".into()).spawn(move || keep(&theirs, &with, &options, older, came)).map_err(|e| Error::Receiver(pairing::Error::Io(e.to_string())))?;
+        let session = Session { shared: shared.clone(), control: control.clone(), closer, keep: Some(keep), events: Some(events), timing: Some(timing) };
+        Ok(Play { shared, control, session: Some(Box::new(session)), served })
     }
 
     /// How it is doing.
@@ -509,6 +562,14 @@ impl Drop for Play {
             self.shared.stop.store(true, Relaxed);
             self.shared.changed.notify_all();
         }
+        // (The file served for as long as there is a session to play it.)
+        self.session = None;
+        self.served = None;
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
         // Goodbye, if the connection is free to say it on (it isn't
         // while the receiver is being waited on: closed, then).
         if let Ok(mut control) = self.control.try_lock() {
@@ -523,7 +584,7 @@ impl Drop for Play {
         if let Some(keep) = self.keep.take() {
             let _ = keep.join();
         }
-        (self.events, self.served, self.timing) = (None, None, None);
+        (self.events, self.timing) = (None, None);
     }
 }
 
@@ -645,7 +706,7 @@ fn heard(shared: &Shared, event: Event) {
 /// The session kept alive while the film plays, and (the older way) the
 /// receiver asked every second how it goes; given up on if it never
 /// starts.
-fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: bool, sent: Option<Box<dyn Fn() -> u64 + Send>>) {
+fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: bool, came: Option<Box<dyn Fn() -> bool + Send>>) {
     let begun = Instant::now();
     let tick = if older { options.feedback.min(Duration::from_secs(1)) } else { options.feedback };
     let mut fed = Instant::now();
@@ -716,13 +777,18 @@ fn keep(shared: &Shared, control: &Mutex<Control>, options: &Options, older: boo
             Err(None) => return,
         }
         if !shared.started.load(Relaxed) && begun.elapsed() >= options.start {
-            let why = match sent.as_ref().map(|sent| sent()) {
-                Some(0) => "the receiver never came for the film (is a firewall on this computer in its way?)",
-                Some(_) => "the receiver fetched the film and didn't play it (not a film of a kind it plays?)",
-                None => "the receiver didn't play it (can it reach that address, and is it a film of a kind it plays?)",
-            };
-            return shared.over(State::Failed, Some(why.to_owned()));
+            return shared.over(State::Failed, Some(never_began(came.as_ref().map(|came| came())).to_owned()));
         }
+    }
+}
+
+/// Why a film never began, as far as can be told: by whether the
+/// receiver came for the file (None: it isn't served from here).
+pub(crate) fn never_began(came: Option<bool>) -> &'static str {
+    match came {
+        Some(false) => "the receiver never came for the film (is a firewall on this computer in its way?)",
+        Some(true) => "the receiver fetched the film and didn't play it (not a film of a kind it plays?)",
+        None => "the receiver didn't play it (can it reach that address, and is it a film of a kind it plays?)",
     }
 }
 

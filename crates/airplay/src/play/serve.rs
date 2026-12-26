@@ -36,14 +36,19 @@ struct Shared {
     stop: AtomicBool,
     /// How many bytes of the file have gone out.
     sent: AtomicU64,
+    /// It was asked for, if only once and whatever came of it.
+    came: AtomicBool,
     /// The connections open, each with a number, to close them at the
     /// end.
     open: Mutex<Vec<(u64, TcpStream)>>,
+    headers: &'static str,
 }
 
 impl Served {
-    /// Serving `file` from a port of this address until dropped.
-    pub fn start(file: &Path, kind: Kind, ip: IpAddr) -> std::io::Result<Served> {
+    /// Serving `file` from a port of this address until dropped, with
+    /// `headers` (whole lines) of the receiver's own needing in every
+    /// answer that has some of it.
+    pub fn start(file: &Path, kind: Kind, ip: IpAddr, headers: &'static str) -> std::io::Result<Served> {
         let listener = TcpListener::bind((ip, 0))?;
         let at = listener.local_addr()?;
         let path = format!("/{}/film.{}", random::<16>().iter().map(|b| format!("{b:02x}")).collect::<String>(), kind.ext);
@@ -51,7 +56,7 @@ impl Served {
             SocketAddr::V4(a) => format!("http://{a}{path}"),
             SocketAddr::V6(a) => format!("http://[{}]:{}{path}", a.ip(), a.port()),
         };
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), open: Mutex::new(Vec::new()) });
+        let shared = Arc::new(Shared { stop: AtomicBool::new(false), sent: AtomicU64::new(0), came: AtomicBool::new(false), open: Mutex::new(Vec::new()), headers });
         let (theirs, file) = (shared.clone(), file.to_owned());
         let thread = std::thread::Builder::new().name("airplay-file".into()).spawn(move || {
             for (number, stream) in (0u64..).zip(listener.incoming()) {
@@ -79,10 +84,11 @@ impl Served {
         self.shared.sent.load(Ordering::Relaxed)
     }
 
-    /// The same count, for another thread to read after this is moved.
-    pub fn counter(&self) -> impl Fn() -> u64 + Send + 'static {
+    /// Whether the receiver has come for the file, to be asked at any
+    /// time, by another thread too.
+    pub fn came(&self) -> impl Fn() -> bool + Send + Sync + 'static {
         let shared = self.shared.clone();
-        move || shared.sent.load(Ordering::Relaxed)
+        move || shared.came.load(Ordering::Relaxed)
     }
 }
 
@@ -134,7 +140,16 @@ fn plain(stream: &mut TcpStream, status: &str, more: &str) -> std::io::Result<()
 
 fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>, file: &Path, kind: Kind, shared: &Shared) -> std::io::Result<()> {
     if !ours {
-        return plain(stream, "404 Not Found", "");
+        return plain(stream, "404 Not Found", shared.headers);
+    }
+    shared.came.store(true, Ordering::Relaxed);
+    // (A web page's player asks first whether it may ask for a part.)
+    if method == "OPTIONS" && !shared.headers.is_empty() {
+        return plain(
+            stream,
+            "204 No Content",
+            &format!("{}Access-Control-Allow-Methods: GET, HEAD\r\nAccess-Control-Allow-Headers: *, Range\r\nAccess-Control-Allow-Private-Network: true\r\n", shared.headers),
+        );
     }
     if method != "GET" && method != "HEAD" {
         return plain(stream, "405 Method Not Allowed", "Allow: GET, HEAD\r\n");
@@ -144,10 +159,10 @@ fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>,
     let (status, from, to) = match part(range, len) {
         Ok(Some((from, to))) => ("206 Partial Content", from, to),
         Ok(None) => ("200 OK", 0, len.saturating_sub(1)),
-        Err(()) => return plain(stream, "416 Range Not Satisfiable", &format!("Content-Range: bytes */{len}\r\n")),
+        Err(()) => return plain(stream, "416 Range Not Satisfiable", &format!("{}Content-Range: bytes */{len}\r\n", shared.headers)),
     };
     let count = if len == 0 { 0 } else { to - from + 1 };
-    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: keep-alive\r\n", kind.mime);
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: keep-alive\r\n{}", kind.mime, shared.headers);
     if status.starts_with("206") {
         head.push_str(&format!("Content-Range: bytes {from}-{to}/{len}\r\n"));
     }
@@ -230,12 +245,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let film: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.join("a film.mp4"), &film).unwrap();
-        let served = Served::start(&dir.join("a film.mp4"), Kind { mime: "video/mp4", ext: "mp4" }, "127.0.0.1".parse().unwrap()).unwrap();
+        let served = Served::start(&dir.join("a film.mp4"), Kind { mime: "video/mp4", ext: "mp4" }, "127.0.0.1".parse().unwrap(), "X-Asked-For: yes\r\n").unwrap();
         let (at, path) = served.url.strip_prefix("http://").unwrap().split_once('/').map(|(a, p)| (a.to_owned(), format!("/{p}"))).unwrap();
         assert!(path.ends_with("/film.mp4") && path.len() == "/film.mp4".len() + 33, "{path}");
+        // Whoever asks for something else hasn't come for the film. One
+        // who asks and leaves has.
+        let came = served.came();
+        assert!(ask(&at, "GET / HTTP/1.1\r\n\r\n").0.starts_with("HTTP/1.1 404") && !came());
+        assert!(ask(&at, &format!("OPTIONS {path} HTTP/1.1\r\n\r\n")).0.starts_with("HTTP/1.1 204") && came());
 
         let (head, body) = ask(&at, &format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n"));
         assert!(head.starts_with("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 50000\r\nAccept-Ranges: bytes"), "{head}");
+        assert!(head.contains("\r\nX-Asked-For: yes"), "{head}");
         assert_eq!(body, film);
         // Two on one connection: a part, then the end.
         let (head, body) = ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=100-199\r\n\r\nGET {path} HTTP/1.1\r\nrange: bytes=-10\r\n\r\n"));
@@ -248,7 +269,11 @@ mod tests {
 
         let (head, body) = ask(&at, &format!("HEAD {path} HTTP/1.1\r\n\r\n"));
         assert!(head.contains("Content-Length: 50000") && body.is_empty(), "{head}");
-        assert!(ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=50000-\r\n\r\n")).0.starts_with("HTTP/1.1 416"));
+        let (head, _) = ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=50000-\r\n\r\n"));
+        assert!(head.starts_with("HTTP/1.1 416") && head.contains("X-Asked-For: yes"), "{head}");
+        // (A web page's player asks before it asks for a part.)
+        let (head, _) = ask(&at, &format!("OPTIONS {path} HTTP/1.1\r\nAccess-Control-Request-Headers: range\r\n\r\n"));
+        assert!(head.starts_with("HTTP/1.1 204") && head.contains("X-Asked-For: yes") && head.contains("Access-Control-Allow-Headers: *, Range"), "{head}");
         assert!(ask(&at, &format!("POST {path} HTTP/1.1\r\n\r\n")).0.starts_with("HTTP/1.1 405"));
         // Not the film: the folder, the file by its name, another's guess.
         for other in ["/", "/a%20film.mp4", "/00000000000000000000000000000000/film.mp4", "/../../etc/passwd"] {

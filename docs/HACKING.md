@@ -2908,18 +2908,18 @@ group where it shows, `GroupWindow`; a grouped window's whole group
 too) use it. An app with tabs of its own uses it on its tabs' and
 groups' menus.
 
-### Show on AirPlay and Play On (`Menu::airplay`, `olo_kit::airplay`)
+### Show on TV and Play On (`Menu::airplay`, `olo_kit::airplay`)
 
 Wherever something can go to a television, its menu has it (Ben,
 2026-11-12: "integrated airplay from relevant app menus and by right
 clicking the window title / deskbar row / workspace etc."): Play On ▸
-where a film is at hand, Show on AirPlay ▸ where a window or a screen
+where a film is at hand, Show on TV ▸ where a window or a screen
 is. `Menu::airplay(title, paired, prefix)` builds it: each AirPlay
-receiver paired with, by name, then Pair a Receiver… (Preferences ▸
-AirPlay; said as what one goes there to do, where it said "AirPlay
-Settings…": a bar's one way to settings is its Preferences…), with a
-greyed "No Receivers Paired"
-above it when there are none. `olo_kit::airplay::paired()` is the list
+receiver paired with and Chromecast added, by name, then Add a
+Receiver… (Preferences ▸ AirPlay & Chromecast; said as what one goes
+there to do, where it said "AirPlay Settings…": a bar's one way to
+settings is its Preferences…), with a greyed "No Receivers Added" above
+it when there are none. `olo_kit::airplay::paired()` is the list
 to give it, read once and then followed (inotify), so a menu built
 each time a window draws costs nothing more and a pairing made in
 Preferences shows at the next draw; it never asks the network. The
@@ -11714,7 +11714,7 @@ section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
 `Page::Terminal`, `Page::Tracker`, `Page::Chrome`), or one the desktop
 has too, shown there as it is in its own panel: a whole panel
 (`Page::Whole`: Default Apps in Tracker's, Google Chrome's, Viewer's
-and StyledEdit's panes; AirPlay in Viewer's), some of Integrations'
+and StyledEdit's panes; AirPlay & Chromecast in Viewer's), some of Integrations'
 accounts (`Page::Accounts`: Mail's Google and Fastmail, Terminal's
 GitHub; one account alone has no tab over it), some of AI's boxes
 (`Page::Ai`: Weather's, Calendar's and Mail's assistant), or the
@@ -11731,11 +11731,11 @@ own sections come first. A pane of one section has no sidebar
 | Google Chrome | General (which Chrome Olo starts), Default Apps |
 | Mail, Calendar | Accounts, Assistant |
 | Telegram | Account, Notifications |
-| Viewer | Default Apps, AirPlay |
+| Viewer | Default Apps, AirPlay & Chromecast |
 | StyledEdit | Default Apps, Appearance |
 | Olo Doctor | Performance, Power |
 | Token Manager | AI, Deskbar |
-| Agent Screens | History, Coding Agents, AirPlay |
+| Agent Screens | History, Coding Agents, AirPlay & Chromecast |
 | Passwords, Weather | one page |
 
 An app whose settings are all one of the desktop's panels has no pane:
@@ -13139,9 +13139,9 @@ workspace's: a click opens the modes for that display's workspace
 find the headings as `Button`s ("D1 Workspace 2", `selected` for the
 one showing).
 The tray's status icons (upgrade, a recording, DiskBackup, a share, a
-film playing on an AirPlay receiver ("AirPlay"), agent screens, battery,
-Bluetooth, Ethernet, Wi-Fi, volume, notifications, the Caffeinated cup
-and the approval key,
+film playing on an AirPlay receiver or a Chromecast ("AirPlay"), agent
+screens, battery, Bluetooth, Ethernet, Wi-Fi, volume, notifications, the
+Caffeinated cup and the approval key,
 `status::draw_key`, `approve.rs`: see "Approving without asking") sit on
 a 22 px grid in a recessed well, in as many rows as they need, shared
 out evenly among them and each row centred (eight are two rows of
@@ -13474,7 +13474,7 @@ they listed when they opened: `team_command` and `heading_command` are
 given those ids (`drawn`) and take the ones still open (`still_open`).
 They never work the list out again at the choice, since a window that
 joined the row while the menu was open was closed by a Close that named
-one window (2026-12-17). A heading's Move All and Show on AirPlay name
+one window (2026-12-17). A heading's Move All and Show on TV name
 the workspace itself, whatever is on it. The row's Close All and the
 heading's send their windows as one act (`CloseAll`), and the Close of
 a row whose app has one window stays a `Close` of that window.
@@ -16436,7 +16436,7 @@ patterns/groupings where appropriate". The pattern, top to bottom:
 4. **Where it is and shows**: Pin ▸, Move ▸ (workspaces first, each
    display's with a line between; then Next Display and Previous
    Display; then elsewhere: Agent Screen ▸, Another Window ▸), Show ▸
-   (Always on Top, On All Workspaces, In the Scratchpad, On AirPlay ▸).
+   (Always on Top, On All Workspaces, In the Scratchpad, On TV ▸).
 5. **What it is to others**: its group, its file (Show in Tracker).
    Deskbar's Group All Windows goes with where they go: a line round
    one item makes a slab of it.
@@ -16465,7 +16465,7 @@ kind `menus`) and the window menu's test over the popup; and that test
 menu's top level and each group item by item. The window menu went
 from twenty-odd items to ten; Deskbar's application and workspace
 menus (`team_menu`, `heading_menu`) have Show All and Hide All, Move ▸
-or Move All ▸, Show on AirPlay ▸ and grouping, and Close All last.
+or Move All ▸, Show on TV ▸ and grouping, and Close All last.
 Items' keys stand in a straight column (`style::key_combo_column`).
 
 ## Moving and resizing from inside a window (app_server input_handler.rs, shell/wm.rs)
@@ -22391,7 +22391,7 @@ its request, for the app's Cancel and for holding an upgrade off.
   `olo_capture::protocol`), whose `olo_image_capture_source_manager_v1`
   makes two kinds of `ext_image_capture_source_v1` that the standard
   managers don't (`capture::OloSources`).
-- **Workspaces** (`capture::Target::Workspace`; Show on AirPlay's
+- **Workspaces** (`capture::Target::Workspace`; Show on TV's
   workspace): `create_workspace_source(source, wl_output, workspace)`
   is one of a display's workspaces (from 0; one past the last is the
   last),
@@ -22420,7 +22420,7 @@ its request, for the app's Cancel and for holding an upgrade off.
   the test receiver): app_server 1.4% of a core, 72 wakeups a second
   while the display shows workspace 1, 2.2% (93) with workspace 2 shown
   there, as it then draws the display too; nothing shown, 0.0% and 4.
-- **Fitted** (`capture::FittedSource`; every AirPlay showing):
+- **Fitted** (`capture::FittedSource`; every showing on a television):
   `create_fitted_source(source, of, width, height)` is what source `oa`
   shows, drawn smaller where it's larger than width × height, its shape
   kept and each side even (`capture::fit_within`), never larger: the
@@ -24386,16 +24386,17 @@ gauge menu use it; with a copy running, both are handed to it).
 `--started TICKS` beside it says when that process started: if another
 has the number by then, the inspector says that the process has quit.
 
-## AirPlay (crates/airplay, `olo-airplay`)
+## AirPlay and Chromecast (crates/airplay, `olo-airplay`)
 
-Sending to an AirPlay receiver (Ben, 2026-11-12: a window, a
+Sending to an AirPlay receiver (or a Chromecast: "Chromecasts", below)
+(Ben, 2026-11-12: a window, a
 workspace, an agent screen or a video file, "high quality video and
 audio"). docs/TODO.md has the plan and what a sender that isn't
 Apple's may and may not do. So far: **finding the receivers**,
 **pairing with one**, **playing a film on one**, **showing a window, a
 display or an agent screen on one live**, with its sound, and **the
-way to all of it from the desktop** (Preferences ▸ AirPlay, Show on
-AirPlay and Play On in the menus, Deskbar's tray). A workspace that
+way to all of it from the desktop** (Preferences ▸ AirPlay &
+Chromecast, Show on TV and Play On in the menus, Deskbar's tray). A workspace that
 isn't the one showing is still to come (app_server can capture a
 display or a window, not yet a workspace).
 
@@ -24637,26 +24638,127 @@ from Apple's, and LGPL where it's open).
   for 10 ms cycles, as the monitor recording did, makes the whole
   graph run every 5.3 ms: 188 wakeups a second here alone.)
 
-**From the desktop.** Preferences ▸ AirPlay (`apps/preferences/src/
-airplay.rs`) lists the receivers that answer (asked when the panel
-shows and by Search, on a thread, never on a timer) and those paired
-with that didn't ("Not found"), each with its kind and how it is
-(Paired, Not paired, Showing its code, Showing, Playing, Paused). Pair…
-asks the receiver to show its code and opens a Pairing box whose field
-has the keyboard: the code typed, Return (or Pair) pairs. A paired one
-has Show Display (this computer's display on it, `Shown::Display`),
-Check (pair-verify: "Den knows this computer.") and Forget; one
-showing or playing has Stop. The pairings file and the plays' folder
-are followed, so a pairing made by `olo-airplay pair` or a showing
-started from a menu shows at once. Show on AirPlay and Play On are in
+**Chromecasts** (`cast`): a Chromecast, or a television or speaker with
+Google Cast built in, does what an AirPlay receiver does here, by the
+same program, menus and files (`Speaks` says which of the two a
+receiver, a pairing or a play is). What's said is Google's Cast v2, as
+Google's own open sender has it (Open Screen, in Chromium), written
+here from that.
+
+- **Finding one**: `receivers` asks for `_googlecast._tcp` beside
+  `_airplay._tcp`, in the same wait. Its TXT record says its name
+  (`fn`), model (`md`), id (`id`) and what it can do (`ca`: a screen, a
+  speaker). A television there both ways is two receivers of one name:
+  the menus say "Den (AirPlay)" and "Den (Chromecast)"
+  (`Paired::label`), and `olo-airplay` takes the name for the one
+  that's paired with or added, or asks for the id. `cast:Den` is the
+  Chromecast of that name, which is also how a menu names one with no
+  id. Where the one kept here doesn't answer and another does, of its
+  name or with a name that begins as the one typed, `play` and `show`
+  say so and send that one nothing (`find`). A Chromecast that says it
+  has the id of an AirPlay receiver kept here isn't taken for it.
+  `unpair` forgets one receiver, and asks which when a name is two.
+- **Adding one**: Cast has no pairing and shows no code, so `pair` (and
+  Preferences' Add) asks whether it answers and keeps it in
+  `pairings.json` with no credentials and `"speaks": "cast"`. That puts
+  it in the menus; `play` and `show` take one that was never added. An
+  AirPlay pairing is written as it was before, and an older Olo reads a
+  file with a Chromecast in it. Writing that file, it leaves `speaks`
+  out, so an entry with no credentials is read as a Chromecast
+  (`Speaks::or_by`): an AirPlay pairing always has some. Whoever
+  changes the file locks `pairings.lock` first (`kept::alone`), so two
+  added at once are both kept.
+- **The connection** (`cast::channel`): TLS to port 8009, protobuf
+  messages with JSON in them (`cast::message`), a PING answered or it
+  closes. **Who's there isn't proved**: a receiver signs its own
+  certificate and makes a new one every day or two, so any is taken.
+  Google's sender also asks the device to sign for its certificate with
+  a key of Google's, which says the device is licensed and not whose it
+  is; that isn't done here. Somebody on the person's own network can
+  answer as the receiver, and would be sent what is played or shown.
+  Doctor's audit names Cast among the protocols others fix.
+- **Playing a film** (`cast::play`) runs the receiver's own player
+  (`CC1AD845`) and tells it the address, on the web or from the same
+  one-file server as AirPlay's (which here also answers a page of the
+  receiver's: CORS, and the question a page asks before it asks for a
+  part). It gives the same `Play`, so pausing, the tray and `--json`
+  are the same. It plays WebM and Matroska too, and Ogg; AVI is refused
+  before anything is sent. A receiver that gives up on a file here
+  without ever coming for it is said to have (a firewall on this
+  computer does that, `Error::NeverCame`), at once or after it said it
+  had begun (`Film::came`).
+- **Whose app it is**: an app already running there may be another
+  sender's, and the receiver may give both the same session
+  (`App::joined`). It's told to stop only once it has this computer's
+  film or screen, and left alone if it takes something else first or
+  its film is gone, with a reason or without.
+- **Showing a screen** (`cast::mirror`, `cast::stream`) runs its
+  mirroring app (`0F5096E8`) and offers it H.264 and Opus at 192 kbit/s,
+  each with an AES-128 key of ours; it answers with a UDP port and
+  what it takes (its screen's size and shape, pictures and bits a
+  second; where it doesn't say, 1920 × 1080, 30 and 10 Mbit/s). A frame
+  is enciphered whole, cut into packets, kept until the receiver says
+  it has it, and the packets it misses are sent again, unless they were
+  sent less than a round trip ago: it asks for those still on their way
+  too. A round trip is measured from a frame's last packet to the word
+  that it's there. (A receiver's reports say it too, but AirScreen, an
+  Android app that takes Cast, had it grow from half a second to five
+  while its answers came in 20 ms.) It shows everything 400 ms after its
+  capture, which leaves room for that: more than AirPlay's lead, and
+  what Google's sender asks for. While it's behind, pictures aren't
+  encoded for it at all (`Shows::room`), and
+  the last screen is sent once a second while nothing changes
+  (`Shows::again`: `Encoder::again` encodes the picture it has).
+  Asked for a picture it can start from, the encoder makes one
+  (`Encoder::key_next`).
+- **Within what it takes**: a GPU's encoder is held to the bits a
+  second the receiver says (`Encoder::at_most`). The processor's isn't
+  (asked for 1 Mbit/s, OpenH264 made 6 of a moving 720p picture), so
+  the sender counts what it sends and leaves pictures out until
+  they're paid for (`stream::Spent`): fewer pictures, as sharp. The
+  sound has its own limit, and a receiver that can't hold 400 ms is
+  offered what it can hold.
+- **A receiver that stops taking the picture** ends the showing after
+  15 seconds, though the sound still gets there. Sound it doesn't take
+  is let go after as long, tried once more and then left out. What it
+  says is dated by its own clock, so a report that comes late isn't
+  taken for a new one (a frame's number has 8 bits). It can't show a
+  frame before it knows the stream's clock, so that's told every 50 ms
+  until it answers.
+- `mirror::Shows` is what `olo-airplay show` sends to, whichever it is,
+  so capture, encoding, the sound's output and pausing are one code.
+  What's shown is centred in the receiver's shape here
+  (`Screen::canvas`), unless it says that it does that itself (its
+  answer's `scaling` is "receiver"). One that says nothing gets 16 to 9:
+  some stretch what they're given over the whole screen.
+- The volume keys move a Chromecast's own volume by as much as they
+  move the default output's, from wherever it was. Starting to show
+  leaves it alone: it belongs to the room, and its place isn't told in
+  AirPlay's decibels. The receiver is told from a thread that says only
+  the latest, as `Shows::set_volume` may not wait.
+
+**From the desktop.** Preferences ▸ AirPlay & Chromecast
+(`apps/preferences/src/airplay.rs`) lists the receivers that answer
+(asked when the panel shows and by Search, on a thread, never on a
+timer) and those paired with or added that didn't ("Not found"), each
+with its kind and how it is (Paired, Not paired, Added to menus, Not
+added, Showing its code, Showing, Playing, Paused). Pair… asks the
+receiver to show its code and opens a Pairing box whose field has the
+keyboard: the code typed, Return (or Pair) pairs. A Chromecast has Add
+in its place, and nothing to type. A paired or added one has Show
+Display (this computer's display on it, `Shown::Display`), Check
+(pair-verify: "Den knows this computer."; a Chromecast: "Den answers.")
+and Forget; one showing or playing has Stop. The pairings file and the
+plays' folder are followed, so a pairing made by `olo-airplay pair` or a
+showing started from a menu shows at once. Show on TV and Play On are in
 the menus (the kit's `Menu::airplay`, above), each running
 `olo_protocol::airplay::show_on` or `play_on`
 (`show_command`: `olo-airplay show --notify --on KEY --window ID
 --title TITLE`, and the others; a workspace heading's menu in Deskbar
-has Show on AirPlay ▸ for that workspace, `Shown::Workspace`, run as
+has Show on TV ▸ for that workspace, `Shown::Workspace`, run as
 `--workspace N --display NAME`); Deskbar's tray says a showing as it
-says a play (its title, "on" the receiver, Pause, Stop) with AirPlay
-Preferences… under them.
+says a play (its title, "on" the receiver, Pause, Stop) with AirPlay &
+Chromecast Preferences… under them.
 
 **Tests answer their own questions**: a responder of the test's own on
 the loopback (`Via { to, from }` says where a question goes; `Via::lan`
@@ -24672,9 +24774,13 @@ it for as long as the test says, in the newer way or only the older;
 it can refuse, never come for the film, or leave; it keeps what it
 was asked and what it fetched; a screen mirrored on it is opened with
 the pairing's key and the sound with ours, and kept: `mirror::fake`).
+A Chromecast's is `cast::fake::Tv`: TLS with a certificate of its own,
+the apps, the film fetched, and the streams taken with some packets
+lost on purpose, put together again and decoded.
 To look at what shows while a film plays, `cargo run --release -p
 olo-airplay --example fake-receiver [SECONDS [NAME…]]` is that
-receiver run by hand (the loopback only; it prints where to pair with
+receiver run by hand, a Chromecast for a NAME that begins with `cast:`
+(the loopback only; it prints where to pair with
 it and where to play to it; `OLO_AIRPLAY_KEEP=DIR` writes each showing
 it was sent as an MP4 and a WAV, with how many pictures and how far
 apart), with `OLO_AIRPLAY_DIR` (where plays are said, in place of the
@@ -24684,16 +24790,24 @@ pairings) and `PULSE_SERVER` (`olo-fakesound`'s, whose monitor is a
 environment to the whole session, so a session started with them has
 its Deskbar, its window menus and what they start keep to the test's
 receivers and folders; `tsession run` gives a program only what's
-said on its line. No
-test asks the network it happens to be on, and nothing is ever sent to a real receiver by a test:
-pairing with one and playing to one are the person's to do, at the
-receiver. **So neither the pairing, the play nor the showing has yet
-met a real receiver**: the pairing follows HomeKit's published
+said on its line. No test asks the network it happens to be on, and
+nothing is ever sent to a real receiver by a test: pairing with one
+and playing to one are the person's to do, at the receiver. Cast has
+been tried by hand with AirScreen on a phone: a film from the web
+(played, paused, stopped) and a screen with its sound (a browser
+playing a video) both got there. It takes one sender at a time, and
+never comes for a film whose address has a number for its host, as those
+served from here do; by a name it plays the same film from the same
+computer.
+**No Chromecast, Apple TV or television has been tried yet**, and
+AirPlay has met no receiver but the tests' (AirScreen doesn't answer
+HomeKit's pairing): the pairing follows HomeKit's published
 protocol and the paths and headers pyatv uses with Apple TVs, the play
 follows pyatv's two ways, the showing doubletake's account of the
-wire, and the first `olo-airplay pair` (or Preferences ▸ AirPlay's
-Pair…), `olo-airplay play --trace` and `olo-airplay show --trace` at a
-real screen are their real test (a receiver that
+wire, a Chromecast's film and showing Google's open sender, and the
+first `olo-airplay pair` (or Preferences ▸ AirPlay & Chromecast's Pair…
+or Add), `olo-airplay play --trace` and `olo-airplay show --trace` at a
+real screen of each kind are their real test (a receiver that
 doesn't sign its key as HomeKit says is paired with all the same, and
 said: `Paired::signed`).
 
