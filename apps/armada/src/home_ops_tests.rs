@@ -1116,6 +1116,13 @@ fn check_empty_asks(asks: mpsc::Receiver<Vec<Trashed>>, beside_first: &str) {
     let real = |batch: usize| batches[batch].iter().map(|item| item.name.as_str()).filter(|name| !name.ends_with('\u{1}')).collect::<HashSet<_>>();
     assert_eq!(real(0), HashSet::from(["first", beside_first]));
     assert_eq!(real(1), HashSet::from(["last", "tail"]));
+    let suffix = "\u{1}".repeat(250);
+    let mut padding: Vec<_> = batches.iter().flatten().filter_map(|item| item.name.strip_suffix(&suffix)).collect();
+    assert_eq!(padding.len(), TRASH_COUNT - 4);
+    padding.sort_unstable();
+    for (index, name) in padding.into_iter().enumerate() {
+        assert_eq!(name, format!("{index:05}"));
+    }
     let items = batches.into_iter().flatten().collect();
     assert!(serde_json::to_vec(&Ask::EmptyTrash { id: 0, only: Some(items) }).unwrap().len() > MAX_ASK, "one ask has room for them");
 }
@@ -1181,11 +1188,13 @@ fn empty_trash_goes_on_after_an_ask_with_an_item_that_stays() {
     assert!(emptied_at_once(&items) < items.len(), "one ask has room for them");
     ask(&window, move |app, cx| app.empty_host_trash(win, scope, InTrash { items, coming: Vec::new(), counted: true }, cx));
     settle(&window, Choice::Stop);
+    mode(0o700);
     let said = ask(&window, |app, _| app.toast.clone().map(|(said, _)| said));
+    let slots = ask(&window, move |app, _| app.host_undo[id].next_undo().unwrap().change.trashed.iter().map(|r| r.slot.clone()).collect::<Vec<_>>());
+    assert_eq!(slots, ["first"]);
     let undone = next_undo(&window).is_some();
     undo(&window, false);
     let then = next_undo(&window);
-    mode(0o700);
     window.close();
     check_empty_asks(asks, "locked");
     assert_eq!((host.trashed(), said), (vec!["locked".to_owned()], Some("“locked” couldn’t be removed: Permission denied (os error 13).".to_owned())));
