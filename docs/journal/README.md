@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Olo Rescue: End keeps to the process you chose](2026-12-26/113110-olo-rescue-end-keeps-to-the-process-you-chose.png)
 
+### AirPlay: an older receiver is called one
+
+*11:28* — Preferences ▸ AirPlay. Before on the left: Pair… on a receiver from before AirPlay 2 could only fail, and the reason ran off the window's edge. Now its status says Older AirPlay, selecting it says that Olo can't send to it, and there is no Pair… button (middle). When another receiver doesn't answer, the whole message shows in red (right), and a long one goes on to a second line.
+
+![AirPlay: an older receiver is called one](2026-12-26/112836-airplay-an-older-receiver-is-called-one.png)
+
 ### Deskbar: drag running apps into another order
 
 *06:27* — Drag a running app along Deskbar to change its place, in a corner column or in a row. A blue line shows where it will go, and Escape puts it back. Dragged 24 points past Deskbar's edge, it is a link to its program as before.
