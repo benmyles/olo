@@ -527,20 +527,16 @@ impl Entry {
     /// no such call, the name's answer counts while the name still holds
     /// `file`; else it may not.
     pub fn may_write(&self, file: &File) -> bool {
-        // SAFETY: an open file and an empty C string, alive for the call.
-        let asked = unsafe { libc::syscall(libc::SYS_faccessat2, file.as_raw_fd(), c"".as_ptr(), libc::W_OK, libc::AT_EMPTY_PATH) };
-        if asked == 0 {
-            return true;
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        if let Ok(allowed) = AtomicFsOps::check_fd_access(file.as_raw_fd(), libc::W_OK as u32) {
+            return allowed;
         }
-        match io::Error::last_os_error().raw_os_error() {
-            // (Asked again after the name's answer: a file put at the
-            // name meanwhile would have answered for this one.)
-            Some(libc::ENOSYS | libc::EINVAL | libc::EPERM) => file.metadata().is_ok_and(|m| {
-                let id = Identity::of(&m);
-                self.holds(&self.name, &id) && self.writable() && self.holds(&self.name, &id)
-            }),
-            _ => false,
-        }
+        // (Asked again after the name's answer: a file put at the
+        // name meanwhile would have answered for this one.)
+        file.metadata().is_ok_and(|m| {
+            let id = Identity::of(&m);
+            self.holds(&self.name, &id) && self.writable() && self.holds(&self.name, &id)
+        })
     }
 
     /// Whether `name` holds the file `id` (by its device, inode, size and

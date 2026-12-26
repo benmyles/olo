@@ -45,8 +45,8 @@ pub mod process {
     pub use olo_pal_core_api::process::{
         BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
         MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
-        ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
-        ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
+        ProcessControl as ProcessControlTrait, ProcessExecWatcher as ProcessExecWatcherTrait,
+        ProcessHandle as ProcessHandleTrait, ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
         ProcessState, ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
     };
 
@@ -127,6 +127,10 @@ pub mod process {
         #[inline] fn send_signal_group(pgid: Pid, signal: Signal) -> PalResult<()> { imp::ProcessControl::send_signal_group(pgid, signal) }
         #[inline] fn set_current_thread_name(name: &str) -> PalResult<()> { imp::ProcessControl::set_current_thread_name(name) }
         #[inline] fn set_oom_score_adj(pid: Pid, score: i32) -> PalResult<()> { imp::ProcessControl::set_oom_score_adj(pid, score) }
+        #[inline] fn realtime_signal(offset: u32) -> Option<i32> { imp::ProcessControl::realtime_signal(offset) }
+        #[inline] fn unshare_fd_table() -> PalResult<()> { imp::ProcessControl::unshare_fd_table() }
+        #[inline] fn get_process_rlimit(pid: Pid, resource: &str) -> PalResult<(u64, u64)> { imp::ProcessControl::get_process_rlimit(pid, resource) }
+        #[inline] fn set_process_rlimit(pid: Pid, resource: &str, soft: Option<u64>, hard: Option<u64>) -> PalResult<()> { imp::ProcessControl::set_process_rlimit(pid, resource, soft, hard) }
     }
 
     #[repr(transparent)]
@@ -135,9 +139,23 @@ pub mod process {
 
     impl ProcessHandleTrait for ProcessHandle {
         #[inline] fn open(pid: Pid) -> PalResult<Self> { imp::ProcessHandle::open(pid).map(Self) }
+        #[inline] fn open_nonblocking(pid: Pid) -> PalResult<Self> { imp::ProcessHandle::open_nonblocking(pid).map(Self) }
         #[inline] fn pid(&self) -> Pid { self.0.pid() }
         #[inline] fn send_signal(&self, signal: Signal) -> PalResult<()> { self.0.send_signal(signal) }
+        #[inline] fn send_raw_signal(&self, sig: i32) -> PalResult<()> { self.0.send_raw_signal(sig) }
+        #[inline] fn raw_fd(&self) -> Option<i32> { self.0.raw_fd() }
+        #[inline] fn into_owned_fd(self) -> PalResult<std::os::fd::OwnedFd> { self.0.into_owned_fd() }
         #[inline] fn wait_exit(&self, timeout: Option<Duration>) -> PalResult<WaitOutcome> { self.0.wait_exit(timeout) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug)]
+    pub struct ProcessExecWatcher(imp::ProcessExecWatcher);
+
+    impl ProcessExecWatcherTrait for ProcessExecWatcher {
+        #[inline] fn open() -> PalResult<Self> { imp::ProcessExecWatcher::open().map(Self) }
+        #[inline] fn raw_fd(&self) -> Option<i32> { self.0.raw_fd() }
+        #[inline] fn next_exec_pid(&self) -> PalResult<Option<Pid>> { self.0.next_exec_pid() }
     }
 }
 
@@ -152,9 +170,10 @@ pub mod fs {
     use olo_pal_core_api::PalResult;
     pub use olo_pal_core_api::fs::{
         AtomicFsOps as AtomicFsOpsTrait, ExtendedAttrs as ExtendedAttrsTrait, FileIdentity,
-        FileLock as FileLockTrait, FsSpaceInfo, LockMode, MountEntry, MountKind,
-        MountTableProvider as MountTableProviderTrait, MountWatcher as MountWatcherTrait,
-        PinnedPath as PinnedPathTrait, RenameMode, SealedMemFile as SealedMemFileTrait,
+        FileLease as FileLeaseTrait, FileLock as FileLockTrait, FsSpaceInfo, LockMode, MountEntry,
+        MountKind, MountTableProvider as MountTableProviderTrait, MountWatcher as MountWatcherTrait,
+        OpenBeneathFlags, PinnedPath as PinnedPathTrait, RenameMode,
+        SealedMemFile as SealedMemFileTrait,
     };
 
     use crate::backend::fs as imp;
@@ -228,6 +247,29 @@ pub mod fs {
         #[inline] fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf> { imp::AtomicFsOps::fd_path_for_tool(raw_fd) }
         #[inline] fn open_shared_memory_readonly(name: &str) -> PalResult<File> { imp::AtomicFsOps::open_shared_memory_readonly(name) }
         #[inline] fn unlink_shared_memory(name: &str) -> PalResult<()> { imp::AtomicFsOps::unlink_shared_memory(name) }
+        #[inline] fn open_beneath_nofollow(parent: &File, relative: &Path, flags: OpenBeneathFlags) -> PalResult<File> { imp::AtomicFsOps::open_beneath_nofollow(parent, relative, flags) }
+        #[inline] fn reflink_file(src: &File, dst: &File) -> PalResult<bool> { imp::AtomicFsOps::reflink_file(src, dst) }
+        #[inline] fn is_mount_root_fd(raw_fd: i32) -> bool { imp::AtomicFsOps::is_mount_root_fd(raw_fd) }
+        #[inline] fn birthtime_fd(raw_fd: i32) -> Option<(i64, i64)> { imp::AtomicFsOps::birthtime_fd(raw_fd) }
+        #[inline] fn chmod_fd_nofollow(raw_fd: i32, mode: u32) -> PalResult<()> { imp::AtomicFsOps::chmod_fd_nofollow(raw_fd, mode) }
+        #[inline] fn check_fd_access(raw_fd: i32, mode: u32) -> PalResult<bool> { imp::AtomicFsOps::check_fd_access(raw_fd, mode) }
+        #[inline] fn shared_library_name(base: &str, soversion: Option<&str>) -> String { imp::AtomicFsOps::shared_library_name(base, soversion) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct FileLease(imp::FileLease);
+
+    impl FileLease {
+        pub const fn new() -> Self { Self(imp::FileLease) }
+    }
+
+    impl FileLeaseTrait for FileLease {
+        #[inline] fn acquire_read(raw_fd: i32) -> PalResult<()> { imp::FileLease::acquire_read(raw_fd) }
+        #[inline] fn acquire_write(raw_fd: i32) -> PalResult<()> { imp::FileLease::acquire_write(raw_fd) }
+        #[inline] fn is_read_held(raw_fd: i32) -> bool { imp::FileLease::is_read_held(raw_fd) }
+        #[inline] fn is_held_and_release(raw_fd: i32) -> bool { imp::FileLease::is_held_and_release(raw_fd) }
+        #[inline] fn release(raw_fd: i32) -> PalResult<()> { imp::FileLease::release(raw_fd) }
     }
 
     #[repr(transparent)]
@@ -313,8 +355,9 @@ pub mod ipc {
 
     use olo_pal_core_api::PalResult;
     pub use olo_pal_core_api::ipc::{
-        LocalSocketCreds as LocalSocketCredsTrait, LocalSocketRef, NamedPipe as NamedPipeTrait,
-        PeerCredentials, RuntimeDirs, RuntimePaths as RuntimePathsTrait,
+        AbstractUnixSocket as AbstractUnixSocketTrait, LocalSocketCreds as LocalSocketCredsTrait,
+        LocalSocketRef, NamedPipe as NamedPipeTrait, PeerCredentials, RuntimeDirs,
+        RuntimePaths as RuntimePathsTrait,
     };
 
     use crate::backend::ipc as imp;
@@ -362,6 +405,20 @@ pub mod ipc {
         #[inline] fn create_fifo(path: &Path, mode: u32) -> PalResult<()> { imp::NamedPipe::create_fifo(path, mode) }
         #[inline] fn open_read_nonblock(path: &Path) -> PalResult<File> { imp::NamedPipe::open_read_nonblock(path) }
         #[inline] fn open_write_nonblock(path: &Path) -> PalResult<File> { imp::NamedPipe::open_write_nonblock(path) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct AbstractUnixSocket(imp::AbstractUnixSocket);
+
+    impl AbstractUnixSocket {
+        pub const fn new() -> Self { Self(imp::AbstractUnixSocket) }
+    }
+
+    impl AbstractUnixSocketTrait for AbstractUnixSocket {
+        #[inline] fn connect(name: &[u8]) -> PalResult<std::os::unix::net::UnixStream> { imp::AbstractUnixSocket::connect(name) }
+        #[inline] fn bind(name: &[u8]) -> PalResult<std::os::unix::net::UnixListener> { imp::AbstractUnixSocket::bind(name) }
+        #[inline] fn set_fd_async_sigio(raw_fd: i32) -> bool { imp::AbstractUnixSocket::set_fd_async_sigio(raw_fd) }
     }
 }
 
@@ -420,8 +477,9 @@ pub mod sched {
         process::{Pid, Signal, Tid},
     };
     pub use olo_pal_core_api::sched::{
-        IoPriorityClass, ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit,
-        SchedulePolicy, ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
+        AllocatorControl as AllocatorControlTrait, IoPriorityClass,
+        ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit, SchedulePolicy,
+        ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
     };
 
     use crate::backend::sched as imp;
@@ -439,7 +497,28 @@ pub mod sched {
         #[inline] fn set_policy(tid: Tid, policy: SchedulePolicy, reset_on_fork: bool) -> PalResult<()> { imp::ThreadScheduler::set_policy(tid, policy, reset_on_fork) }
         #[inline] fn get_policy(tid: Tid) -> PalResult<SchedulePolicy> { imp::ThreadScheduler::get_policy(tid) }
         #[inline] fn set_util_clamp(tid: Tid, clamp: UtilClamp) -> PalResult<()> { imp::ThreadScheduler::set_util_clamp(tid, clamp) }
+        #[inline] fn get_util_clamp(tid: Tid) -> PalResult<UtilClamp> { imp::ThreadScheduler::get_util_clamp(tid) }
         #[inline] fn set_io_priority(pid: Pid, prio: IoPriorityClass) -> PalResult<()> { imp::ThreadScheduler::set_io_priority(pid, prio) }
+        #[inline] fn get_io_priority(pid: Pid) -> PalResult<i32> { imp::ThreadScheduler::get_io_priority(pid) }
+        #[inline] fn set_io_priority_raw(pid: Pid, raw: i32) -> PalResult<()> { imp::ThreadScheduler::set_io_priority_raw(pid, raw) }
+        #[inline] fn set_deadline(tid: Tid, runtime_ns: u64, deadline_ns: u64, period_ns: u64, reset_on_fork: bool) -> PalResult<()> {
+            imp::ThreadScheduler::set_deadline(tid, runtime_ns, deadline_ns, period_ns, reset_on_fork)
+        }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct AllocatorControl(imp::AllocatorControl);
+
+    impl AllocatorControl {
+        pub const fn new() -> Self { Self(imp::AllocatorControl) }
+    }
+
+    impl AllocatorControlTrait for AllocatorControl {
+        #[inline] fn trim_heap() -> bool { imp::AllocatorControl::trim_heap() }
+        #[inline] fn tune_streaming_heap(mmap_threshold: usize, trim_threshold: usize) -> bool {
+            imp::AllocatorControl::tune_streaming_heap(mmap_threshold, trim_threshold)
+        }
     }
 
     #[repr(transparent)]

@@ -90,13 +90,15 @@ pub fn reap_inherited_except(owned: &[libc::pid_t]) {
 /// can't be had (a kernel without them) is waited for by a thread of its
 /// own.
 fn reap(pids: Vec<libc::pid_t>) {
-    let mut watched: Vec<(libc::pid_t, libc::c_int)> = Vec::new();
+    use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+    let mut watched: Vec<(libc::pid_t, ProcessHandle, libc::c_int)> = Vec::new();
     for pid in pids {
-        // SAFETY: pidfd_open takes a pid and flags, and returns a new fd
-        // (or -1), which is ours to close.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as libc::c_int;
-        if fd >= 0 {
-            watched.push((pid, fd));
+        let opened = u32::try_from(pid).ok().and_then(|p| ProcessHandle::open(Pid(p)).ok()).and_then(|handle| {
+            let fd = handle.raw_fd()?;
+            Some((handle, fd))
+        });
+        if let Some((handle, fd)) = opened {
+            watched.push((pid, handle, fd));
         } else {
             let _ = std::thread::Builder::new().name("reap-inherited".into()).stack_size(64 * 1024).spawn(move || {
                 // SAFETY: waits for a child of ours that nothing else waits for.
@@ -105,7 +107,7 @@ fn reap(pids: Vec<libc::pid_t>) {
         }
     }
     while !watched.is_empty() {
-        let mut fds: Vec<libc::pollfd> = watched.iter().map(|(_, fd)| libc::pollfd { fd: *fd, events: libc::POLLIN, revents: 0 }).collect();
+        let mut fds: Vec<libc::pollfd> = watched.iter().map(|(_, _, fd)| libc::pollfd { fd: *fd, events: libc::POLLIN, revents: 0 }).collect();
         // SAFETY: `fds` is ours and as long as said.
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) };
         if n < 0 {
@@ -116,12 +118,9 @@ fn reap(pids: Vec<libc::pid_t>) {
         }
         let ended: Vec<usize> = fds.iter().enumerate().filter(|(_, f)| f.revents != 0).map(|(i, _)| i).collect();
         for i in ended.into_iter().rev() {
-            let (pid, fd) = watched.remove(i);
-            // SAFETY: it has ended: reaped at once; the fd is ours.
-            unsafe {
-                libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG);
-                libc::close(fd);
-            }
+            let (pid, _handle, _) = watched.remove(i);
+            // SAFETY: it has ended: reaped at once; `_handle` closes its fd on drop.
+            unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) };
         }
     }
 }

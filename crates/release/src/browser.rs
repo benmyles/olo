@@ -4,7 +4,7 @@
 
 use super::PlacementError;
 use rustix::{
-    fs::{self, AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags},
+    fs::{self, AtFlags, Dir, FileType, Mode, OFlags},
     io::Errno,
     process::geteuid,
 };
@@ -26,9 +26,28 @@ fn require(ok: bool) -> io::Result<()> {
 }
 
 fn open(parent: &File, name: &str, flags: OFlags) -> io::Result<File> {
-    let flags = flags | OFlags::CLOEXEC | OFlags::NONBLOCK;
-    let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV;
-    let file = File::from(fs::openat2(parent, name, flags, Mode::empty(), resolve)?);
+    use olo_pal_core::{
+        PalError,
+        fs::{AtomicFsOps, AtomicFsOpsTrait as _, OpenBeneathFlags},
+    };
+    let file = AtomicFsOps::open_beneath_nofollow(
+        parent,
+        Path::new(name),
+        OpenBeneathFlags {
+            read: flags.contains(OFlags::RDONLY),
+            directory: flags.contains(OFlags::DIRECTORY),
+            nonblock: true,
+            no_xdev: true,
+        },
+    )
+    .map_err(|err| match err {
+        PalError::Io(e) => e,
+        PalError::NotFound => io::Error::from(ErrorKind::NotFound),
+        PalError::PermissionDenied => io::Error::from(ErrorKind::PermissionDenied),
+        PalError::WouldBlock => io::Error::from(ErrorKind::WouldBlock),
+        PalError::InvalidInput(_) => io::Error::from(ErrorKind::InvalidData),
+        other => io::Error::other(other),
+    })?;
     require(file.metadata()?.uid() == geteuid().as_raw())?;
     Ok(file)
 }

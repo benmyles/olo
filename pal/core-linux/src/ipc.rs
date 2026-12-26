@@ -13,8 +13,9 @@ use std::{
 use olo_pal_core_api::{
     PalError, PalResult,
     ipc::{
-        LocalSocketCreds as LocalSocketCredsTrait, LocalSocketRef, NamedPipe as NamedPipeTrait,
-        PeerCredentials, RuntimePaths as RuntimePathsTrait,
+        AbstractUnixSocket as AbstractUnixSocketTrait, LocalSocketCreds as LocalSocketCredsTrait,
+        LocalSocketRef, NamedPipe as NamedPipeTrait, PeerCredentials,
+        RuntimePaths as RuntimePathsTrait,
     },
     process::{Gid, Pid, Uid},
 };
@@ -134,5 +135,32 @@ impl NamedPipeTrait for NamedPipe {
             .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_NOFOLLOW)
             .open(path)
             .map_err(PalError::from_io)
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct AbstractUnixSocket;
+
+impl AbstractUnixSocketTrait for AbstractUnixSocket {
+    fn connect(name: &[u8]) -> PalResult<std::os::unix::net::UnixStream> {
+        use std::os::linux::net::SocketAddrExt as _;
+        let addr = std::os::unix::net::SocketAddr::from_abstract_name(name).map_err(PalError::from_io)?;
+        std::os::unix::net::UnixStream::connect_addr(&addr).map_err(PalError::from_io)
+    }
+
+    fn bind(name: &[u8]) -> PalResult<std::os::unix::net::UnixListener> {
+        use std::os::linux::net::SocketAddrExt as _;
+        let addr = std::os::unix::net::SocketAddr::from_abstract_name(name).map_err(PalError::from_io)?;
+        std::os::unix::net::UnixListener::bind_addr(&addr).map_err(PalError::from_io)
+    }
+
+    fn set_fd_async_sigio(raw_fd: i32) -> bool {
+        // SAFETY: fcntl on a descriptor owned by this process.
+        unsafe {
+            let flags = libc::fcntl(raw_fd, libc::F_GETFL);
+            flags >= 0
+                && libc::fcntl(raw_fd, libc::F_SETOWN, libc::getpid()) == 0
+                && libc::fcntl(raw_fd, libc::F_SETFL, flags | libc::O_NONBLOCK | libc::O_ASYNC) == 0
+        }
     }
 }

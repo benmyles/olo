@@ -113,25 +113,25 @@ const LIMITS: &[(&str, &str)] = &[
     ("Max realtime timeout", "rttime"),
 ];
 
-/// A limit's resource number, for prlimit.
-pub fn resource(name: &str) -> Option<libc::__rlimit_resource_t> {
+/// Validate a limit's resource name for `ProcessControl::set_process_rlimit`.
+pub fn resource(name: &str) -> Option<&'static str> {
     Some(match name {
-        "cpu" => libc::RLIMIT_CPU,
-        "fsize" => libc::RLIMIT_FSIZE,
-        "data" => libc::RLIMIT_DATA,
-        "stack" => libc::RLIMIT_STACK,
-        "core" => libc::RLIMIT_CORE,
-        "rss" => libc::RLIMIT_RSS,
-        "nproc" => libc::RLIMIT_NPROC,
-        "nofile" => libc::RLIMIT_NOFILE,
-        "memlock" => libc::RLIMIT_MEMLOCK,
-        "as" => libc::RLIMIT_AS,
-        "locks" => libc::RLIMIT_LOCKS,
-        "sigpending" => libc::RLIMIT_SIGPENDING,
-        "msgqueue" => libc::RLIMIT_MSGQUEUE,
-        "nice" => libc::RLIMIT_NICE,
-        "rtprio" => libc::RLIMIT_RTPRIO,
-        "rttime" => libc::RLIMIT_RTTIME,
+        "cpu" => "cpu",
+        "fsize" => "fsize",
+        "data" => "data",
+        "stack" => "stack",
+        "core" => "core",
+        "rss" => "rss",
+        "nproc" => "nproc",
+        "nofile" => "nofile",
+        "memlock" => "memlock",
+        "as" => "as",
+        "locks" => "locks",
+        "sigpending" => "sigpending",
+        "msgqueue" => "msgqueue",
+        "nice" => "nice",
+        "rtprio" => "rtprio",
+        "rttime" => "rttime",
         _ => return None,
     })
 }

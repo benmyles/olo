@@ -202,21 +202,24 @@ enum PidfdOpen {
     Unavailable,
 }
 
-/// Open a Linux `pidfd` for `pid` so the sidebar watcher wakes immediately when
+/// Open a process handle fd for `pid` so the sidebar watcher wakes immediately when
 /// a running screen compositor exits, with zero timer polling.
 fn open_pidfd(pid: i32) -> PidfdOpen {
-    if pid <= 0 {
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessHandle, ProcessHandleTrait as _},
+    };
+    let Some(raw) = u32::try_from(pid).ok().filter(|&n| n > 0) else {
         return PidfdOpen::Exited;
-    }
-    // SAFETY: `SYS_pidfd_open` takes `(pid_t, unsigned int)` and returns a new
-    // close-on-exec file descriptor or `-1` on error.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0 as libc::c_uint) as i32 };
-    if fd >= 0 {
-        PidfdOpen::Opened(unsafe { OwnedFd::from_raw_fd(fd) })
-    } else if io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
-        PidfdOpen::Exited
-    } else {
-        PidfdOpen::Unavailable
+    };
+    match ProcessHandle::open_nonblocking(Pid(raw)) {
+        Ok(handle) => match handle.into_owned_fd() {
+            Ok(fd) => PidfdOpen::Opened(fd),
+            Err(_) => PidfdOpen::Unavailable,
+        },
+        Err(PalError::NotFound) => PidfdOpen::Exited,
+        Err(PalError::Io(e)) if e.raw_os_error() == Some(libc::ESRCH) => PidfdOpen::Exited,
+        Err(_) => PidfdOpen::Unavailable,
     }
 }
 

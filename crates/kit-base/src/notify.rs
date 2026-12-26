@@ -493,6 +493,7 @@ fn session_stream() -> std::io::Result<std::os::unix::net::UnixStream> {
     let Transport::Unix(unix) = address.transport() else { return Err(unsupported()) };
     match unix.path() {
         UnixSocket::File(path) => std::os::unix::net::UnixStream::connect(path),
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         UnixSocket::Abstract(name) => {
             use std::os::fd::FromRawFd as _;
             let bytes = name.as_encoded_bytes();

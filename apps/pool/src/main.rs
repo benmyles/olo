@@ -311,12 +311,19 @@ fn keeper() -> std::process::ExitCode {
                 break;
             }
             // Asleep till a signal comes or one of them ends.
-            let pidfds: Vec<i32> = follow.iter().map(|&p| libc::syscall(libc::SYS_pidfd_open, p, 0) as i32).filter(|&fd| fd >= 0).collect();
-            let mut polled: Vec<libc::pollfd> = std::iter::once(signals).chain(pidfds.iter().copied()).filter(|&fd| fd >= 0).map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect();
+            use std::os::fd::{AsRawFd as _, OwnedFd};
+            use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+            let pidfds: Vec<OwnedFd> = follow
+                .iter()
+                .filter_map(|&p| u32::try_from(p).ok().and_then(|raw| ProcessHandle::open(Pid(raw)).ok()).and_then(|h| h.into_owned_fd().ok()))
+                .collect();
+            let mut polled: Vec<libc::pollfd> = std::iter::once(signals)
+                .chain(pidfds.iter().map(|fd| fd.as_raw_fd()))
+                .filter(|&fd| fd >= 0)
+                .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 })
+                .collect();
             while libc::poll(polled.as_mut_ptr(), polled.len() as libc::nfds_t, -1) < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
-            for fd in pidfds {
-                libc::close(fd);
-            }
+            drop(pidfds);
             loop {
                 let mut info: libc::signalfd_siginfo = std::mem::zeroed();
                 let size = std::mem::size_of::<libc::signalfd_siginfo>();

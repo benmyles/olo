@@ -1418,35 +1418,13 @@ fn end_group(pid: u32) {
 /// if confinement cannot start"). Plain system calls, nothing allocated: it
 /// runs between fork and exec.
 fn confine(port: u16) -> std::io::Result<()> {
-    const ACCESS_NET_CONNECT_TCP: u64 = 1 << 1;
-    const RULE_NET_PORT: libc::c_int = 2;
-    #[repr(C)]
-    struct RulesetAttr {
-        handled_access_fs: u64,
-        handled_access_net: u64,
-    }
-    #[repr(C, packed)]
-    struct NetPortAttr {
-        allowed_access: u64,
-        port: u64,
-    }
-    let attr = RulesetAttr { handled_access_fs: 0, handled_access_net: ACCESS_NET_CONNECT_TCP };
-    // SAFETY: Landlock's own calls, with structs laid out as it reads them.
-    unsafe {
-        let fd = libc::syscall(libc::SYS_landlock_create_ruleset, &attr as *const RulesetAttr, std::mem::size_of::<RulesetAttr>(), 0u32) as libc::c_int;
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        let rule = NetPortAttr { allowed_access: ACCESS_NET_CONNECT_TCP, port: port as u64 };
-        let added = libc::syscall(libc::SYS_landlock_add_rule, fd, RULE_NET_PORT, &rule as *const NetPortAttr, 0u32);
-        let quiet = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
-        let restricted = if added == 0 && quiet == 0 { libc::syscall(libc::SYS_landlock_restrict_self, fd, 0u32) } else { -1 };
-        libc::close(fd);
-        if restricted != 0 {
-            return Err(std::io::Error::other("Landlock refused the capture's network rule"));
-        }
-    }
-    Ok(())
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::restrict_tcp_connect_port(port).map_err(|e| match e {
+        olo_pal_sys::PalError::Io(io_err) => io_err,
+        olo_pal_sys::PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        olo_pal_sys::PalError::Unsupported(_) => std::io::Error::from(std::io::ErrorKind::Unsupported),
+        _ => std::io::Error::from(std::io::ErrorKind::Other),
+    })
 }
 
 /// Run one step (blocking: on a thread of its own); `port`, the recorder's,
@@ -1471,9 +1449,13 @@ fn run_step(step: &Step, exe: &Path, env: &[(String, String)], work: &Path, port
                 if terminal && libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
-                if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
+                use olo_pal_core::sched::{ProcessHardening, ProcessHardeningTrait as _};
+                ProcessHardening::mark_fds_cloexec_from(3).map_err(|e| match e {
+                    olo_pal_core::PalError::Io(io_err) => io_err,
+                    olo_pal_core::PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                    olo_pal_core::PalError::Unsupported(_) => std::io::Error::from(std::io::ErrorKind::Unsupported),
+                    _ => std::io::Error::from(std::io::ErrorKind::Other),
+                })?;
                 confine(port)
             });
         }

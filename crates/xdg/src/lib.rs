@@ -566,8 +566,7 @@ pub fn supports_reader(program: &Path, marker: &[u8]) -> bool {
             break;
         }
         let end = kept + n;
-        // SAFETY: both slices are readable for the lengths given.
-        if !unsafe { libc::memmem(buf.as_ptr().cast(), end, marker.as_ptr().cast(), marker.len()) }.is_null() {
+        if buf[..end].windows(marker.len()).any(|w| w == marker) {
             return true;
         }
         kept = end.min(marker.len() - 1);
@@ -588,14 +587,29 @@ pub fn exec_private(cmd: &mut std::process::Command, reader: std::os::fd::Borrow
     cmd.env("OLO_UPGRADE_FD", fd.to_string());
     std::thread::scope(|scope| {
         let attempt = std::thread::Builder::new().name("private exec".into()).spawn_scoped(scope, move || {
-            // SAFETY: the calling thread owns its copy of the table
-            // after unshare and the caller keeps the reader alive.
-            unsafe {
-                if libc::unshare(libc::CLONE_FILES) < 0 || libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
-                    return std::io::Error::last_os_error();
-                }
+            use olo_pal_core::{
+                PalError,
+                process::{ProcessControl, ProcessControlTrait as _},
+            };
+            let unshared = match ProcessControl::unshare_fd_table() {
+                Ok(()) => true,
+                Err(PalError::Unsupported(_)) => false,
+                Err(PalError::Io(e)) => return e,
+                Err(PalError::PermissionDenied) => return std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+                Err(other) => return std::io::Error::other(other),
+            };
+            // SAFETY: when `unshared`, the calling thread owns its copy of the
+            // table and the caller keeps the reader alive; otherwise we restore
+            // FD_CLOEXEC if exec_self returns an error.
+            if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } < 0 {
+                return std::io::Error::last_os_error();
             }
-            exec_self(cmd)
+            let err = exec_self(cmd);
+            if !unshared {
+                // SAFETY: restore close-on-exec on the shared fd table after failed exec.
+                unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+            }
+            err
         });
         match attempt {
             Ok(thread) => thread.join().unwrap_or_else(|_| std::io::Error::other("upgrade thread stopped")),
@@ -874,8 +888,8 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Has the files at `a` and `b` change places, in one step.
 pub(crate) fn exchange(a: &Path, b: &Path) -> std::io::Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    Ok(renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE)?)
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _, RenameMode};
+    AtomicFsOps::rename_atomic(a, b, RenameMode::Exchange).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 /// A name nothing has in `path`'s folder, once `make` has put something

@@ -182,7 +182,8 @@ extern "C" fn on_mark(_: libc::c_int) {
 
 /// The signal `--mark` sends.
 fn mark_signal() -> libc::c_int {
-    libc::SIGRTMIN() + 1
+    use olo_pal_core::process::{ProcessControl, ProcessControlTrait as _};
+    ProcessControl::realtime_signal(1).unwrap_or(libc::SIGUSR1)
 }
 
 /// Where `--mark` leaves titles for the recorder on this display.

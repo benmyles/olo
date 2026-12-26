@@ -14,7 +14,7 @@
 //! third, so the pane never waits on a screen or a disk.
 
 use std::{
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
+    os::fd::{AsRawFd as _, OwnedFd},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{
@@ -175,12 +175,9 @@ impl PinnedSession {
 }
 
 fn open_pidfd(pid: i32) -> Option<OwnedFd> {
-    if pid <= 0 {
-        return None;
-    }
-    // SAFETY: Linux `pidfd_open(2)` syscall with valid flags; fd wrapped immediately.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::c_int, libc::PIDFD_NONBLOCK as libc::c_uint) as libc::c_int };
-    if fd < 0 { None } else { Some(unsafe { OwnedFd::from_raw_fd(fd) }) }
+    use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+    let pid = u32::try_from(pid).ok().filter(|&p| p > 0)?;
+    ProcessHandle::open_nonblocking(Pid(pid)).ok().and_then(|h| h.into_owned_fd().ok())
 }
 
 fn peer_cred(sock: &UnixStream) -> Option<libc::ucred> {

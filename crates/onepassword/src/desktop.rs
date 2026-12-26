@@ -13,10 +13,6 @@
 
 use std::{
     io::{self, Read, Write},
-    os::{
-        linux::net::SocketAddrExt,
-        unix::net::{SocketAddr, UnixStream},
-    },
     time::Duration,
 };
 
@@ -80,9 +76,9 @@ impl Desktop {
     /// Returns the response payload; a failure's payload is the core's
     /// error (`{"name", "message"}` JSON).
     pub fn call(&self, kind: &str, payload: Vec<u8>) -> Result<Vec<u8>, Error> {
+        use olo_pal_core::ipc::{AbstractUnixSocket, AbstractUnixSocketTrait as _};
         let request = serde_json::to_vec(&Request { kind, account_name: &self.account, payload })?;
-        let addr = SocketAddr::from_abstract_name(self.socket.as_bytes()).map_err(Error::Io)?;
-        let mut stream = UnixStream::connect_addr(&addr).map_err(|_| Error::DesktopAppUnavailable)?;
+        let mut stream = AbstractUnixSocket::connect(self.socket.as_bytes()).map_err(|_| Error::DesktopAppUnavailable)?;
         stream.set_read_timeout(Some(TIMEOUT)).ok();
         stream.set_write_timeout(Some(TIMEOUT)).ok();
         write_message(&mut stream, &request).map_err(|_| Error::ConnectionDropped)?;

@@ -17,7 +17,7 @@
 
 use std::{
     ffi::OsString,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
+    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -522,9 +522,9 @@ struct Seen {
 enum Launched {
     /// Not begun yet: nothing said of it.
     NotYet,
-    /// Running: a pidfd for it, the one that said so, launched for this
+    /// Running: a process handle for it, the one that said so, launched for this
     /// sign-in.
-    Running(OwnedFd),
+    Running(olo_pal_core::process::ProcessHandle),
     /// Ended, or never began (why, where it said): the wait ends at once,
     /// with what it wrote whole, if it did (Astra's review, #14: one gone
     /// before it was looked for read as one not yet begun, and the wait sat
@@ -553,17 +553,14 @@ fn launcher(dir: &Path) -> Launched {
     if crate::drain::started(pid) != Some(start) {
         return Launched::Ended(None);
     }
-    // SAFETY: pidfd_open on a pid; the descriptor owned once.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as RawFd;
-    if fd < 0 {
-        return match std::io::Error::last_os_error().raw_os_error() {
-            Some(libc::ESRCH) => Launched::Ended(None),
-            _ => Launched::Unsure,
-        };
-    }
-    // SAFETY: as above.
-    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-    // (Still it, once its pidfd is open: not another given its pid since;
+    use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _, WaitOutcome};
+    let handle = match ProcessHandle::open(Pid(pid as u32)) {
+        Ok(h) => h,
+        Err(e) if e.is_not_found() => return Launched::Ended(None),
+        Err(olo_pal_core::PalError::Io(ref io_err)) if io_err.raw_os_error() == Some(libc::ESRCH) => return Launched::Ended(None),
+        Err(_) => return Launched::Unsure,
+    };
+    // (Still it, once its handle is open: not another given its pid since;
     // and one launched for this sign-in, never another program that
     // happens to be as said, Astra's review, #15: one that isn't, as far
     // as can be told, is left alone, its directory kept.)
@@ -574,13 +571,13 @@ fn launcher(dir: &Path) -> Launched {
     loop {
         let told = launched_for(pid, dir);
         if told == Some(true) {
-            return Launched::Running(fd);
+            return Launched::Running(handle);
         }
         // (Ended already, a zombie its Terminal hasn't reaped, or gone as it
         // was looked at: its command and environment read empty then.
         // Ended, never "can't tell"; Neon's third review, 2026-11-29, #8:
         // a client that wrote its sign-in and quit at once was given up.)
-        if ready(&fd, Duration::ZERO) || crate::drain::started(pid) != Some(start) {
+        if handle.wait_exit(Some(Duration::ZERO)).ok() == Some(WaitOutcome::Exited) || crate::drain::started(pid) != Some(start) {
             return Launched::Ended(None);
         }
         // (Nothing to read of it: the launcher in the middle of becoming
@@ -593,7 +590,7 @@ fn launcher(dir: &Path) -> Launched {
         if told == Some(false) || Instant::now() >= until {
             return Launched::Unsure;
         }
-        if ready(&fd, Duration::from_millis(2)) {
+        if handle.wait_exit(Some(Duration::from_millis(2))).ok() == Some(WaitOutcome::Exited) {
             return Launched::Ended(None);
         }
     }
@@ -654,33 +651,27 @@ fn whose(environ: &[u8], d: &[u8]) -> Option<bool> {
     Some(false)
 }
 
-/// Whether `fd` is ready to read now, or within `wait`.
-fn ready(fd: &OwnedFd, wait: Duration) -> bool {
-    let mut p = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: poll on one descriptor we own.
-    unsafe { libc::poll(&mut p, 1, wait.as_millis().min(i32::MAX as u128) as i32) > 0 }
-}
-
 /// The sign-in's program asked to end (SIGTERM), and made to (SIGKILL)
 /// where it hasn't a moment later ([`ENDING`]): whether it has (or wasn't
 /// running). Seen to end, never taken for it: a sign-in given up on writes
 /// nothing after its directory has gone, and one that can't be ended keeps
 /// its directory (Astra's review, 2026-11-28, #13).
 fn end(launched: &Launched) -> bool {
-    let fd = match launched {
-        Launched::Running(fd) => fd,
+    use olo_pal_core::process::{ProcessHandleTrait as _, Signal, WaitOutcome};
+    let handle = match launched {
+        Launched::Running(handle) => handle,
         // (Which program it is, or whether one began, can't be told: never
         // taken for ended, its directory kept.)
         Launched::Unsure => return false,
         Launched::NotYet | Launched::Ended(_) => return true,
     };
-    for (signal, within) in [(libc::SIGTERM, ENDING), (libc::SIGKILL, Duration::from_secs(2))] {
-        // SAFETY: pidfd_send_signal on our own pidfd, no siginfo.
-        let sent = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<libc::siginfo_t>(), 0) };
-        if sent < 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
-            return true;
+    for (signal, within) in [(Signal::Term, ENDING), (Signal::Kill, Duration::from_secs(2))] {
+        match handle.send_signal(signal) {
+            Err(e) if e.is_not_found() => return true,
+            Err(olo_pal_core::PalError::Io(ref io_err)) if io_err.raw_os_error() == Some(libc::ESRCH) => return true,
+            _ => {}
         }
-        if ready(fd, within) {
+        if handle.wait_exit(Some(within)).ok() == Some(WaitOutcome::Exited) {
             return true;
         }
     }
@@ -824,7 +815,10 @@ impl Watch {
             fds.extend(cancel.wake.as_ref().map(|w| libc::pollfd { fd: w.as_raw_fd(), events: libc::POLLIN, revents: 0 }));
             let at_launcher = fds.len();
             if let Launched::Running(l) = &self.launched {
-                fds.push(libc::pollfd { fd: l.as_raw_fd(), events: libc::POLLIN, revents: 0 });
+                use olo_pal_core::process::ProcessHandleTrait as _;
+                if let Some(raw) = l.raw_fd() {
+                    fds.push(libc::pollfd { fd: raw, events: libc::POLLIN, revents: 0 });
+                }
             }
             // SAFETY: poll on descriptors we own, for as long as is left.
             let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, left.as_millis().clamp(1, i32::MAX as u128) as i32) };

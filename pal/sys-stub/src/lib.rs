@@ -52,6 +52,23 @@ pub mod tuning {
         fn cpu_hybrid_performance_cpus() -> PalResult<Option<Vec<usize>>> { Ok(None) }
         fn cpu_shared_cache_key(_cpu: usize) -> PalResult<Option<String>> { Ok(None) }
         fn fan_hardware_info() -> PalResult<FanHardwareInfo> { Ok(FanHardwareInfo::default()) }
+        fn swap_off(_device_path: &str) -> PalResult<()> { unsupported("sys::tuning::swap_off") }
+        fn open_route_control_fd() -> PalResult<std::os::fd::OwnedFd> { unsupported("sys::tuning::open_route_control_fd") }
+        fn dump_sock_diag(_request_kind: u16, _body: &[u8]) -> PalResult<Vec<(u16, Vec<u8>)>> { unsupported("sys::tuning::dump_sock_diag") }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct ProcessPrivilegeControl;
+
+    impl olo_pal_sys_api::tuning::ProcessPrivilegeControl for ProcessPrivilegeControl {
+        fn cap_held(_cap: u32) -> bool { false }
+        fn keep_caps() -> PalResult<()> { unsupported("sys::tuning::ProcessPrivilegeControl::keep_caps") }
+        fn set_exact_cap(cap: Option<u32>, _inheritable: bool) -> PalResult<()> {
+            if cap.is_none() { Ok(()) } else { unsupported("sys::tuning::ProcessPrivilegeControl::set_exact_cap") }
+        }
+        fn ambient_cap_is_set(_cap: u32) -> bool { false }
+        fn raise_ambient_cap(_cap: u32) -> PalResult<()> { unsupported("sys::tuning::ProcessPrivilegeControl::raise_ambient_cap") }
+        fn restrict_tcp_connect_port(_port: u16) -> PalResult<()> { unsupported("sys::tuning::ProcessPrivilegeControl::restrict_tcp_connect_port") }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -247,6 +264,13 @@ pub mod devices {
     impl olo_pal_sys_api::devices::HidProvider for HidProvider {
         fn list_hidraw() -> PalResult<Vec<HidRawDevice>> { Ok(Vec::new()) }
         fn input_device_bustype(_sysname: &str) -> PalResult<Option<u32>> { Ok(None) }
+    }
+
+    #[derive(Debug)]
+    pub struct HidHotplugWatcher(());
+    impl olo_pal_sys_api::devices::HidHotplugWatcher for HidHotplugWatcher {
+        fn open() -> PalResult<Self> { unsupported("sys::devices::HidHotplugWatcher::open") }
+        fn wait_hidraw_event(&self) -> PalResult<()> { unsupported("sys::devices::HidHotplugWatcher::wait_hidraw_event") }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

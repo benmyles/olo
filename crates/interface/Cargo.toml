@@ -26,6 +26,7 @@ test-support = []
 
 [dependencies]
 olo-app = { workspace = true }
+olo-pal-core = { workspace = true }
 olo-sync = { workspace = true }
 olo-yuv = { workspace = true }
 anyhow = "1.0.86"

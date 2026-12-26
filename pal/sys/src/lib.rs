@@ -33,7 +33,8 @@ pub mod tuning {
     pub use olo_pal_sys_api::tuning::{
         BlockDeviceInfo, CpuTuningSnapshot, FanHardwareInfo,
         KernelTuningProvider as KernelTuningProviderTrait, NvmeAdminProvider as NvmeAdminProviderTrait,
-        NvmeControllerInfo, SchedExtInfo, ThunderboltDeviceInfo,
+        NvmeControllerInfo, ProcessPrivilegeControl as ProcessPrivilegeControlTrait, SchedExtInfo,
+        ThunderboltDeviceInfo,
     };
     use crate::backend::tuning as imp;
 
@@ -62,6 +63,22 @@ pub mod tuning {
         #[inline] fn cpu_hybrid_performance_cpus() -> PalResult<Option<Vec<usize>>> { imp::KernelTuningProvider::cpu_hybrid_performance_cpus() }
         #[inline] fn cpu_shared_cache_key(cpu: usize) -> PalResult<Option<String>> { imp::KernelTuningProvider::cpu_shared_cache_key(cpu) }
         #[inline] fn fan_hardware_info() -> PalResult<FanHardwareInfo> { imp::KernelTuningProvider::fan_hardware_info() }
+        #[inline] fn swap_off(device_path: &str) -> PalResult<()> { imp::KernelTuningProvider::swap_off(device_path) }
+        #[inline] fn open_route_control_fd() -> PalResult<std::os::fd::OwnedFd> { imp::KernelTuningProvider::open_route_control_fd() }
+        #[inline] fn dump_sock_diag(request_kind: u16, body: &[u8]) -> PalResult<Vec<(u16, Vec<u8>)>> { imp::KernelTuningProvider::dump_sock_diag(request_kind, body) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct ProcessPrivilegeControl(imp::ProcessPrivilegeControl);
+
+    impl ProcessPrivilegeControlTrait for ProcessPrivilegeControl {
+        #[inline] fn cap_held(cap: u32) -> bool { imp::ProcessPrivilegeControl::cap_held(cap) }
+        #[inline] fn keep_caps() -> PalResult<()> { imp::ProcessPrivilegeControl::keep_caps() }
+        #[inline] fn set_exact_cap(cap: Option<u32>, inheritable: bool) -> PalResult<()> { imp::ProcessPrivilegeControl::set_exact_cap(cap, inheritable) }
+        #[inline] fn ambient_cap_is_set(cap: u32) -> bool { imp::ProcessPrivilegeControl::ambient_cap_is_set(cap) }
+        #[inline] fn raise_ambient_cap(cap: u32) -> PalResult<()> { imp::ProcessPrivilegeControl::raise_ambient_cap(cap) }
+        #[inline] fn restrict_tcp_connect_port(port: u16) -> PalResult<()> { imp::ProcessPrivilegeControl::restrict_tcp_connect_port(port) }
     }
 
     #[repr(transparent)]
@@ -280,7 +297,8 @@ pub mod devices {
         AmbientLightReading, BacklightDeviceInfo, BacklightProvider as BacklightProviderTrait,
         CameraDevice, CameraProvider as CameraProviderTrait, CameraUsbId, DiagnosticItem,
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
-        HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
+        HidHotplugWatcher as HidHotplugWatcherTrait, HidProvider as HidProviderTrait, HidRawDevice,
+        IioSensorProvider as IioSensorProviderTrait,
         KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
         PresenceStream as PresenceStreamTrait,
         SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
@@ -303,6 +321,14 @@ pub mod devices {
     impl HidProviderTrait for HidProvider {
         #[inline] fn list_hidraw() -> PalResult<Vec<HidRawDevice>> { imp::HidProvider::list_hidraw() }
         #[inline] fn input_device_bustype(sysname: &str) -> PalResult<Option<u32>> { imp::HidProvider::input_device_bustype(sysname) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug)]
+    pub struct HidHotplugWatcher(imp::HidHotplugWatcher);
+    impl HidHotplugWatcherTrait for HidHotplugWatcher {
+        #[inline] fn open() -> PalResult<Self> { imp::HidHotplugWatcher::open().map(Self) }
+        #[inline] fn wait_hidraw_event(&self) -> PalResult<()> { self.0.wait_hidraw_event() }
     }
 
     #[repr(transparent)]

@@ -124,12 +124,17 @@ pub fn marked(tid: i32) -> bool {
 /// SCHED_DEADLINE; the SCHED_RESET_ON_FORK it's made with comes back OR'd
 /// in).
 pub fn is_realtime(tid: i32) -> bool {
-    // SAFETY: sched_getscheduler only reads (one system call).
-    realtime_policy(unsafe { libc::sched_getscheduler(tid) })
+    use olo_pal_core::{
+        process::Tid,
+        sched::{ThreadScheduler, ThreadSchedulerTrait as _},
+    };
+    let Ok(tid) = u32::try_from(tid) else { return false };
+    ThreadScheduler::get_policy(Tid(tid)).is_ok_and(realtime_policy)
 }
 
-fn realtime_policy(policy: libc::c_int) -> bool {
-    policy >= 0 && matches!(policy & !libc::SCHED_RESET_ON_FORK, libc::SCHED_FIFO | libc::SCHED_RR | libc::SCHED_DEADLINE)
+fn realtime_policy(policy: olo_pal_core::sched::SchedulePolicy) -> bool {
+    use olo_pal_core::sched::SchedulePolicy;
+    matches!(policy, SchedulePolicy::Fifo { .. } | SchedulePolicy::RoundRobin { .. } | SchedulePolicy::Deadline)
 }
 
 /// The calling thread's id.
@@ -400,11 +405,13 @@ mod tests {
 
     #[test]
     fn reset_on_fork_is_still_realtime() {
-        assert!(realtime_policy(libc::SCHED_RR | libc::SCHED_RESET_ON_FORK));
-        assert!(realtime_policy(libc::SCHED_FIFO));
-        assert!(realtime_policy(libc::SCHED_DEADLINE));
-        assert!(!realtime_policy(libc::SCHED_OTHER | libc::SCHED_RESET_ON_FORK));
-        assert!(!realtime_policy(libc::SCHED_IDLE));
-        assert!(!realtime_policy(-1));
+        use olo_pal_core::sched::SchedulePolicy;
+        assert!(realtime_policy(SchedulePolicy::RoundRobin { priority: 1 }));
+        assert!(realtime_policy(SchedulePolicy::Fifo { priority: 1 }));
+        assert!(realtime_policy(SchedulePolicy::Deadline));
+        assert!(!realtime_policy(SchedulePolicy::Normal));
+        assert!(!realtime_policy(SchedulePolicy::Batch));
+        assert!(!realtime_policy(SchedulePolicy::Idle));
+        assert!(!is_realtime(-1));
     }
 }

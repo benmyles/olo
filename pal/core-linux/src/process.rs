@@ -16,9 +16,10 @@ use olo_pal_core_api::{
     process::{
         BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
         MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
-        ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
-        ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
-        ProcessState, ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
+        ProcessControl as ProcessControlTrait, ProcessExecWatcher as ProcessExecWatcherTrait,
+        ProcessHandle as ProcessHandleTrait, ProcessInspector as ProcessInspectorTrait, ProcessIo,
+        ProcessLimits, ProcessMemory, ProcessState, ProcessSummary, ProcessToken, Signal,
+        ThreadInfo, Tid, Uid, WaitOutcome,
     },
 };
 
@@ -858,6 +859,74 @@ impl ProcessControlTrait for ProcessControl {
         let clamped = score.clamp(-1000, 1000);
         fs::write(format!("/proc/{}/oom_score_adj", pid.0), format!("{clamped}\n")).map_err(PalError::from_io)
     }
+
+    fn realtime_signal(offset: u32) -> Option<i32> {
+        let sig = libc::SIGRTMIN() + offset as libc::c_int;
+        (sig <= libc::SIGRTMAX()).then_some(sig)
+    }
+
+    fn unshare_fd_table() -> PalResult<()> {
+        // SAFETY: unshare(CLONE_FILES) isolates this thread's fd table.
+        if unsafe { libc::unshare(libc::CLONE_FILES) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
+    }
+
+    fn get_process_rlimit(pid: Pid, resource: &str) -> PalResult<(u64, u64)> {
+        let res = named_rlimit_resource(resource)?;
+        let mut lim = libc::rlimit64 { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: prlimit64 reads limit into `lim`.
+        if unsafe { libc::prlimit64(pid.as_i32(), res, std::ptr::null(), &mut lim) } == 0 {
+            let cur = if lim.rlim_cur == libc::RLIM64_INFINITY { u64::MAX } else { lim.rlim_cur };
+            let max = if lim.rlim_max == libc::RLIM64_INFINITY { u64::MAX } else { lim.rlim_max };
+            Ok((cur, max))
+        } else {
+            Err(last_os_err())
+        }
+    }
+
+    fn set_process_rlimit(pid: Pid, resource: &str, soft: Option<u64>, hard: Option<u64>) -> PalResult<()> {
+        let res = named_rlimit_resource(resource)?;
+        let lim = libc::rlimit64 {
+            rlim_cur: soft.filter(|&v| v != u64::MAX).unwrap_or(libc::RLIM64_INFINITY),
+            rlim_max: hard.filter(|&v| v != u64::MAX).unwrap_or(libc::RLIM64_INFINITY),
+        };
+        // SAFETY: prlimit64 reads `lim`.
+        if unsafe { libc::prlimit64(pid.as_i32(), res, &lim, std::ptr::null_mut()) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
+    }
+}
+
+#[cfg(target_env = "gnu")]
+type NamedRlimit = libc::__rlimit_resource_t;
+#[cfg(not(target_env = "gnu"))]
+type NamedRlimit = libc::c_int;
+
+fn named_rlimit_resource(name: &str) -> PalResult<NamedRlimit> {
+    Ok(match name {
+        "cpu" => libc::RLIMIT_CPU,
+        "fsize" => libc::RLIMIT_FSIZE,
+        "data" => libc::RLIMIT_DATA,
+        "stack" => libc::RLIMIT_STACK,
+        "core" => libc::RLIMIT_CORE,
+        "rss" => libc::RLIMIT_RSS,
+        "nproc" => libc::RLIMIT_NPROC,
+        "nofile" => libc::RLIMIT_NOFILE,
+        "memlock" => libc::RLIMIT_MEMLOCK,
+        "as" => libc::RLIMIT_AS,
+        "locks" => libc::RLIMIT_LOCKS,
+        "sigpending" => libc::RLIMIT_SIGPENDING,
+        "msgqueue" => libc::RLIMIT_MSGQUEUE,
+        "nice" => libc::RLIMIT_NICE,
+        "rtprio" => libc::RLIMIT_RTPRIO,
+        "rttime" => libc::RLIMIT_RTTIME,
+        _ => return Err(PalError::InvalidInput(format!("unknown rlimit resource: {name}"))),
+    })
 }
 
 #[derive(Debug)]
@@ -878,22 +947,44 @@ impl ProcessHandleTrait for ProcessHandle {
         Ok(Self { fd, pid })
     }
 
+    fn open_nonblocking(pid: Pid) -> PalResult<Self> {
+        // SAFETY: pidfd_open with PIDFD_NONBLOCK.
+        let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid.as_i32(), libc::PIDFD_NONBLOCK as libc::c_uint) } as libc::c_int;
+        if raw < 0 {
+            return Err(last_os_err());
+        }
+        let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+        Ok(Self { fd, pid })
+    }
+
     fn pid(&self) -> Pid {
         self.pid
     }
 
     fn send_signal(&self, signal: Signal) -> PalResult<()> {
+        self.send_raw_signal(signal_to_raw(signal))
+    }
+
+    fn send_raw_signal(&self, sig: i32) -> PalResult<()> {
         // SAFETY: pidfd_send_signal on a live owned pidfd with null siginfo.
         let rc = unsafe {
             libc::syscall(
                 libc::SYS_pidfd_send_signal,
                 self.fd.as_raw_fd(),
-                signal_to_raw(signal),
+                sig as libc::c_int,
                 std::ptr::null::<libc::siginfo_t>(),
                 0u32,
             )
         };
         if rc == 0 { Ok(()) } else { Err(last_os_err()) }
+    }
+
+    fn raw_fd(&self) -> Option<i32> {
+        Some(self.fd.as_raw_fd())
+    }
+
+    fn into_owned_fd(self) -> PalResult<OwnedFd> {
+        Ok(self.fd)
     }
 
     fn wait_exit(&self, timeout: Option<Duration>) -> PalResult<WaitOutcome> {
@@ -916,6 +1007,125 @@ impl ProcessHandleTrait for ProcessHandle {
                 continue;
             }
             return Err(PalError::from_io(err));
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ProcessExecWatcher {
+    socket: OwnedFd,
+}
+
+impl ProcessExecWatcher {
+    const NLMSG_HEADER: usize = 16;
+    const CN_HEADER: usize = 20;
+    const ACKNOWLEDGED: usize = Self::NLMSG_HEADER + 12;
+    const EVENT: usize = Self::NLMSG_HEADER + Self::CN_HEADER;
+    const CN_IDX_PROC: u32 = 1;
+    const PROC_CN_MCAST_LISTEN: u32 = 1;
+    const PROC_EVENT_NONE: u32 = 0;
+    const PROC_EVENT_EXEC: u32 = 2;
+
+    fn ask(socket: &OwnedFd, events: u32, number: u32) -> io::Result<()> {
+        let mut message = Vec::new();
+        let length = (Self::EVENT + 8) as u32;
+        for word in [length, libc::NLMSG_DONE as u32, 0, 0] {
+            message.extend(word.to_ne_bytes());
+        }
+        for word in [Self::CN_IDX_PROC, 1, 0, number] {
+            message.extend(word.to_ne_bytes());
+        }
+        message.extend(8u16.to_ne_bytes());
+        message.extend(0u16.to_ne_bytes());
+        for word in [Self::PROC_CN_MCAST_LISTEN, events] {
+            message.extend(word.to_ne_bytes());
+        }
+        // SAFETY: valid message buffer on open netlink socket.
+        if unsafe { libc::send(socket.as_raw_fd(), message.as_ptr().cast(), message.len(), 0) } < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn receive<'a>(socket: &OwnedFd, buffer: &'a mut [u8]) -> io::Result<Option<&'a [u8]>> {
+        unsafe {
+            let mut from: libc::sockaddr_nl = std::mem::zeroed();
+            let mut size = std::mem::size_of::<libc::sockaddr_nl>() as u32;
+            let read = libc::recvfrom(
+                socket.as_raw_fd(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                libc::MSG_DONTWAIT,
+                (&raw mut from).cast(),
+                &mut size,
+            );
+            if read < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok((from.nl_pid == 0).then_some(&buffer[..read as usize]))
+        }
+    }
+
+    fn word(message: &[u8], at: usize) -> Option<u32> {
+        message.get(at..)?.first_chunk::<4>().map(|b| u32::from_ne_bytes(*b))
+    }
+}
+
+impl ProcessExecWatcherTrait for ProcessExecWatcher {
+    fn open() -> PalResult<Self> {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let of = |r: libc::c_int| if r < 0 { Err(io::Error::last_os_error()) } else { Ok(r) };
+        let socket = unsafe {
+            let fd = of(libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_CONNECTOR))
+                .map_err(PalError::from_io)?;
+            let socket = OwnedFd::from_raw_fd(fd);
+            let mut address: libc::sockaddr_nl = std::mem::zeroed();
+            address.nl_family = libc::AF_NETLINK as u16;
+            address.nl_groups = Self::CN_IDX_PROC;
+            of(libc::bind(socket.as_raw_fd(), (&raw const address).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32))
+                .map_err(PalError::from_io)?;
+            socket
+        };
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        let number = std::process::id().wrapping_mul(1024).wrapping_add(ASKED.fetch_add(1, Ordering::Relaxed));
+        Self::ask(&socket, Self::PROC_EVENT_NONE, number).map_err(PalError::from_io)?;
+        let mut buffer = vec![0u8; 4096];
+        loop {
+            match Self::receive(&socket, &mut buffer) {
+                Ok(Some(msg))
+                    if Self::word(msg, Self::EVENT) == Some(Self::PROC_EVENT_NONE)
+                        && Self::word(msg, Self::ACKNOWLEDGED) == Some(number.wrapping_add(1)) =>
+                {
+                    match Self::word(msg, Self::EVENT + 16) {
+                        Some(0) => break,
+                        error => return Err(PalError::from_io(io::Error::from_raw_os_error(error.unwrap_or_default() as i32))),
+                    }
+                }
+                Ok(_) => {}
+                Err(e) if matches!(e.raw_os_error(), Some(libc::ENOBUFS | libc::EINTR)) => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Err(PalError::Unsupported("process::ProcessExecWatcher")),
+                Err(e) => return Err(PalError::from_io(e)),
+            }
+        }
+        Self::ask(&socket, Self::PROC_EVENT_EXEC, 0).map_err(PalError::from_io)?;
+        Ok(Self { socket })
+    }
+
+    fn raw_fd(&self) -> Option<i32> {
+        Some(self.socket.as_raw_fd())
+    }
+
+    fn next_exec_pid(&self) -> PalResult<Option<Pid>> {
+        let mut buffer = [0u8; 4096];
+        match Self::receive(&self.socket, &mut buffer) {
+            Ok(Some(msg)) if Self::word(msg, Self::EVENT) == Some(Self::PROC_EVENT_EXEC) => {
+                // `process_tgid` sits at EVENT + 20 in `struct proc_event::exec`.
+                Ok(Self::word(msg, Self::EVENT + 20).filter(|&p| p > 0).map(Pid))
+            }
+            Ok(_) => Ok(None),
+            Err(e) if matches!(e.raw_os_error(), Some(libc::EAGAIN | libc::EINTR | libc::ENOBUFS)) => Ok(None),
+            Err(e) => Err(PalError::from_io(e)),
         }
     }
 }

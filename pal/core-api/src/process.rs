@@ -402,17 +402,42 @@ pub trait ProcessControl {
     fn send_signal_group(pgid: Pid, signal: Signal) -> PalResult<()>;
     fn set_current_thread_name(name: &str) -> PalResult<()>;
     fn set_oom_score_adj(pid: Pid, score: i32) -> PalResult<()>;
+    /// Real-time signal number at `SIGRTMIN + offset`, if supported by the OS.
+    fn realtime_signal(offset: u32) -> Option<i32>;
+    /// Unshare the calling thread's file-descriptor table (Linux `unshare(CLONE_FILES)`).
+    fn unshare_fd_table() -> PalResult<()>;
+    /// Read `(soft, hard)` resource limit for `pid` by logical resource name (`"nofile"`, `"memlock"`, etc.).
+    /// `u64::MAX` represents unlimited (`RLIM_INFINITY`).
+    fn get_process_rlimit(pid: Pid, resource: &str) -> PalResult<(u64, u64)>;
+    /// Set `(soft, hard)` resource limit for `pid` by logical resource name.
+    /// `None` represents unlimited (`RLIM_INFINITY`).
+    fn set_process_rlimit(pid: Pid, resource: &str, soft: Option<u64>, hard: Option<u64>) -> PalResult<()>;
 }
 
 /// Race-free handle referencing a specific running process instance
 /// (`pidfd` on Linux, `kqueue(EVFILT_PROC)` / `procdesc` on BSD).
 pub trait ProcessHandle: Sized + Send {
     fn open(pid: Pid) -> PalResult<Self>;
+    fn open_nonblocking(pid: Pid) -> PalResult<Self>;
     fn pid(&self) -> Pid;
     fn send_signal(&self, signal: Signal) -> PalResult<()>;
+    fn send_raw_signal(&self, sig: i32) -> PalResult<()>;
+    /// Underlying pollable descriptor if the platform exposes one (`pidfd`).
+    fn raw_fd(&self) -> Option<i32>;
+    /// Consume this handle and return its underlying pollable `OwnedFd`, if supported.
+    fn into_owned_fd(self) -> PalResult<std::os::fd::OwnedFd>;
     /// Wait until the process exits or `timeout` elapses (`None` waits indefinitely).
     fn wait_exit(&self, timeout: Option<Duration>) -> PalResult<WaitOutcome>;
     fn is_exited(&self) -> PalResult<bool> {
         Ok(self.wait_exit(Some(Duration::ZERO))? == WaitOutcome::Exited)
     }
+}
+
+/// Event-driven watcher for system-wide process exec events
+/// (Linux `NETLINK_CONNECTOR` `PROC_EVENT_EXEC`; `Unsupported` where unavailable).
+pub trait ProcessExecWatcher: Sized + Send {
+    fn open() -> PalResult<Self>;
+    fn raw_fd(&self) -> Option<i32>;
+    /// Read the next `exec` event PID (`Ok(None)` for non-exec packets or `EAGAIN`).
+    fn next_exec_pid(&self) -> PalResult<Option<Pid>>;
 }

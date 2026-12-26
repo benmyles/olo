@@ -25,17 +25,16 @@
 
 use std::{
     io,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
+    os::fd::AsRawFd as _,
     os::unix::net::UnixStream,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
-use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+use olo_pal_core::{
+    PalError,
+    process::{Pid, ProcessExecWatcher, ProcessExecWatcherTrait as _, ProcessInspector, ProcessInspectorTrait as _},
+};
 use olo_protocol::{performance::WasScheduled, program::Program};
 use olo_sync::{Condvar, Mutex};
 use olo_system::cores::{Held, Limit};
@@ -169,12 +168,16 @@ impl Starts {
     }
 
     fn listen(&self, shared: Shared) -> io::Result<Listening> {
-        let news = connector()?;
+        let news = ProcessExecWatcher::open().map_err(|e| match e {
+            PalError::Io(io) => io,
+            PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+            PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+            other => io::Error::other(other.to_string()),
+        })?;
         let (stop, stopped) = UnixStream::pair()?;
         let (now, around, met) = (shared.clone(), self.around.clone(), self.met.0.clone());
         std::thread::Builder::new().name("program starts".into()).spawn(move || {
-            let mut events = vec![0u8; 4096];
-            while let Some(pid) = next(&news, &stopped, &mut events) {
+            while let Some(pid) = next(&news, &stopped) {
                 if let Some(pid) = pid {
                     meet(pid, &now, &around, &met);
                 }
@@ -300,103 +303,11 @@ fn above(pid: i32) -> Vec<(i32, u64)> {
     above
 }
 
-const NLMSG_HEADER: usize = 16;
-const CN_HEADER: usize = 20;
-/// Where a message says which question it answers, and what it tells.
-const ACKNOWLEDGED: usize = NLMSG_HEADER + 12;
-const EVENT: usize = NLMSG_HEADER + CN_HEADER;
-const CN_IDX_PROC: u32 = 1;
-const PROC_CN_MCAST_LISTEN: u32 = 1;
-const PROC_EVENT_NONE: u32 = 0;
-const PROC_EVENT_EXEC: u32 = 2;
-
-/// The kernel's process connector, telling of program starts alone. It is
-/// asked for everything first: that answer comes back, and before `send`
-/// does, where one to a narrower question is kept from whoever asked it.
-/// No answer is a refusal too: a kernel before 6.6, which tells an
-/// ordinary account nothing, or a container, whose processes it knows by
-/// other numbers.
-fn connector() -> io::Result<OwnedFd> {
-    let of = |r: libc::c_int| if r < 0 { Err(io::Error::last_os_error()) } else { Ok(r) };
-    // SAFETY: a new socket, owned here at once; the address is whole and
-    // outlives the call.
-    let socket = unsafe {
-        let socket = OwnedFd::from_raw_fd(of(libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_CONNECTOR))?);
-        let mut address: libc::sockaddr_nl = std::mem::zeroed();
-        address.nl_family = libc::AF_NETLINK as u16;
-        address.nl_groups = CN_IDX_PROC;
-        of(libc::bind(socket.as_raw_fd(), (&raw const address).cast(), size_of::<libc::sockaddr_nl>() as u32))?;
-        socket
-    };
-    // (Everyone who listens hears every answer: this one's is known by its
-    // number.)
-    static ASKED: AtomicU32 = AtomicU32::new(0);
-    let number = std::process::id().wrapping_mul(1024).wrapping_add(ASKED.fetch_add(1, Ordering::Relaxed));
-    ask(&socket, PROC_EVENT_NONE, number)?;
-    let mut buffer = vec![0u8; 4096];
-    loop {
-        match receive(&socket, &mut buffer) {
-            Ok(Some(message)) if word(message, EVENT) == Some(PROC_EVENT_NONE) && word(message, ACKNOWLEDGED) == Some(number.wrapping_add(1)) => match word(message, EVENT + 16) {
-                Some(0) => break,
-                error => return Err(io::Error::from_raw_os_error(error.unwrap_or_default() as i32)),
-            },
-            Ok(_) => {}
-            // (Everything the computer does was being told meanwhile.)
-            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOBUFS | libc::EINTR)) => {}
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Err(io::ErrorKind::Unsupported.into()),
-            Err(e) => return Err(e),
-        }
-    }
-    ask(&socket, PROC_EVENT_EXEC, 0)?;
-    Ok(socket)
-}
-
-/// Asks the connector to tell of `events` (none: of all).
-fn ask(socket: &OwnedFd, events: u32, number: u32) -> io::Result<()> {
-    let mut message = Vec::new();
-    let length = (EVENT + 8) as u32;
-    // The netlink header: length; type (done) and flags; sequence; port.
-    for word in [length, libc::NLMSG_DONE as u32, 0, 0] {
-        message.extend(word.to_ne_bytes());
-    }
-    // The connector's: its number and value, sequence, acknowledgement;
-    // length and flags.
-    for word in [CN_IDX_PROC, 1, 0, number] {
-        message.extend(word.to_ne_bytes());
-    }
-    message.extend(8u16.to_ne_bytes());
-    message.extend(0u16.to_ne_bytes());
-    for word in [PROC_CN_MCAST_LISTEN, events] {
-        message.extend(word.to_ne_bytes());
-    }
-    // SAFETY: the message is whole and outlives the call.
-    if unsafe { libc::send(socket.as_raw_fd(), message.as_ptr().cast(), message.len(), 0) } < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
-}
-
-/// A message that has come, if it is the kernel's and not another
-/// program's; an error where none has.
-fn receive<'a>(news: &OwnedFd, buffer: &'a mut [u8]) -> io::Result<Option<&'a [u8]>> {
-    // SAFETY: the buffer is written up to its length; the address is the
-    // kernel's to fill.
-    unsafe {
-        let mut from: libc::sockaddr_nl = std::mem::zeroed();
-        let mut size = size_of::<libc::sockaddr_nl>() as u32;
-        let read = libc::recvfrom(news.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len(), libc::MSG_DONTWAIT, (&raw mut from).cast(), &mut size);
-        if read < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok((from.nl_pid == 0).then_some(&buffer[..read as usize]))
-    }
-}
-
-fn word(message: &[u8], at: usize) -> Option<u32> {
-    message.get(at..)?.first_chunk::<4>().map(|b| u32::from_ne_bytes(*b))
-}
-
 /// The next message: the program that started, `Some(None)` for one that
-/// isn't about that, None once told to stop (or the socket is gone).
-fn next(news: &OwnedFd, stopped: &UnixStream, buffer: &mut [u8]) -> Option<Option<i32>> {
-    let mut ready = [news.as_raw_fd(), stopped.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+/// isn't about that, None once told to stop (or the watcher is gone).
+fn next(news: &ProcessExecWatcher, stopped: &UnixStream) -> Option<Option<i32>> {
+    let news_fd = news.raw_fd()?;
+    let mut ready = [news_fd, stopped.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     // SAFETY: two descriptors open for the length of the call.
     if unsafe { libc::poll(ready.as_mut_ptr(), 2, -1) } < 0 {
         return (io::Error::last_os_error().kind() == io::ErrorKind::Interrupted).then_some(None);
@@ -404,18 +315,16 @@ fn next(news: &OwnedFd, stopped: &UnixStream, buffer: &mut [u8]) -> Option<Optio
     if ready[1].revents != 0 {
         return None;
     }
-    match receive(news, buffer) {
-        // (The event: what, processor, time (8); then the pid and the
-        // thread group's, which is the process.)
-        Ok(message) => Some(message.filter(|m| word(m, EVENT) == Some(PROC_EVENT_EXEC)).and_then(|m| word(m, EVENT + 20)).map(|pid| pid as i32)),
-        // (ENOBUFS: programs started faster than they were read. The next
-        // look finds the ones missed.)
-        Err(e) => matches!(e.raw_os_error(), Some(libc::ENOBUFS | libc::EAGAIN | libc::EINTR)).then_some(None),
+    match news.next_exec_pid() {
+        Ok(pid) => Some(pid.map(|p| p.as_i32())),
+        Err(_) => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use super::*;
     use crate::fixtures::{HANG_GUARD, WaitingChild, scratch};
 

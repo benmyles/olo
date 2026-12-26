@@ -1578,8 +1578,8 @@ fn install(src: &Path, dir: &Path, name: &str) -> std::io::Result<()> {
     let _ = std::fs::remove_file(&tmp);
     let from = std::fs::File::open(src)?;
     let to = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-    // SAFETY: FICLONE between two files we hold open.
-    let cloned = unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE, from.as_raw_fd()) } == 0;
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let cloned = AtomicFsOps::reflink_file(&from, &to).unwrap_or(false);
     drop(to);
     if !cloned {
         std::fs::copy(src, &tmp)?;

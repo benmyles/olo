@@ -47,7 +47,6 @@ const IOPRIO_IDLE: i32 = 3 << IOPRIO_CLASS_SHIFT;
 /// The idle class at a level that is only given here (`ionice` gives 7).
 /// Threads and processes started by one that has it are born with it.
 const IOPRIO_OURS: i32 = IOPRIO_IDLE | 5;
-const IOPRIO_WHO_PROCESS: i32 = 1;
 /// What lowering leaves a thread with, and what one it starts is born with.
 const LOWERED: Scheduling = Scheduling { policy: libc::SCHED_BATCH, io: IOPRIO_OURS };
 
@@ -73,19 +72,38 @@ fn gone(e: &io::Error) -> bool {
     matches!(e.raw_os_error(), Some(libc::ESRCH | libc::ENOENT))
 }
 
+fn pal_to_io(e: olo_pal_core::PalError) -> io::Error {
+    use olo_pal_core::PalError;
+    match e {
+        PalError::Io(io) => io,
+        PalError::NotFound => io::Error::from_raw_os_error(libc::ESRCH),
+        PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+        other => io::Error::other(other.to_string()),
+    }
+}
+
 fn ioprio_set(tid: i32, io: i32) -> io::Result<()> {
     #[cfg(test)]
     tests::refused(tid, "io")?;
-    // SAFETY: the ioprio_set syscall on one of our own threads.
-    came_to(unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, tid, io) }).map(drop)
+    use olo_pal_core::{
+        process::Pid,
+        sched::{ThreadScheduler, ThreadSchedulerTrait as _},
+    };
+    ThreadScheduler::set_io_priority_raw(Pid(tid as u32), io).map_err(pal_to_io)
 }
 
 /// Thread `tid`'s class (its mark aside) and I/O priority now.
 pub fn scheduling(tid: i32) -> io::Result<Scheduling> {
     #[cfg(test)]
     tests::refused(tid, "read")?;
-    // SAFETY: both only read.
-    let (policy, io) = unsafe { (came_to(libc::sched_getscheduler(tid).into())?, came_to(libc::syscall(libc::SYS_ioprio_get, IOPRIO_WHO_PROCESS, tid))?) };
+    use olo_pal_core::{
+        process::Pid,
+        sched::{ThreadScheduler, ThreadSchedulerTrait as _},
+    };
+    // SAFETY: sched_getscheduler only reads.
+    let policy = came_to(unsafe { libc::sched_getscheduler(tid) }.into())?;
+    let io = ThreadScheduler::get_io_priority(Pid(tid as u32)).map_err(pal_to_io)?;
     Ok(Scheduling { policy: policy & !libc::SCHED_RESET_ON_FORK, io })
 }
 

@@ -7,16 +7,10 @@
 
 use std::{io, net::IpAddr};
 
-const NETLINK_SOCK_DIAG: i32 = 4;
 const SOCK_DIAG_BY_FAMILY: u16 = 20;
 const TCPDIAG_GETSOCK: u16 = 18;
-const RTM_GETLINK: u16 = 18;
-const NLMSG_ERROR: u16 = 2;
-const NLMSG_DONE: u16 = 3;
 const INET_DIAG_INFO: u16 = 2;
 const INET_DIAG_CONG: u16 = 4;
-const IFLA_IFNAME: u16 = 3;
-const IFLA_STATS64: u16 = 23;
 
 /// One socket.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,73 +27,15 @@ pub struct Socket {
     pub received: u64,
 }
 
-/// A netlink socket of `protocol`, closed when dropped.
-struct Netlink(i32);
-
-impl Drop for Netlink {
-    fn drop(&mut self) {
-        // SAFETY: our own descriptor, closed once.
-        unsafe { libc::close(self.0) };
-    }
-}
-
-impl Netlink {
-    fn open(protocol: i32) -> io::Result<Netlink> {
-        // SAFETY: plain socket(2).
-        let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, protocol) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Netlink(fd))
-    }
-
-    /// Send one request (`kind`, `body`) as a dump, and gather every reply
-    /// message's payload until the dump is done.
-    fn dump(&self, kind: u16, body: &[u8]) -> io::Result<Vec<(u16, Vec<u8>)>> {
-        let len = 16 + body.len();
-        let mut msg = Vec::with_capacity(len);
-        msg.extend_from_slice(&(len as u32).to_ne_bytes());
-        msg.extend_from_slice(&kind.to_ne_bytes());
-        msg.extend_from_slice(&((libc::NLM_F_REQUEST | libc::NLM_F_DUMP) as u16).to_ne_bytes());
-        msg.extend_from_slice(&1u32.to_ne_bytes());
-        msg.extend_from_slice(&0u32.to_ne_bytes());
-        msg.extend_from_slice(body);
-        // SAFETY: a zeroed sockaddr_nl is the kernel's address.
-        let mut to: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
-        to.nl_family = libc::AF_NETLINK as u16;
-        // SAFETY: the buffer and address are ours, their lengths given.
-        let sent = unsafe { libc::sendto(self.0, msg.as_ptr().cast(), msg.len(), 0, (&to as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) };
-        if sent < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let mut out = Vec::new();
-        let mut buf = vec![0u8; 1 << 16];
-        loop {
-            // SAFETY: reading into our buffer, its length given.
-            let n = unsafe { libc::recv(self.0, buf.as_mut_ptr().cast(), buf.len(), 0) };
-            if n < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let mut at = 0usize;
-            let n = n as usize;
-            while at + 16 <= n {
-                let mlen = u32::from_ne_bytes(buf[at..at + 4].try_into().unwrap()) as usize;
-                let mtype = u16::from_ne_bytes(buf[at + 4..at + 6].try_into().unwrap());
-                if mlen < 16 || at + mlen > n {
-                    return Ok(out);
-                }
-                match mtype {
-                    NLMSG_DONE => return Ok(out),
-                    NLMSG_ERROR => {
-                        let code = i32::from_ne_bytes(buf[at + 16..at + 20].try_into().unwrap_or([0; 4]));
-                        return if code == 0 { Ok(out) } else { Err(io::Error::from_raw_os_error(-code)) };
-                    }
-                    _ => out.push((mtype, buf[at + 16..at + mlen].to_vec())),
-                }
-                at += (mlen + 3) & !3;
-            }
-        }
-    }
+fn dump_sock_diag(kind: u16, body: &[u8]) -> io::Result<Vec<(u16, Vec<u8>)>> {
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    KernelTuningProvider::dump_sock_diag(kind, body).map_err(|e| match e {
+        olo_pal_sys::PalError::Io(io_err) => io_err,
+        olo_pal_sys::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        olo_pal_sys::PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        olo_pal_sys::PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+        other => io::Error::other(other.to_string()),
+    })
 }
 
 /// The attributes after a message's fixed part: (type, data).
@@ -165,12 +101,10 @@ fn socket(tcp: bool, m: &[u8]) -> Option<Socket> {
 /// kernel without it is asked a family at a time.
 pub fn sockets() -> io::Result<Vec<Socket>> {
     let mut out = Vec::new();
-    // (Its own socket: one refused leaves nothing behind for the rest.)
-    let tcp_both = tcp_sockets(&Netlink::open(NETLINK_SOCK_DIAG)?, &mut out).is_ok();
+    let tcp_both = tcp_sockets(&mut out).is_ok();
     if !tcp_both {
         out.clear();
     }
-    let nl = Netlink::open(NETLINK_SOCK_DIAG)?;
     for family in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
         for (protocol, tcp) in [(libc::IPPROTO_TCP as u8, true), (libc::IPPROTO_UDP as u8, false)] {
             if tcp && tcp_both {
@@ -181,7 +115,7 @@ pub fn sockets() -> io::Result<Vec<Socket>> {
             let mut req = vec![family, protocol, if tcp { 1 << (INET_DIAG_INFO - 1) } else { 0 }, 0];
             req.extend_from_slice(&u32::MAX.to_ne_bytes());
             req.extend_from_slice(&[0u8; 48]);
-            for (kind, m) in nl.dump(SOCK_DIAG_BY_FAMILY, &req)? {
+            for (kind, m) in dump_sock_diag(SOCK_DIAG_BY_FAMILY, &req)? {
                 if kind == SOCK_DIAG_BY_FAMILY
                     && let Some(s) = socket(tcp, &m)
                 {
@@ -195,14 +129,14 @@ pub fn sockets() -> io::Result<Vec<Socket>> {
 
 /// Every TCP socket, v4 and v6, in one walk (`TCPDIAG_GETSOCK`, which
 /// the kernel takes as either family), into `out`.
-fn tcp_sockets(nl: &Netlink, out: &mut Vec<Socket>) -> io::Result<()> {
+fn tcp_sockets(out: &mut Vec<Socket>) -> io::Result<()> {
     // inet_diag_req: family (either), src_len, dst_len, ext (tcp_info);
     // a blank socket id; every state; dbs.
     let mut req = vec![0u8, 0, 0, 1 << (INET_DIAG_INFO - 1)];
     req.extend_from_slice(&[0u8; 48]);
     req.extend_from_slice(&u32::MAX.to_ne_bytes());
     req.extend_from_slice(&0u32.to_ne_bytes());
-    for (kind, m) in nl.dump(TCPDIAG_GETSOCK, &req)? {
+    for (kind, m) in dump_sock_diag(TCPDIAG_GETSOCK, &req)? {
         if kind == TCPDIAG_GETSOCK
             && let Some(s) = socket(true, &m)
         {
@@ -261,7 +195,7 @@ pub fn flows() -> io::Result<Vec<Flow>> {
         req.extend_from_slice(&[0u8; 48]);
         req.extend_from_slice(&u32::MAX.to_ne_bytes());
         req.extend_from_slice(&0u32.to_ne_bytes());
-        for (kind, m) in Netlink::open(NETLINK_SOCK_DIAG)?.dump(TCPDIAG_GETSOCK, &req)? {
+        for (kind, m) in dump_sock_diag(TCPDIAG_GETSOCK, &req)? {
             if kind == TCPDIAG_GETSOCK {
                 out.extend(flow(&m));
             }
@@ -272,12 +206,11 @@ pub fn flows() -> io::Result<Vec<Flow>> {
         return Ok(out);
     }
     out.clear();
-    let nl = Netlink::open(NETLINK_SOCK_DIAG)?;
     for family in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
         let mut req = vec![family, libc::IPPROTO_TCP as u8, ext, 0];
         req.extend_from_slice(&u32::MAX.to_ne_bytes());
         req.extend_from_slice(&[0u8; 48]);
-        for (kind, m) in nl.dump(SOCK_DIAG_BY_FAMILY, &req)? {
+        for (kind, m) in dump_sock_diag(SOCK_DIAG_BY_FAMILY, &req)? {
             if kind == SOCK_DIAG_BY_FAMILY {
                 out.extend(flow(&m));
             }
@@ -298,32 +231,18 @@ pub struct Link {
 
 /// Each interface's counters.
 pub fn interfaces() -> io::Result<Vec<Link>> {
-    let nl = Netlink::open(libc::NETLINK_ROUTE)?;
-    // ifinfomsg: family, pad, type, index, flags, change.
-    let req = [0u8; 16];
-    let mut out = Vec::new();
-    for (kind, m) in nl.dump(RTM_GETLINK, &req)? {
-        if kind != libc::RTM_NEWLINK || m.len() < 16 {
-            continue;
-        }
-        let (mut name, mut stats) = (String::new(), None);
-        for (k, data) in attributes(&m[16..]) {
-            match k {
-                IFLA_IFNAME => name = String::from_utf8_lossy(data).trim_end_matches('\0').to_owned(),
-                // rtnl_link_stats64: rx_packets, tx_packets, rx_bytes,
-                // tx_bytes, rx_errors, tx_errors, rx_dropped, tx_dropped, …
-                IFLA_STATS64 if data.len() >= 64 => {
-                    let word = |at: usize| u64::from_ne_bytes(data[at..at + 8].try_into().unwrap());
-                    stats = Some((word(16), word(24), word(32) + word(40), word(48) + word(56)));
-                }
-                _ => {}
-            }
-        }
-        if let (false, Some((received, sent, errors, drops))) = (name.is_empty(), stats) {
-            out.push(Link { name, received, sent, errors, drops });
-        }
-    }
-    Ok(out)
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let devs = SystemTelemetry::net_dev_counters().map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(devs
+        .into_iter()
+        .map(|d| Link {
+            name: d.interface,
+            received: d.rx_bytes,
+            sent: d.tx_bytes,
+            errors: d.rx_errors.saturating_add(d.tx_errors),
+            drops: d.rx_drops.saturating_add(d.tx_drops),
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -383,9 +302,8 @@ mod tests {
         // A v4 and a v6 listener of our own.
         let four = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let six = std::net::TcpListener::bind("[::1]:0");
-        let nl = Netlink::open(NETLINK_SOCK_DIAG).unwrap();
         let mut both = Vec::new();
-        tcp_sockets(&nl, &mut both).expect("the kernel takes TCPDIAG_GETSOCK");
+        tcp_sockets(&mut both).expect("the kernel takes TCPDIAG_GETSOCK");
         let port = |l: &std::net::TcpListener| l.local_addr().unwrap().port();
         assert!(both.iter().any(|s| s.state == 10 && s.local.1 == port(&four)), "the v4 listener");
         if let Ok(six) = &six {

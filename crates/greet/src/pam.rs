@@ -90,10 +90,13 @@ struct Lib {
 
 impl Lib {
     fn load() -> Result<Lib, String> {
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let versioned = AtomicFsOps::shared_library_name("pam", Some("0"));
+        let unversioned = AtomicFsOps::shared_library_name("pam", None);
         // SAFETY: the system's libpam, its own initialisers only; each
         // symbol taken with its documented C signature.
         unsafe {
-            let lib = libloading::Library::new("libpam.so.0").map_err(|e| format!("libpam: {e}"))?;
+            let lib = libloading::Library::new(&versioned).or_else(|_| libloading::Library::new(&unversioned)).map_err(|e| format!("libpam: {e}"))?;
             let get = |name: &[u8]| lib.get::<*const c_void>(name).map(|s| *s).map_err(|e| format!("libpam: {e}"));
             Ok(Lib {
                 start: std::mem::transmute::<*const c_void, StartFn>(get(b"pam_start\0")?),

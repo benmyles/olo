@@ -26,9 +26,13 @@ pub fn offer(link: &Link) -> io::Result<Option<Child>> {
         // pipe open until exec succeeds, like Command does.
         unsafe {
             cmd.pre_exec(|| {
-                if libc::syscall(libc::SYS_close_range, 3_u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) != 0 {
-                    return Err(io::Error::last_os_error());
-                }
+                use olo_pal_core::sched::{ProcessHardening, ProcessHardeningTrait as _};
+                ProcessHardening::mark_fds_cloexec_from(3).map_err(|e| match e {
+                    olo_pal_core::PalError::Io(io_err) => io_err,
+                    olo_pal_core::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+                    olo_pal_core::PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+                    _ => io::Error::from(io::ErrorKind::Other),
+                })?;
                 for_exec(SYS_NICE)
             });
         }

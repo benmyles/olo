@@ -171,7 +171,7 @@ const TC_H_INGRESS: u32 = 0xFFFF_FFF1;
 mod nl {
     use std::{
         io,
-        os::fd::{AsRawFd, FromRawFd, OwnedFd},
+        os::fd::{AsRawFd, OwnedFd},
     };
 
     use super::{Shape, TC_H_INGRESS, TC_H_ROOT};
@@ -365,20 +365,14 @@ mod nl {
 
     impl Socket {
         pub fn open() -> io::Result<Socket> {
-            // SAFETY: plain socket calls; the fd is owned at once.
-            unsafe {
-                let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_ROUTE);
-                if fd < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                let fd = OwnedFd::from_raw_fd(fd);
-                let mut addr: libc::sockaddr_nl = std::mem::zeroed();
-                addr.nl_family = libc::AF_NETLINK as u16;
-                if libc::bind(fd.as_raw_fd(), &addr as *const _ as *const libc::sockaddr, std::mem::size_of::<libc::sockaddr_nl>() as u32) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(Socket { fd, seq: 1 })
-            }
+            use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+            let fd = KernelTuningProvider::open_route_control_fd().map_err(|e| match e {
+                olo_pal_sys::PalError::Io(io_err) => io_err,
+                olo_pal_sys::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+                olo_pal_sys::PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+                other => io::Error::other(other.to_string()),
+            })?;
+            Ok(Socket { fd, seq: 1 })
         }
 
         fn send(&mut self, kind: u16, flags: u16, body: &Body) -> io::Result<u32> {
@@ -512,8 +506,8 @@ mod nl {
         }
 
         pub fn set_up(&mut self, index: u32) -> io::Result<()> {
-            let up = libc::IFF_UP as u32;
-            self.request(RTM_NEWLINK, 0, &Body::new(&ifinfomsg(index, up, up)))
+            const IFF_UP: u32 = 0x1;
+            self.request(RTM_NEWLINK, 0, &Body::new(&ifinfomsg(index, IFF_UP, IFF_UP)))
         }
 
         pub fn del_link(&mut self, index: u32) -> io::Result<()> {

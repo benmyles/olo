@@ -1206,14 +1206,13 @@ fn watch(events: mpsc::Sender<Ev>) {
     let signals = unsafe { OwnedFd::from_raw_fd(fds[0]) };
     // The session's pid file may not be there yet: look again until it is.
     let find_session = || {
+        use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
         std::fs::read_to_string(wire::session_pid_path())
             .ok()
-            .and_then(|p| p.trim().parse::<libc::pid_t>().ok())
-            // SAFETY: pidfd_open makes a new descriptor we own.
-            .and_then(|pid| {
-                let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-                (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
-            })
+            .and_then(|p| p.trim().parse::<u32>().ok())
+            .filter(|&pid| pid > 0)
+            .and_then(|pid| ProcessHandle::open_nonblocking(Pid(pid)).ok())
+            .and_then(|h| h.into_owned_fd().ok())
     };
     let mut session = find_session();
     // Not there yet (or no session, under a test's app_server): the pid

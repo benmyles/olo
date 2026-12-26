@@ -100,6 +100,24 @@ pub trait KernelTuningProvider {
     fn cpu_hybrid_performance_cpus() -> PalResult<Option<Vec<usize>>>;
     fn cpu_shared_cache_key(cpu: usize) -> PalResult<Option<String>>;
     fn fan_hardware_info() -> PalResult<FanHardwareInfo>;
+    /// Turn off an active swap device/file (`swapoff(2)` on Linux; `Unsupported` elsewhere).
+    fn swap_off(device_path: &str) -> PalResult<()>;
+    /// Open a raw kernel route/traffic-control socket (`NETLINK_ROUTE` on Linux; `Unsupported` elsewhere).
+    fn open_route_control_fd() -> PalResult<std::os::fd::OwnedFd>;
+    /// Execute a kernel socket-diagnostic dump (`NETLINK_SOCK_DIAG` on Linux; `Unsupported` elsewhere).
+    fn dump_sock_diag(request_kind: u16, body: &[u8]) -> PalResult<Vec<(u16, Vec<u8>)>>;
+}
+
+/// Process privilege capabilities and network confinement primitives (ZST).
+/// Linux: `capget`/`capset`, `PR_SET_KEEPCAPS`, `PR_CAP_AMBIENT`, Landlock TCP rules;
+/// non-Linux: `false` / `Unsupported`.
+pub trait ProcessPrivilegeControl {
+    fn cap_held(cap: u32) -> bool;
+    fn keep_caps() -> PalResult<()>;
+    fn set_exact_cap(cap: Option<u32>, inheritable: bool) -> PalResult<()>;
+    fn ambient_cap_is_set(cap: u32) -> bool;
+    fn raise_ambient_cap(cap: u32) -> PalResult<()>;
+    fn restrict_tcp_connect_port(port: u16) -> PalResult<()>;
 }
 
 /// Stateless NVMe admin command passthrough provider (ZST).

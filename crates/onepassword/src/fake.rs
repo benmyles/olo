@@ -6,10 +6,7 @@
 use olo_sync::Mutex;
 use std::{
     collections::BTreeMap,
-    os::{
-        linux::net::SocketAddrExt,
-        unix::net::{SocketAddr, UnixListener, UnixStream},
-    },
+    os::unix::net::UnixStream,
     path::PathBuf,
     sync::{
         Arc,
@@ -89,8 +86,14 @@ impl Fake {
 
     /// Like `start`, writing every change back to `save`.
     pub fn start_saving(socket: &str, account: FakeAccount, save: Option<PathBuf>) -> std::io::Result<Fake> {
-        let addr = SocketAddr::from_abstract_name(socket.as_bytes())?;
-        let listener = UnixListener::bind_addr(&addr)?;
+        use olo_pal_core::ipc::{AbstractUnixSocket, AbstractUnixSocketTrait as _};
+        let listener = AbstractUnixSocket::bind(socket.as_bytes()).map_err(|e| match e {
+            olo_pal_core::PalError::Io(io_err) => io_err,
+            olo_pal_core::PalError::AlreadyExists => std::io::Error::from(std::io::ErrorKind::AddrInUse),
+            olo_pal_core::PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            olo_pal_core::PalError::Unsupported(_) => std::io::Error::from(std::io::ErrorKind::Unsupported),
+            other => std::io::Error::other(other.to_string()),
+        })?;
         listener.set_nonblocking(true)?;
         let fake = Fake { socket: socket.into(), account: Arc::new(Mutex::new(account)), expire_next: Arc::default(), requests: Arc::default(), stop: Arc::default(), save };
         let state = State { account: fake.account.clone(), expire_next: fake.expire_next.clone(), requests: fake.requests.clone(), next_client: Arc::new(AtomicU64::new(1)), save: fake.save.clone() };

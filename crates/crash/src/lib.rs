@@ -273,13 +273,8 @@ pub fn give_memory_back() -> bool {
     if std::env::var_os("OLO_MALLOC_AS_IT_COMES").is_some() {
         return false;
     }
-    #[cfg(target_env = "gnu")]
-    // SAFETY: two settings of the C library's allocator, plain numbers.
-    unsafe {
-        libc::mallopt(libc::M_MMAP_THRESHOLD, MAPPED) == 1 && libc::mallopt(libc::M_TRIM_THRESHOLD, KEPT_FREE) == 1
-    }
-    #[cfg(not(target_env = "gnu"))]
-    false
+    use olo_pal_core::sched::{AllocatorControl, AllocatorControlTrait as _};
+    AllocatorControl::tune_streaming_heap(MAPPED as usize, KEPT_FREE as usize)
 }
 
 static OPEN_FILES: OnceLock<Option<(u64, u64)>> = OnceLock::new();
@@ -364,7 +359,7 @@ fn panic_asked_for() -> ! {
 fn load_base() -> u64 {
     unsafe extern "C" fn first(info: *mut libc::dl_phdr_info, _: libc::size_t, base: *mut libc::c_void) -> libc::c_int {
         // SAFETY: `info` is the C library's for this call; `base` is ours, below.
-        unsafe { *base.cast::<u64>() = (*info).dlpi_addr };
+        unsafe { *base.cast::<u64>() = (*info).dlpi_addr as u64 };
         1
     }
     let mut base = 0u64;
@@ -628,7 +623,8 @@ unsafe fn signal_report(setup: &Setup, sig: libc::c_int, info: &libc::siginfo_t,
         libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts);
         let at = ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000;
         let pid = libc::getpid() as u64;
-        let tid = libc::syscall(libc::SYS_gettid) as u64;
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        let tid = u64::from(ProcessInspector::current_tid().0);
         let mut thread = [0u8; 17];
         libc::prctl(libc::PR_GET_NAME, thread.as_mut_ptr());
         let thread = &thread[..thread.iter().position(|c| *c == 0).unwrap_or(16)];

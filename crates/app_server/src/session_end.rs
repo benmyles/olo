@@ -50,10 +50,11 @@
 
 use std::{
     collections::{HashSet, VecDeque},
-    os::fd::OwnedFd,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+
+use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
 
 use olo_protocol::{Event, EventKind, SessionEndState, SessionEndWhy, SessionEnding, Waiting};
 use smithay::reexports::{
@@ -181,7 +182,7 @@ struct Turn {
     timer: Option<RegistrationToken>,
     /// Its process, taken as its turn began (while it was connected), to
     /// end it by: never a process id that may be another's by then.
-    pidfd: Option<OwnedFd>,
+    pidfd: Option<ProcessHandle>,
     /// Ended from the notice: its going goes on with the line.
     ending: bool,
     /// The manager it was asked on: its going is the program's going,
@@ -484,7 +485,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let app_id = turn.app_id.clone();
         let Some(pidfd) = &turn.pidfd else { return Err(format!("{app_id}'s process can't be told")) };
         info!(serial, app_id, "session end: ending a program that didn't answer");
-        if let Err(e) = rustix::process::pidfd_send_signal(pidfd, rustix::process::Signal::TERM) {
+        if let Err(e) = signal_pidfd(pidfd, libc::SIGTERM) {
             warn!(app_id, "session end: SIGTERM: {e}");
         }
         turn.ending = true;
@@ -507,7 +508,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(turn) = act.turn.as_mut().filter(|t| act.serial == serial && t.ending) else { return };
         turn.timer = None;
         if let Some(pidfd) = &turn.pidfd
-            && rustix::process::pidfd_send_signal(pidfd, rustix::process::Signal::KILL).is_ok()
+            && signal_pidfd(pidfd, libc::SIGKILL).is_ok()
         {
             info!(serial, app_id = turn.app_id, "session end: SIGKILL");
         }
@@ -741,18 +742,22 @@ impl<B: Backend + 'static> AnvilState<B> {
 /// a socket pair of its own (the lock screen, the screen saver) names
 /// app_server as the process at the other end, and its Quit would end
 /// the desktop.
-fn process_of(pid: i32) -> Option<OwnedFd> {
-    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+fn signal_pidfd(pidfd: &ProcessHandle, sig: libc::c_int) -> olo_pal_core::PalResult<()> {
+    pidfd.send_raw_signal(sig)
+}
+
+fn process_of(pid: i32) -> Option<ProcessHandle> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
     let raw = u32::try_from(pid).ok()?;
     if raw == std::process::id() {
         return None;
     }
-    let fd = rustix::process::pidfd_open(rustix::process::Pid::from_raw(pid)?, rustix::process::PidfdFlags::empty()).ok()?;
-    // (Looked at after the pidfd is taken: had the process gone and its
-    // number gone to another between the two, the pidfd's own is gone, and
-    // a signal through it reaches nobody.)
+    let handle = ProcessHandle::open(Pid(raw)).ok()?;
+    // (Looked at after the process handle is taken: had the process gone and
+    // its number gone to another between the two, the handle's own is gone,
+    // and a signal through it reaches nobody.)
     let theirs = ProcessInspector::summary(Pid(raw)).ok()?.effective_uid;
-    (theirs == ProcessInspector::current_uid()).then_some(fd)
+    (theirs == ProcessInspector::current_uid()).then_some(handle)
 }
 
 impl<B: Backend + 'static> GlobalDispatch2<OloSessionEndManagerV1, AnvilState<B>> for SessionEndGlobal {

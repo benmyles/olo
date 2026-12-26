@@ -511,8 +511,8 @@ impl PlatformTextSystem for OloTextSystem {
         }
         // Thousands of small blocks freed: back to the system, not kept
         // by the allocator for later.
-        // SAFETY: glibc's malloc_trim takes no pointers.
-        unsafe { libc::malloc_trim(0) };
+        use olo_pal_core::sched::{AllocatorControl, AllocatorControlTrait as _};
+        let _ = AllocatorControl::trim_heap();
     }
 
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {

@@ -138,6 +138,15 @@ pub trait PinnedPath: Sized + Send {
     fn debug_path(&self) -> Option<PathBuf>;
 }
 
+/// Options for opening a relative path strictly beneath an open directory without following symlinks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OpenBeneathFlags {
+    pub read: bool,
+    pub directory: bool,
+    pub nonblock: bool,
+    pub no_xdev: bool,
+}
+
 /// Atomic filesystem operations and metadata utilities (ZST).
 pub trait AtomicFsOps {
     fn rename_atomic(from: &Path, to: &Path, mode: RenameMode) -> PalResult<()>;
@@ -158,6 +167,31 @@ pub trait AtomicFsOps {
     fn open_shared_memory_readonly(name: &str) -> PalResult<File>;
     /// Unlink a POSIX shared memory object (`shm_unlink`), independent of `/dev/shm`.
     fn unlink_shared_memory(name: &str) -> PalResult<()>;
+    /// Open `relative` strictly beneath `parent` without following any symlinks (Linux `openat2`, POSIX component walk).
+    fn open_beneath_nofollow(parent: &File, relative: &Path, flags: OpenBeneathFlags) -> PalResult<File>;
+    /// Clone file extents copy-on-write (`FICLONE` on Linux; `Ok(false)` where unsupported).
+    fn reflink_file(src: &File, dst: &File) -> PalResult<bool>;
+    /// True if `raw_fd` refers to a filesystem mount root (`statx(STATX_ATTR_MOUNT_ROOT)` on Linux; `false` elsewhere).
+    fn is_mount_root_fd(raw_fd: i32) -> bool;
+    /// Creation timestamp `(sec, nsec)` of `raw_fd` (`statx(STATX_BTIME)` on Linux; `None` elsewhere).
+    fn birthtime_fd(raw_fd: i32) -> Option<(i64, i64)>;
+    /// Change permissions on an open `O_PATH` or regular file descriptor without following symlinks.
+    fn chmod_fd_nofollow(raw_fd: i32, mode: u32) -> PalResult<()>;
+    /// Check access (`R_OK`/`W_OK`/`X_OK` bitmask) directly on an open file descriptor (`faccessat2(AT_EMPTY_PATH)`).
+    /// Returns `PalError::Unsupported` when the OS cannot check access by fd alone.
+    fn check_fd_access(raw_fd: i32, mode: u32) -> PalResult<bool>;
+    /// Platform-conventional shared library filename (e.g. `libva.so.2` on ELF/Linux, `libva.2.dylib` on Mach-O).
+    fn shared_library_name(base: &str, soversion: Option<&str>) -> String;
+}
+
+/// Kernel file-lease primitives (Linux `F_SETLEASE` / `F_GETLEASE`; `Unsupported` elsewhere) (ZST).
+pub trait FileLease {
+    fn acquire_read(raw_fd: i32) -> PalResult<()>;
+    fn acquire_write(raw_fd: i32) -> PalResult<()>;
+    /// True if a read lease is still held on `raw_fd` (true on platforms without file leases).
+    fn is_read_held(raw_fd: i32) -> bool;
+    fn is_held_and_release(raw_fd: i32) -> bool;
+    fn release(raw_fd: i32) -> PalResult<()>;
 }
 
 /// Advisory file locking on open files (ZST).

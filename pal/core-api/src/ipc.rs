@@ -68,3 +68,13 @@ pub trait NamedPipe {
     fn open_read_nonblock(path: &Path) -> PalResult<File>;
     fn open_write_nonblock(path: &Path) -> PalResult<File>;
 }
+
+/// Abstract-namespace Unix domain sockets and async SIGIO helpers (ZST).
+pub trait AbstractUnixSocket {
+    /// Connect to a Linux abstract-namespace Unix socket (`Unsupported` on non-Linux).
+    fn connect(name: &[u8]) -> PalResult<std::os::unix::net::UnixStream>;
+    /// Bind a Linux abstract-namespace Unix listener (`Unsupported` on non-Linux).
+    fn bind(name: &[u8]) -> PalResult<std::os::unix::net::UnixListener>;
+    /// Configure `raw_fd` for non-blocking I/O and (where supported) SIGIO delivery to this process.
+    fn set_fd_async_sigio(raw_fd: i32) -> bool;
+}

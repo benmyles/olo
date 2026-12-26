@@ -101,7 +101,9 @@ pub fn serve() -> Result<i32, Box<dyn std::error::Error>> {
     // fixed header before accessing a function pointer. All backing strings,
     // the socket and the library live through close on this thread.
     unsafe {
-        let library = Library::new(root.join("lib/libolo-ladybird.so"))?;
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let lib_rel = format!("lib/{}", AtomicFsOps::shared_library_name("olo-ladybird", None));
+        let library = Library::new(root.join(lib_rel))?;
         let entry = library.get::<unsafe extern "C" fn() -> *const Api>(b"olo_browser_engine_v1\0")?;
         let ptr = entry();
         if ptr.is_null() || (*ptr).size as usize != size_of::<Api>() || (*ptr).version != 1 {

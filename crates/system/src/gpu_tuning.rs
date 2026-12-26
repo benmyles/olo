@@ -775,7 +775,11 @@ fn nvidia_caps(pci: &str) -> Result<NvidiaCaps, String> {
         let now = d.power_management_limit().ok()?;
         Some((w(c.min_limit), w(c.max_limit), w(d.power_management_limit_default().ok()?), w(now)))
     })();
-    Ok(NvidiaCaps { power, min_gpu_mhz: nvidia_rest_mhz(&d), max_gpu_mhz: d.max_clock_info(Clock::Graphics).unwrap_or(0), persistent_now: d.is_in_persistent_mode().ok() })
+    #[cfg(target_os = "linux")]
+    let persistent_now = d.is_in_persistent_mode().ok();
+    #[cfg(not(target_os = "linux"))]
+    let persistent_now = None;
+    Ok(NvidiaCaps { power, min_gpu_mhz: nvidia_rest_mhz(&d), max_gpu_mhz: d.max_clock_info(Clock::Graphics).unwrap_or(0), persistent_now })
 }
 
 /// An NVIDIA GPU's clock at rest (its lowest performance state's; the
@@ -1128,6 +1132,7 @@ fn apply_nvidia(pci: &str, tune: &GpuTune) -> Applied {
         }
         None => out.push(said("GPU clock as the driver has it".into(), d.reset_gpu_locked_clocks())),
     }
+    #[cfg(target_os = "linux")]
     out.push(said(format!("persistence {}", if tune.persistent == Some(true) { "on" } else { "off" }), d.set_persistent(tune.persistent == Some(true))));
     out
 }

@@ -392,6 +392,211 @@ impl KernelTuningProviderTrait for KernelTuningProvider {
             platform_profile,
         })
     }
+
+    fn swap_off(device_path: &str) -> PalResult<()> {
+        let c = std::ffi::CString::new(device_path.as_bytes())
+            .map_err(|_| PalError::InvalidInput("NUL in swap path".into()))?;
+        // SAFETY: swapoff(2) with NUL-terminated path.
+        if unsafe { libc::swapoff(c.as_ptr()) } == 0 {
+            Ok(())
+        } else {
+            Err(PalError::from_io(std::io::Error::last_os_error()))
+        }
+    }
+
+    fn open_route_control_fd() -> PalResult<std::os::fd::OwnedFd> {
+        use std::os::fd::FromRawFd as _;
+        unsafe {
+            let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_ROUTE);
+            if fd < 0 {
+                return Err(PalError::from_io(std::io::Error::last_os_error()));
+            }
+            let mut addr: libc::sockaddr_nl = std::mem::zeroed();
+            addr.nl_family = libc::AF_NETLINK as u16;
+            if libc::bind(fd, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) < 0 {
+                let e = std::io::Error::last_os_error();
+                libc::close(fd);
+                return Err(PalError::from_io(e));
+            }
+            Ok(std::os::fd::OwnedFd::from_raw_fd(fd))
+        }
+    }
+
+    fn dump_sock_diag(request_kind: u16, body: &[u8]) -> PalResult<Vec<(u16, Vec<u8>)>> {
+        use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+        const NLMSG_ERROR: u16 = 2;
+        const NLMSG_DONE: u16 = 3;
+        const NLM_F_REQUEST: u16 = 0x001;
+        const NLM_F_DUMP: u16 = 0x300;
+        let fd = unsafe {
+            let raw = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_SOCK_DIAG);
+            if raw < 0 {
+                return Err(PalError::from_io(std::io::Error::last_os_error()));
+            }
+            OwnedFd::from_raw_fd(raw)
+        };
+        let len = 16 + body.len();
+        let mut msg = Vec::with_capacity(len);
+        msg.extend_from_slice(&(len as u32).to_ne_bytes());
+        msg.extend_from_slice(&request_kind.to_ne_bytes());
+        msg.extend_from_slice(&(NLM_F_REQUEST | NLM_F_DUMP).to_ne_bytes());
+        msg.extend_from_slice(&1u32.to_ne_bytes());
+        msg.extend_from_slice(&0u32.to_ne_bytes());
+        msg.extend_from_slice(body);
+        let mut to: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+        to.nl_family = libc::AF_NETLINK as u16;
+        let sent = unsafe {
+            libc::sendto(
+                fd.as_raw_fd(),
+                msg.as_ptr().cast(),
+                msg.len(),
+                0,
+                (&to as *const libc::sockaddr_nl).cast(),
+                std::mem::size_of::<libc::sockaddr_nl>() as u32,
+            )
+        };
+        if sent < 0 {
+            return Err(PalError::from_io(std::io::Error::last_os_error()));
+        }
+        let mut out = Vec::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = unsafe { libc::recv(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
+            if n < 0 {
+                let e = std::io::Error::last_os_error();
+                if e.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(PalError::from_io(e));
+            }
+            if n == 0 {
+                break;
+            }
+            let mut off = 0usize;
+            let got = n as usize;
+            while off + 16 <= got {
+                let mlen = u32::from_ne_bytes(buf[off..off + 4].try_into().unwrap()) as usize;
+                let mkind = u16::from_ne_bytes(buf[off + 4..off + 6].try_into().unwrap());
+                if mlen < 16 || off + mlen > got {
+                    break;
+                }
+                let payload = &buf[off + 16..off + mlen];
+                if mkind == NLMSG_DONE {
+                    return Ok(out);
+                }
+                if mkind == NLMSG_ERROR {
+                    let code = payload.get(..4).map_or(0, |b| i32::from_ne_bytes(b.try_into().unwrap()));
+                    if code != 0 {
+                        return Err(PalError::from_io(std::io::Error::from_raw_os_error(-code)));
+                    }
+                    return Ok(out);
+                }
+                out.push((mkind, payload.to_vec()));
+                off += (mlen + 3) & !3;
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ProcessPrivilegeControl;
+
+const CAP_VERSION_3: u32 = 0x2008_0522;
+
+#[repr(C)]
+struct CapHeader {
+    version: u32,
+    pid: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct CapData {
+    effective: u32,
+    permitted: u32,
+    inheritable: u32,
+}
+
+fn read_cap_sets() -> Option<[CapData; 2]> {
+    let mut header = CapHeader { version: CAP_VERSION_3, pid: 0 };
+    let mut data = [CapData::default(); 2];
+    (unsafe { libc::syscall(libc::SYS_capget, &mut header as *mut CapHeader, data.as_mut_ptr()) } == 0).then_some(data)
+}
+
+impl olo_pal_sys_api::tuning::ProcessPrivilegeControl for ProcessPrivilegeControl {
+    fn cap_held(cap: u32) -> bool {
+        let Some(data) = read_cap_sets() else { return false };
+        let Some(word) = data.get((cap / 32) as usize) else { return false };
+        word.effective & (1 << (cap % 32)) != 0
+    }
+
+    fn keep_caps() -> PalResult<()> {
+        if unsafe { libc::prctl(libc::PR_SET_KEEPCAPS, 1 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong) } == 0 {
+            Ok(())
+        } else {
+            Err(PalError::from_io(std::io::Error::last_os_error()))
+        }
+    }
+
+    fn set_exact_cap(cap: Option<u32>, inheritable: bool) -> PalResult<()> {
+        let mut data = [CapData::default(); 2];
+        if let Some(cap) = cap {
+            let bit = 1 << (cap % 32);
+            if let Some(slot) = data.get_mut((cap / 32) as usize) {
+                *slot = CapData { effective: bit, permitted: bit, inheritable: if inheritable { bit } else { 0 } };
+            }
+        }
+        let mut header = CapHeader { version: CAP_VERSION_3, pid: 0 };
+        if unsafe { libc::syscall(libc::SYS_capset, &mut header as *mut CapHeader, data.as_ptr()) } == 0 {
+            return Ok(());
+        }
+        let err = std::io::Error::last_os_error();
+        if read_cap_sets() == Some(data) { Ok(()) } else { Err(PalError::from_io(err)) }
+    }
+
+    fn ambient_cap_is_set(cap: u32) -> bool {
+        unsafe { libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_IS_SET as libc::c_ulong, libc::c_ulong::from(cap), 0, 0) == 1 }
+    }
+
+    fn raise_ambient_cap(cap: u32) -> PalResult<()> {
+        if unsafe { libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_RAISE as libc::c_ulong, libc::c_ulong::from(cap), 0, 0) } == 0 {
+            Ok(())
+        } else {
+            Err(PalError::from_io(std::io::Error::last_os_error()))
+        }
+    }
+
+    fn restrict_tcp_connect_port(port: u16) -> PalResult<()> {
+        const ACCESS_NET_CONNECT_TCP: u64 = 1 << 1;
+        const RULE_NET_PORT: u32 = 2;
+        #[repr(C)]
+        struct RulesetAttr {
+            handled_access_fs: u64,
+            handled_access_net: u64,
+        }
+        #[repr(C)]
+        struct NetPortAttr {
+            allowed_access: u64,
+            port: u64,
+        }
+        let attr = RulesetAttr { handled_access_fs: 0, handled_access_net: ACCESS_NET_CONNECT_TCP };
+        unsafe {
+            let fd = libc::syscall(libc::SYS_landlock_create_ruleset, &attr as *const RulesetAttr, std::mem::size_of::<RulesetAttr>(), 0u32) as libc::c_int;
+            if fd < 0 {
+                return Err(PalError::from_io(std::io::Error::last_os_error()));
+            }
+            let rule = NetPortAttr { allowed_access: ACCESS_NET_CONNECT_TCP, port: u64::from(port) };
+            let added = libc::syscall(libc::SYS_landlock_add_rule, fd, RULE_NET_PORT, &rule as *const NetPortAttr, 0u32);
+            let no_privs = if added == 0 { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } else { -1 };
+            let restricted = if no_privs == 0 { libc::syscall(libc::SYS_landlock_restrict_self, fd, 0u32) } else { -1 };
+            libc::close(fd);
+            if restricted != 0 {
+                return Err(PalError::Backend("Landlock refused TCP connect confinement rule".into()));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[repr(C)]

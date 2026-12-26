@@ -125,8 +125,11 @@ struct Api {
 
 impl Api {
     fn open() -> Result<Api, String> {
-        let lib = Lib::open("libva.so.2")?;
-        let drm = Lib::open("libva-drm.so.2")?;
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let va_name = AtomicFsOps::shared_library_name("va", Some("2"));
+        let drm_name = AtomicFsOps::shared_library_name("va-drm", Some("2"));
+        let lib = Lib::open(&va_name)?;
+        let drm = Lib::open(&drm_name)?;
         // SAFETY: each named function's type as libva 2.24's headers
         // declare it.
         unsafe {

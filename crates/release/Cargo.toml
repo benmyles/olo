@@ -10,6 +10,7 @@ name = "olo-release"
 path = "src/main.rs"
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-crash.workspace = true
 olo-net = { workspace = true, features = ["ureq"] }
 olo-protocol.workspace = true

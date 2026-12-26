@@ -52,11 +52,8 @@ pub struct Control {
 
 /// SIGIO for this fd, to this process, and nothing it does blocks.
 pub(super) fn signalled(fd: i32) -> bool {
-    // SAFETY: fcntl on a descriptor this process owns.
-    unsafe {
-        let flags = libc::fcntl(fd, libc::F_GETFL);
-        flags >= 0 && libc::fcntl(fd, libc::F_SETOWN, libc::getpid()) == 0 && libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK | libc::O_ASYNC) == 0
-    }
+    use olo_pal_core::ipc::{AbstractUnixSocket, AbstractUnixSocketTrait as _};
+    AbstractUnixSocket::set_fd_async_sigio(fd)
 }
 
 /// A session from before the handoff ignores extra fields in Resume.

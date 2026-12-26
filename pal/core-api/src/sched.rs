@@ -57,7 +57,22 @@ pub trait ThreadScheduler {
     fn set_policy(tid: Tid, policy: SchedulePolicy, reset_on_fork: bool) -> PalResult<()>;
     fn get_policy(tid: Tid) -> PalResult<SchedulePolicy>;
     fn set_util_clamp(tid: Tid, clamp: UtilClamp) -> PalResult<()>;
+    fn get_util_clamp(tid: Tid) -> PalResult<UtilClamp>;
     fn set_io_priority(pid: Pid, prio: IoPriorityClass) -> PalResult<()>;
+    /// Read the raw OS I/O priority value for `pid` (0 on platforms without I/O priorities).
+    fn get_io_priority(pid: Pid) -> PalResult<i32>;
+    /// Restore a raw OS I/O priority value previously returned by `get_io_priority`.
+    fn set_io_priority_raw(pid: Pid, raw: i32) -> PalResult<()>;
+    /// Configure deadline scheduling (Linux `SCHED_DEADLINE`; `Unsupported` elsewhere).
+    fn set_deadline(tid: Tid, runtime_ns: u64, deadline_ns: u64, period_ns: u64, reset_on_fork: bool) -> PalResult<()>;
+}
+
+/// Process allocator tuning and heap compaction hints (ZST).
+pub trait AllocatorControl {
+    /// Return unused heap pages to the OS (`malloc_trim(0)` on glibc; `false` elsewhere).
+    fn trim_heap() -> bool;
+    /// Tune allocator thresholds for streaming large buffers (`mallopt` on glibc; `false` elsewhere).
+    fn tune_streaming_heap(mmap_threshold: usize, trim_threshold: usize) -> bool;
 }
 
 /// Process security hardening and descriptor hygiene (ZST).

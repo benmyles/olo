@@ -134,34 +134,20 @@ pub(crate) fn guard_ui_thread(priority: u32) {
 /// threads it starts from now on don't inherit it (or a raised
 /// priority): their work isn't a frame's.
 pub(crate) fn util_floor() {
+    use olo_pal_core::{
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+        sched::{ThreadScheduler, ThreadSchedulerTrait as _, UtilClamp},
+    };
     let min = env::var("OLO_UTIL_MIN").ok().and_then(|v| v.parse().ok()).unwrap_or(olo_protocol::performance::UI_UTIL_MIN);
     // (Not on an agent's screen: background work beside the person's
     // desktop, `olo_system::priority::not_the_persons`.)
     if min == 0 || env::var_os("OLO_SCREEN").is_some() {
         return;
     }
-    #[repr(C)]
-    #[derive(Default)]
-    struct SchedAttr {
-        size: u32,
-        policy: u32,
-        flags: u64,
-        nice: i32,
-        priority: u32,
-        runtime: u64,
-        deadline: u64,
-        period: u64,
-        util_min: u32,
-        util_max: u32,
-    }
-    const RESET_ON_FORK: u64 = 0x01;
-    const KEEP_PARAMS: u64 = 0x10;
-    const UTIL_CLAMP_MIN: u64 = 0x20;
-    let attr = SchedAttr { size: size_of::<SchedAttr>() as u32, policy: libc::SCHED_OTHER as u32, flags: RESET_ON_FORK | KEEP_PARAMS | UTIL_CLAMP_MIN, util_min: min.min(1024), ..Default::default() };
-    // SAFETY: sched_setattr reads `attr`, of the size it's told, for this
-    // thread (0).
-    if unsafe { libc::syscall(libc::SYS_sched_setattr, 0, &attr as *const SchedAttr, 0) } != 0 {
-        log::info!("the windows' thread keeps the scheduler's choice of core: {}", std::io::Error::last_os_error());
+    if let Err(err) = ThreadScheduler::set_util_clamp(ProcessInspector::current_tid(), UtilClamp { min: Some(min.min(1024)), max: None })
+        && !err.is_unsupported()
+    {
+        log::info!("the windows' thread keeps the scheduler's choice of core: {err}");
     }
 }
 

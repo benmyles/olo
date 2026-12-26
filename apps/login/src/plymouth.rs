@@ -10,12 +10,10 @@
 
 use std::{
     io::{Read, Write},
-    os::{
-        linux::net::SocketAddrExt,
-        unix::net::{SocketAddr, UnixStream},
-    },
     time::Duration,
 };
+
+use olo_pal_core::ipc::{AbstractUnixSocket, AbstractUnixSocketTrait as _};
 
 /// plymouthd's socket (abstract, its name not padded).
 const SOCKET: &[u8] = b"/org/freedesktop/plymouthd";
@@ -43,8 +41,7 @@ impl Splash {
 
     /// `request` sent; whether Plymouth said yes (`None`: it isn't there).
     fn ask(&self, request: &[u8]) -> Option<bool> {
-        let addr = SocketAddr::from_abstract_name(&self.name).ok()?;
-        let mut s = UnixStream::connect_addr(&addr).ok()?;
+        let mut s = AbstractUnixSocket::connect(&self.name).ok()?;
         s.set_read_timeout(Some(WAIT)).ok()?;
         s.set_write_timeout(Some(WAIT)).ok()?;
         s.write_all(request).ok()?;
@@ -73,11 +70,10 @@ impl Splash {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
 
     /// A plymouthd of our own that says yes, and what it was asked.
     fn fake(name: &[u8], requests: usize) -> std::thread::JoinHandle<Vec<Vec<u8>>> {
-        let listener = UnixListener::bind_addr(&SocketAddr::from_abstract_name(name).unwrap()).unwrap();
+        let listener = AbstractUnixSocket::bind(name).unwrap();
         std::thread::spawn(move || {
             let mut heard = Vec::new();
             for _ in 0..requests {

@@ -18,9 +18,10 @@ use olo_pal_core_api::{
     PalError, PalResult,
     fs::{
         AtomicFsOps as AtomicFsOpsTrait, ExtendedAttrs as ExtendedAttrsTrait, FileIdentity,
-        FileLock as FileLockTrait, FsSpaceInfo, LockMode, MountEntry, MountKind,
-        MountTableProvider as MountTableProviderTrait, MountWatcher as MountWatcherTrait,
-        PinnedPath as PinnedPathTrait, RenameMode, SealedMemFile as SealedMemFileTrait,
+        FileLease as FileLeaseTrait, FileLock as FileLockTrait, FsSpaceInfo, LockMode, MountEntry,
+        MountKind, MountTableProvider as MountTableProviderTrait, MountWatcher as MountWatcherTrait,
+        OpenBeneathFlags, PinnedPath as PinnedPathTrait, RenameMode,
+        SealedMemFile as SealedMemFileTrait,
     },
 };
 
@@ -557,6 +558,149 @@ impl AtomicFsOpsTrait for AtomicFsOps {
             .map_err(|_| PalError::InvalidInput("NUL in shared memory name".into()))?;
         // SAFETY: shm_unlink with valid NUL-terminated name.
         if unsafe { libc::shm_unlink(cname.as_ptr()) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
+    }
+
+    fn open_beneath_nofollow(parent: &File, relative: &Path, flags: OpenBeneathFlags) -> PalResult<File> {
+        #[repr(C)]
+        struct OpenHow {
+            flags: u64,
+            mode: u64,
+            resolve: u64,
+        }
+        const RESOLVE_NO_XDEV: u64 = 0x01;
+        const RESOLVE_NO_SYMLINKS: u64 = 0x04;
+        const RESOLVE_BENEATH: u64 = 0x08;
+        let mut oflags = libc::O_CLOEXEC as u64;
+        if flags.read {
+            oflags |= libc::O_RDONLY as u64;
+        }
+        if flags.directory {
+            oflags |= libc::O_DIRECTORY as u64;
+        }
+        if flags.nonblock {
+            oflags |= libc::O_NONBLOCK as u64;
+        }
+        let mut resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
+        if flags.no_xdev {
+            resolve |= RESOLVE_NO_XDEV;
+        }
+        let how = OpenHow { flags: oflags, mode: 0, resolve };
+        let c_rel = path_to_cstring(relative)?;
+        // SAFETY: SYS_openat2 with valid parent fd, NUL-terminated relative path, and OpenHow.
+        let fd = unsafe {
+            libc::syscall(
+                libc::SYS_openat2,
+                parent.as_raw_fd(),
+                c_rel.as_ptr(),
+                &how as *const OpenHow,
+                std::mem::size_of::<OpenHow>(),
+            ) as libc::c_int
+        };
+        if fd < 0 {
+            return Err(last_os_err());
+        }
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+
+    fn reflink_file(src: &File, dst: &File) -> PalResult<bool> {
+        // SAFETY: FICLONE between two open files.
+        Ok(unsafe { libc::ioctl(dst.as_raw_fd(), libc::FICLONE, src.as_raw_fd()) } == 0)
+    }
+
+    fn is_mount_root_fd(raw_fd: i32) -> bool {
+        const STATX_ATTR_MOUNT_ROOT: u64 = 0x2000;
+        let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+        let r = unsafe { libc::statx(raw_fd, c"".as_ptr(), libc::AT_EMPTY_PATH, 0, &mut stx) };
+        r == 0 && (stx.stx_attributes_mask & STATX_ATTR_MOUNT_ROOT) != 0 && (stx.stx_attributes & STATX_ATTR_MOUNT_ROOT) != 0
+    }
+
+    fn birthtime_fd(raw_fd: i32) -> Option<(i64, i64)> {
+        let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+        let r = unsafe { libc::statx(raw_fd, c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_BTIME, &mut stx) };
+        if r == 0 && (stx.stx_mask & libc::STATX_BTIME) != 0 {
+            Some((stx.stx_btime.tv_sec, i64::from(stx.stx_btime.tv_nsec)))
+        } else {
+            None
+        }
+    }
+
+    fn chmod_fd_nofollow(raw_fd: i32, mode: u32) -> PalResult<()> {
+        const SYS_FCHMODAT2: libc::c_long = 452;
+        if unsafe { libc::syscall(SYS_FCHMODAT2, raw_fd, c"".as_ptr(), mode as libc::c_uint, libc::AT_EMPTY_PATH) } == 0 {
+            return Ok(());
+        }
+        let e = io::Error::last_os_error();
+        if !matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)) {
+            return Err(PalError::from_io(e));
+        }
+        let through = CString::new(format!("/proc/self/fd/{raw_fd}")).map_err(|_| PalError::from_io(e))?;
+        if unsafe { libc::chmod(through.as_ptr(), mode as libc::mode_t) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
+    }
+
+    fn check_fd_access(raw_fd: i32, mode: u32) -> PalResult<bool> {
+        let rc = unsafe { libc::syscall(libc::SYS_faccessat2, raw_fd, c"".as_ptr(), mode as libc::c_int, libc::AT_EMPTY_PATH) };
+        if rc == 0 {
+            return Ok(true);
+        }
+        let e = io::Error::last_os_error();
+        if matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EPERM)) {
+            Err(PalError::Unsupported("fs::check_fd_access"))
+        } else {
+            Ok(false)
+        }
+    }
+
+    fn shared_library_name(base: &str, soversion: Option<&str>) -> String {
+        match soversion {
+            Some(ver) if !ver.is_empty() => format!("lib{base}.so.{ver}"),
+            _ => format!("lib{base}.so"),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct FileLease;
+
+impl FileLeaseTrait for FileLease {
+    fn acquire_read(raw_fd: i32) -> PalResult<()> {
+        const F_SETSIG: libc::c_int = 10;
+        let ok = unsafe {
+            libc::fcntl(raw_fd, F_SETSIG, libc::SIGCONT) == 0
+                && libc::fcntl(raw_fd, libc::F_SETLEASE, libc::F_RDLCK) == 0
+        };
+        if ok { Ok(()) } else { Err(last_os_err()) }
+    }
+
+    fn acquire_write(raw_fd: i32) -> PalResult<()> {
+        const F_SETSIG: libc::c_int = 10;
+        let ok = unsafe {
+            libc::fcntl(raw_fd, F_SETSIG, libc::SIGCONT) == 0
+                && libc::fcntl(raw_fd, libc::F_SETLEASE, libc::F_WRLCK) == 0
+        };
+        if ok { Ok(()) } else { Err(last_os_err()) }
+    }
+
+    fn is_read_held(raw_fd: i32) -> bool {
+        unsafe { libc::fcntl(raw_fd, libc::F_GETLEASE) == libc::F_RDLCK }
+    }
+
+    fn is_held_and_release(raw_fd: i32) -> bool {
+        unsafe {
+            libc::fcntl(raw_fd, libc::F_GETLEASE) != libc::F_UNLCK
+                && libc::fcntl(raw_fd, libc::F_SETLEASE, libc::F_UNLCK) == 0
+        }
+    }
+
+    fn release(raw_fd: i32) -> PalResult<()> {
+        if unsafe { libc::fcntl(raw_fd, libc::F_SETLEASE, libc::F_UNLCK) } == 0 {
             Ok(())
         } else {
             Err(last_os_err())

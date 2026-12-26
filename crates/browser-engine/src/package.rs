@@ -151,10 +151,29 @@ fn check_directory(info: &fs::Metadata) -> io::Result<()> {
     Ok(())
 }
 
+fn open_dir_beneath_no_symlinks(prefix: &Path, relative: &Path) -> io::Result<File> {
+    use olo_pal_core::{
+        PalError,
+        fs::{AtomicFsOps, AtomicFsOpsTrait as _, OpenBeneathFlags},
+    };
+    AtomicFsOps::open_beneath_nofollow(
+        &File::open(prefix)?,
+        relative,
+        OpenBeneathFlags { read: true, directory: true, nonblock: false, no_xdev: false },
+    )
+    .map_err(|err| match err {
+        PalError::Io(e) => e,
+        PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        PalError::InvalidInput(msg) => io::Error::new(io::ErrorKind::InvalidData, msg),
+        other => io::Error::other(other),
+    })
+}
+
 // An older olo-release inherits Fedora's 0002 umask. Only Browser can
 // repair this mode, inside its own release, after verifying the manifest.
 fn check_installed_directory(path: &Path, dir: &Path, scan: &Scan<'_>) -> io::Result<()> {
-    use rustix::fs::{Mode, OFlags, ResolveFlags, fchmod, openat2};
+    use rustix::fs::{Mode, fchmod};
     let info = path.symlink_metadata()?;
     if let (Some(prefix), Some(signed)) = (scan.release_prefix, scan.signed)
         && info.is_dir()
@@ -162,7 +181,7 @@ fn check_installed_directory(path: &Path, dir: &Path, scan: &Scan<'_>) -> io::Re
         && signed.files.keys().any(|file| Path::new(file).parent().is_some_and(|parent| parent.starts_with(dir)))
     {
         let relative = path.strip_prefix(prefix).map_err(|_| invalid("Unexpected Browser installation prefix"))?;
-        let directory = File::from(openat2(File::open(prefix)?, relative, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty(), ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS)?);
+        let directory = open_dir_beneath_no_symlinks(prefix, relative)?;
         let opened = directory.metadata()?;
         if opened.uid() == rustix::process::geteuid().as_raw() && opened.dev() == info.dev() && opened.ino() == info.ino() && opened.mode() == info.mode() {
             fchmod(&directory, Mode::from_raw_mode(0o755))?;

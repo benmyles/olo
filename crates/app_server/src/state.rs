@@ -1025,30 +1025,22 @@ impl LaunchReceipt {
 #[derive(Debug)]
 pub(crate) struct DesktopChild {
     pid: i32,
-    fd: std::os::fd::OwnedFd,
+    handle: olo_pal_core::process::ProcessHandle,
     entry: String,
     issued: Instant,
 }
 
 impl DesktopChild {
     fn open(pid: u32, entry: String, issued: Instant) -> Option<Self> {
-        use std::os::fd::FromRawFd;
-        let pid = i32::try_from(pid).ok()?;
-        // SAFETY: pidfd_open takes a PID and flags and returns a new fd or -1.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) } as i32;
-        if fd < 0 {
-            return None;
-        }
-        // SAFETY: the descriptor returned above belongs to us.
-        let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
-        Some(Self { pid, fd, entry, issued })
+        use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _};
+        let pid_i32 = i32::try_from(pid).ok()?;
+        let handle = ProcessHandle::open(Pid(pid)).ok()?;
+        Some(Self { pid: pid_i32, handle, entry, issued })
     }
 
     fn alive(&self) -> bool {
-        use std::os::fd::AsRawFd;
-        let mut pfd = libc::pollfd { fd: self.fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        // SAFETY: one pollfd with a live descriptor. Never wait on the UI thread.
-        unsafe { libc::poll(&mut pfd, 1, 0) == 0 }
+        use olo_pal_core::process::ProcessHandleTrait as _;
+        self.handle.is_exited().is_ok_and(|exited| !exited)
     }
 }
 

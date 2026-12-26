@@ -18,7 +18,7 @@ use std::{
 use olo_pal_core::{
     PalError,
     fs::{PinnedPath, PinnedPathTrait as _},
-    process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    process::{Pid, ProcessHandle, ProcessHandleTrait as _, ProcessInspector, ProcessInspectorTrait as _, WaitOutcome},
     telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
 };
 use olo_protocol::{Chord, Client, ImageFormat, Reply, Request, Settings, SyntheticEvent, WindowInfo};
@@ -980,7 +980,7 @@ struct StrayCandidate {
 struct PinnedStray {
     pid: i32,
     same_name: bool,
-    fd: std::os::fd::OwnedFd,
+    fd: ProcessHandle,
 }
 
 /// Look for sessions left behind before publishing a descriptor. Check
@@ -1036,7 +1036,7 @@ fn end_sessions(strays: &[PinnedStray]) -> Result<(), String> {
         return Ok(());
     }
     for stray in strays {
-        let _ = signal_pidfd(&stray.fd, libc::SIGTERM, 0);
+        let _ = signal_pidfd(&stray.fd, libc::SIGTERM);
     }
     let until = Instant::now() + Duration::from_secs(5);
     while strays.iter().any(|stray| !pidfd_is_exited(&stray.fd)) && Instant::now() < until {
@@ -2507,75 +2507,50 @@ fn remove_unlocked_control_marker(rt_dir: &Path, name: &str) {
     }
 }
 
-/// Outcome of opening a Linux pidfd for a session PID so `ESRCH` (already exited)
-/// is distinguished from `EMFILE`/`ENOSYS` (`Unavailable`).
+/// Outcome of opening a process handle for a session PID so already-exited
+/// processes are distinguished from handle-open failures (`Unavailable`).
 enum PidfdOpen {
-    Opened(std::os::fd::OwnedFd),
+    Opened(ProcessHandle),
     Exited,
     Unavailable,
 }
 
-/// Open a Linux pidfd pinning `pid` so subsequent signals reach ONLY that
+fn is_process_not_found(err: &PalError) -> bool {
+    matches!(err, PalError::NotFound)
+        || matches!(err, PalError::Io(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH))
+}
+
+/// Open a process handle pinning `pid` so subsequent signals reach ONLY that
 /// exact process instance (never a recycled PID — Final pass B.5 / Agy-review R1 #5).
 fn open_pidfd(pid: i32) -> PidfdOpen {
-    use std::os::fd::FromRawFd as _;
-    if pid <= 0 {
+    let Some(raw) = u32::try_from(pid).ok().filter(|&p| p > 0) else {
         return PidfdOpen::Exited;
-    }
-    // SAFETY: `SYS_pidfd_open` is a standard Linux syscall returning a new fd or -1.
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) as i32 };
-    if fd >= 0 {
-        // SAFETY: `fd >= 0` is a freshly opened pidfd.
-        PidfdOpen::Opened(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
-    } else if std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
-        PidfdOpen::Exited
-    } else {
-        PidfdOpen::Unavailable
+    };
+    match ProcessHandle::open(Pid(raw)) {
+        Ok(handle) => PidfdOpen::Opened(handle),
+        Err(err) if is_process_not_found(&err) => PidfdOpen::Exited,
+        Err(_) => PidfdOpen::Unavailable,
     }
 }
 
 /// Nonblocking check for whether the process pinned by `pidfd` has already exited.
-fn pidfd_is_exited(pidfd: &std::os::fd::OwnedFd) -> bool {
-    use std::os::fd::AsRawFd as _;
-    let mut pfd = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: valid single pollfd pointer with zero timeout.
-    unsafe { libc::poll(&mut pfd, 1, 0) > 0 }
+fn pidfd_is_exited(pidfd: &ProcessHandle) -> bool {
+    pidfd.is_exited().unwrap_or(false)
 }
 
-/// Signal the pinned process through its `pidfd` (`SYS_pidfd_send_signal`) and
-/// wait up to `wait` via `poll` for it to exit. Returns `true` once exited.
-fn signal_and_wait_pidfd(pidfd: &std::os::fd::OwnedFd, sig: i32, wait: Duration) -> bool {
-    use std::os::fd::AsRawFd as _;
-    if signal_pidfd(pidfd, sig, 0).is_err_and(|error| error.raw_os_error() == Some(libc::ESRCH)) {
+/// Signal the pinned process through its handle and wait up to `wait` for it
+/// to exit. Returns `true` once exited.
+fn signal_and_wait_pidfd(pidfd: &ProcessHandle, sig: i32, wait: Duration) -> bool {
+    if let Err(err) = pidfd.send_raw_signal(sig)
+        && is_process_not_found(&err)
+    {
         return true;
     }
-    let deadline = Instant::now() + wait;
-    loop {
-        let rem = deadline.saturating_duration_since(Instant::now());
-        if rem.is_zero() {
-            return false;
-        }
-        let mut pfd = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        let ms = rem.as_millis().min(i32::MAX as u128) as i32;
-        // SAFETY: valid single pollfd pointer.
-        let r = unsafe { libc::poll(&mut pfd, 1, ms) };
-        if r > 0 {
-            return true;
-        }
-        if r == 0 {
-            return false;
-        }
-        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
-            return false;
-        }
-    }
+    matches!(pidfd.wait_exit(Some(wait)), Ok(WaitOutcome::Exited))
 }
 
-fn signal_pidfd(pidfd: &std::os::fd::OwnedFd, sig: i32, flags: u32) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd as _;
-    // SAFETY: the descriptor and null siginfo pointer are valid for this syscall.
-    let rc = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd.as_raw_fd(), sig, std::ptr::null::<libc::siginfo_t>(), flags) };
-    if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+fn signal_pidfd(pidfd: &ProcessHandle, sig: i32) -> std::io::Result<()> {
+    pidfd.send_raw_signal(sig).map_err(pal_to_io)
 }
 
 fn pal_to_io(err: PalError) -> std::io::Error {
@@ -2598,13 +2573,9 @@ fn process_group_and_ticks(pid: i32) -> Option<(i32, u64)> {
     Some((summary.pgrp.as_i32(), summary.token.start_id))
 }
 
-fn kill_pinned_group(leader: &std::os::fd::OwnedFd, pgid: i32) {
-    const SIGNAL_PROCESS_GROUP: u32 = 1 << 2;
-    if signal_pidfd(leader, libc::SIGKILL, SIGNAL_PROCESS_GROUP).is_ok() {
-        return;
-    }
-    // Older kernels can signal each pinned member. Hold the leader's identity
-    // across discovery so the numeric group is never used as a signal target.
+fn kill_pinned_group(leader: &ProcessHandle, pgid: i32) {
+    // Signal each pinned member while holding the leader's identity across
+    // discovery so the numeric group is never used as a signal target.
     let mut members = Vec::new();
     if !pidfd_is_exited(leader) && process_group_and_ticks(pgid).is_some_and(|(group, _)| group == pgid) {
         for pid in ProcessInspector::list_pids().unwrap_or_default() {
@@ -2626,13 +2597,13 @@ fn kill_pinned_group(leader: &std::os::fd::OwnedFd, pgid: i32) {
     }
     for (pid, ticks, member) in members {
         if process_group_and_ticks(pid) == Some((pgid, ticks)) {
-            let _ = signal_pidfd(&member, libc::SIGKILL, 0);
+            let _ = signal_pidfd(&member, libc::SIGKILL);
         }
     }
-    let _ = signal_pidfd(leader, libc::SIGKILL, 0);
+    let _ = signal_pidfd(leader, libc::SIGKILL);
 }
 
-fn sigkill_pinned_process_group(pidfd: &std::os::fd::OwnedFd, pgid: i32, wait: Duration) -> bool {
+fn sigkill_pinned_process_group(pidfd: &ProcessHandle, pgid: i32, wait: Duration) -> bool {
     if pidfd_is_exited(pidfd) {
         return true;
     }
@@ -5161,15 +5132,8 @@ mod tests {
                 .env("HOME", root.path())
                 .env("XDG_DATA_HOME", root.path().join("data"))
                 .spawn().unwrap();
-            use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-            // SAFETY: the kernel returns a new descriptor for this child.
-            let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) };
-            assert!(fd >= 0);
-            // SAFETY: this process owns the returned descriptor.
-            let pid = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-            let mut p = libc::pollfd { fd: pid.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: poll has one valid entry for the whole wait.
-            if unsafe { libc::poll(&mut p, 1, crate::test_wait::HANG_GUARD.as_millis() as i32) } <= 0 {
+            let pid = ProcessHandle::open(Pid(child.id())).expect("open child process handle");
+            if !matches!(pid.wait_exit(Some(crate::test_wait::HANG_GUARD)), Ok(WaitOutcome::Exited)) {
                 let _ = child.kill();
                 let _ = child.wait();
                 panic!("screen deletion did not finish");
@@ -5681,10 +5645,8 @@ mod tests {
         let PidfdOpen::Opened(child_pidfd) = open_pidfd(child_pid) else { panic!("child pidfd") };
         assert!(sigkill_pinned_process_group(&leader_pidfd, leader_pid, Duration::from_secs(2)), "leader must be killed");
         let _ = leader.wait();
-        // Child in the leader's process group must also exit immediately via `-pgid` SIGKILL.
-        let mut pfd = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(&child_pidfd), events: libc::POLLIN, revents: 0 };
-        let pr = unsafe { libc::poll(&mut pfd, 1, 2000) };
-        assert!(pr > 0, "process-group child (pid {child_pid}) survived SIGKILL fallback");
+        // Child in the leader's process group must also exit immediately.
+        assert_eq!(child_pidfd.wait_exit(Some(Duration::from_secs(2))).ok(), Some(WaitOutcome::Exited), "process-group child (pid {child_pid}) survived SIGKILL fallback");
 
         // 5. `agyrev-da27b4f6e1` Finding #3: `publish_started_screen_in` unlinks stale
         //    `{name}.owner.json` before atomically publishing `{name}.json`.

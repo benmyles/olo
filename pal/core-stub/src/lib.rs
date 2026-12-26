@@ -32,8 +32,9 @@ pub mod process {
         process::{
             BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
             MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
-            ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
-            ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
+            ProcessControl as ProcessControlTrait, ProcessExecWatcher as ProcessExecWatcherTrait,
+            ProcessHandle as ProcessHandleTrait, ProcessInspector as ProcessInspectorTrait,
+            ProcessIo, ProcessLimits, ProcessMemory,
             ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
         },
     };
@@ -106,6 +107,10 @@ pub mod process {
         fn send_signal_group(_pgid: Pid, _signal: Signal) -> PalResult<()> { unsupported("process::send_signal_group") }
         fn set_current_thread_name(_name: &str) -> PalResult<()> { unsupported("process::set_current_thread_name") }
         fn set_oom_score_adj(_pid: Pid, _score: i32) -> PalResult<()> { unsupported("process::set_oom_score_adj") }
+        fn realtime_signal(_offset: u32) -> Option<i32> { None }
+        fn unshare_fd_table() -> PalResult<()> { unsupported("process::unshare_fd_table") }
+        fn get_process_rlimit(_pid: Pid, _resource: &str) -> PalResult<(u64, u64)> { unsupported("process::get_process_rlimit") }
+        fn set_process_rlimit(_pid: Pid, _resource: &str, _soft: Option<u64>, _hard: Option<u64>) -> PalResult<()> { unsupported("process::set_process_rlimit") }
     }
 
     #[derive(Debug)]
@@ -115,9 +120,22 @@ pub mod process {
 
     impl ProcessHandleTrait for ProcessHandle {
         fn open(_pid: Pid) -> PalResult<Self> { unsupported("process::ProcessHandle::open") }
+        fn open_nonblocking(_pid: Pid) -> PalResult<Self> { unsupported("process::ProcessHandle::open_nonblocking") }
         fn pid(&self) -> Pid { self.pid }
         fn send_signal(&self, _signal: Signal) -> PalResult<()> { unsupported("process::ProcessHandle::send_signal") }
+        fn send_raw_signal(&self, _sig: i32) -> PalResult<()> { unsupported("process::ProcessHandle::send_raw_signal") }
+        fn raw_fd(&self) -> Option<i32> { None }
+        fn into_owned_fd(self) -> PalResult<std::os::fd::OwnedFd> { unsupported("process::ProcessHandle::into_owned_fd") }
         fn wait_exit(&self, _timeout: Option<Duration>) -> PalResult<WaitOutcome> { unsupported("process::ProcessHandle::wait_exit") }
+    }
+
+    #[derive(Debug)]
+    pub struct ProcessExecWatcher(());
+
+    impl ProcessExecWatcherTrait for ProcessExecWatcher {
+        fn open() -> PalResult<Self> { unsupported("process::ProcessExecWatcher::open") }
+        fn raw_fd(&self) -> Option<i32> { None }
+        fn next_exec_pid(&self) -> PalResult<Option<Pid>> { unsupported("process::ProcessExecWatcher::next_exec_pid") }
     }
 }
 
@@ -133,9 +151,10 @@ pub mod fs {
         PalResult,
         fs::{
             AtomicFsOps as AtomicFsOpsTrait, ExtendedAttrs as ExtendedAttrsTrait, FileIdentity,
-            FileLock as FileLockTrait, FsSpaceInfo, LockMode, MountEntry,
-            MountTableProvider as MountTableProviderTrait, MountWatcher as MountWatcherTrait,
-            PinnedPath as PinnedPathTrait, RenameMode, SealedMemFile as SealedMemFileTrait,
+            FileLease as FileLeaseTrait, FileLock as FileLockTrait, FsSpaceInfo, LockMode,
+            MountEntry, MountTableProvider as MountTableProviderTrait,
+            MountWatcher as MountWatcherTrait, OpenBeneathFlags, PinnedPath as PinnedPathTrait,
+            RenameMode, SealedMemFile as SealedMemFileTrait,
         },
     };
 
@@ -198,6 +217,29 @@ pub mod fs {
         fn fd_path_for_tool(_raw_fd: i32) -> PalResult<PathBuf> { unsupported("fs::fd_path_for_tool") }
         fn open_shared_memory_readonly(_name: &str) -> PalResult<File> { unsupported("fs::open_shared_memory_readonly") }
         fn unlink_shared_memory(_name: &str) -> PalResult<()> { unsupported("fs::unlink_shared_memory") }
+        fn open_beneath_nofollow(_parent: &File, _relative: &Path, _flags: OpenBeneathFlags) -> PalResult<File> { unsupported("fs::open_beneath_nofollow") }
+        fn reflink_file(_src: &File, _dst: &File) -> PalResult<bool> { Ok(false) }
+        fn is_mount_root_fd(_raw_fd: i32) -> bool { false }
+        fn birthtime_fd(_raw_fd: i32) -> Option<(i64, i64)> { None }
+        fn chmod_fd_nofollow(_raw_fd: i32, _mode: u32) -> PalResult<()> { unsupported("fs::chmod_fd_nofollow") }
+        fn check_fd_access(_raw_fd: i32, _mode: u32) -> PalResult<bool> { unsupported("fs::check_fd_access") }
+        fn shared_library_name(base: &str, soversion: Option<&str>) -> String {
+            match soversion {
+                Some(v) if !v.is_empty() => format!("lib{base}.so.{v}"),
+                _ => format!("lib{base}.so"),
+            }
+        }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct FileLease;
+
+    impl FileLeaseTrait for FileLease {
+        fn acquire_read(_raw_fd: i32) -> PalResult<()> { unsupported("fs::FileLease::acquire_read") }
+        fn acquire_write(_raw_fd: i32) -> PalResult<()> { unsupported("fs::FileLease::acquire_write") }
+        fn is_read_held(_raw_fd: i32) -> bool { true }
+        fn is_held_and_release(_raw_fd: i32) -> bool { false }
+        fn release(_raw_fd: i32) -> PalResult<()> { Ok(()) }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -272,6 +314,7 @@ pub mod ipc {
     use olo_pal_core_api::{
         PalResult,
         ipc::{
+            AbstractUnixSocket as AbstractUnixSocketTrait,
             LocalSocketCreds as LocalSocketCredsTrait, LocalSocketRef, NamedPipe as NamedPipeTrait,
             PeerCredentials, RuntimePaths as RuntimePathsTrait,
         },
@@ -336,6 +379,15 @@ pub mod ipc {
         fn open_read_nonblock(_path: &Path) -> PalResult<File> { unsupported("ipc::NamedPipe::open_read_nonblock") }
         fn open_write_nonblock(_path: &Path) -> PalResult<File> { unsupported("ipc::NamedPipe::open_write_nonblock") }
     }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct AbstractUnixSocket;
+
+    impl AbstractUnixSocketTrait for AbstractUnixSocket {
+        fn connect(_name: &[u8]) -> PalResult<std::os::unix::net::UnixStream> { unsupported("ipc::AbstractUnixSocket::connect") }
+        fn bind(_name: &[u8]) -> PalResult<std::os::unix::net::UnixListener> { unsupported("ipc::AbstractUnixSocket::bind") }
+        fn set_fd_async_sigio(_raw_fd: i32) -> bool { false }
+    }
 }
 
 pub mod pty {
@@ -384,8 +436,9 @@ pub mod sched {
         PalResult,
         process::{Pid, Signal, Tid},
         sched::{
-            IoPriorityClass, ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit,
-            SchedulePolicy, ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
+            AllocatorControl as AllocatorControlTrait, IoPriorityClass,
+            ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit, SchedulePolicy,
+            ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
         },
     };
 
@@ -399,7 +452,19 @@ pub mod sched {
         fn set_policy(_tid: Tid, _policy: SchedulePolicy, _reset_on_fork: bool) -> PalResult<()> { unsupported("sched::set_policy") }
         fn get_policy(_tid: Tid) -> PalResult<SchedulePolicy> { unsupported("sched::get_policy") }
         fn set_util_clamp(_tid: Tid, _clamp: UtilClamp) -> PalResult<()> { unsupported("sched::set_util_clamp") }
+        fn get_util_clamp(_tid: Tid) -> PalResult<UtilClamp> { unsupported("sched::get_util_clamp") }
         fn set_io_priority(_pid: Pid, _prio: IoPriorityClass) -> PalResult<()> { unsupported("sched::set_io_priority") }
+        fn get_io_priority(_pid: Pid) -> PalResult<i32> { Ok(0) }
+        fn set_io_priority_raw(_pid: Pid, _raw: i32) -> PalResult<()> { unsupported("sched::set_io_priority_raw") }
+        fn set_deadline(_tid: Tid, _runtime_ns: u64, _deadline_ns: u64, _period_ns: u64, _reset_on_fork: bool) -> PalResult<()> { unsupported("sched::set_deadline") }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct AllocatorControl;
+
+    impl AllocatorControlTrait for AllocatorControl {
+        fn trim_heap() -> bool { false }
+        fn tune_streaming_heap(_mmap_threshold: usize, _trim_threshold: usize) -> bool { false }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

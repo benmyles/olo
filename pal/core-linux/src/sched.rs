@@ -5,8 +5,9 @@ use olo_pal_core_api::{
     PalError, PalResult,
     process::{Pid, Signal, Tid},
     sched::{
-        IoPriorityClass, ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit,
-        SchedulePolicy, ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
+        AllocatorControl as AllocatorControlTrait, IoPriorityClass,
+        ProcessHardening as ProcessHardeningTrait, ResourceKind, ResourceLimit, SchedulePolicy,
+        ThreadScheduler as ThreadSchedulerTrait, UtilClamp,
     },
 };
 
@@ -118,15 +119,96 @@ impl ThreadSchedulerTrait for ThreadScheduler {
         if rc == 0 { Ok(()) } else { Err(last_os_err()) }
     }
 
+    fn get_util_clamp(tid: Tid) -> PalResult<UtilClamp> {
+        let mut attr: SchedAttr = unsafe { std::mem::zeroed() };
+        // SAFETY: SYS_sched_getattr writes at most size_of::<SchedAttr>() bytes into `attr`.
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_sched_getattr,
+                tid.0 as libc::pid_t,
+                &mut attr as *mut SchedAttr,
+                std::mem::size_of::<SchedAttr>() as u32,
+                0u32,
+            )
+        };
+        if rc != 0 {
+            return Err(last_os_err());
+        }
+        Ok(UtilClamp { min: Some(attr.sched_util_min), max: Some(attr.sched_util_max) })
+    }
+
     fn set_io_priority(pid: Pid, prio: IoPriorityClass) -> PalResult<()> {
         let encoded = match prio {
             IoPriorityClass::RealTime { level } => (IOPRIO_CLASS_RT << 13) | (level.min(7) as u32),
             IoPriorityClass::BestEffort { level } => (IOPRIO_CLASS_BE << 13) | (level.min(7) as u32),
             IoPriorityClass::Idle => IOPRIO_CLASS_IDLE << 13,
         };
-        // SAFETY: SYS_ioprio_set with valid class/data bitmask.
-        let rc = unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, pid.0 as libc::c_int, encoded as libc::c_int) };
+        Self::set_io_priority_raw(pid, encoded as i32)
+    }
+
+    fn get_io_priority(pid: Pid) -> PalResult<i32> {
+        // SAFETY: SYS_ioprio_get reads I/O priority for `pid`.
+        let rc = unsafe { libc::syscall(libc::SYS_ioprio_get, IOPRIO_WHO_PROCESS, pid.0 as libc::c_int) };
+        if rc < 0 { Err(last_os_err()) } else { Ok(rc as i32) }
+    }
+
+    fn set_io_priority_raw(pid: Pid, raw: i32) -> PalResult<()> {
+        // SAFETY: SYS_ioprio_set with caller-provided ioprio bitmask.
+        let rc = unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, pid.0 as libc::c_int, raw as libc::c_int) };
         if rc == 0 { Ok(()) } else { Err(last_os_err()) }
+    }
+
+    fn set_deadline(tid: Tid, runtime_ns: u64, deadline_ns: u64, period_ns: u64, reset_on_fork: bool) -> PalResult<()> {
+        const SCHED_FLAG_RESET_ON_FORK: u64 = 0x01;
+        let attr = SchedAttr {
+            size: std::mem::size_of::<SchedAttr>() as u32,
+            sched_policy: libc::SCHED_DEADLINE as u32,
+            sched_flags: if reset_on_fork { SCHED_FLAG_RESET_ON_FORK } else { 0 },
+            sched_nice: 0,
+            sched_priority: 0,
+            sched_runtime: runtime_ns,
+            sched_deadline: deadline_ns,
+            sched_period: period_ns,
+            sched_util_min: 0,
+            sched_util_max: 0,
+        };
+        // SAFETY: SYS_sched_setattr with valid SchedAttr struct and size.
+        let rc = unsafe { libc::syscall(libc::SYS_sched_setattr, tid.0 as libc::pid_t, &attr as *const SchedAttr, 0u32) };
+        if rc == 0 { Ok(()) } else { Err(last_os_err()) }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct AllocatorControl;
+
+impl AllocatorControlTrait for AllocatorControl {
+    fn trim_heap() -> bool {
+        #[cfg(target_env = "gnu")]
+        {
+            // SAFETY: glibc malloc_trim(0) releases free top-of-heap pages.
+            unsafe { libc::malloc_trim(0) != 0 }
+        }
+        #[cfg(not(target_env = "gnu"))]
+        {
+            false
+        }
+    }
+
+    fn tune_streaming_heap(mmap_threshold: usize, trim_threshold: usize) -> bool {
+        #[cfg(target_env = "gnu")]
+        {
+            // SAFETY: glibc mallopt configures allocator thresholds.
+            unsafe {
+                let a = libc::mallopt(libc::M_MMAP_THRESHOLD, mmap_threshold.min(libc::c_int::MAX as usize) as libc::c_int);
+                let b = libc::mallopt(libc::M_TRIM_THRESHOLD, trim_threshold.min(libc::c_int::MAX as usize) as libc::c_int);
+                a != 0 && b != 0
+            }
+        }
+        #[cfg(not(target_env = "gnu"))]
+        {
+            let _ = (mmap_threshold, trim_threshold);
+            false
+        }
     }
 }
 

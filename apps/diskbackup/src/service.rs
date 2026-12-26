@@ -365,10 +365,9 @@ pub fn run() -> ExitCode {
     // pages mapped and zeroed afresh for each: what glibc reached by itself
     // when packs were 16 MiB (freeing one raised both), and doesn't for a
     // 128 MiB one. A third slower without (seven times the page faults).
-    // SAFETY: plain settings of the allocator's, before any threads.
-    unsafe {
-        libc::mallopt(libc::M_MMAP_THRESHOLD, 16 << 20);
-        libc::mallopt(libc::M_TRIM_THRESHOLD, 32 << 20);
+    {
+        use olo_pal_core::sched::{AllocatorControl, AllocatorControlTrait as _};
+        AllocatorControl::tune_streaming_heap(16 << 20, 32 << 20);
     }
     // One at a time (Doctor's Start It, olo-session's, by hand).
     let st = State::load();
@@ -1075,20 +1074,22 @@ pub fn now() -> i64 {
 /// process can lower its priority but not raise it again (the session's
 /// RLIMIT_NICE is 0), so then it's started anew.
 fn set_priority(p: Priority) -> bool {
+    use olo_pal_core::{
+        PalError,
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+        sched::{IoPriorityClass, ThreadScheduler, ThreadSchedulerTrait as _},
+    };
     let (policy, nice, io) = match p {
         // The CPU's idle class; the disks' idle class.
-        Priority::Idle => (libc::SCHED_IDLE, None, 3 << 13),
+        Priority::Idle => (libc::SCHED_IDLE, None, IoPriorityClass::Idle),
         // Batch, nice 19; the disks' best-effort class, its lowest level.
-        Priority::Low => (libc::SCHED_BATCH, Some(19), (2 << 13) | 7),
+        Priority::Low => (libc::SCHED_BATCH, Some(19), IoPriorityClass::BestEffort { level: 7 }),
         // As any program.
-        Priority::Normal => (libc::SCHED_OTHER, Some(0), (2 << 13) | 4),
+        Priority::Normal => (libc::SCHED_OTHER, Some(0), IoPriorityClass::BestEffort { level: 4 }),
     };
-    let tids: Vec<i32> = {
-        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
-        ProcessInspector::threads(ProcessInspector::current_pid())
-            .map(|ts| ts.into_iter().map(|t| t.tid.0 as i32).collect())
-            .unwrap_or_default()
-    };
+    let tids: Vec<i32> = ProcessInspector::threads(ProcessInspector::current_pid())
+        .map(|ts| ts.into_iter().map(|t| t.tid.0 as i32).collect())
+        .unwrap_or_default();
     let mut ok = true;
     for tid in tids {
         // SAFETY: plain syscalls on our own threads.
@@ -1102,10 +1103,10 @@ fn set_priority(p: Priority) -> bool {
             {
                 ok = false;
             }
-            // ioprio_set(IOPRIO_WHO_PROCESS, tid, class << 13 | level).
-            if libc::syscall(libc::SYS_ioprio_set, 1, tid, io) != 0 {
-                ok = false;
-            }
+        }
+        match ThreadScheduler::set_io_priority(Pid(tid as u32), io) {
+            Ok(()) | Err(PalError::Unsupported(_)) => {}
+            Err(_) => ok = false,
         }
     }
     ok

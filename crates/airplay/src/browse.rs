@@ -94,28 +94,19 @@ fn socket(from: Ipv4Addr) -> std::io::Result<UdpSocket> {
     Ok(s)
 }
 
-/// The computer's IPv4 addresses on networks that are up and carry
-/// multicast (not the loopback).
+/// The computer's IPv4 addresses on networks that are up (not the loopback).
 fn local_addresses() -> Vec<Ipv4Addr> {
-    let mut out = Vec::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: getifaddrs fills `list`, read as it says and freed after.
-    unsafe {
-        if libc::getifaddrs(&mut list) != 0 {
-            return out;
-        }
-        let mut at = list;
-        while !at.is_null() {
-            let i = &*at;
-            let wanted = libc::IFF_UP as u32 | libc::IFF_MULTICAST as u32;
-            if !i.ifa_addr.is_null() && (*i.ifa_addr).sa_family as i32 == libc::AF_INET && i.ifa_flags & wanted == wanted && i.ifa_flags & libc::IFF_LOOPBACK as u32 == 0 {
-                let a = &*(i.ifa_addr as *const libc::sockaddr_in);
-                out.push(Ipv4Addr::from(a.sin_addr.s_addr.to_ne_bytes()));
-            }
-            at = i.ifa_next;
-        }
-        libc::freeifaddrs(list);
-    }
+    use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
+    let mut out: Vec<Ipv4Addr> = NetTopologyProvider::list_interfaces()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|iface| iface.is_up && !iface.is_loopback)
+        .flat_map(|iface| iface.addresses)
+        .filter_map(|addr| match addr {
+            IpAddr::V4(v4) => Some(v4),
+            IpAddr::V6(_) => None,
+        })
+        .collect();
     out.sort();
     out.dedup();
     out

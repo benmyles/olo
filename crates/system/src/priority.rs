@@ -181,43 +181,24 @@ pub fn set_util_min(tid: i32, min: u32) -> std::io::Result<()> {
     if let Some(why) = not_the_persons() {
         return Err(std::io::Error::other(why));
     }
-    const KEEP_POLICY: u64 = 0x08;
-    const KEEP_PARAMS: u64 = 0x10;
-    const UTIL_CLAMP_MIN: u64 = 0x20;
-    let attr = SchedAttr { size: size_of::<SchedAttr>() as u32, flags: KEEP_POLICY | KEEP_PARAMS | UTIL_CLAMP_MIN, util_min: min.min(1024), ..Default::default() };
-    // SAFETY: sched_setattr reads `attr`, of the size it's told, for this
-    // thread (0).
-    if unsafe { libc::syscall(libc::SYS_sched_setattr, tid, &attr as *const SchedAttr, 0) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+    use olo_pal_core::process::Tid;
+    use olo_pal_core::sched::{ThreadScheduler, ThreadSchedulerTrait as _, UtilClamp};
+    ThreadScheduler::set_util_clamp(Tid(tid as u32), UtilClamp { min: Some(min.min(1024)), max: None }).map_err(|e| match e {
+        olo_pal_core::PalError::Io(io_err) => io_err,
+        olo_pal_core::PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        olo_pal_core::PalError::Unsupported(_) => std::io::Error::from(std::io::ErrorKind::Unsupported),
+        other => std::io::Error::other(other.to_string()),
+    })
 }
 
 /// The minimum utilisation thread `tid` is taken as (`util_min_self`):
 /// 0 for none, None if it can't be read.
 pub fn util_min_of(tid: u32) -> Option<u32> {
-    let mut attr = SchedAttr::default();
-    // SAFETY: sched_getattr writes at most `size` bytes into `attr`.
-    if unsafe { libc::syscall(libc::SYS_sched_getattr, tid as libc::pid_t, &mut attr as *mut SchedAttr, size_of::<SchedAttr>() as u32, 0) } != 0 {
-        return None;
-    }
-    Some(attr.util_min)
-}
-
-/// The kernel's `struct sched_attr` (sched_setattr(2)).
-#[repr(C)]
-#[derive(Default)]
-struct SchedAttr {
-    size: u32,
-    policy: u32,
-    flags: u64,
-    nice: i32,
-    priority: u32,
-    runtime: u64,
-    deadline: u64,
-    period: u64,
-    util_min: u32,
-    util_max: u32,
+    use olo_pal_core::{
+        process::Tid,
+        sched::{ThreadScheduler, ThreadSchedulerTrait as _},
+    };
+    ThreadScheduler::get_util_clamp(Tid(tid)).ok().and_then(|c| c.min)
 }
 
 /// Every thread of `pid` to `nice`, those above it; how many were raised,

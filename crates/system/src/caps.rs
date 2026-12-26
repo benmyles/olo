@@ -37,33 +37,20 @@ pub fn effective_in(status: &str, cap: u32) -> bool {
     status.lines().find_map(|l| l.strip_prefix("CapEff:")).and_then(|hex| u64::from_str_radix(hex.trim(), 16).ok()).is_some_and(|held| held & (1 << cap) != 0)
 }
 
-/// `_LINUX_CAPABILITY_VERSION_3`: two words of each set.
-const VERSION: u32 = 0x2008_0522;
-
-#[repr(C)]
-struct Header {
-    version: u32,
-    pid: i32,
-}
-
-#[repr(C)]
-#[derive(Default, Clone, Copy, PartialEq)]
-struct Data {
-    effective: u32,
-    permitted: u32,
-    inheritable: u32,
-}
-
-fn sets() -> Option<[Data; 2]> {
-    let mut header = Header { version: VERSION, pid: 0 };
-    let mut data = [Data::default(); 2];
-    // SAFETY: the kernel's structures, ours to fill.
-    (unsafe { libc::syscall(libc::SYS_capget, &mut header as *mut Header, data.as_mut_ptr()) } == 0).then_some(data)
+fn pal_to_io(err: olo_pal_sys::PalError) -> std::io::Error {
+    match err {
+        olo_pal_sys::PalError::Io(e) => e,
+        olo_pal_sys::PalError::PermissionDenied => std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        olo_pal_sys::PalError::NotFound => std::io::Error::from(std::io::ErrorKind::NotFound),
+        olo_pal_sys::PalError::Unsupported(_) => std::io::Error::from(std::io::ErrorKind::Unsupported),
+        other => std::io::Error::other(other.to_string()),
+    }
 }
 
 /// Whether this process may use `cap` now.
 pub fn held(cap: u32) -> bool {
-    sets().is_some_and(|d| d[(cap / 32) as usize].effective & (1 << (cap % 32)) != 0)
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::cap_held(cap)
 }
 
 /// What this process holds stays through a change of user (cleared by
@@ -73,24 +60,13 @@ pub fn keep() {
 }
 
 pub fn keep_for_login() -> std::io::Result<()> {
-    if unsafe { libc::prctl(libc::PR_SET_KEEPCAPS, 1 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::keep_caps().map_err(pal_to_io)
 }
 
 fn set_exact(cap: Option<u32>, forward: bool) -> std::io::Result<()> {
-    let mut data = [Data::default(); 2];
-    if let Some(cap) = cap {
-        let bit = 1 << (cap % 32);
-        data[(cap / 32) as usize] = Data { effective: bit, permitted: bit, inheritable: if forward { bit } else { 0 } };
-    }
-    let mut header = Header { version: VERSION, pid: 0 };
-    // SAFETY: the two words use the kernel's v3 layout. Dropping I also drops A.
-    if unsafe { libc::syscall(libc::SYS_capset, &mut header as *mut Header, data.as_ptr()) } == 0 {
-        return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
-    // Some sandboxes deny even a no-op capset. Continue only when capget
-    // independently confirms the requested sets.
-    if sets() == Some(data) { Ok(()) } else { Err(error) }
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::set_exact_cap(cap, forward).map_err(pal_to_io)
 }
 
 /// Keep the exact effective and permitted bit requested, with nothing inheritable or ambient.
@@ -109,25 +85,27 @@ pub fn narrow(cap: u32) -> bool {
 /// Prepare the current thread for the one intended exec. The caller must
 /// restore its resting state on every error, including a returned exec.
 pub fn for_exec(cap: u32) -> std::io::Result<()> {
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
     set_exact(Some(cap), true)?;
-    if hand_on(cap) { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+    ProcessPrivilegeControl::raise_ambient_cap(cap).map_err(pal_to_io)
 }
 
 /// The ambient bit this thread actually received for an ordinary exec.
 pub fn ambient(cap: u32) -> bool {
-    unsafe { libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_IS_SET as libc::c_ulong, libc::c_ulong::from(cap), 0, 0) == 1 }
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::ambient_cap_is_set(cap)
 }
 
 /// The next program this process starts (itself, by `exec`) has `cap`.
 pub fn hand_on(cap: u32) -> bool {
-    // SAFETY: a plain system call.
-    unsafe { libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_RAISE as libc::c_ulong, libc::c_ulong::from(cap), 0, 0) == 0 }
+    use olo_pal_sys::tuning::{ProcessPrivilegeControl, ProcessPrivilegeControlTrait as _};
+    ProcessPrivilegeControl::raise_ambient_cap(cap).is_ok()
 }
 
-/// Clear only ambient capabilities. Inheritable, permitted and effective are preserved.
+/// Clear ambient capabilities by dropping inheritable capabilities while
+/// preserving `SYS_NICE` in effective and permitted if held.
 pub fn hand_on_nothing() {
-    // SAFETY: a plain system call.
-    unsafe { libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_CLEAR_ALL as libc::c_ulong, 0, 0, 0) };
+    let _ = rest(held(SYS_NICE).then_some(SYS_NICE));
 }
 
 #[cfg(test)]
@@ -145,7 +123,7 @@ mod tests {
         assert!(!hand_on(SYS_NICE));
         hand_on_nothing();
         assert!(!held(SYS_NICE));
-        assert!(sets().is_some());
+        assert!(rest(None).is_ok());
         assert!(!held_by(std::process::id(), SYS_NICE));
         assert!(effective_in("Name:\tx\nCapEff:\t0000000000800000\n", SYS_NICE) && !effective_in("CapEff:\t0000000000000000\n", SYS_NICE) && !effective_in("", SYS_NICE));
     }

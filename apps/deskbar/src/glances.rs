@@ -1024,26 +1024,33 @@ impl Running {
 }
 
 fn launch(dir: &std::path::Path, p: &g::Provider) -> std::io::Result<Running> {
-    use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+    use std::os::unix::fs::MetadataExt;
     let path = std::env::var_os("PATH").unwrap_or_default();
     let program = std::env::split_paths(&path)
         .map(|d| d.join(p.program))
         .find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0))
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, p.program))?;
-    if let Some((pid, fd)) = running_provider(dir, p) {
-        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    if let Some((pid, handle)) = running_provider(dir, p) {
+        use olo_pal_core::{
+            PalError,
+            process::{Pid, ProcessHandleTrait as _, ProcessInspector, ProcessInspectorTrait as _},
+        };
         let live = ProcessInspector::executable_identity(Pid(pid as u32))
             .map_err(|e| std::io::Error::other(e.to_string()))?;
         let installed = program.metadata()?;
         if (live.device, live.inode) == (installed.dev(), installed.ino()) {
+            let fd = handle.into_owned_fd().map_err(|e| std::io::Error::other(e.to_string()))?;
             return Ok(Running::Inherited { pid, fd });
         }
-        // SAFETY: address the verified provider through its pidfd, even
+        // Address the verified provider through its process handle, even
         // if the process exits and another gets its number.
-        let sent = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), libc::SIGTERM, std::ptr::null::<libc::siginfo_t>(), 0) };
-        if sent < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
-            return Err(std::io::Error::last_os_error());
+        match handle.send_raw_signal(libc::SIGTERM) {
+            Ok(()) | Err(PalError::NotFound) => {}
+            Err(PalError::Io(e)) if e.raw_os_error() == Some(libc::ESRCH) => {}
+            Err(PalError::Io(e)) => return Err(e),
+            Err(e) => return Err(std::io::Error::other(e.to_string())),
         }
+        let fd = handle.into_owned_fd().map_err(|e| std::io::Error::other(e.to_string()))?;
         Running::Inherited { pid, fd }.wait()?;
     }
     let mut cmd = std::process::Command::new(program);
@@ -1066,15 +1073,13 @@ fn launch(dir: &std::path::Path, p: &g::Provider) -> std::io::Result<Running> {
 
 /// The lock can outlive its owner. Pin the process first, then check
 /// that it has the lock file open and runs this provider.
-fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, std::os::fd::OwnedFd)> {
+fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, olo_pal_core::process::ProcessHandle)> {
     use std::{
         fs,
         io::Read,
-        os::{
-            fd::{FromRawFd, OwnedFd},
-            unix::{ffi::OsStrExt, fs::MetadataExt},
-        },
+        os::unix::{ffi::OsStrExt, fs::MetadataExt},
     };
+    use olo_pal_core::process::{Pid, ProcessHandle, ProcessHandleTrait as _, ProcessInspector, ProcessInspectorTrait as _};
     let mut lock = fs::File::open(g::lock_path(dir, p.app)).ok()?;
     if !matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)) {
         return None;
@@ -1082,15 +1087,8 @@ fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, std:
     let mut text = String::new();
     lock.read_to_string(&mut text).ok()?;
     let pid = text.trim().parse::<i32>().ok().filter(|&n| n > 0)?;
-    // SAFETY: pidfd_open returns a new descriptor on success.
-    let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
-    if raw < 0 {
-        return None;
-    }
-    // SAFETY: raw is the new descriptor above.
-    let fd = unsafe { OwnedFd::from_raw_fd(raw) };
-    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let pal_pid = Pid(pid as u32);
+    let handle = ProcessHandle::open(pal_pid).ok()?;
     let args = ProcessInspector::command_line(pal_pid).ok()?;
     let exe = std::path::Path::new(args.first()?);
     if exe.file_name()? != p.program || args.get(1)?.as_bytes() != p.arg.as_bytes() {
@@ -1101,7 +1099,7 @@ fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, std:
         .ok()?
         .into_iter()
         .any(|f| fs::metadata(&f.target).is_ok_and(|m| (file.dev(), file.ino()) == (m.dev(), m.ino())));
-    holds.then_some((pid, fd))
+    holds.then_some((pid, handle))
 }
 
 /// One word of a command line, quoted for the shell that runs it.

@@ -149,11 +149,10 @@ impl Action {
                 let Some(r) = crate::details::resource(resource) else {
                     return Err(Refusal { message: olo_kit::tr!("There is no limit “{}”.", resource), needs_access: false });
                 };
-                let lim = libc::rlimit { rlim_cur: soft.unwrap_or(libc::RLIM_INFINITY), rlim_max: hard.unwrap_or(libc::RLIM_INFINITY) };
-                // SAFETY: prlimit with a limit to set and none to read back.
-                if unsafe { libc::prlimit(*pid, r, &lim, std::ptr::null_mut()) } != 0 {
-                    return Err(os_error(&what));
-                }
+                let Ok(raw) = u32::try_from(*pid) else {
+                    return Err(Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false });
+                };
+                ProcessControl::set_process_rlimit(Pid(raw), r, *soft, *hard).map_err(|e| pal_refusal(&what, &e))?;
             }
             Action::OomAdjust { pid, value } => {
                 if !CapabilityProvider::capabilities().process_oom_score {
@@ -213,6 +212,9 @@ fn pal_refusal(what: &str, e: &PalError) -> Refusal {
 }
 
 fn refusal(what: &str, e: &std::io::Error) -> Refusal {
+    if e.raw_os_error() == Some(libc::ESRCH) {
+        return Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false };
+    }
     match e.kind() {
         std::io::ErrorKind::PermissionDenied => Refusal { message: olo_kit::tr!("{} needs full access.", what), needs_access: true },
         std::io::ErrorKind::NotFound => Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false },

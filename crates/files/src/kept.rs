@@ -393,16 +393,26 @@ fn below(path: &[u8], child: &[u8]) -> Vec<u8> {
 /// kernel lets that program go on by itself after 45 seconds.
 pub struct Quiet(OwnedFd);
 
-/// What `fcntl` calls the signal a lease's end is told by (the `libc` crate has no name for
-/// it).
-const F_SETSIG: libc::c_int = 10;
-
 /// A lease of `kind` on `file`, told by a signal that does nothing to a program that is
 /// running: the usual one, SIGIO, ends it.
 fn lease(file: &impl AsRawFd, kind: libc::c_int) -> io::Result<()> {
-    // SAFETY: a descriptor of ours.
-    let had = unsafe { libc::fcntl(file.as_raw_fd(), F_SETSIG, libc::SIGCONT) == 0 && libc::fcntl(file.as_raw_fd(), libc::F_SETLEASE, kind) == 0 };
-    if had { Ok(()) } else { Err(io::Error::last_os_error()) }
+    use olo_pal_core::{
+        PalError,
+        fs::{FileLease, FileLeaseTrait as _},
+    };
+    let result = match kind {
+        libc::F_RDLCK => FileLease::acquire_read(file.as_raw_fd()),
+        libc::F_WRLCK => FileLease::acquire_write(file.as_raw_fd()),
+        _ => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
+    };
+    result.map_err(|err| match err {
+        PalError::Io(e) => e,
+        PalError::WouldBlock => io::Error::from(io::ErrorKind::WouldBlock),
+        PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        PalError::Unsupported(msg) => io::Error::new(io::ErrorKind::Unsupported, msg),
+        other => io::Error::other(other),
+    })
 }
 
 /// The programs this one is starting. Until it runs, such a program is a copy of this one
@@ -519,8 +529,8 @@ pub fn hold_new(file: &File) -> io::Result<bool> {
 /// New file `file`, `held` by [`hold_new`], written and let go of: whether nobody else has
 /// asked to write to it by then.
 pub fn written_alone(file: &File, held: bool) -> bool {
-    // SAFETY: a descriptor of ours.
-    !held || unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLEASE) != libc::F_UNLCK && libc::fcntl(file.as_raw_fd(), libc::F_SETLEASE, libc::F_UNLCK) == 0 }
+    use olo_pal_core::fs::{FileLease, FileLeaseTrait as _};
+    !held || FileLease::is_held_and_release(file.as_raw_fd())
 }
 
 impl Quiet {
@@ -553,8 +563,8 @@ impl Quiet {
 
     /// Whether no program has asked to write to it since it was held.
     pub fn unbroken(&self) -> bool {
-        // SAFETY: a descriptor of ours.
-        unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_GETLEASE) == libc::F_RDLCK }
+        use olo_pal_core::fs::{FileLease, FileLeaseTrait as _};
+        FileLease::is_read_held(self.0.as_raw_fd())
     }
 
     /// The file as it is now, whatever its name is.
@@ -567,8 +577,8 @@ impl Drop for Quiet {
     /// It is let go of, and not only closed: a program being started has it open too until it
     /// runs, and whoever waits to write to the file would wait for that.
     fn drop(&mut self) {
-        // SAFETY: a descriptor of ours.
-        unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_SETLEASE, libc::F_UNLCK) };
+        use olo_pal_core::fs::{FileLease, FileLeaseTrait as _};
+        let _ = FileLease::release(self.0.as_raw_fd());
     }
 }
 

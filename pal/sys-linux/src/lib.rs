@@ -478,7 +478,8 @@ pub mod devices {
         AmbientLightReading, BacklightDeviceInfo, BacklightProvider as BacklightProviderTrait,
         CameraDevice, CameraProvider as CameraProviderTrait, CameraUsbId, DiagnosticItem,
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
-        HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
+        HidHotplugWatcher as HidHotplugWatcherTrait, HidProvider as HidProviderTrait, HidRawDevice,
+        IioSensorProvider as IioSensorProviderTrait,
         KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
         PresenceStream as PresenceStreamTrait,
         SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
@@ -596,6 +597,58 @@ pub mod devices {
             }
             let p = Path::new("/sys/class/input").join(sysname).join("device/id/bustype");
             Ok(fs::read_to_string(p).ok().and_then(|b| u32::from_str_radix(b.trim(), 16).ok()))
+        }
+    }
+
+    #[derive(Debug)]
+    pub struct HidHotplugWatcher {
+        fd: std::os::fd::OwnedFd,
+    }
+
+    impl HidHotplugWatcherTrait for HidHotplugWatcher {
+        fn open() -> PalResult<Self> {
+            use std::os::fd::FromRawFd as _;
+            let raw = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };
+            if raw < 0 {
+                return Err(PalError::from_io(std::io::Error::last_os_error()));
+            }
+            let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+            addr.nl_family = libc::AF_NETLINK as u16;
+            addr.nl_groups = 2; // udev group: delivered after rules run.
+            if unsafe { libc::bind(raw, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) } < 0 {
+                let e = std::io::Error::last_os_error();
+                unsafe { libc::close(raw) };
+                return Err(PalError::from_io(e));
+            }
+            Ok(Self { fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(raw) } })
+        }
+
+        fn wait_hidraw_event(&self) -> PalResult<()> {
+            use std::os::fd::AsRawFd as _;
+            let mut buf = [0u8; 8192];
+            loop {
+                let n = unsafe { libc::recv(self.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
+                if n < 0 {
+                    let e = std::io::Error::last_os_error();
+                    if e.kind() == std::io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(PalError::from_io(e));
+                }
+                let pkt = &buf[..n as usize];
+                let mut is_hidraw = false;
+                let mut relevant = false;
+                for field in pkt.split(|&b| b == 0) {
+                    if field == b"SUBSYSTEM=hidraw" {
+                        is_hidraw = true;
+                    } else if matches!(field, b"ACTION=add" | b"ACTION=remove" | b"ACTION=change") {
+                        relevant = true;
+                    }
+                }
+                if is_hidraw && relevant {
+                    return Ok(());
+                }
+            }
         }
     }
 

@@ -12,21 +12,30 @@ use std::{
     path::Path,
 };
 
-/// Open a regular file for reading, following symlinks. Pin its inode via PAL
-/// so checking its type cannot open a device or wait for a FIFO.
-pub fn open_regular(path: &Path) -> io::Result<File> {
-    use olo_pal_core::{PalError, fs::{PinnedPath, PinnedPathTrait as _}};
-    let to_io = |err: PalError| match err {
+fn pal_to_io(err: olo_pal_core::PalError) -> io::Error {
+    use olo_pal_core::PalError;
+    match err {
         PalError::Io(e) => e,
         PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
         PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        PalError::AlreadyExists => io::Error::from(io::ErrorKind::AlreadyExists),
+        PalError::WouldBlock => io::Error::from(io::ErrorKind::WouldBlock),
+        PalError::Busy => io::Error::from(io::ErrorKind::TimedOut),
+        PalError::InvalidInput(msg) => io::Error::new(io::ErrorKind::InvalidInput, msg),
+        PalError::Unsupported(msg) => io::Error::new(io::ErrorKind::Unsupported, msg),
         other => io::Error::other(other),
-    };
-    let pinned = PinnedPath::open_following(path).map_err(to_io)?;
-    if !pinned.is_regular_file().map_err(to_io)? {
+    }
+}
+
+/// Open a regular file for reading, following symlinks. Pin its inode via PAL
+/// so checking its type cannot open a device or wait for a FIFO.
+pub fn open_regular(path: &Path) -> io::Result<File> {
+    use olo_pal_core::fs::{PinnedPath, PinnedPathTrait as _};
+    let pinned = PinnedPath::open_following(path).map_err(pal_to_io)?;
+    if !pinned.is_regular_file().map_err(pal_to_io)? {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
     }
-    pinned.reopen_read(true).map_err(to_io)
+    pinned.reopen_read(true).map_err(pal_to_io)
 }
 
 /// Read a regular file from its start, refusing it if it exceeds `limit`
@@ -119,12 +128,8 @@ impl OwnFolder {
     /// Trash with a volume mounted inside it was emptied through the mount.
     /// (A btrfs subvolume's root is no mount, and reads as none.)
     pub fn is_mount_root(&self) -> bool {
-        const MOUNT_ROOT: u64 = 0x2000; // STATX_ATTR_MOUNT_ROOT
-        // SAFETY: a plain old type, written by the call.
-        let mut stx: libc::statx = unsafe { std::mem::zeroed() };
-        // SAFETY: `fd` is open, the path empty and NUL-terminated, `stx` ours.
-        let r = unsafe { libc::statx(self.fd.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, 0, &mut stx) };
-        r == 0 && stx.stx_attributes_mask & MOUNT_ROOT != 0 && stx.stx_attributes & MOUNT_ROOT != 0
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        AtomicFsOps::is_mount_root_fd(self.fd.as_raw_fd())
     }
 
     /// Its own mode, as it was when opened.
@@ -230,29 +235,10 @@ fn in_group(gid: libc::gid_t) -> bool {
 }
 
 /// The mode of what `fd` (an `O_PATH` descriptor, which `fchmod` refuses)
-/// holds: `fchmodat2` with `AT_EMPTY_PATH` (Linux 6.6), else through the
-/// descriptor's name in `/proc`, which names the same inode.
+/// holds, changed without following symlinks.
 fn chmod(fd: RawFd, mode: u32) -> io::Result<()> {
-    // (Its number is one on every machine Linux runs on: it came after
-    // their tables were made the same. Named here because `libc` has no
-    // name for it under musl on aarch64, which is what Olo's programs for
-    // Rex hosts are built for: Token Manager's for those hosts failed to
-    // build, and the app was made without it; found 2026-12-01.)
-    const SYS_FCHMODAT2: libc::c_long = 452;
-    // SAFETY: an empty NUL-terminated path with `AT_EMPTY_PATH`: `fd` itself.
-    if unsafe { libc::syscall(SYS_FCHMODAT2, fd, c"".as_ptr(), mode as libc::c_uint, libc::AT_EMPTY_PATH) } == 0 {
-        return Ok(());
-    }
-    let e = io::Error::last_os_error();
-    if !matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)) {
-        return Err(e);
-    }
     use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
-    use std::os::unix::ffi::OsStrExt as _;
-    let Ok(path) = AtomicFsOps::fd_path_for_tool(fd) else { return Err(e) };
-    let through = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| e)?;
-    // SAFETY: NUL-terminated, and it outlives the call.
-    if unsafe { libc::chmod(through.as_ptr(), mode as libc::mode_t) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    AtomicFsOps::chmod_fd_nofollow(fd, mode).map_err(pal_to_io)
 }
 
 /// `rename`, and where the kernel refuses it because what is moved is a

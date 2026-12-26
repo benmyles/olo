@@ -207,8 +207,8 @@ fn run(items: Vec<Item>, stop: &AtomicBool, live: &AtomicBool, sizes: &Mutex<Has
     // A screen's frames (16 MB each at 2560×1600) were this thread's: its
     // heap goes back, not kept by the allocator for a thread that's ending.
     drop((captures, frame));
-    // SAFETY: glibc's malloc_trim takes no pointers.
-    unsafe { libc::malloc_trim(0) };
+    use olo_pal_core::sched::{AllocatorControl, AllocatorControlTrait as _};
+    let _ = AllocatorControl::trim_heap();
 }
 
 /// The last frame of `cap`, shrunk to fit `(w, h)` device pixels in its

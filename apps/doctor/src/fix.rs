@@ -1390,12 +1390,10 @@ pub fn swap_areas(swaps: &str) -> Vec<(String, u64)> {
 /// Every swap area in `areas` turned off. All are tried; the first that
 /// couldn't be is the error.
 fn swap_off_areas(areas: impl IntoIterator<Item = String>) -> Result<(), String> {
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
     let mut failed = None;
     for area in areas {
-        let Ok(path) = std::ffi::CString::new(area.as_bytes()) else { continue };
-        // SAFETY: swapoff(2) with a NUL-terminated path.
-        if unsafe { libc::swapoff(path.as_ptr()) } != 0 {
-            let e = std::io::Error::last_os_error();
+        if let Err(e) = KernelTuningProvider::swap_off(&area) {
             failed.get_or_insert(format!("{area}: {e}"));
         }
     }
@@ -1426,10 +1424,9 @@ fn remake_zram_swap(root: &Path, device: &str, patience: std::time::Duration, st
     let node = format!("/dev/{device}");
     let on = |root: &Path| std::fs::read_to_string(root.join("proc/swaps")).is_ok_and(|t| swap_areas(&t).iter().any(|(name, _)| *name == node));
     if on(root) {
-        let path = std::ffi::CString::new(node.as_bytes()).map_err(|e| e.to_string())?;
-        // SAFETY: swapoff(2) with a NUL-terminated path.
-        if unsafe { libc::swapoff(path.as_ptr()) } != 0 {
-            return Err(format!("its swap couldn't be turned off: {}", std::io::Error::last_os_error()));
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        if let Err(e) = KernelTuningProvider::swap_off(&node) {
+            return Err(format!("its swap couldn't be turned off: {e}"));
         }
     }
     // Reset, once nothing has it open.
@@ -1478,20 +1475,31 @@ pub fn processes_of(proc: &Path, uid: u32) -> Vec<i32> {
     pids
 }
 
+fn pal_rlimit_error(e: olo_pal_core::PalError) -> Option<String> {
+    use olo_pal_core::PalError;
+    match e {
+        PalError::NotFound => None,
+        PalError::Io(io) if io.raw_os_error() == Some(libc::ESRCH) => None,
+        PalError::PermissionDenied => Some(std::io::Error::from_raw_os_error(libc::EPERM).to_string()),
+        PalError::Io(io) => Some(io.to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
 /// Every running process in `pids` let lock memory without limit. Those
 /// that have ended meanwhile are passed over; the error is the first
 /// other refusal, when none could be changed.
 fn let_lock_memory_pids(pids: impl IntoIterator<Item = i32>) -> Result<(), String> {
-    let all = libc::rlimit64 { rlim_cur: libc::RLIM64_INFINITY, rlim_max: libc::RLIM64_INFINITY };
+    use olo_pal_core::process::{Pid, ProcessControl, ProcessControlTrait as _};
     let (mut changed, mut refused) = (0, None);
     for pid in pids {
-        // SAFETY: prlimit64(2) reads `all`; no old limit is asked for.
-        if unsafe { libc::prlimit64(pid, libc::RLIMIT_MEMLOCK, &all, std::ptr::null_mut()) } == 0 {
-            changed += 1;
-        } else {
-            let e = std::io::Error::last_os_error();
-            if e.raw_os_error() != Some(libc::ESRCH) {
-                refused.get_or_insert(e.to_string());
+        let Ok(raw) = u32::try_from(pid) else { continue };
+        match ProcessControl::set_process_rlimit(Pid(raw), "memlock", None, None) {
+            Ok(()) => changed += 1,
+            Err(e) => {
+                if let Some(msg) = pal_rlimit_error(e) {
+                    refused.get_or_insert(msg);
+                }
             }
         }
     }
@@ -1520,7 +1528,7 @@ fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
 /// meanwhile are passed over; the error is the first other refusal,
 /// when none could be changed.
 fn let_open_files_live(uid: u32, hard: u64) -> Result<(), String> {
-    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Uid};
+    use olo_pal_core::process::{ProcessControl, ProcessControlTrait as _, ProcessInspector, ProcessInspectorTrait as _, Uid};
     // SAFETY: geteuid(2) only reads.
     let root = unsafe { libc::geteuid() } == 0;
     let target = Uid(uid);
@@ -1536,29 +1544,27 @@ fn let_open_files_live(uid: u32, hard: u64) -> Result<(), String> {
         if !summary.name.starts_with("olo-") && !manager {
             continue;
         }
-        let raw_pid = pid.as_i32();
-        let mut limit = libc::rlimit64 { rlim_cur: 0, rlim_max: 0 };
-        // SAFETY: prlimit64(2) writes `limit`; nothing is set.
-        if unsafe { libc::prlimit64(raw_pid, libc::RLIMIT_NOFILE, std::ptr::null(), &mut limit) } != 0 {
+        let Ok((mut cur, mut max)) = ProcessControl::get_process_rlimit(pid, "nofile") else {
             continue;
-        }
-        let was = (limit.rlim_cur, limit.rlim_max);
-        if root && limit.rlim_max != libc::RLIM64_INFINITY && limit.rlim_max < hard {
-            limit.rlim_max = hard;
+        };
+        let was = (cur, max);
+        if root && max != u64::MAX && max < hard {
+            max = hard;
         }
         if !manager {
-            limit.rlim_cur = olo_crash::open_files_to_start(limit.rlim_cur, limit.rlim_max);
+            cur = olo_crash::open_files_to_start(cur, max);
         }
-        if (limit.rlim_cur, limit.rlim_max) == was {
+        if (cur, max) == was {
             continue;
         }
-        // SAFETY: prlimit64(2) reads `limit`; no old limit is asked for.
-        if unsafe { libc::prlimit64(raw_pid, libc::RLIMIT_NOFILE, &limit, std::ptr::null_mut()) } == 0 {
-            changed += 1;
-        } else {
-            let e = std::io::Error::last_os_error();
-            if e.raw_os_error() != Some(libc::ESRCH) {
-                refused.get_or_insert(e.to_string());
+        let soft = (cur != u64::MAX).then_some(cur);
+        let hard_lim = (max != u64::MAX).then_some(max);
+        match ProcessControl::set_process_rlimit(pid, "nofile", soft, hard_lim) {
+            Ok(()) => changed += 1,
+            Err(e) => {
+                if let Some(msg) = pal_rlimit_error(e) {
+                    refused.get_or_insert(msg);
+                }
             }
         }
     }

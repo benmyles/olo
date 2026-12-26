@@ -361,6 +361,13 @@ pub mod devices {
         fn input_device_bustype(sysname: &str) -> PalResult<Option<u32>>;
     }
 
+    /// Event-driven watcher for HID/FIDO device hotplug changes (`NETLINK_KOBJECT_UEVENT` on Linux).
+    pub trait HidHotplugWatcher: Sized + Send {
+        fn open() -> PalResult<Self>;
+        /// Block until a `hidraw` add/remove/change event arrives.
+        fn wait_hidraw_event(&self) -> PalResult<()>;
+    }
+
     pub trait SoundHardwareProvider {
         fn control_dev(card_index: u32) -> PalResult<Option<SoundControlDev>>;
     }

@@ -950,9 +950,16 @@ fn trusted(stream: &UnixStream) -> Result<(String, i32, Option<PathBuf>), String
     // (The file read is the connecting process's: it still runs, so its number is still
     // its own. Ended, the number may be another's, whose file was read.)
     if let Some(pidfd) = &pidfd {
-        // SAFETY: signal 0 (none sent) through a pidfd of ours.
-        let alive = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd.as_raw_fd(), 0, std::ptr::null::<libc::siginfo_t>(), 0) } == 0;
-        if !alive {
+        let mut pfd = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        let n = loop {
+            // SAFETY: one valid pollfd, non-blocking check that the pinned peer has not exited.
+            let r = unsafe { libc::poll(&mut pfd, 1, 0) };
+            if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break r;
+        };
+        if n != 0 {
             return Err("it went away".into());
         }
     }

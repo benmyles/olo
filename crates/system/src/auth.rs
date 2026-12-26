@@ -233,9 +233,13 @@ type StrErrorFn = unsafe extern "C" fn(*mut c_void, c_int) -> *const c_char;
 
 impl Pam {
     fn load() -> Result<Pam, AuthError> {
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let versioned = AtomicFsOps::shared_library_name("pam", Some("0"));
+        let unversioned = AtomicFsOps::shared_library_name("pam", None);
         // SAFETY: loading the system's libpam runs no foreign initialisers
         // beyond its own.
-        let lib = unsafe { libloading::Library::new("libpam.so.0") }.map_err(|e| AuthError::Unavailable(format!("libpam: {e}")))?;
+        let lib = unsafe { libloading::Library::new(&versioned).or_else(|_| libloading::Library::new(&unversioned)) }
+            .map_err(|e| AuthError::Unavailable(format!("libpam: {e}")))?;
         Ok(Pam { lib })
     }
 

@@ -1102,12 +1102,8 @@ pub fn cross_out(modes: &File, whole: u64) -> io::Result<()> {
 /// program's, which put it in the Trash as a removal took what had its name there. Where the disk
 /// doesn't say when the stage was made (`stage`, held) that isn't known, and it isn't said.
 pub fn has_gone_with_its_item(written: (i64, i64), stage: &impl AsRawFd) -> bool {
-    // SAFETY: a plain old type, written by the call.
-    let mut made: libc::statx = unsafe { std::mem::zeroed() };
-    // SAFETY: a descriptor of the caller's, an empty path, and `made` is ours.
-    let looked = unsafe { libc::statx(stage.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_BTIME, &mut made) } == 0;
-    let made_at = (made.stx_btime.tv_sec, i64::from(made.stx_btime.tv_nsec));
-    looked && made.stx_mask & libc::STATX_BTIME != 0 && written < made_at
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::birthtime_fd(stage.as_raw_fd()).is_some_and(|made_at| written < made_at)
 }
 
 /// The items' names in a Trash that a record is there for, among the `names` in its `info`: those of

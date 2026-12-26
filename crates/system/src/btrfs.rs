@@ -24,13 +24,15 @@ const BTRFS_SUPER_MAGIC: libc::c_long = 0x9123_683E;
 /// file before data is written.
 const FS_NOCOW_FL: libc::c_int = 0x0080_0000;
 
+type IoctlReq = usize;
+
 /// `_IOR('f', 1, long)` and `_IOW('f', 2, long)`: the ioctl numbers
 /// encode `sizeof(long)`, though the kernel reads/writes an `int`.
-const FS_IOC_GETFLAGS: libc::Ioctl = ((2usize << 30) | (std::mem::size_of::<libc::c_long>() << 16) | ((b'f' as usize) << 8) | 1) as libc::Ioctl;
-const FS_IOC_SETFLAGS: libc::Ioctl = ((1usize << 30) | (std::mem::size_of::<libc::c_long>() << 16) | ((b'f' as usize) << 8) | 2) as libc::Ioctl;
+const FS_IOC_GETFLAGS: IoctlReq = (2usize << 30) | (std::mem::size_of::<libc::c_long>() << 16) | ((b'f' as usize) << 8) | 1;
+const FS_IOC_SETFLAGS: IoctlReq = (1usize << 30) | (std::mem::size_of::<libc::c_long>() << 16) | ((b'f' as usize) << 8) | 2;
 
 /// `_IOWR('f', 11, struct fiemap)` (`struct fiemap` is 32 bytes).
-const FS_IOC_FIEMAP: libc::Ioctl = ((3usize << 30) | (std::mem::size_of::<Fiemap>() << 16) | ((b'f' as usize) << 8) | 11) as libc::Ioctl;
+const FS_IOC_FIEMAP: IoctlReq = (3usize << 30) | (std::mem::size_of::<Fiemap>() << 16) | ((b'f' as usize) << 8) | 11;
 const FIEMAP_FLAG_SYNC: u32 = 0x0000_0001;
 
 #[repr(C)]
@@ -60,7 +62,7 @@ pub fn is_nocow(path: &Path) -> io::Result<bool> {
     let f = File::open(path)?;
     let mut flags: libc::c_int = 0;
     // SAFETY: `FS_IOC_GETFLAGS` writes a `c_int` into `&mut flags`.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS, &mut flags) } != 0 {
+    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS as _, &mut flags) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok((flags & FS_NOCOW_FL) != 0)
@@ -73,7 +75,7 @@ pub fn extents(path: &Path) -> io::Result<u64> {
     let mut map = Fiemap { fm_start: 0, fm_length: u64::MAX, fm_flags: FIEMAP_FLAG_SYNC, fm_mapped_extents: 0, fm_extent_count: 0, fm_reserved: 0 };
     // SAFETY: `FS_IOC_FIEMAP` with `fm_extent_count = 0` only reads and
     // updates the 32-byte `Fiemap` header without accessing a trailing array.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP, &mut map) } != 0 {
+    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP as _, &mut map) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(u64::from(map.fm_mapped_extents))
@@ -92,7 +94,7 @@ fn free_bytes(dir: &Path) -> io::Result<u64> {
 fn set_nocow_flag(f: &File, nocow: bool) -> io::Result<()> {
     let mut flags: libc::c_int = 0;
     // SAFETY: `FS_IOC_GETFLAGS` writes a `c_int` into `&mut flags`.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS, &mut flags) } != 0 {
+    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS as _, &mut flags) } != 0 {
         return Err(io::Error::last_os_error());
     }
     if nocow {
@@ -101,14 +103,14 @@ fn set_nocow_flag(f: &File, nocow: bool) -> io::Result<()> {
         flags &= !FS_NOCOW_FL;
     }
     // SAFETY: `FS_IOC_SETFLAGS` reads a `c_int` from `&flags`.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_SETFLAGS, &flags) } != 0 {
+    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_SETFLAGS as _, &flags) } != 0 {
         return Err(io::Error::last_os_error());
     }
     // Verify the filesystem actually kept the requested flag (Btrfs
     // requires the file to be empty when toggling `+C`).
     let mut after: libc::c_int = 0;
     // SAFETY: `FS_IOC_GETFLAGS` writes a `c_int` into `&mut after`.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS, &mut after) } != 0 {
+    if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS as _, &mut after) } != 0 {
         return Err(io::Error::last_os_error());
     }
     if ((after & FS_NOCOW_FL) != 0) != nocow {

@@ -74,43 +74,23 @@ pub fn is_fido(rd: &[u8]) -> bool {
 /// sent once udev has set the node up, its permissions too), on a thread
 /// of its own that sleeps till then. Errors if the socket can't be had.
 pub fn watch(changed: impl Fn() + Send + 'static) -> io::Result<()> {
-    // SAFETY: plain socket calls on a socket of our own, with structs
-    // sized as the kernel expects.
-    let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
-    addr.nl_family = libc::AF_NETLINK as u16;
-    // udev's group: after its rules have run.
-    addr.nl_groups = 2;
-    let bound = unsafe { libc::bind(fd, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) };
-    if bound < 0 {
-        let e = io::Error::last_os_error();
-        unsafe { libc::close(fd) };
-        return Err(e);
-    }
+    use olo_pal_sys::devices::{HidHotplugWatcher, HidHotplugWatcherTrait as _};
+    let watcher = HidHotplugWatcher::open().map_err(|e| match e {
+        olo_pal_sys::PalError::Io(io_err) => io_err,
+        olo_pal_sys::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        olo_pal_sys::PalError::Unsupported(_) => io::Error::from(io::ErrorKind::Unsupported),
+        other => io::Error::other(other.to_string()),
+    })?;
     std::thread::Builder::new().name("fido-plugging".into()).spawn(move || {
-        let mut buf = vec![0u8; 8192];
-        loop {
-            let n = unsafe { libc::recv(fd, buf.as_mut_ptr().cast(), buf.len(), 0) };
-            if n < 0 {
-                if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                break;
-            }
-            let msg = &buf[..n as usize];
-            if is_hidraw_change(msg) {
-                changed();
-            }
+        while watcher.wait_hidraw_event().is_ok() {
+            changed();
         }
-        unsafe { libc::close(fd) };
     })?;
     Ok(())
 }
 
 /// Whether a udev announcement is a hidraw node added or removed.
+#[cfg(test)]
 fn is_hidraw_change(msg: &[u8]) -> bool {
     // libudev's: a header ("libudev", a magic number, its size, then where
     // the properties are and how long), the properties after it.
