@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use super::{
     PLAYER,
-    channel::{CONNECTION, HEARTBEAT, RECEIVER, RECEIVERS, Tls, plain},
+    channel::{CONNECTION, HEARTBEAT, RECEIVER, RECEIVERS, Tls, feed, plain},
     message::Message,
     play::MEDIA,
 };
@@ -43,6 +43,17 @@ pub struct Tv {
     pub fetches: bool,
     /// It refuses the film.
     pub refuses: bool,
+    /// Another sender's film is asked for while it takes this one.
+    pub cancels: bool,
+    /// Another sender's app runs on it, and whoever asks for the same is
+    /// given that one; what it's offered goes to the other, unanswered.
+    pub busy: bool,
+    /// It asks whoever is in front of it before it starts an app, and
+    /// they say no.
+    pub declines: bool,
+    /// What it says is in its player at the film's end, in place of the
+    /// film played through.
+    pub ends: Option<Value>,
     /// Another sender takes it over after this long.
     pub leaves: Option<Duration>,
     /// It has no such app (a speaker, asked to show a screen).
@@ -73,6 +84,10 @@ impl Default for Tv {
             film: Duration::from_millis(300),
             fetches: true,
             refuses: false,
+            cancels: false,
+            busy: false,
+            declines: false,
+            ends: None,
             leaves: None,
             without: None,
             asked: Vec::new(),
@@ -157,9 +172,8 @@ fn certificate() -> (Vec<u8>, Vec<u8>) {
     (signed, der(0x30, &[&[2, 1, 0], &ed25519, &der(4, &[&der(4, &[&seed])])]))
 }
 
-/// The receiver on the loopback at one address for as long as the
-/// program runs, one connection after another (and several at once).
-pub fn serve(tv: Arc<Mutex<Tv>>) -> SocketAddr {
+/// How it takes a connection: with a certificate of its own.
+pub(super) fn config() -> Arc<rustls::ServerConfig> {
     let (cert, key) = certificate();
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(olo_pqc::tls::provider()))
         .with_safe_default_protocol_versions()
@@ -167,7 +181,13 @@ pub fn serve(tv: Arc<Mutex<Tv>>) -> SocketAddr {
         .with_no_client_auth()
         .with_single_cert(vec![cert.into()], rustls::pki_types::PrivatePkcs8KeyDer::from(key).into())
         .expect("a certificate of its own");
-    let config = Arc::new(config);
+    Arc::new(config)
+}
+
+/// The receiver on the loopback at one address for as long as the
+/// program runs, one connection after another (and several at once).
+pub fn serve(tv: Arc<Mutex<Tv>>) -> SocketAddr {
+    let config = config();
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
     let at = listener.local_addr().expect("its address");
     std::thread::spawn(move || {
@@ -234,7 +254,18 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                 _ if !heard.contains(&m.to) => ask(format!("{kind} unconnected")),
                 (HEARTBEAT, "PING") => says.say(&m.to, HEARTBEAT, &json!({ "type": "PONG" })),
                 (HEARTBEAT, _) => ask(kind),
-                (RECEIVERS, "GET_STATUS") => answer(RECEIVER, tv.lock().unwrap().status()),
+                (RECEIVERS, "GET_STATUS") => {
+                    let tv = tv.lock().unwrap();
+                    if tv.busy {
+                        // (Both of its apps, whichever is asked for next.)
+                        let theirs = |id: &str| json!({ "appId": id, "sessionId": "session-theirs", "transportId": "app-theirs" });
+                        let mut status = tv.status();
+                        status["status"]["applications"] = json!([theirs(PLAYER), theirs("0F5096E8")]);
+                        answer(RECEIVER, status);
+                    } else {
+                        answer(RECEIVER, tv.status());
+                    }
+                }
                 (RECEIVERS, "LAUNCH") => {
                     let id = said["appId"].as_str().unwrap_or_default().to_owned();
                     ask(format!("LAUNCH {id}"));
@@ -243,9 +274,18 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                         answer(RECEIVER, json!({ "type": "LAUNCH_ERROR", "reason": "NOT_FOUND" }));
                         continue;
                     }
+                    if tv.busy {
+                        tv.now.app = Some((id, "session-theirs".into(), "app-theirs".into()));
+                        answer(RECEIVER, tv.status());
+                        continue;
+                    }
                     // (A television says first that it's asking whoever
                     // is there, and has the app only in a later status.)
                     answer(RECEIVER, json!({ "type": "LAUNCH_STATUS", "status": "USER_PENDING_AUTHORIZATION" }));
+                    if tv.declines {
+                        answer(RECEIVER, json!({ "type": "LAUNCH_ERROR", "reason": "CANCELLED" }));
+                        continue;
+                    }
                     let hex: String = random::<8>().iter().map(|b| format!("{b:02x}")).collect();
                     tv.now.app = Some((id, format!("session-{hex}"), format!("app-{hex}")));
                     tv.tell_everyone();
@@ -273,6 +313,14 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                         tv.load = said.clone();
                         (tv.fetches, tv.refuses, tv.film, tv.leaves)
                     };
+                    if tv.lock().unwrap().cancels {
+                        answer(&m.to, json!({ "type": "LOAD_CANCELLED" }));
+                        continue;
+                    }
+                    // (It looks at it first.)
+                    if refuses && fetches {
+                        let _ = said["media"]["contentId"].as_str().and_then(crate::play::fake::fetch);
+                    }
                     if refuses || said["sessionId"].as_str() != tv.lock().unwrap().now.app.as_ref().filter(|a| a.0 == PLAYER).map(|a| a.1.as_str()) {
                         answer(&m.to, json!({ "type": "LOAD_FAILED" }));
                         continue;
@@ -298,6 +346,8 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                             let mut tv = tv.lock().unwrap();
                             tv.now.app = Some(("YouTube".into(), "another".into(), "another".into()));
                             tv.tell_everyone();
+                        } else if let Some(ends) = &tv.lock().unwrap().ends {
+                            says.say(&name, MEDIA, &json!({ "type": "MEDIA_STATUS", "requestId": 0, "status": ends }));
                         } else {
                             says.say(&name, MEDIA, &film("IDLE", json!({ "idleReason": "FINISHED" })));
                         }
@@ -311,6 +361,9 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                 #[cfg(feature = "show")]
                 ("urn:x-cast:com.google.cast.webrtc", "OFFER") => {
                     ask("OFFER".into());
+                    if tv.lock().unwrap().busy {
+                        continue;
+                    }
                     let (mut takes, shown) = {
                         let tv = tv.lock().unwrap();
                         (tv.takes.clone(), tv.shown.clone())
@@ -322,6 +375,8 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
                         (takes["udpPort"], takes["sendIndexes"], takes["ssrcs"]) = (json!(port), json!(indexes), json!(sources));
                         reply = json!({ "type": "ANSWER", "seqNum": said["seqNum"], "result": "ok", "answer": takes });
                     }
+                    // (Some have this field too, with nothing in it.)
+                    reply["requestId"] = json!(0);
                     says.say(&m.to, &m.namespace, &reply);
                 }
                 _ => ask(format!("{kind} unknown")),
@@ -334,11 +389,8 @@ fn connection(mut tcp: TcpStream, config: &Arc<rustls::ServerConfig>, tv: Arc<Mu
             return Ok(());
         }
         let mut tls = says.0.lock().unwrap();
-        let mut rest = &buf[..n];
-        while !rest.is_empty() {
-            tls.conn.read_tls(&mut rest)?;
-            tls.conn.process_new_packets()?;
-            plain(&mut tls.conn, &mut came)?;
+        if !feed(&mut tls.conn, &buf[..n], &mut came)? {
+            return Ok(());
         }
     }
 }

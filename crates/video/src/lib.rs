@@ -190,6 +190,13 @@ fn quality(codec: Codec, bps: u32, q: Quality) -> nvenc::Rate {
     nvenc::Rate::Quality(at + more, (f64::from(bps.saturating_mul(2)) * share) as u32)
 }
 
+/// The most bits a second it may take.
+fn cap(rate: nvenc::Rate) -> u32 {
+    match rate {
+        nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap) => cap,
+    }
+}
+
 /// How finely a video is coded: a recording's own (`High`), or smaller
 /// (an export's Medium and Low: about 60% and 35% of its bits).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -220,11 +227,8 @@ impl Quality {
 
     /// The finest whose H.264 never needs more than `bps` bits a second
     /// for `width` × `height` pictures at `fps` (Low, if none does).
-    pub fn within(width: u32, height: u32, fps: u32, bps: u32) -> Quality {
-        let most = |q| match quality(Codec::H264, bitrate(width, height, fps), q) {
-            nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap) => cap,
-        };
-        [Quality::High, Quality::Medium].into_iter().find(|q| most(*q) <= bps).unwrap_or(Quality::Low)
+    fn within(width: u32, height: u32, fps: u32, bps: u32) -> Quality {
+        [Quality::High, Quality::Medium].into_iter().find(|q| cap(quality(Codec::H264, bitrate(width, height, fps), *q)) <= bps).unwrap_or(Quality::Low)
     }
 }
 
@@ -288,18 +292,33 @@ impl Encoder {
 
     /// [`new`](Self::new), coded as finely as `q` says.
     pub fn with_quality(width: u32, height: u32, fps: u32, choice: Choice, codec: Codec, q: Quality) -> Result<Encoder, String> {
-        Self::open(width, height, fps, choice, codec, q, choice == Choice::Auto && on_battery())
+        Self::open(width, height, fps, choice, codec, q, None, choice == Choice::Auto && on_battery())
+    }
+
+    /// An H.264 one for a receiver that takes `most` bits a second: as
+    /// fine as that allows. A GPU keeps within it. The processor's only
+    /// aims at it: its pictures stay fine whatever they cost, and a
+    /// film's cost it several times that, so whoever sends them has to
+    /// count (send fewer).
+    pub fn at_most(width: u32, height: u32, fps: u32, choice: Choice, most: u32) -> Result<Encoder, String> {
+        let q = Quality::within(width, height, fps, most);
+        Self::open(width, height, fps, choice, Codec::H264, q, Some(most), choice == Choice::Auto && on_battery())
     }
 
     /// A capture normally lives on the integrated GPU. Try its media
     /// engine first on either supply, preserving explicit encoder choices.
     pub fn for_recording(width: u32, height: u32, fps: u32, choice: Choice, codec: Codec) -> Result<Encoder, String> {
-        Self::open(width, height, fps, choice, codec, Quality::High, true)
+        Self::open(width, height, fps, choice, codec, Quality::High, None, true)
     }
 
-    fn open(width: u32, height: u32, fps: u32, choice: Choice, codec: Codec, q: Quality, prefer_va: bool) -> Result<Encoder, String> {
+    #[allow(clippy::too_many_arguments)]
+    fn open(width: u32, height: u32, fps: u32, choice: Choice, codec: Codec, q: Quality, most: Option<u32>, prefer_va: bool) -> Result<Encoder, String> {
         let bps = bitrate(width, height, fps);
-        let nvidia = || nvenc::Nvenc::with_rate(width, height, fps.clamp(1, 120), quality(codec, bps, q), codec).map(|e| Encoder::Nvidia(e, Vec::new()));
+        let rate = match (quality(codec, bps, q), most) {
+            (nvenc::Rate::Quality(at, cap), Some(most)) => nvenc::Rate::Quality(at, cap.min(most)),
+            (rate, _) => rate,
+        };
+        let nvidia = || nvenc::Nvenc::with_rate(width, height, fps.clamp(1, 120), rate, codec).map(|e| Encoder::Nvidia(e, Vec::new()));
         let cpu = || {
             if choice == Choice::Cpu && codec != Codec::H264 {
                 return Err(format!("the processor encodes H.264 only, not {}", codec.name()));
@@ -309,7 +328,7 @@ impl Encoder {
                 Quality::Medium => 0.6,
                 Quality::Low => 0.35,
             };
-            H264::with_bitrate(width, height, fps, (f64::from(bps) * share) as u32).map(Encoder::Cpu)
+            H264::with_bitrate(width, height, fps, ((f64::from(bps) * share) as u32).min(most.unwrap_or(u32::MAX))).map(Encoder::Cpu)
         };
         let vaapi = || match codec {
             Codec::Av1 => {
@@ -322,13 +341,12 @@ impl Encoder {
             }
             // As NVENC's: a quality, at most twice the bitrate.
             Codec::H264 => {
-                let (nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap)) = quality(codec, bps, q);
                 let more = match q {
                     Quality::High => 0,
                     Quality::Medium => 4,
                     Quality::Low => 8,
                 };
-                vaapi::H264::new(None, width, height, fps, vaapi::h264::Rate::Quality(vaapi::h264::QUALITY + more, cap)).map(Encoder::VaapiH264)
+                vaapi::H264::new(None, width, height, fps, vaapi::h264::Rate::Quality(vaapi::h264::QUALITY + more, cap(rate))).map(Encoder::VaapiH264)
             }
             Codec::Hevc => Err("the GPU's driver encodes AV1 and H.264 here, not HEVC".into()),
         };
@@ -1225,9 +1243,7 @@ mod tests {
         for (w, h) in [(640, 360), (1280, 720), (1920, 1080), (3840, 2160)] {
             for bps in [1_000_000, 4_000_000, 10_000_000, 40_000_000] {
                 let q = Quality::within(w, h, 30, bps);
-                let most = match quality(Codec::H264, bitrate(w, h, 30), q) {
-                    nvenc::Rate::Quality(_, cap) | nvenc::Rate::Bitrate(cap) => cap,
-                };
+                let most = cap(quality(Codec::H264, bitrate(w, h, 30), q));
                 assert!(most <= bps || q == Quality::Low, "{w} × {h} at {bps}: {q:?} may need {most}");
             }
         }
@@ -1279,6 +1295,42 @@ mod tests {
                     eprintln!("{}: again, and a key frame", e.name());
                 }
                 Err(why) => eprintln!("{choice:?}: not here ({why})"),
+            }
+        }
+    }
+
+    /// A film's pictures (soft shapes that move, with grain) on the GPUs,
+    /// for a receiver that takes little: no more than it takes, over two
+    /// seconds (`--ignored`: it needs them).
+    #[test]
+    #[ignore]
+    fn gpu_encoders_keep_within_a_rate() {
+        let (w, h) = (1280u32, 720u32);
+        let film: Vec<Vec<u8>> = (0..60u32)
+            .map(|n| {
+                let mut grain = n * 7919 + 1;
+                (0..w * h)
+                    .flat_map(|p| {
+                        grain = grain.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        let (x, y, t) = ((p % w) as f32, (p / w) as f32, n as f32);
+                        let v = 128.0 + 60.0 * ((x + t * 9.0) / 37.0).sin() * ((y - t * 5.0) / 23.0).cos() + ((grain >> 27) as f32 - 16.0);
+                        [v as u8, (v * 0.9) as u8, (v * 0.8) as u8, 255]
+                    })
+                    .collect()
+            })
+            .collect();
+        for choice in [Choice::Nvidia, Choice::Vaapi] {
+            for most in [1_000_000, 3_000_000] {
+                let mut e = match Encoder::at_most(w, h, 30, choice, most) {
+                    Ok(e) => e,
+                    Err(why) => {
+                        eprintln!("{choice:?}: not here ({why})");
+                        break;
+                    }
+                };
+                let bits: usize = film.iter().map(|px| e.encode(px, w as usize * 4, Order::Bgra).unwrap().0.len() * 8).sum();
+                eprintln!("{}: {:.2} Mbit/s of {:.1}", e.name(), bits as f64 / 2e6, f64::from(most) / 1e6);
+                assert!(bits as f64 / 2.0 < f64::from(most) * 1.25, "{}: {bits} bits in two seconds", e.name());
             }
         }
     }

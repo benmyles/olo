@@ -62,7 +62,7 @@ struct Link {
 
 /// The key a receiver is known by here (its id, or its name).
 fn key_of(r: &Receiver) -> String {
-    if r.device_id.is_empty() { r.name.clone() } else { r.device_id.clone() }
+    ap::key_of(r.speaks, &r.device_id, &r.name)
 }
 
 fn kind_said(r: &Receiver) -> &'static str {
@@ -271,8 +271,8 @@ struct Row {
     name: String,
     speaks: Speaks,
     found: Option<Receiver>,
-    /// Paired with; a Chromecast, added.
-    paired: bool,
+    /// Paired with (a Chromecast, added), as it's kept.
+    kept: Option<Paired>,
 }
 
 impl Row {
@@ -298,11 +298,17 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     ui.add(StringView::new(olo_kit::tr!("This computer is “{}” to receivers.", olo_airplay::our_name())).dim(true));
 
     // Those that answered, then those paired with or added that didn't.
-    let is_paired = |r: &Receiver| paired.iter().any(|p| p.speaks == r.speaks && if p.device_id.is_empty() { p.name == r.name } else { p.device_id.eq_ignore_ascii_case(&key_of(r)) });
-    let mut rows: Vec<Row> = found.iter().flatten().map(|r| Row { key: key_of(r), name: r.name.clone(), speaks: r.speaks, paired: is_paired(r), found: Some(r.clone()) }).collect();
+    let mut rows: Vec<Row> = found
+        .iter()
+        .flatten()
+        .map(|r| {
+            let kept = paired.iter().find(|p| p.is(r.speaks, &r.device_id, &r.name)).cloned();
+            Row { key: key_of(r), name: r.name.clone(), speaks: r.speaks, kept, found: Some(r.clone()) }
+        })
+        .collect();
     for p in &paired {
-        if !rows.iter().any(|r| r.key.eq_ignore_ascii_case(p.key())) {
-            rows.push(Row { key: p.key().to_owned(), name: p.name.clone(), speaks: p.speaks, found: None, paired: true });
+        if !rows.iter().any(|r| r.kept.as_ref() == Some(p)) {
+            rows.push(Row { key: p.key(), name: p.name.clone(), speaks: p.speaks, kept: Some(p.clone()), found: None });
         }
     }
     if rows.is_empty() {
@@ -333,7 +339,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         let open = {
             let (rows, doing, field) = (rows.clone(), doing.clone(), st.code.downgrade());
             move |row: &usize, cx: &mut WindowCx| {
-                if let Some(Row { found: Some(r), paired: false, key, .. }) = rows.get(*row)
+                if let Some(Row { found: Some(r), kept: None, key, .. }) = rows.get(*row)
                     && !doing.contains_key(key)
                 {
                     if r.speaks == Speaks::Cast {
@@ -353,7 +359,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                 1 => cell.text(g, r.found.as_ref().map_or(if r.speaks == Speaks::Cast { "Chromecast" } else { "" }, kind_said).to_owned()),
                 _ => {
                     let on: Vec<&Playing> = plays2.iter().filter(|p| r.has(p)).collect();
-                    let text = match (doing2.get(&r.key), on.first(), &r.found, r.paired) {
+                    let text = match (doing2.get(&r.key), on.first(), &r.found, r.kept.is_some()) {
                         (Some(doing), ..) => olo_kit::words::tr(doing).to_owned(),
                         _ if asked.as_deref() == Some(r.key.as_str()) => olo_kit::words::tr("Showing its code").to_owned(),
                         (None, Some(p), ..) if p.paused() => olo_kit::words::tr("Paused").to_owned(),
@@ -409,20 +415,20 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     if let Some(r) = picked {
         let busy = doing.contains_key(&r.key) || asking.is_some();
         let on: Vec<Playing> = plays.iter().filter(|p| r.has(p)).cloned().collect();
-        match (&r.found, r.paired) {
-            (Some(found), false) if found.speaks == Speaks::Cast => {
+        match (&r.found, r.kept.clone()) {
+            (Some(found), None) if found.speaks == Speaks::Cast => {
                 let found = found.clone();
                 row = row.child(Button::new("Add").default(asking.is_none()).enabled(!busy).on_click(move |_, _| add(link, found.clone())));
             }
             // (While one shows its code, its box has the buttons.)
-            (Some(found), false) if asking.is_none() => {
+            (Some(found), None) if asking.is_none() => {
                 let (found, field) = (found.clone(), st.code.downgrade());
                 row = row.child(Button::new("Pair…").default(true).enabled(!busy).on_click(move |_, cx| {
                     field.focus(cx);
                     begin_pairing(link, found.clone());
                 }));
             }
-            (found, true) => {
+            (found, Some(kept)) => {
                 if !on.is_empty() {
                     row = row.child(Button::new("Stop").on_click(move |_, _| {
                         for p in &on {
@@ -456,9 +462,12 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                 }
                 let (key, name, speaks) = (r.key.clone(), r.name.clone(), r.speaks);
                 row = row.child(Button::new("Forget").enabled(!busy).on_click(move |_, _| {
-                    let (key, name) = (key.clone(), name.clone());
+                    let (kept, name) = (kept.clone(), name.clone());
                     act(link, key.clone(), "Forgetting…", move || {
-                        kept::forget(&key).map_err(|e| olo_kit::tr!("The pairing with {} couldn't be forgotten: {}.", name, e))?;
+                        // (This one and no other: a television may be kept
+                        // both ways under one name.)
+                        let one = kept::all().into_iter().find(|k| (k.speaks, &k.device_id, &k.name) == (kept.speaks, &kept.device_id, &kept.name));
+                        one.map_or(Ok(false), |one| kept::forget(&one)).map_err(|e| olo_kit::tr!("The pairing with {} couldn't be forgotten: {}.", name, e))?;
                         Ok(Some(match speaks {
                             Speaks::Cast => olo_kit::tr!("Forgot {}: add it again to use it.", name),
                             Speaks::AirPlay => olo_kit::tr!("Forgot {}: pair with it again to use it.", name),

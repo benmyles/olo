@@ -74,9 +74,11 @@ struct Shared {
     tls: Mutex<Tls>,
     /// Questions not answered yet, by their number.
     asked: Mutex<HashMap<u64, mpsc::Sender<Value>>>,
+    /// Its refusal to start an app, which may come after a first answer.
+    refused: Mutex<Option<Value>>,
     number: AtomicU64,
-    /// What the receiver last said of itself (`RECEIVER_STATUS`: the app
-    /// it runs, its volume).
+    /// What the receiver last said of itself (a `RECEIVER_STATUS`, whole:
+    /// in its `status` the app it runs, its volume).
     status: Mutex<Value>,
     changed: Condvar,
     closed: AtomicBool,
@@ -140,6 +142,7 @@ impl Channel {
         let shared = Arc::new(Shared {
             tls: Mutex::new(Tls { conn, tcp: tcp.try_clone().map_err(io)? }),
             asked: Mutex::default(),
+            refused: Mutex::default(),
             number: AtomicU64::new(1),
             status: Mutex::new(Value::Null),
             changed: Condvar::new(),
@@ -199,7 +202,13 @@ impl Channel {
         answer
     }
 
-    /// The receiver's status once `ready` finds in it what's waited for.
+    /// The refusal to start an app, if it has said one.
+    pub fn refused(&self) -> Option<Value> {
+        self.shared.refused.lock().unwrap().clone()
+    }
+
+    /// What `ready` finds in the receiver's status (the message, whole),
+    /// once it's there.
     pub fn status<T>(&self, wait: Duration, mut ready: impl FnMut(&Value) -> Option<T>) -> Result<T, Error> {
         let deadline = Instant::now() + wait;
         let mut status = self.shared.status.lock().unwrap();
@@ -222,10 +231,15 @@ impl Channel {
 impl Channel {
     /// Goodbye, and the connection over: whoever waits on it is let go.
     pub fn close(&self) {
-        if !self.shared.closed.load(Relaxed) {
-            let _ = self.say(RECEIVER, CONNECTION, &json!({ "type": "CLOSE" }));
+        // (Said only if it can be at once: where something is on its way
+        // to a receiver that takes no more, the socket's end is what
+        // lets that go.)
+        if !self.shared.closed.swap(true, Relaxed)
+            && let Ok(mut tls) = self.shared.tls.try_lock()
+        {
+            let _ = self.tcp.set_write_timeout(Some(Duration::from_secs(1)));
+            let _ = tls.say(&self.shared.message(RECEIVER, CONNECTION, &json!({ "type": "CLOSE" })));
         }
-        self.shared.closed.store(true, Relaxed);
         let _ = self.tcp.shutdown(Shutdown::Both);
     }
 }
@@ -242,9 +256,14 @@ impl Drop for Channel {
 
 impl Shared {
     fn say(&self, to: &str, namespace: &str, what: &Value) -> Result<(), Error> {
+        let message = self.message(to, namespace, what);
+        self.tls.lock().unwrap().say(&message).map_err(|e| Error::Unreachable(e.to_string()))
+    }
+
+    /// A message as it goes, told to the trace.
+    fn message(&self, to: &str, namespace: &str, what: &Value) -> Vec<u8> {
         self.tell(|| format!("to {to}: {}", brief(what)), namespace);
-        let m = Message { from: US.into(), to: to.into(), namespace: namespace.into(), text: what.to_string() };
-        self.tls.lock().unwrap().say(&m.write()).map_err(|e| Error::Unreachable(e.to_string()))
+        Message { from: US.into(), to: to.into(), namespace: namespace.into(), text: what.to_string() }.write()
     }
 
     /// The trace told of what's said (the heartbeats aside).
@@ -262,7 +281,14 @@ impl Shared {
             (HEARTBEAT, "PING") => return drop(self.say(&m.from, HEARTBEAT, &json!({ "type": "PONG" }))),
             (HEARTBEAT, _) => return,
             (RECEIVERS, "RECEIVER_STATUS") => {
-                *self.status.lock().unwrap() = said["status"].clone();
+                *self.status.lock().unwrap() = said.clone();
+                self.changed.notify_all();
+            }
+            (RECEIVERS, "LAUNCH_ERROR") => {
+                *self.refused.lock().unwrap() = Some(said.clone());
+                // (Told with the status held, or one who has just looked
+                // and isn't waiting yet would miss it.)
+                let _status = self.status.lock().unwrap();
                 self.changed.notify_all();
             }
             _ => {}
@@ -270,7 +296,9 @@ impl Shared {
         // (Told before the answer goes to whoever asked: they find what
         // it changed already changed.)
         (self.heard)(Some((&m.from, &said)));
-        if let Some(number) = said["requestId"].as_u64().or(said["seqNum"].as_u64())
+        // (0: an answer to no one, and some put it beside the other.)
+        let number = |field: &str| said[field].as_u64().filter(|n| *n > 0);
+        if let Some(number) = number("requestId").or(number("seqNum"))
             && let Some(asked) = self.asked.lock().unwrap().remove(&number)
         {
             let _ = asked.send(said);
@@ -282,35 +310,24 @@ impl Shared {
 fn read(shared: &Shared, mut tcp: TcpStream) {
     let mut came = Vec::new();
     let mut buf = [0u8; 16 * 1024];
-    let mut quiet = 0;
+    let (mut quiet, mut over) = (0, false);
     let why = loop {
         // (What came with the handshake first: nothing more may come.)
         match take(shared, &mut came) {
             Ok(messages) => messages.iter().for_each(|m| shared.took(m)),
             Err(why) => break why,
         }
+        if over {
+            break "it closed the connection".to_owned();
+        }
         match tcp.read(&mut buf) {
             Ok(0) => break "it closed the connection".to_owned(),
             Ok(n) => {
                 quiet = 0;
                 let mut tls = shared.tls.lock().unwrap();
-                let mut rest = &buf[..n];
-                let fed = loop {
-                    if rest.is_empty() {
-                        break Ok(());
-                    }
-                    if let Err(e) = tls.conn.read_tls(&mut rest) {
-                        break Err(e.to_string());
-                    }
-                    if let Err(e) = tls.conn.process_new_packets() {
-                        break Err(e.to_string());
-                    }
-                    if let Err(e) = plain(&mut tls.conn, &mut came) {
-                        break Err(e);
-                    }
-                };
-                if let Err(why) = fed {
-                    break why;
+                match feed(&mut tls.conn, &buf[..n], &mut came) {
+                    Ok(open) => over = !open,
+                    Err(why) => break why,
                 }
             }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
@@ -334,6 +351,23 @@ fn read(shared: &Shared, mut tcp: TcpStream) {
     drop(shared.status.lock().unwrap());
     shared.changed.notify_all();
     (shared.heard)(None);
+}
+
+/// What came from the network deciphered, and added to `came`. False:
+/// with it the other side said that nothing more comes.
+pub(super) fn feed(conn: &mut Connection, mut bytes: &[u8], came: &mut Vec<u8>) -> Result<bool, String> {
+    while !bytes.is_empty() {
+        // (After its goodbye nothing is taken, whatever is left.)
+        if conn.read_tls(&mut bytes).map_err(|e| e.to_string())? == 0 {
+            return Ok(false);
+        }
+        let state = conn.process_new_packets().map_err(|e| e.to_string())?;
+        plain(conn, came)?;
+        if state.peer_has_closed() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// What was deciphered and not read yet, added to `came`.
@@ -381,4 +415,53 @@ fn brief(said: &Value) -> String {
     hide(&mut said);
     let text = said.to_string();
     if text.chars().count() > 900 { text.chars().take(900).chain(['…']).collect() } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cast::fake;
+
+    /// A receiver that says goodbye, and more after it: the connection is
+    /// over, and lets go of whoever has it.
+    #[test]
+    fn a_goodbye_with_more_after_it() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let config = fake::config();
+        let receiver = std::thread::spawn(move || {
+            let (mut tcp, _) = listener.accept().unwrap();
+            let mut conn = rustls::ServerConnection::new(config).unwrap();
+            while conn.is_handshaking() {
+                conn.complete_io(&mut tcp).unwrap();
+            }
+            let mut last = Vec::new();
+            conn.send_close_notify();
+            while conn.wants_write() {
+                conn.write_tls(&mut last).unwrap();
+            }
+            // (More than is taken at once.)
+            last.extend([0x17; 12_000]);
+            // (Open till the other side is done, which may be before all
+            // of it is out.)
+            let _ = tcp.write_all(&last);
+            let _ = tcp.read_to_end(&mut Vec::new());
+        });
+        let ((over, is_over), (tx, rx)) = (mpsc::channel(), mpsc::channel());
+        std::thread::spawn(move || {
+            let heard: Heard = Box::new(move |said| {
+                if said.is_none() {
+                    let _ = over.send(());
+                }
+            });
+            // (Its goodbye may come before anything can be said to it.)
+            let channel = Channel::open(at, Duration::from_secs(5), None, heard);
+            // (Not let go before the goodbye came: that would end it too.)
+            let said = is_over.recv_timeout(Duration::from_secs(5));
+            drop(channel);
+            let _ = tx.send(said);
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(Ok(())));
+        receiver.join().unwrap();
+    }
 }

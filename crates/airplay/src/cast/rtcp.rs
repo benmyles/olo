@@ -10,6 +10,9 @@ const CST2: &[u8] = b"CST2";
 const SENDER: u8 = 200;
 const RECEIVER: u8 = 201;
 const ABOUT_PAYLOAD: u8 = 206;
+const EXTENDED: u8 = 207;
+/// An extended report's block that has the receiver's own time.
+const THEIR_TIME: u8 = 4;
 const LOST_PICTURE: u8 = 1;
 const FEEDBACK: u8 = 15;
 
@@ -33,9 +36,8 @@ pub(crate) fn report(source: u32, ntp: u64, time: u32, packets: u32, bytes: u32)
 /// their numbers, as they come.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Said {
-    /// Of the last report of ours it had: the middle of its `ntp`, and
-    /// how long before this it came (in 65 536ths of a second).
-    Heard { report: u32, ago: u32 },
+    /// It has had a report of ours.
+    Heard,
     /// It has every frame up to `through`. `missing`: packets it misses
     /// (or [`WHOLE`]) of later ones. `has`: how many frames after
     /// `through` each other frame it has is.
@@ -50,25 +52,48 @@ pub(crate) fn is(bytes: &[u8]) -> bool {
     bytes.first().is_some_and(|b| b >> 6 == 2) && bytes.get(1).is_some_and(|k| (192..=223).contains(k))
 }
 
+/// The parts of a packet, each its kind, its sub-kind and its body; one
+/// cut short is left out.
+fn parts(mut bytes: &[u8]) -> impl Iterator<Item = (u8, u8, &[u8])> {
+    std::iter::from_fn(move || {
+        let (head, rest) = bytes.split_first_chunk::<4>()?;
+        let (body, after) = rest.split_at_checked(usize::from(u16::from_be_bytes([head[2], head[3]])) * 4)?;
+        bytes = after;
+        Some((head[1], head[0] & 0x1f, body))
+    })
+}
+
+/// When the receiver said it, on its own clock (32.32 bits of seconds):
+/// what tells a packet that comes late from the newest one.
+pub(crate) fn when(bytes: &[u8]) -> Option<u64> {
+    let (.., body) = parts(bytes).find(|(kind, ..)| *kind == EXTENDED)?;
+    // (After its own source, blocks: a kind, a byte, a length in words.)
+    let mut blocks = body.get(4..)?;
+    loop {
+        let (head, rest) = blocks.split_first_chunk::<4>()?;
+        if head[0] == THEIR_TIME {
+            return rest.first_chunk().map(|t| u64::from_be_bytes(*t));
+        }
+        blocks = rest.get(usize::from(u16::from_be_bytes([head[2], head[3]])) * 4..)?;
+    }
+}
+
 /// Everything one of the receiver's packets says, each with the stream
 /// (its source, ours) it's about. What it says that isn't known here
-/// (its clock, its logs) is passed over; a packet cut short is read as
-/// far as it goes.
-pub(crate) fn read(mut bytes: &[u8]) -> Vec<(u32, Said)> {
+/// (its logs) is passed over; a packet cut short is read as far as it
+/// goes.
+pub(crate) fn read(bytes: &[u8]) -> Vec<(u32, Said)> {
     let mut all = Vec::new();
-    while let Some((head, rest)) = bytes.split_first_chunk::<4>() {
-        let len = usize::from(u16::from_be_bytes([head[2], head[3]])) * 4;
-        let Some((body, after)) = rest.split_at_checked(len) else { break };
-        bytes = after;
+    for (kind, sub, body) in parts(bytes) {
         let four = |at: usize| body.get(at..).and_then(|b| b.first_chunk::<4>()).map(|b| u32::from_be_bytes(*b));
-        match (head[1], head[0] & 0x1f) {
+        match (kind, sub) {
             (RECEIVER, blocks) => {
                 // (After its own source, a block of 24 for each stream.)
                 for at in (0..usize::from(blocks)).map(|n| 4 + 24 * n) {
-                    if let (Some(about), Some(report), Some(ago)) = (four(at), four(at + 16), four(at + 20))
-                        && report != 0
-                    {
-                        all.push((about, Said::Heard { report, ago }));
+                    // (Which one it says, by the middle of its `ntp`: 0,
+                    // none yet.)
+                    if let (Some(about), Some(1..)) = (four(at), four(at + 16)) {
+                        all.push((about, Said::Heard));
                     }
                 }
             }
@@ -109,9 +134,9 @@ fn feedback(b: &[u8]) -> Option<Said> {
 }
 
 /// The receiver's side, for a test's receiver: that it heard our report,
-/// how far it has the stream `about`, what it misses, and (`lost`) that
-/// it wants a picture to start from.
-pub(crate) fn said(theirs: u32, about: u32, heard: Option<(u32, u32)>, through: u8, missing: &[(u8, u16)], lost: bool) -> Vec<u8> {
+/// its own time (`when`), how far it has the stream `about`, what it
+/// misses, and (`lost`) that it wants a picture to start from.
+pub(crate) fn said(theirs: u32, about: u32, heard: Option<(u32, u32)>, when: u64, through: u8, missing: &[(u8, u16)], lost: bool) -> Vec<u8> {
     let packet = |kind: u8, sub: u8, body: &[u8]| -> Vec<u8> {
         let mut p = vec![0x80 | sub, kind];
         p.extend((body.len() as u16 / 4).to_be_bytes());
@@ -126,6 +151,7 @@ pub(crate) fn said(theirs: u32, about: u32, heard: Option<(u32, u32)>, through: 
         body.extend(ago.to_be_bytes());
     }
     let mut out = packet(RECEIVER, u8::from(heard.is_some()), &body);
+    out.extend(packet(EXTENDED, 0, &[&theirs.to_be_bytes()[..], &[THEIR_TIME, 0, 0, 2], &when.to_be_bytes()].concat()));
     if lost {
         out.extend(packet(ABOUT_PAYLOAD, LOST_PICTURE, &[theirs.to_be_bytes(), about.to_be_bytes()].concat()));
     }
@@ -146,7 +172,7 @@ mod tests {
 
     /// A receiver's packet as Google's builds one (the bytes laid out as
     /// its `compound_rtcp_builder` has them): that it heard a report, its
-    /// clock (passed over), its feedback, and more frames it has.
+    /// clock, its feedback, and more frames it has.
     #[test]
     fn what_a_receiver_says() {
         let mut p = vec![0x81, 201, 0, 7, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x22, 0x33, 0x44, 0, 1, 0, 0];
@@ -161,14 +187,16 @@ mod tests {
         p.extend([0x81, 206, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1]);
         assert!(is(&p) && !is(&[0x80, 101]) && !is(&[]));
         let has = Said::Has { through: 0xfe, missing: vec![(0xff, 3), (0xff, 4), (0xff, 11), (0, WHOLE)], has: vec![4, 10] };
-        assert_eq!(read(&p), [(1, Said::Heard { report: 0x1122_3344, ago: 65_536 }), (1, has), (1, Said::LostPicture)]);
+        assert_eq!(read(&p), [(1, Said::Heard), (1, has), (1, Said::LostPicture)]);
+        assert_eq!((when(&p), when(&p[..40]), when(&p[52..])), (Some(0x0102_0304_0506_0708), None, None));
         // Cut short anywhere, it's read as far as it goes and no further.
         for n in 0..p.len() {
             assert!(read(&p[..n]).len() <= 3);
         }
         // The test receiver's own reads the same.
-        let ours = said(2, 1, Some((5, 6)), 7, &[(8, 9)], true);
-        assert_eq!(read(&ours), [(1, Said::Heard { report: 5, ago: 6 }), (1, Said::LostPicture), (1, Said::Has { through: 7, missing: vec![(8, 9)], has: vec![] })]);
+        let ours = said(2, 1, Some((5, 6)), 77, 7, &[(8, 9)], true);
+        assert_eq!(when(&ours), Some(77));
+        assert_eq!(read(&ours), [(1, Said::Heard), (1, Said::LostPicture), (1, Said::Has { through: 7, missing: vec![(8, 9)], has: vec![] })]);
     }
 
     #[test]

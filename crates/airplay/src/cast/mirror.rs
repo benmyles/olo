@@ -17,7 +17,7 @@ use std::{
 };
 
 use olo_video::opus::Live;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{
     App, Error, SCREEN,
@@ -49,8 +49,11 @@ const SOUND: u32 = 48_000;
 const LARGEST: (u32, u32) = (1920, 1080);
 const FASTEST: u32 = 60;
 const BITS: u32 = 10_000_000;
-/// The sound's (Opus, stereo).
+/// The sound's (Opus, stereo), and the fewest it's worth hearing at.
 const SOUND_BITS: u32 = 192_000;
+const LEAST_SOUND: u32 = 32_000;
+/// The picture's fewest: a receiver that says less doesn't mean it.
+const LEAST_BITS: u32 = 300_000;
 /// Sound this far from where it should be (in ticks) wasn't captured
 /// for a while: the rest goes where it belongs.
 const GAP: i64 = SOUND as i64 / 10;
@@ -99,7 +102,11 @@ fn offer(picture: &Offered, sound: Option<&Offered>, lead: Duration) -> Value {
 #[derive(Debug, PartialEq)]
 struct Taken {
     port: u16,
-    sound: bool,
+    /// The sound, if it takes any: its bits a second.
+    sound: Option<u32>,
+    /// The longest it holds what it's sent before it shows it, where it
+    /// says.
+    lead: Option<Duration>,
     screen: Screen,
 }
 
@@ -135,13 +142,18 @@ fn taken(said: &Value) -> Result<Taken, Error> {
     let fps = rate(&video["maxDimensions"]["frameRate"]).unwrap_or(30.0);
     let fps = rate(&video["maxPixelsPerSecond"]).map_or(fps, |p| fps.min(p / f64::from(width) / f64::from(height)));
     // It wants every picture in its screen's shape, unless it says that
-    // it fits others itself.
-    let shape = (display.is_object() && display["scaling"].as_str() != Some("receiver")).then(|| {
+    // it fits others itself. (One that says nothing may stretch them: it
+    // gets a television's.)
+    let shape = (display["scaling"].as_str() != Some("receiver")).then(|| {
         let said = display["aspectRatio"].as_str().and_then(|r| r.split_once(':')).and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)));
         said.filter(|(w, h)| *w > 0 && *h > 0).or(number(&display["dimensions"]["width"]).zip(number(&display["dimensions"]["height"]))).unwrap_or((16, 9))
     });
-    let screen = Screen { width, height, largest: (width, height), fps: (fps.round() as u32).clamp(1, FASTEST), shape, bits: Some(number(&video["maxBitRate"]).map_or(BITS, |b| b.min(BITS))) };
-    Ok(Taken { port, sound: has(1), screen })
+    let screen =
+        Screen { width, height, largest: (width, height), fps: (fps.round() as u32).clamp(1, FASTEST), shape, bits: Some(number(&video["maxBitRate"]).map_or(BITS, |b| b.clamp(LEAST_BITS, BITS))) };
+    let audio = &a["constraints"]["audio"];
+    let sound = has(1).then(|| number(&audio["maxBitRate"]).map_or(SOUND_BITS, |b| b.min(SOUND_BITS))).filter(|b| *b >= LEAST_SOUND);
+    let lead = [&video["maxDelay"], &audio["maxDelay"]].into_iter().filter_map(number).min().map(|ms| Duration::from_millis(ms.into()));
+    Ok(Taken { port, sound, lead, screen })
 }
 
 struct Shared {
@@ -150,6 +162,8 @@ struct Shared {
     ended: Mutex<Option<String>>,
     changed: Condvar,
     stop: AtomicBool,
+    /// It ended at the receiver: what runs there now isn't this one's.
+    left: AtomicBool,
     trace: Option<Trace>,
     on_end: Option<Arc<dyn Fn() + Send + Sync>>,
     volume: Mutex<Volume>,
@@ -167,6 +181,10 @@ struct Volume {
     set: Option<Instant>,
     /// It can't be set (a television that leaves it to its remote).
     fixed: bool,
+    /// What it's to be told and hasn't been, and whether a thread is at
+    /// that.
+    due: Map<String, Value>,
+    sending: bool,
 }
 
 impl Volume {
@@ -179,17 +197,17 @@ impl Volume {
     }
 
     /// The computer's is `level` now: what to tell the receiver.
-    fn moved(&mut self, level: f32) -> Option<Value> {
+    fn moved(&mut self, level: f32) -> Option<(&'static str, Value)> {
         let was = std::mem::replace(&mut self.ours, level);
         if self.fixed || was == level {
             return None;
         }
         if was <= 0.0 || level <= 0.0 {
-            return Some(json!({ "muted": level <= 0.0 }));
+            return Some(("muted", json!(level <= 0.0)));
         }
         self.theirs = (self.theirs + level - was).clamp(0.0, 1.0);
         self.set = Some(Instant::now());
-        Some(json!({ "level": self.theirs }))
+        Some(("level", json!(self.theirs)))
     }
 }
 
@@ -211,16 +229,20 @@ impl Shared {
     }
 
     fn heard(&self, said: Option<(&str, &Value)>) {
-        let Some((from, said)) = said else { return self.end("the receiver can't be reached: the connection was lost") };
+        let left = |why: &str| {
+            self.left.store(true, Relaxed);
+            self.end(why);
+        };
+        let Some((from, said)) = said else { return left("the receiver can't be reached: the connection was lost") };
         let app = self.app.get();
         match said["type"].as_str().unwrap_or_default() {
             "RECEIVER_STATUS" => {
                 self.volume.lock().unwrap().said(&said["status"]["volume"]);
                 if app.is_some_and(|app| !app.runs(&said["status"])) {
-                    self.end("the receiver went on to something else");
+                    left("the receiver went on to something else");
                 }
             }
-            "CLOSE" if app.is_some_and(|app| app.name == from) => self.end("it was stopped at the receiver"),
+            "CLOSE" if app.is_some_and(|app| app.name == from) => left("it was stopped at the receiver"),
             _ => {}
         }
     }
@@ -251,7 +273,7 @@ struct Sound {
 /// A screen shown on a Chromecast, until dropped.
 pub struct Mirror {
     shared: Arc<Shared>,
-    channel: Channel,
+    channel: Arc<Channel>,
     app: App,
     stream: Stream,
     screen: Screen,
@@ -271,28 +293,35 @@ impl Mirror {
             ended: Mutex::new(None),
             changed: Condvar::new(),
             stop: AtomicBool::new(false),
+            left: AtomicBool::new(false),
             trace: options.trace.clone(),
             on_end: options.ended.clone(),
-            volume: Mutex::new(Volume { ours: options.volume, theirs: 0.5, set: None, fixed: false }),
+            volume: Mutex::new(Volume { ours: options.volume, theirs: 0.5, set: None, fixed: false, due: Map::new(), sending: false }),
         });
-        let channel = {
+        let channel = Arc::new({
             let shared = shared.clone();
             Channel::open(at, options.wait, options.trace.clone(), Box::new(move |said| shared.heard(said)))?
-        };
-        let app = App::start(&channel, SCREEN)?;
+        });
+        let app = App::start(&channel, SCREEN, options.wait)?;
         let _ = shared.app.set(app.clone());
         // (Whatever goes wrong from here on takes the app down again.)
         let begun = (|| {
-            let lead = options.lead.unwrap_or(LEAD);
+            let mut lead = options.lead.unwrap_or(LEAD);
             // (Sources as Google's senders number them: sound's lower.)
             let n = u32::from_be_bytes(random::<4>()) % 499_999;
             let offered = |source: u32, kind: u8, rate: u32| Offered { source, kind, rate, keys: Keys { key: random(), mask: random() } };
             let (picture, sound) = (offered(500_001 + n, 101, PICTURES), options.sound.then(|| offered(1 + n, 96, SOUND)));
-            let answer = channel.ask(&app.name, WEBRTC, "seqNum", offer(&picture, sound.as_ref(), lead), options.wait)?;
-            let taken = taken(&answer)?;
-            let sound = sound.filter(|_| taken.sound);
-            let coder = match &sound {
-                Some(_) => Some(Live::new(SOUND_BITS as i32).map_err(|_| Error::Unexpected("no Opus here"))?),
+            let ask = |lead: Duration| taken(&channel.ask(&app.name, WEBRTC, "seqNum", offer(&picture, sound.as_ref(), lead), options.wait)?);
+            let mut taken = ask(lead)?;
+            // (One that holds less than was asked is offered what it
+            // holds: it goes by the offer it took.)
+            if let Some(most) = taken.lead.filter(|most| *most < lead) {
+                lead = most;
+                taken = ask(lead)?;
+            }
+            let sound = sound.filter(|_| taken.sound.is_some());
+            let coder = match taken.sound {
+                Some(bits) => Some(Live::new(bits as i32).map_err(|_| Error::Unexpected("no Opus here"))?),
                 None => None,
             };
             let news = {
@@ -306,13 +335,20 @@ impl Mirror {
             // (Its address whole: a link-local one has its network in it.)
             let mut to = at;
             to.set_port(taken.port);
-            let stream = Stream::open(to, picture, sound, lead, news).map_err(|e| Error::Unreachable(e.to_string()))?;
+            let stream = Stream::open(to, picture, taken.screen.bits.unwrap_or(BITS), sound, lead, news).map_err(|e| Error::Unreachable(e.to_string()))?;
             Ok((stream, taken.screen, lead, coder))
         })();
         let (stream, screen, lead, coder) = match begun {
             Ok(begun) => begun,
             Err(e) => {
                 shared.stop.store(true, Relaxed);
+                if app.joined {
+                    // (Another's screen is on it still, and stays there.)
+                    return Err(match e {
+                        Error::Silent => Error::Refused("the screen", "it's showing another sender's".into()),
+                        e => e,
+                    });
+                }
                 app.stop(&channel);
                 return Err(e);
             }
@@ -381,9 +417,35 @@ impl Shows for Mirror {
     }
 
     fn set_volume(&self, level: f32) {
-        let volume = self.shared.volume.lock().unwrap().moved(level);
-        if let Some(volume) = volume {
-            let _ = self.channel.tell(RECEIVER, RECEIVERS, json!({ "type": "SET_VOLUME", "volume": volume }));
+        {
+            let mut volume = self.shared.volume.lock().unwrap();
+            let Some((what, value)) = volume.moved(level) else { return };
+            volume.due.insert(what.to_owned(), value);
+            if std::mem::replace(&mut volume.sending, true) {
+                return;
+            }
+        }
+        // (The receiver may be slow to take it, and whoever tells of the
+        // volume holds the sound meanwhile.)
+        let (shared, channel) = (self.shared.clone(), self.channel.clone());
+        let send = move || {
+            loop {
+                let due = {
+                    let mut volume = shared.volume.lock().unwrap();
+                    volume.sending = !volume.due.is_empty();
+                    std::mem::take(&mut volume.due)
+                };
+                if due.is_empty() {
+                    return;
+                }
+                // (One at a time: a receiver may heed only one of two.)
+                for one in due {
+                    let _ = channel.tell(RECEIVER, RECEIVERS, json!({ "type": "SET_VOLUME", "volume": Map::from_iter([one]) }));
+                }
+            }
+        };
+        if std::thread::Builder::new().name("cast-volume".into()).spawn(send).is_err() {
+            self.shared.volume.lock().unwrap().sending = false;
         }
     }
 
@@ -441,7 +503,9 @@ impl Shows for Mirror {
 impl Drop for Mirror {
     fn drop(&mut self) {
         self.shared.stop.store(true, Relaxed);
-        self.app.stop(&self.channel);
+        if !self.shared.left.load(Relaxed) {
+            self.app.stop(&self.channel);
+        }
         self.channel.close();
     }
 }
@@ -465,10 +529,14 @@ mod tests {
             "display": { "dimensions": { "width": 1920, "height": 1080, "frameRate": "60" }, "aspectRatio": "16:9", "scaling": "sender" },
         } });
         let screen = Screen { width: 1920, height: 1080, largest: (1920, 1080), fps: 30, shape: Some((16, 9)), bits: Some(6_000_000) };
-        assert_eq!(taken(&said), Ok(Taken { port: 50_691, sound: true, screen }));
-        // One that says nothing of its screen: full HD, thirty a second.
+        assert_eq!(taken(&said), Ok(Taken { port: 50_691, sound: Some(SOUND_BITS), lead: None, screen }));
+        // One that says nothing of its screen: full HD, thirty a second,
+        // in a television's shape.
         let least = json!({ "result": "ok", "answer": { "udpPort": 2000, "sendIndexes": [0], "ssrcs": [2] } });
-        assert_eq!(taken(&least), Ok(Taken { port: 2000, sound: false, screen: Screen { shape: None, bits: Some(BITS), ..screen } }));
+        assert_eq!(taken(&least), Ok(Taken { port: 2000, sound: None, lead: None, screen: Screen { bits: Some(BITS), ..screen } }));
+        // Bits that can't be meant.
+        let none = json!({ "result": "ok", "answer": { "udpPort": 2000, "sendIndexes": [0], "constraints": { "video": { "maxBitRate": 1 } } } });
+        assert_eq!(taken(&none).unwrap().screen.bits, Some(LEAST_BITS));
         // A smaller one, that puts its own bars around what it's given.
         let hub = json!({ "result": "ok", "answer": { "udpPort": 2000, "sendIndexes": [0, 1],
             "constraints": { "video": { "maxDimensions": { "width": 1280, "height": 720, "frameRate": "60000/1001" }, "maxBitRate": 90_000_000 } },
@@ -495,16 +563,16 @@ mod tests {
     /// it is.
     #[test]
     fn the_volume_moves_by_as_much() {
-        let mut v = Volume { ours: 0.8, theirs: 0.5, set: None, fixed: false };
+        let mut v = Volume { ours: 0.8, theirs: 0.5, set: None, fixed: false, due: Map::new(), sending: false };
         v.said(&json!({ "controlType": "attenuation", "level": 0.2, "muted": false }));
-        let level = |v: Option<Value>| v.and_then(|v| v["level"].as_f64()).map(|l| (l * 100.0).round() as i32);
+        let level = |v: Option<(&str, Value)>| v.filter(|v| v.0 == "level").and_then(|v| v.1.as_f64()).map(|l| (l * 100.0).round() as i32);
         assert_eq!(level(v.moved(0.85)), Some(25));
         // (What it says of before that is older.)
         v.said(&json!({ "level": 0.2 }));
         assert_eq!(level(v.moved(0.9)), Some(30));
         assert_eq!(v.moved(0.9), None);
-        assert_eq!(v.moved(0.0), Some(json!({ "muted": true })));
-        assert_eq!(v.moved(0.9), Some(json!({ "muted": false })));
+        assert_eq!(v.moved(0.0), Some(("muted", json!(true))));
+        assert_eq!(v.moved(0.9), Some(("muted", json!(false))));
         assert_eq!(level(v.moved(0.1)), Some(0));
         v.said(&json!({ "controlType": "fixed" }));
         assert_eq!(v.moved(0.5), None);
@@ -547,6 +615,12 @@ mod tests {
     /// Shown for `pictures`, 33 ms apart, with a tone beside them; what
     /// the encoder made of each kept.
     fn shown(mirror: &Mirror, pictures: u32) {
+        shown_or_ended(mirror, pictures);
+        assert_eq!(mirror.ended(), None);
+    }
+
+    /// The same, of one that may end meanwhile.
+    fn shown_or_ended(mirror: &Mirror, pictures: u32) {
         let screen = mirror.screen();
         let mut coder = olo_video::H264::new(640, 360, screen.fps).unwrap();
         let began = Instant::now();
@@ -565,7 +639,9 @@ mod tests {
                 coder.key_next();
             }
             let (coded, key) = coder.encode(&drawn(640, 360, n), 640 * 4, olo_video::Order::Bgra).unwrap();
-            mirror.show(&coded, key, (640, 360), due).unwrap();
+            if mirror.show(&coded, key, (640, 360), due).is_err() {
+                return;
+            }
         }
     }
 
@@ -660,6 +736,81 @@ mod tests {
         until("room again", || ready.load(Relaxed) && mirror.room(Instant::now()));
     }
 
+    /// It goes on saying how far it is, and takes no more pictures: not
+    /// shown for ever as a picture that stands still. It hears its first
+    /// clock late, and catches up well before a picture's time.
+    #[test]
+    fn a_picture_that_stops_is_said_to() {
+        let shown_there: Arc<Mutex<Shown>> = Arc::new(Mutex::new(Shown { loses_reports: 2, ..Shown::default() }));
+        let tv = Arc::new(Mutex::new(Tv { shown: shown_there.clone(), ..Tv::default() }));
+        let mirror = Mirror::begin(fake::serve(tv.clone()), &Options::default()).unwrap();
+        let began = Instant::now();
+        shown(&mirror, 5);
+        until("a picture", || !shown_there.lock().unwrap().pictures.is_empty());
+        {
+            // (Two streams' first two lost: 100 ms, not a second.)
+            let s = shown_there.lock().unwrap();
+            assert!(s.reports >= 5 && s.pictures[0].3 - began < Duration::from_millis(450), "{} reports, {:?}", s.reports, s.pictures[0].3 - began);
+        }
+        shown_there.lock().unwrap().stuck = true;
+        let mut ended = None;
+        for _ in 0..12 {
+            // (The sound is taken all the while.)
+            shown_or_ended(&mirror, 15);
+            ended = mirror.ended();
+            if ended.is_some() {
+                break;
+            }
+        }
+        assert_eq!(ended.as_deref(), Some("the receiver can't be reached: the receiver stopped taking the picture"));
+    }
+
+    /// What the receiver says it takes is what it's sent: no more bits a
+    /// second, sound within its own, shown no later than it can hold.
+    #[test]
+    fn within_what_it_takes() {
+        let shown_there: Arc<Mutex<Shown>> = Arc::default();
+        let takes = json!({ "constraints": {
+            "video": { "maxDimensions": { "width": 1280, "height": 720, "frameRate": "30" }, "maxBitRate": 1_000_000, "maxDelay": 1500 },
+            "audio": { "maxBitRate": 64_000, "maxSampleRate": 48_000, "maxChannels": 2, "maxDelay": 250 },
+        } });
+        let tv = Arc::new(Mutex::new(Tv { shown: shown_there.clone(), takes, ..Tv::default() }));
+        let mirror = Mirror::begin(fake::serve(tv.clone()), &Options::default()).unwrap();
+        assert_eq!((mirror.lead(), mirror.screen().bits), (Duration::from_millis(250), Some(1_000_000)));
+        assert_eq!(tv.lock().unwrap().asked, ["LAUNCH 0F5096E8", "OFFER", "OFFER"]);
+        // Pictures of 12 KB, 30 a second: near three times what it takes.
+        let (began, picture) = (Instant::now(), vec![7u8; 12_000]);
+        let mut samples = 0u32;
+        while began.elapsed() < Duration::from_secs(2) {
+            let now = Instant::now();
+            if mirror.room(now) {
+                mirror.show(&picture, true, (1280, 720), now).unwrap();
+            }
+            mirror.sound(&(0..1584 * 2).map(|i| ((i * 7919) % 9000) as i16).collect::<Vec<_>>(), began + Duration::from_secs_f64(f64::from(samples) / 48_000.0));
+            samples += 1584;
+            std::thread::sleep(Duration::from_millis(33));
+        }
+        let took = began.elapsed().as_secs_f64();
+        until("the sound", || shown_there.lock().unwrap().sounds.len() > 100);
+        let s = shown_there.lock().unwrap();
+        let bits = |bytes: usize| bytes as f64 * 8.0;
+        // (A quarter of a second's worth and one more may be ahead.)
+        let pictures = bits(s.pictures.iter().map(|p| p.2.len()).sum());
+        assert!((600_000.0..1_000_000.0 * (took + 0.25) + bits(12_000)).contains(&pictures), "{pictures} bits of pictures in {took} s");
+        let sound = bits(s.sounds.iter().map(|s| s.1.len()).sum()) / (s.sounds.len() as f64 / 100.0);
+        assert!(sound < 80_000.0, "{sound} bits of sound a second");
+    }
+
+    /// Another sender's screen is on it, and it has no answer for this
+    /// one: that one isn't stopped.
+    #[test]
+    fn anothers_screen_stays() {
+        let tv = Arc::new(Mutex::new(Tv { busy: true, ..Tv::default() }));
+        let refused = Mirror::begin(fake::serve(tv.clone()), &Options { wait: Duration::from_millis(700), ..Options::default() });
+        assert_eq!(refused.err().unwrap().to_string(), "the receiver refused the screen (it's showing another sender's)");
+        assert_eq!(fake::asked(&tv), ["LAUNCH 0F5096E8", "OFFER", "CLOSE"]);
+    }
+
     /// Refused, or stopped by another sender: said, with why.
     #[test]
     fn refused_or_taken_over() {
@@ -673,13 +824,34 @@ mod tests {
         assert_eq!(fake::asked(&tv), ["LAUNCH 0F5096E8", "OFFER", "STOP", "CLOSE"]);
         let (refused, ..) = begin(Tv { without: Some(SCREEN.into()), ..Tv::default() });
         assert_eq!(refused.err().unwrap(), Error::Refused("to start", "not_found".into()));
-        let (mirror, _, at) = begin(Tv::default());
+        let (mirror, tv, at) = begin(Tv::default());
         let mirror = mirror.unwrap();
         assert_eq!(mirror.wait_ended(Duration::from_millis(50)), None);
         // (Another sender starts an app on it: everyone is told.)
         let other = Channel::open(at, Duration::from_secs(5), None, Box::new(|_| {})).unwrap();
-        App::start(&other, super::super::PLAYER).unwrap();
+        App::start(&other, super::super::PLAYER, Duration::from_secs(5)).unwrap();
         assert_eq!(mirror.wait_ended(Duration::from_secs(5)).as_deref(), Some("the receiver went on to something else"));
         assert!(mirror.show(&[], true, (2, 2), Instant::now()).is_err());
+        // What's there now isn't this one's to stop.
+        drop(mirror);
+        let asked = fake::asked(&tv);
+        assert!(asked.len() >= 4 && !asked.iter().any(|a| a.starts_with("STOP")), "{asked:?}");
+    }
+
+    /// A volume moved faster than the receiver is told: it ends where the
+    /// last move left it, heard again if it was silent on the way.
+    #[test]
+    fn the_volumes_last_word_gets_there() {
+        let tv = Arc::new(Mutex::new(Tv::default()));
+        let mirror = Mirror::begin(fake::serve(tv.clone()), &Options { volume: 0.5, ..Options::default() }).unwrap();
+        for n in 0..200 {
+            mirror.set_volume(if n == 100 { 0.0 } else { 0.5 + f32::from(n as u8 % 10) / 100.0 });
+        }
+        mirror.set_volume(0.7);
+        let last = mirror.shared.volume.lock().unwrap().theirs;
+        until("its volume", || {
+            let (level, muted) = tv.lock().unwrap().volume;
+            (level as f32 - last).abs() < 0.001 && !muted
+        });
     }
 }

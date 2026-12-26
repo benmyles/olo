@@ -161,25 +161,68 @@ impl Speaks {
     pub fn is_airplay(&self) -> bool {
         *self == Speaks::AirPlay
     }
+
+    /// What a receiver kept with these credentials speaks, where the
+    /// file says this. An Olo from before Chromecasts, writing the file,
+    /// leaves out what it doesn't know; but a pairing always has its
+    /// keys, and a Chromecast never has any.
+    pub fn or_by(self, credentials: Option<&str>) -> Speaks {
+        if credentials == Some("") { Speaks::Cast } else { self }
+    }
+}
+
+/// Before a Chromecast's name, where that has to say which it is (one
+/// added by its address has no id here): `cast:Den`.
+pub const CAST_NAME: &str = "cast:";
+
+/// What names a receiver to `olo-airplay`: its id, or (it announced none)
+/// its name.
+pub fn key_of(speaks: Speaks, device_id: &str, name: &str) -> String {
+    match (device_id, speaks) {
+        ("", Speaks::AirPlay) => name.to_owned(),
+        ("", Speaks::Cast) => format!("{CAST_NAME}{name}"),
+        (id, _) => id.to_owned(),
+    }
 }
 
 /// A receiver paired with (a Chromecast, which has no pairing: added),
 /// as a menu names it (its keys stay in the file, unread here).
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(from = "Written")]
 pub struct Paired {
     /// Its id as it announces it: the same whatever it's renamed to.
     pub device_id: String,
     pub name: String,
-    /// (A pairing kept before Chromecasts were says nothing: AirPlay's.)
-    #[serde(default)]
     pub speaks: Speaks,
 }
 
+/// One as the file has it.
+#[derive(Deserialize)]
+struct Written {
+    device_id: String,
+    name: String,
+    /// (A pairing kept before Chromecasts were says nothing: AirPlay's.)
+    #[serde(default)]
+    speaks: Speaks,
+    credentials: Option<String>,
+}
+
+impl From<Written> for Paired {
+    fn from(w: Written) -> Paired {
+        Paired { device_id: w.device_id, name: w.name, speaks: w.speaks.or_by(w.credentials.as_deref()) }
+    }
+}
+
 impl Paired {
-    /// What names it to `olo-airplay`: its id, or (it announced none) its
-    /// name.
-    pub fn key(&self) -> &str {
-        if self.device_id.is_empty() { &self.name } else { &self.device_id }
+    /// What names it to `olo-airplay` ([`key_of`]).
+    pub fn key(&self) -> String {
+        key_of(self.speaks, &self.device_id, &self.name)
+    }
+
+    /// Whether it's the receiver with this id, or (it was kept without
+    /// one) of this name.
+    pub fn is(&self, speaks: Speaks, device_id: &str, name: &str) -> bool {
+        self.speaks == speaks && if self.device_id.is_empty() { self.name == name } else { self.device_id.eq_ignore_ascii_case(device_id) }
     }
 
     /// What a menu calls it among `all` of them: its name, and which of
@@ -306,12 +349,17 @@ mod tests {
         assert_eq!(play_command("AA:BB:CC:DD:EE:FF", "/home/me/Films/A film.mp4"), "olo-airplay play --notify --on 'AA:BB:CC:DD:EE:FF' '/home/me/Films/A film.mp4'");
         assert_eq!(play_command("Ben's Room", "it's.mp4"), r"olo-airplay play --notify --on 'Ben'\''s Room' 'it'\''s.mp4'");
         let p = Paired { name: "Den".into(), ..Paired::default() };
-        assert_eq!((p.key(), Paired { device_id: "AA".into(), ..p.clone() }.key()), ("Den", "AA"));
+        assert_eq!((p.key(), Paired { device_id: "AA".into(), ..p.clone() }.key()), ("Den".into(), "AA".into()));
+        assert_eq!(Paired { speaks: Speaks::Cast, ..p }.key(), "cast:Den");
         // The pairings' file, read for its names: the keys in it aren't.
         // One kept before Chromecasts were is AirPlay's.
         let read: Vec<Paired> =
             serde_json::from_str(r#"[{"device_id":"AA:BB","name":"Front Room","credentials":"aa:bb:cc:dd"},{"device_id":"0123abcd","name":"Den","credentials":"","speaks":"cast"}]"#).unwrap();
         assert_eq!(read, [Paired { device_id: "AA:BB".into(), name: "Front Room".into(), speaks: Speaks::AirPlay }, Paired { device_id: "0123abcd".into(), name: "Den".into(), speaks: Speaks::Cast }]);
+        // A Chromecast in a file that an older Olo wrote since.
+        let read: Paired = serde_json::from_str(r#"{"device_id":"0123abcd","name":"Den","credentials":""}"#).unwrap();
+        assert_eq!(read.speaks, Speaks::Cast);
+        assert!(read.is(Speaks::Cast, "0123ABCD", "Another") && !read.is(Speaks::AirPlay, "0123abcd", "Den") && !read.is(Speaks::Cast, "", "Den"));
     }
 
     #[test]

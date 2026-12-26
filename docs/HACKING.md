@@ -24630,13 +24630,23 @@ here from that.
   speaker). A television there both ways is two receivers of one name:
   the menus say "Den (AirPlay)" and "Den (Chromecast)"
   (`Paired::label`), and `olo-airplay` takes the name for the one
-  that's paired with or added, or asks for the id.
+  that's paired with or added, or asks for the id. `cast:Den` is the
+  Chromecast of that name, which is also how a menu names one with no
+  id. Where the one kept here doesn't answer and another does, of its
+  name or with a name that begins as the one typed, `play` and `show`
+  say so and send that one nothing (`find`). A Chromecast that says it
+  has the id of an AirPlay receiver kept here isn't taken for it.
+  `unpair` forgets one receiver, and asks which when a name is two.
 - **Adding one**: Cast has no pairing and shows no code, so `pair` (and
   Preferences' Add) asks whether it answers and keeps it in
   `pairings.json` with no credentials and `"speaks": "cast"`. That puts
   it in the menus; `play` and `show` take one that was never added. An
   AirPlay pairing is written as it was before, and an older Olo reads a
-  file with a Chromecast in it.
+  file with a Chromecast in it. Writing that file, it leaves `speaks`
+  out, so an entry with no credentials is read as a Chromecast
+  (`Speaks::or_by`): an AirPlay pairing always has some. Whoever
+  changes the file locks `pairings.lock` first (`kept::alone`), so two
+  added at once are both kept.
 - **The connection** (`cast::channel`): TLS to port 8009, protobuf
   messages with JSON in them (`cast::message`), a PING answered or it
   closes. **Who's there isn't proved**: a receiver signs its own
@@ -24649,31 +24659,61 @@ here from that.
 - **Playing a film** (`cast::play`) runs the receiver's own player
   (`CC1AD845`) and tells it the address, on the web or from the same
   one-file server as AirPlay's (which here also answers a page of the
-  receiver's: CORS). It gives the same `Play`, so pausing, the tray and
-  `--json` are the same. It plays WebM and Matroska too, and Ogg; AVI
-  is refused before anything is sent.
+  receiver's: CORS, and the question a page asks before it asks for a
+  part). It gives the same `Play`, so pausing, the tray and `--json`
+  are the same. It plays WebM and Matroska too, and Ogg; AVI is refused
+  before anything is sent. A receiver that gives up on a file here
+  without ever coming for it is said to have (a firewall on this
+  computer does that, `Error::NeverCame`).
+- **Whose app it is**: an app already running there may be another
+  sender's, and the receiver may give both the same session
+  (`App::joined`). It's told to stop only once it has this computer's
+  film or screen, and left alone if it takes something else first or
+  its film is gone, with a reason or without.
 - **Showing a screen** (`cast::mirror`, `cast::stream`) runs its
   mirroring app (`0F5096E8`) and offers it H.264 and Opus at 192 kbit/s,
   each with an AES-128 key of ours; it answers with a UDP port and
   what it takes (its screen's size and shape, pictures and bits a
   second; where it doesn't say, 1920 × 1080, 30 and 10 Mbit/s). A frame
   is enciphered whole, cut into packets, kept until the receiver says
-  it has it, and the packets it misses are sent again. It shows
-  everything 400 ms after its capture, which leaves room for that: more
-  than AirPlay's lead, and what Google's sender asks for. While it's
-  behind, pictures aren't encoded for it at all (`Shows::room`), and
+  it has it, and the packets it misses are sent again, unless they were
+  sent less than a round trip ago: it asks for those still on their way
+  too. A round trip is measured from a frame's last packet to the word
+  that it's there. (A receiver's reports say it too, but AirScreen, an
+  Android app that takes Cast, had it grow from half a second to five
+  while its answers came in 20 ms.) It shows everything 400 ms after its
+  capture, which leaves room for that: more than AirPlay's lead, and
+  what Google's sender asks for. While it's behind, pictures aren't
+  encoded for it at all (`Shows::room`), and
   the last screen is sent once a second while nothing changes
   (`Shows::again`: `Encoder::again` encodes the picture it has).
   Asked for a picture it can start from, the encoder makes one
   (`Encoder::key_next`).
+- **Within what it takes**: a GPU's encoder is held to the bits a
+  second the receiver says (`Encoder::at_most`). The processor's isn't
+  (asked for 1 Mbit/s, OpenH264 made 6 of a moving 720p picture), so
+  the sender counts what it sends and leaves pictures out until
+  they're paid for (`stream::Spent`): fewer pictures, as sharp. The
+  sound has its own limit, and a receiver that can't hold 400 ms is
+  offered what it can hold.
+- **A receiver that stops taking the picture** ends the showing after
+  15 seconds, though the sound still gets there. Sound it doesn't take
+  is let go after as long, tried once more and then left out. What it
+  says is dated by its own clock, so a report that comes late isn't
+  taken for a new one (a frame's number has 8 bits). It can't show a
+  frame before it knows the stream's clock, so that's told every 50 ms
+  until it answers.
 - `mirror::Shows` is what `olo-airplay show` sends to, whichever it is,
   so capture, encoding, the sound's output and pausing are one code.
-  Where a receiver scales nothing itself (its answer's `scaling` is
-  "sender"), what's shown is centred in its shape here (`Screen::canvas`).
+  What's shown is centred in the receiver's shape here
+  (`Screen::canvas`), unless it says that it does that itself (its
+  answer's `scaling` is "receiver"). One that says nothing gets 16 to 9:
+  some stretch what they're given over the whole screen.
 - The volume keys move a Chromecast's own volume by as much as they
   move the default output's, from wherever it was. Starting to show
   leaves it alone: it belongs to the room, and its place isn't told in
-  AirPlay's decibels.
+  AirPlay's decibels. The receiver is told from a thread that says only
+  the latest, as `Shows::set_volume` may not wait.
 
 **From the desktop.** Preferences ▸ AirPlay & Chromecast
 (`apps/preferences/src/airplay.rs`) lists the receivers that answer
@@ -24730,8 +24770,13 @@ its Deskbar, its window menus and what they start keep to the test's
 receivers and folders; `tsession run` gives a program only what's
 said on its line. No test asks the network it happens to be on, and
 nothing is ever sent to a real receiver by a test: pairing with one
-and playing to one are the person's to do, at the receiver. **So neither the pairing, the play nor the showing has yet
-met a real receiver**: the pairing follows HomeKit's published
+and playing to one are the person's to do, at the receiver. Cast has
+been tried by hand with AirScreen on a phone: a film from the web
+(played, paused, stopped) and a screen with its sound (a browser
+playing a video) both got there. It takes one sender at a time.
+**No Chromecast, Apple TV or television has been tried yet**, and
+AirPlay has met no receiver but the tests' (AirScreen doesn't answer
+HomeKit's pairing): the pairing follows HomeKit's published
 protocol and the paths and headers pyatv uses with Apple TVs, the play
 follows pyatv's two ways, the showing doubletake's account of the
 wire, a Chromecast's film and showing Google's open sender, and the

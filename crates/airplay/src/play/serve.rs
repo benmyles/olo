@@ -137,7 +137,15 @@ fn plain(stream: &mut TcpStream, status: &str, more: &str) -> std::io::Result<()
 
 fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>, file: &Path, kind: Kind, shared: &Shared) -> std::io::Result<()> {
     if !ours {
-        return plain(stream, "404 Not Found", "");
+        return plain(stream, "404 Not Found", shared.headers);
+    }
+    // (A web page's player asks first whether it may ask for a part.)
+    if method == "OPTIONS" && !shared.headers.is_empty() {
+        return plain(
+            stream,
+            "204 No Content",
+            &format!("{}Access-Control-Allow-Methods: GET, HEAD\r\nAccess-Control-Allow-Headers: *, Range\r\nAccess-Control-Allow-Private-Network: true\r\n", shared.headers),
+        );
     }
     if method != "GET" && method != "HEAD" {
         return plain(stream, "405 Method Not Allowed", "Allow: GET, HEAD\r\n");
@@ -147,7 +155,7 @@ fn answer(stream: &mut TcpStream, method: &str, ours: bool, range: Option<&str>,
     let (status, from, to) = match part(range, len) {
         Ok(Some((from, to))) => ("206 Partial Content", from, to),
         Ok(None) => ("200 OK", 0, len.saturating_sub(1)),
-        Err(()) => return plain(stream, "416 Range Not Satisfiable", &format!("Content-Range: bytes */{len}\r\n")),
+        Err(()) => return plain(stream, "416 Range Not Satisfiable", &format!("{}Content-Range: bytes */{len}\r\n", shared.headers)),
     };
     let count = if len == 0 { 0 } else { to - from + 1 };
     let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: keep-alive\r\n{}", kind.mime, shared.headers);
@@ -252,7 +260,11 @@ mod tests {
 
         let (head, body) = ask(&at, &format!("HEAD {path} HTTP/1.1\r\n\r\n"));
         assert!(head.contains("Content-Length: 50000") && body.is_empty(), "{head}");
-        assert!(ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=50000-\r\n\r\n")).0.starts_with("HTTP/1.1 416"));
+        let (head, _) = ask(&at, &format!("GET {path} HTTP/1.1\r\nRange: bytes=50000-\r\n\r\n"));
+        assert!(head.starts_with("HTTP/1.1 416") && head.contains("X-Asked-For: yes"), "{head}");
+        // (A web page's player asks before it asks for a part.)
+        let (head, _) = ask(&at, &format!("OPTIONS {path} HTTP/1.1\r\nAccess-Control-Request-Headers: range\r\n\r\n"));
+        assert!(head.starts_with("HTTP/1.1 204") && head.contains("X-Asked-For: yes") && head.contains("Access-Control-Allow-Headers: *, Range"), "{head}");
         assert!(ask(&at, &format!("POST {path} HTTP/1.1\r\n\r\n")).0.starts_with("HTTP/1.1 405"));
         // Not the film: the folder, the file by its name, another's guess.
         for other in ["/", "/a%20film.mp4", "/00000000000000000000000000000000/film.mp4", "/../../etc/passwd"] {

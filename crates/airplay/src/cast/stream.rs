@@ -26,10 +26,16 @@ use crate::mirror::clock::{EPOCH, compact};
 /// Packets sent at a time, and how long till the next ones: 24 Mbit/s.
 const BURST: usize = 20;
 const EVERY: Duration = Duration::from_millis(10);
-/// How often each stream's clock is told.
+/// How often each stream's clock is told; and until the receiver has
+/// said it knows it (it may take no packet before).
 const REPORTS: Duration = Duration::from_millis(500);
-/// Nothing from the receiver for this long: it's gone.
-const GONE: Duration = Duration::from_secs(15);
+const FIRST_REPORTS: Duration = Duration::from_millis(50);
+/// Nothing from the receiver for this long, or nothing more of a stream
+/// taken: it's gone.
+const GONE: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 15 });
+/// What it says is late, not newer by a clock set back, up to this far
+/// behind the last (32.32 bits of seconds).
+const LATE: u64 = 10 << 32;
 /// Frames kept at most (their numbers go in eight bits: more could be
 /// taken for one another).
 const MOST: usize = 120;
@@ -39,6 +45,8 @@ const STEP: Duration = Duration::from_millis(50);
 /// Pictures may always wait to be acknowledged for this long: two at 30
 /// a second, and some.
 const FLOOR: Duration = Duration::from_millis(82);
+/// The most packets read before what's due is looked at.
+const TURN: usize = 64;
 
 /// Which stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,11 +65,27 @@ pub(crate) struct Offered {
     pub keys: Keys,
 }
 
-/// A frame on its way: when each of its packets was last sent.
+/// A frame on its way: when each of its packets was last sent, and
+/// whether that was for a second time or more.
 struct Out {
     frame: Frame,
     at: Instant,
-    sent: Vec<Option<Instant>>,
+    sent: Vec<Option<(Instant, bool)>>,
+    /// The receiver has said it has it.
+    had: bool,
+}
+
+impl Out {
+    /// How long after its last packet the receiver said it has it, the
+    /// first time it does. (Nothing for one sent again: which of the two
+    /// it had can't be told.)
+    fn taken(&mut self, now: Instant) -> Option<Duration> {
+        if std::mem::replace(&mut self.had, true) {
+            return None;
+        }
+        let sent = self.sent.iter().map(|s| s.filter(|(_, again)| !again).map(|(at, _)| at)).collect::<Option<Vec<_>>>()?;
+        Some(now.saturating_duration_since(sent.into_iter().max()?))
+    }
 }
 
 struct Lane {
@@ -83,6 +107,16 @@ struct Lane {
     /// A moment, and what it is on the stream's clock.
     clock: Option<(Instant, u32)>,
     reported: Option<Instant>,
+    /// The receiver has had a report of it.
+    told: bool,
+    /// When what it last said of this stream was said, on its clock.
+    when: Option<u64>,
+    /// When it last took more of the stream, or had nothing left to take.
+    moved: Instant,
+    /// What it didn't take was let go, and it has taken none since.
+    tried: bool,
+    /// How long the newest frame it said it has took to be said so.
+    trip: Option<Duration>,
     /// When anything of it was last sent.
     last: Instant,
     /// The next frame must need none before it: the receiver lost its
@@ -111,6 +145,11 @@ impl Lane {
             bytes: 0,
             clock: None,
             reported: None,
+            told: false,
+            when: None,
+            moved: Instant::now(),
+            tried: false,
+            trip: None,
             last: Instant::now(),
             lost: false,
             skipped: false,
@@ -124,25 +163,57 @@ impl Lane {
         self.out.iter().zip(next).map(|(o, next)| next.saturating_duration_since(o.at).min(STEP)).sum()
     }
 
-    /// What a receiver said of this stream, as of `now`. True if it's
-    /// news to whoever makes the frames (room again, a key frame wanted).
+    /// Whether what it said at `when` was overtaken by something it said
+    /// since: a frame's number goes in eight bits, so what it had long
+    /// ago reads as what it has now.
+    fn late(&mut self, when: Option<u64>) -> bool {
+        let Some(when) = when else { return false };
+        if self.when.is_some_and(|last| when < last && last - when < LATE) {
+            return true;
+        }
+        self.when = Some(when);
+        false
+    }
+
+    /// The newest frame it may have all of: every packet was sent.
+    fn newest_sent(&self) -> i64 {
+        let whole = self.out.iter().rev().find(|o| o.sent.iter().all(Option::is_some)).map(|o| i64::from(o.frame.id));
+        whole.unwrap_or_else(|| self.out.front().map_or(i64::from(self.next), |o| i64::from(o.frame.id)) - 1)
+    }
+
+    /// What a receiver said of this stream, as of `now` (`rtt`: the least
+    /// it takes there and back). True if it's news to whoever makes the
+    /// frames (room again, a key frame wanted).
     fn heard(&mut self, said: Said, rtt: Duration, now: Instant) -> bool {
         match said {
-            Said::Heard { .. } => false,
+            Said::Heard => {
+                self.told = true;
+                false
+            }
             // (Said again and again until it has one, which may be on its
             // way.)
             Said::LostPicture => !self.out.iter().any(|o| o.frame.key) && !std::mem::replace(&mut self.lost, true),
             Said::Has { through, missing, has } => {
                 // Its number whole: the newest one sent that ends so, or
                 // one before it.
-                let newest = i64::from(self.next) - 1;
-                let through = newest - ((newest - i64::from(through)) & 0xff);
+                let (newest, sent) = (i64::from(self.next) - 1, self.newest_sent());
+                let through = sent - ((sent - i64::from(through)) & 0xff);
                 // (An older one, come late; before the first of all.)
                 if through < self.through {
                     return false;
                 }
                 let more = through > self.through;
                 self.through = through;
+                if more {
+                    (self.moved, self.tried) = (now, false);
+                }
+                // (The soonest of them: those before a frame that was
+                // missing waited for it.)
+                let taken = self.out.iter_mut().filter(|o| {
+                    let past = i64::from(o.frame.id) - through;
+                    past <= 0 || has.iter().any(|n| i64::from(*n) == past)
+                });
+                self.trip = taken.filter_map(|o| o.taken(now)).min().or(self.trip);
                 while self.out.front().is_some_and(|o| i64::from(o.frame.id) <= through) {
                     self.out.pop_front();
                 }
@@ -159,11 +230,21 @@ impl Lane {
                     let packets = if n == WHOLE { 0..o.frame.packets() } else { n..n.saturating_add(1).min(o.frame.packets()) };
                     // (One sent within a round trip is on its way: it said
                     // so before it could have it.)
-                    self.due.extend(packets.filter(|n| o.sent[usize::from(*n)].is_none_or(|t| now.saturating_duration_since(t) >= rtt)).map(|n| (o.frame.id, n)));
+                    let there = |n: &u16| o.sent[usize::from(*n)].is_none_or(|(at, _)| now.saturating_duration_since(at) >= rtt);
+                    self.due.extend(packets.filter(there).map(|n| (o.frame.id, n)));
                 }
                 more
             }
         }
+    }
+
+    /// Every frame on its way, forgotten, for others to be tried. False:
+    /// that was done, and it took none of those either. (More of them,
+    /// and the eight bits it says a number in would be another frame's.)
+    fn let_go(&mut self) -> bool {
+        self.out.clear();
+        self.due.clear();
+        !std::mem::replace(&mut self.tried, true)
     }
 
     /// When the newest frame's last packet is sent again, for a receiver
@@ -177,7 +258,8 @@ impl Lane {
         while let Some((id, n)) = self.due.pop_first() {
             let Some(o) = self.out.iter_mut().find(|o| o.frame.id == id) else { continue };
             o.frame.packet(n, self.number, self.offered.source, self.offered.kind, out);
-            o.sent[usize::from(n)] = Some(now);
+            let sent = &mut o.sent[usize::from(n)];
+            *sent = Some((now, sent.is_some()));
             self.number = self.number.wrapping_add(1);
             self.packets = self.packets.wrapping_add(1);
             self.bytes = self.bytes.wrapping_add((out.len() - HEADER) as u32);
@@ -192,14 +274,65 @@ struct State {
     sound: Option<Lane>,
     picture: Lane,
     delay: Duration,
-    /// How long a packet takes there and back.
+    spent: Spent,
+    /// How long a packet takes there and back: till the receiver says
+    /// it has it. (Its reports say it too, in fields that some fill in
+    /// wrong: one had them seconds long, and longer each time.)
     rtt: Duration,
+    /// The least of them lately: what it misses it can't have said
+    /// sooner than that after it was sent.
+    least: Duration,
     /// When the receiver was last heard.
     heard: Instant,
     stop: bool,
 }
 
+/// The pictures' bits, held to what the receiver takes a second whatever
+/// the encoder makes of them (the processor's keeps a film's pictures
+/// fine at several times what it's asked for): what's over is let go
+/// before the next picture, so there are fewer of them.
+struct Spent {
+    /// The most a second.
+    most: f64,
+    /// Not let go yet, as of then.
+    bits: f64,
+    at: Instant,
+    /// Whoever makes the pictures waits for it.
+    over: bool,
+}
+
+impl Spent {
+    fn new(most: u32) -> Spent {
+        Spent { most: f64::from(most.max(1)), bits: 0.0, at: Instant::now(), over: false }
+    }
+
+    fn left(&self, now: Instant) -> f64 {
+        (self.bits - now.saturating_duration_since(self.at).as_secs_f64() * self.most).max(0.0)
+    }
+
+    /// How long till another picture may go: a quarter of a second's
+    /// worth may always wait (a key frame is many times the others).
+    fn wait(&self, now: Instant) -> Duration {
+        Duration::from_secs_f64((self.left(now) / self.most - 0.25).max(0.0))
+    }
+
+    fn spend(&mut self, bytes: usize, now: Instant) {
+        (self.bits, self.at) = (self.left(now) + bytes as f64 * 8.0, now);
+        self.over = !self.wait(now).is_zero();
+    }
+}
+
 impl State {
+    /// A packet took `trip` there and back.
+    fn took(&mut self, trip: Duration) {
+        if self.rtt.is_zero() {
+            (self.rtt, self.least) = (trip, trip);
+        }
+        self.rtt = (self.rtt * 7 + trip) / 8;
+        // (It may become a longer way: known within some fifty of them.)
+        self.least = trip.min(self.least + self.least / 32);
+    }
+
     fn lane(&mut self, which: Which) -> Option<&mut Lane> {
         match which {
             Which::Sound => self.sound.as_mut(),
@@ -220,7 +353,10 @@ impl State {
             // never so many that they'd come too late to be shown.)
             (Which::Picture, _) => (&self.picture, (self.rtt * 2).clamp(FLOOR, (self.delay * 2 / 3).max(FLOOR))),
         };
-        lane.out.len() < MOST && lane.waiting(at) <= most
+        // (A key frame it asked for is let by: those that wait may be the
+        // very ones it can't use.)
+        let goes = lane.waiting(at) <= most || (which == Which::Picture && lane.lost);
+        lane.out.len() < MOST && goes && (which == Which::Sound || self.spent.wait(at).is_zero())
     }
 }
 
@@ -243,9 +379,10 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
-    /// To the receiver's port `to`: a picture, and sound if there is
-    /// any, each shown `delay` after it was captured.
-    pub fn open(to: SocketAddr, picture: Offered, sound: Option<Offered>, delay: Duration, news: News) -> std::io::Result<Stream> {
+    /// To the receiver's port `to`: a picture, of `bits` a second at
+    /// most, and sound if there is any, each shown `delay` after it was
+    /// captured.
+    pub fn open(to: SocketAddr, picture: Offered, bits: u32, sound: Option<Offered>, delay: Duration, news: News) -> std::io::Result<Stream> {
         let any: SocketAddr = if to.is_ipv4() { ([0, 0, 0, 0], 0).into() } else { ([0u16; 8], 0).into() };
         let socket = UdpSocket::bind(any)?;
         // (Only its packets come in then.)
@@ -258,7 +395,7 @@ impl Stream {
                 fd => OwnedFd::from_raw_fd(fd),
             }
         };
-        let state = State { sound: sound.map(Lane::new), picture: Lane::new(picture), delay, rtt: Duration::ZERO, heard: Instant::now(), stop: false };
+        let state = State { sound: sound.map(Lane::new), picture: Lane::new(picture), delay, spent: Spent::new(bits), rtt: Duration::ZERO, least: Duration::ZERO, heard: Instant::now(), stop: false };
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let shared = Arc::new(Shared { state: Mutex::new(state), wake, began: (Instant::now(), since), news });
         let thread = {
@@ -285,7 +422,7 @@ impl Stream {
     /// waiting, or decoded from one that wasn't sent for that.
     pub fn send(&self, which: Which, key: bool, at: Instant, time: u32, data: Vec<u8>) -> bool {
         {
-            let mut state = self.shared.state.lock().unwrap();
+            let (mut state, now, bytes) = (self.shared.state.lock().unwrap(), Instant::now(), data.len());
             let Some(lane) = state.lane(which) else { return false };
             lane.skipped &= !key;
             if lane.skipped {
@@ -297,11 +434,17 @@ impl Stream {
                 lane.skipped = which == Which::Picture;
                 return false;
             };
+            if lane.out.is_empty() {
+                lane.moved = now;
+            }
             lane.due.extend((0..frame.packets()).map(|n| (frame.id, n)));
-            lane.out.push_back(Out { at, sent: vec![None; usize::from(frame.packets())], frame });
+            lane.out.push_back(Out { at, sent: vec![None; usize::from(frame.packets())], had: false, frame });
             lane.next += 1;
             lane.clock = Some((at, time));
             (lane.known, lane.lost) = (false, lane.lost && !key);
+            if which == Which::Picture {
+                state.spent.spend(bytes, now);
+            }
         }
         self.shared.poke();
         true
@@ -330,44 +473,53 @@ impl Shared {
     }
 }
 
+/// What came, by `recv`. (Not all of it if there's no end to it: the
+/// rest waits its turn, after what there is to send.) True if it's news
+/// to whoever makes the pictures.
+fn hear(shared: &Shared, mut recv: impl FnMut(&mut [u8]) -> std::io::Result<usize>) -> bool {
+    let (mut news, mut buf) = (false, [0u8; 2048]);
+    for _ in 0..TURN {
+        match recv(&mut buf) {
+            Ok(n) if rtcp::is(&buf[..n]) => {
+                let now = Instant::now();
+                let when = rtcp::when(&buf[..n]);
+                let said = rtcp::read(&buf[..n]);
+                let mut state = shared.state.lock().unwrap();
+                // (Each packet of its is of one stream. One of none
+                // here isn't a sign that these go anywhere.)
+                let Some(lane) = said.first().and_then(|(about, _)| state.lanes().find(|l| l.offered.source == *about)) else { continue };
+                let late = lane.late(when);
+                state.heard = now;
+                if late {
+                    continue;
+                }
+                for (about, said) in said {
+                    // (Nor sooner than the next burst: where the way is
+                    // no time at all, it's still reading the last.)
+                    let least = state.least.max(EVERY);
+                    let Some(lane) = state.lanes().find(|l| l.offered.source == about) else { continue };
+                    news |= lane.heard(said, least, now);
+                    if let Some(trip) = lane.trip.take() {
+                        state.took(trip);
+                    }
+                }
+            }
+            Ok(_) => {}
+            // (Refused: no one at that port, for now. Its silence is
+            // what says it's gone.)
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::Interrupted) => {}
+            Err(_) => break,
+        }
+    }
+    news
+}
+
 /// The sending thread's work, until stopped or the receiver is gone.
 fn run(shared: &Shared, socket: &UdpSocket) {
     let mut burst = Instant::now();
     let mut packet = Vec::new();
-    let mut buf = [0u8; 2048];
     loop {
-        // What came, all of it.
-        let mut news = false;
-        loop {
-            match socket.recv(&mut buf) {
-                Ok(n) if rtcp::is(&buf[..n]) => {
-                    let now = Instant::now();
-                    let mut state = shared.state.lock().unwrap();
-                    state.heard = now;
-                    for (about, said) in rtcp::read(&buf[..n]) {
-                        if let Said::Heard { report, ago } = said {
-                            // (In 65 536ths of a second, all three.)
-                            let there_and_back = ((shared.ntp(now) >> 16) as u32).wrapping_sub(ago).wrapping_sub(report);
-                            let rtt = Duration::from_secs_f64(f64::from(there_and_back) / 65_536.0);
-                            // (Its clocks off by a tick: no time at all.)
-                            if rtt < Duration::from_secs(5) {
-                                state.rtt = if state.rtt.is_zero() { rtt } else { (state.rtt * 7 + rtt) / 8 };
-                            }
-                            continue;
-                        }
-                        let rtt = state.rtt;
-                        if let Some(lane) = state.lanes().find(|l| l.offered.source == about) {
-                            news |= lane.heard(said, rtt, now);
-                        }
-                    }
-                }
-                Ok(_) => {}
-                // (Refused: no one at that port, for now. Its silence is
-                // what says it's gone.)
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::Interrupted) => {}
-                Err(_) => break,
-            }
-        }
+        let mut news = hear(shared, |buf| socket.recv(buf));
         let now = Instant::now();
         let next = {
             let mut state = shared.state.lock().unwrap();
@@ -378,18 +530,42 @@ fn run(shared: &Shared, socket: &UdpSocket) {
                 drop(state);
                 return (shared.news)(Some("the receiver stopped answering"));
             }
+            // Its answers may go on while it takes no more of a stream.
+            // Without pictures there's nothing to show; sound that isn't
+            // taken is let go, and tried once more from here.
+            let stuck = |l: &Lane| !l.out.is_empty() && now.duration_since(l.moved) > GONE;
+            if stuck(&state.picture) {
+                drop(state);
+                return (shared.news)(Some("the receiver stopped taking the picture"));
+            }
+            if let Some(sound) = state.sound.as_mut().filter(|s| stuck(s))
+                && !sound.let_go()
+            {
+                state.sound = None;
+            }
             let mut next = state.heard + GONE + Duration::from_millis(1);
+            if state.spent.over {
+                match state.spent.wait(now) {
+                    Duration::ZERO => (state.spent.over, news) = (false, true),
+                    // (A little past it: a hair short of it, it isn't yet.)
+                    wait => next = next.min(now + wait + Duration::from_millis(1)),
+                }
+            }
             let (delay, rtt) = (state.delay, state.rtt);
             for lane in state.lanes() {
+                if !lane.out.is_empty() {
+                    next = next.min(lane.moved + GONE + Duration::from_millis(1));
+                }
                 // Its clock, before its first packet and then now and again.
+                let every = if lane.told { REPORTS } else { FIRST_REPORTS };
                 if let Some((at, time)) = lane.clock {
-                    if lane.reported.is_none_or(|r| now.duration_since(r) >= REPORTS) {
+                    if lane.reported.is_none_or(|r| now.duration_since(r) >= every) {
                         let ticks = |d: Duration| (d.as_nanos() * u128::from(lane.offered.rate) / 1_000_000_000) as u32;
                         let time = if now >= at { time.wrapping_add(ticks(now - at)) } else { time.wrapping_sub(ticks(at - now)) };
                         let _ = socket.send(&rtcp::report(lane.offered.source, shared.ntp(now), time, lane.packets, lane.bytes));
                         lane.reported = Some(now);
                     }
-                    next = next.min(lane.reported.unwrap_or(now) + REPORTS);
+                    next = next.min(lane.reported.unwrap_or(now) + every);
                 }
                 if let Some(when) = lane.nudge(delay, rtt) {
                     if when <= now {
@@ -447,8 +623,15 @@ mod tests {
     fn add(l: &mut Lane, at: Instant, len: usize) {
         let f = Frame::new(l.next, l.next == 0, 0, vec![0; len], &l.offered.keys).unwrap();
         l.due.extend((0..f.packets()).map(|n| (f.id, n)));
-        l.out.push_back(Out { at, sent: vec![None; usize::from(f.packets())], frame: f });
+        l.out.push_back(Out { at, sent: vec![None; usize::from(f.packets())], had: false, frame: f });
         (l.next, l.known) = (l.next + 1, false);
+    }
+
+    impl Lane {
+        /// (The test's first frame is a key frame: it's there already.)
+        fn sent_key(&mut self) {
+            self.out.pop_front();
+        }
     }
 
     fn sent(l: &mut Lane, now: Instant) -> usize {
@@ -468,16 +651,22 @@ mod tests {
         }
         assert_eq!(sent(&mut l, now), 9);
         // Nothing yet (0xff: the one before the first), and two missing:
-        // on their way still, then not.
-        assert!(!l.heard(has(0xff, &[(0, 1), (2, WHOLE)]), rtt, now));
+        // on their way still, then not; and so again.
+        let missing = || has(0xff, &[(0, 1), (2, WHOLE), (7, 3)]);
+        let again = [(0, 1), (2, 0), (2, 1), (2, 2)];
+        assert!(!l.heard(missing(), rtt, now + rtt / 4));
         assert_eq!((l.out.len(), l.through, l.due.len()), (3, -1, 0));
-        l.heard(has(0xff, &[(0, 1), (2, WHOLE), (7, 3)]), rtt, now + rtt);
-        assert_eq!(l.due.iter().copied().collect::<Vec<_>>(), [(0, 1), (2, 0), (2, 1), (2, 2)]);
-        // It has the first two after all, and the third by itself.
+        l.heard(missing(), rtt, now + rtt);
+        assert_eq!(l.due.iter().copied().collect::<Vec<_>>(), again);
+        assert_eq!(sent(&mut l, now + rtt), 4);
+        l.heard(missing(), rtt, now + rtt * 3 / 2);
+        assert!(l.due.is_empty());
+        l.heard(missing(), rtt, now + rtt * 2);
+        assert_eq!(l.due.iter().copied().collect::<Vec<_>>(), again);
+        // It has the first two after all.
         assert!(l.heard(has(1, &[]), rtt, now + rtt));
         assert_eq!((l.out.len(), l.due.len()), (1, 3));
-        l.heard(Said::Has { through: 1, missing: vec![], has: vec![1] }, rtt, now + rtt);
-        assert!(l.due.is_empty() && l.known);
+        assert!(l.known && sent(&mut l, now + rtt) == 3);
         // Older news, come late, takes nothing back.
         assert!(!l.heard(has(0, &[(1, 0)]), rtt, now + rtt * 5));
         assert_eq!((l.through, l.due.len()), (1, 0));
@@ -488,6 +677,186 @@ mod tests {
             l.heard(has(id as u8, &[]), rtt, now);
             assert_eq!((l.through, l.out.len()), (i64::from(id), 0));
         }
+    }
+
+    /// How long the way there and back is, by when it says it has a
+    /// frame: the first time it does, and not of one sent twice.
+    #[test]
+    fn there_and_back() {
+        let (mut l, now, ms) = (lane(), Instant::now(), Duration::from_millis);
+        let heard = |l: &mut Lane, through: u8, missing: &[(u8, u16)], has: &[u32], at: u64| {
+            l.heard(Said::Has { through, missing: missing.to_vec(), has: has.to_vec() }, ms(20), now + ms(at));
+            l.trip.take()
+        };
+        add(&mut l, now, 3000);
+        add(&mut l, now, 3000);
+        sent(&mut l, now + ms(5));
+        assert_eq!(heard(&mut l, 0, &[(1, 0)], &[], 25), Some(ms(20)));
+        sent(&mut l, now + ms(25));
+        assert_eq!(heard(&mut l, 1, &[], &[], 28), None);
+        // One that has waited for the one before it.
+        add(&mut l, now, 10);
+        add(&mut l, now, 10);
+        sent(&mut l, now + ms(30));
+        assert_eq!(heard(&mut l, 1, &[(2, 0)], &[2], 60), Some(ms(30)));
+        sent(&mut l, now + ms(60));
+        assert_eq!(heard(&mut l, 3, &[], &[], 500), None);
+    }
+
+    /// The least there and back is known at once, and a longer way soon
+    /// after it has become one.
+    #[test]
+    fn the_least_there_and_back() {
+        let ms = Duration::from_millis;
+        let mut s = State { sound: None, picture: lane(), delay: ms(400), spent: Spent::new(1), rtt: Duration::ZERO, least: Duration::ZERO, heard: Instant::now(), stop: false };
+        s.took(ms(60));
+        assert_eq!((s.rtt, s.least), (ms(60), ms(60)));
+        s.took(ms(20));
+        assert_eq!((s.rtt, s.least), (ms(55), ms(20)));
+        s.took(ms(100));
+        assert!(s.least < ms(21));
+        (0..55).for_each(|_| s.took(ms(100)));
+        assert_eq!(s.least, ms(100));
+    }
+
+    /// Sound the receiver doesn't take is let go and tried once more; how
+    /// far it says it is stays right meanwhile.
+    #[test]
+    fn let_go_of() {
+        let (mut l, now, rtt) = (lane(), Instant::now(), Duration::from_millis(20));
+        let has = |through: u8| Said::Has { through, missing: vec![], has: vec![] };
+        let more = |l: &mut Lane| {
+            for _ in 0..MOST {
+                add(l, now, 10);
+            }
+            sent(l, now);
+        };
+        more(&mut l);
+        assert!(!l.heard(has(0xff), rtt, now) && l.let_go());
+        assert_eq!((l.through, l.out.len(), l.due.len()), (-1, 0, 0));
+        more(&mut l);
+        assert!(!l.heard(has(0xff), rtt, now));
+        assert_eq!((l.through, l.out.len()), (-1, MOST));
+        assert!(l.heard(has(130), rtt, now));
+        assert_eq!((l.through, l.out.len()), (130, 2 * MOST - 131));
+        // It took some: tried again as at first, and then no more.
+        assert!(l.let_go() && !l.let_go());
+    }
+
+    /// However much comes, there's an end to reading it: what's to be
+    /// sent and being told to stop have their turn.
+    #[test]
+    fn a_flood_holds_nothing_up() {
+        let shared = Shared {
+            state: Mutex::new(State {
+                sound: None,
+                picture: lane(),
+                delay: Duration::from_millis(400),
+                spent: Spent::new(1),
+                rtt: Duration::ZERO,
+                least: Duration::ZERO,
+                heard: Instant::now(),
+                stop: false,
+            }),
+            wake: OwnedFd::from(std::fs::File::open("/dev/null").unwrap()),
+            began: (Instant::now(), Duration::ZERO),
+            news: Box::new(|_| {}),
+        };
+        let mut came = 0;
+        let news = hear(&shared, |buf| {
+            came += 1;
+            assert!(came < 10_000, "no end to it");
+            buf[..8].fill(0);
+            Ok(8)
+        });
+        assert_eq!((news, came), (false, TURN));
+    }
+
+    /// It has a frame past one it misses: that one alone needs nothing
+    /// more, and it knows of the newest.
+    #[test]
+    fn what_it_has_past_a_gap() {
+        let (mut l, now, rtt) = (lane(), Instant::now(), Duration::from_millis(20));
+        for _ in 0..3 {
+            add(&mut l, now, 3000);
+        }
+        assert_eq!(sent(&mut l, now), 9);
+        let mut heard = |missing: &[(u8, u16)], has: &[u32]| {
+            l.heard(Said::Has { through: 0, missing: missing.to_vec(), has: has.to_vec() }, rtt, now + rtt);
+            (l.due.iter().copied().collect::<Vec<_>>(), l.known)
+        };
+        assert_eq!(heard(&[(1, 2)], &[]), (vec![(1, 2)], false));
+        assert_eq!(heard(&[(1, 2), (2, 0)], &[]), (vec![(1, 2), (2, 0)], true));
+        // (The one it misses waits to be sent still, asked for again or
+        // not.)
+        assert_eq!(heard(&[], &[2]), (vec![(1, 2)], true));
+        assert_eq!((l.through, l.out.len()), (0, 2));
+    }
+
+    /// What it said long ago, come late, isn't taken for what it says
+    /// now, though a frame's number ends the same; nor has it any frame
+    /// that wasn't all sent. A clock of its set back doesn't make it late
+    /// for good.
+    #[test]
+    fn what_comes_late_is_told_apart() {
+        let (mut l, now, rtt) = (lane(), Instant::now(), Duration::from_millis(20));
+        let has = |through: u8| Said::Has { through, missing: vec![], has: vec![] };
+        let second = 1u64 << 32;
+        for id in 0..256u64 {
+            add(&mut l, now, 10);
+            sent(&mut l, now);
+            assert!(!l.late(Some(100 * second + id)));
+            l.heard(has(id as u8), rtt, now);
+        }
+        add(&mut l, now, 10);
+        // Frame 256 not sent yet: 0 can only be the first of all.
+        assert!(!l.heard(has(0), rtt, now));
+        assert_eq!((l.through, l.out.len(), l.due.len()), (255, 1, 1));
+        // Sent, only its time tells.
+        sent(&mut l, now);
+        assert!(l.late(Some(100 * second)) && !l.late(Some(100 * second + 255)) && !l.late(None));
+        assert!(l.heard(has(0), rtt, now));
+        assert_eq!((l.through, l.out.len()), (256, 0));
+        assert!(!l.late(Some(3 * second)) && l.late(Some(2 * second)));
+    }
+
+    /// No more bits a second than it takes, however large the pictures:
+    /// a large one is let by, and those after it wait till it's paid for.
+    #[test]
+    fn no_more_than_it_takes() {
+        let (now, ms) = (Instant::now(), Duration::from_millis);
+        let mut s = Spent::new(1_000_000);
+        s.at = now;
+        // (50 KB: 400 000 bits, 0.4 s of them, 0.15 more than may wait.)
+        s.spend(50_000, now);
+        assert!(s.over && (ms(149)..=ms(151)).contains(&s.wait(now)), "{:?}", s.wait(now));
+        assert_eq!((s.wait(now + ms(151)), s.left(now + ms(500))), (Duration::ZERO, 0.0));
+        s.spend(10_000, now + ms(500));
+        assert!(!s.over);
+        // Pictures of 20 KB as often as there's room, for ten seconds.
+        let (mut s, mut bytes) = (Spent::new(1_000_000), 0);
+        for t in 0..10_000 {
+            if s.wait(now + ms(t)).is_zero() {
+                s.spend(20_000, now + ms(t));
+                bytes += 20_000;
+            }
+        }
+        assert!((1_200_000..1_310_000).contains(&bytes), "{bytes}");
+    }
+
+    /// Whoever makes the pictures is told when the next may go, with
+    /// nothing said by the receiver meanwhile.
+    #[test]
+    fn told_when_its_paid_for() {
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (tx, told) = std::sync::mpsc::channel();
+        let news: News = Box::new(move |over| drop(tx.send(over.map(str::to_owned))));
+        let s = Stream::open(receiver.local_addr().unwrap(), lane().offered, 1_000_000, None, Duration::from_millis(400), news).unwrap();
+        // (50 KB: 0.15 s of them more than may wait.)
+        let now = Instant::now();
+        assert!(s.send(Which::Picture, true, now, 0, vec![0; 50_000]) && !s.room(Which::Picture, now));
+        assert_eq!(told.recv_timeout(Duration::from_secs(2)), Ok(None));
+        assert!(now.elapsed() >= Duration::from_millis(145), "{:?}", now.elapsed());
     }
 
     /// A receiver that hasn't said it knows of the newest frame is sent
@@ -512,7 +881,7 @@ mod tests {
     fn room() {
         let now = Instant::now();
         let ms = Duration::from_millis;
-        let mut s = State { sound: None, picture: lane(), delay: ms(400), rtt: ms(2), heard: now, stop: false };
+        let mut s = State { sound: None, picture: lane(), delay: ms(400), spent: Spent::new(1_000_000), rtt: ms(2), least: ms(2), heard: now, stop: false };
         assert!(s.room(Which::Picture, now) && !s.room(Which::Sound, now));
         add(&mut s.picture, now, 10);
         assert!(s.room(Which::Picture, now + ms(1000)));
@@ -528,6 +897,12 @@ mod tests {
             add(&mut s.picture, now + ms(33 * n), 10);
         }
         s.rtt = ms(900);
+        assert!(!s.room(Which::Picture, now + ms(300)));
+        // But for a key frame it asks for: those waiting may be what it
+        // can't use. One, unless there are too many bits on their way.
+        s.picture.sent_key();
+        assert!(s.picture.heard(Said::LostPicture, ms(2), now) && s.room(Which::Picture, now + ms(300)));
+        s.spent.spend(1_000_000, now + ms(300));
         assert!(!s.room(Which::Picture, now + ms(300)));
     }
 }

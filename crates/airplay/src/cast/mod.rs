@@ -62,6 +62,8 @@ pub enum Error {
     Silent,
     /// It said no: to what, and why, as it says it.
     Refused(&'static str, String),
+    /// It gave up on a film served from here without coming for it.
+    NeverCame,
     /// It answered a step with something that isn't that step's answer.
     Unexpected(&'static str),
 }
@@ -72,6 +74,7 @@ impl std::fmt::Display for Error {
             Error::Unreachable(e) => write!(f, "the receiver couldn't be reached: {e}"),
             Error::Closed => write!(f, "the receiver closed the connection"),
             Error::Silent => write!(f, "the receiver didn't answer in time"),
+            Error::NeverCame => f.write_str(crate::play::never_began(Some(0))),
             Error::Refused(what, why) if why.is_empty() => write!(f, "the receiver refused {what}"),
             Error::Refused(what, why) => write!(f, "the receiver refused {what} ({why})"),
             Error::Unexpected(what) => write!(f, "the receiver answered with something unexpected ({what})"),
@@ -87,31 +90,40 @@ impl std::error::Error for Error {}
 pub(crate) struct App {
     pub session: String,
     pub name: String,
+    /// It ran before it was asked for: another sender's is on it, and
+    /// it isn't this one's to stop until this one's is.
+    pub joined: bool,
 }
 
 /// The app `id` as the receiver's status has it running.
 fn running(status: &Value, id: &str) -> Option<App> {
     let app = status["applications"].as_array()?.iter().find(|a| a["appId"].as_str() == Some(id))?;
     let text = |k: &str| app[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-    Some(App { session: text("sessionId")?, name: text("transportId")? })
+    Some(App { session: text("sessionId")?, name: text("transportId")?, joined: false })
 }
 
 impl App {
-    /// Have the receiver run the app `id`, and speak to it.
-    fn start(channel: &Channel, id: &str) -> Result<App, Error> {
-        // (One already running is another sender's: started again, it's
-        // told apart by its session.)
-        let before = channel.status(Duration::ZERO, |s| running(s, id)).ok();
+    /// Have the receiver run the app `id`, and speak to it. (`wait`: for
+    /// what it runs already.)
+    fn start(channel: &Channel, id: &str, wait: Duration) -> Result<App, Error> {
+        // One already running is another sender's. The receiver may start
+        // it again, a session of its own, or give this sender the same.
+        let before = running(&channel.ask(RECEIVER, RECEIVERS, "requestId", json!({ "type": "GET_STATUS" }), wait)?["status"], id);
         let begun = Instant::now();
         let answer = channel.ask(RECEIVER, RECEIVERS, "requestId", json!({ "type": "LAUNCH", "appId": id }), START)?;
+        let refused = |said: &Value| Error::Refused("to start", said["reason"].as_str().unwrap_or_default().to_lowercase());
         if matches!(answer["type"].as_str(), Some("LAUNCH_ERROR" | "INVALID_REQUEST")) {
-            return Err(Error::Refused("to start", answer["reason"].as_str().unwrap_or_default().to_lowercase()));
+            return Err(refused(&answer));
         }
-        // Its answer has the app in it, or a status soon after does.
-        let app = match running(&answer["status"], id) {
+        // Its answer has the app in it, or a status soon after does: one
+        // with a new session, or that says it's the answer too. (Or it
+        // says no after all: some ask the person in front of it first.)
+        let new = |s: &Value| running(&s["status"], id).filter(|a| before.as_ref() != Some(a) || s["requestId"] == answer["requestId"]);
+        let mut app = match running(&answer["status"], id) {
             Some(app) => app,
-            None => channel.status(START.saturating_sub(begun.elapsed()), |s| running(s, id).filter(|a| before.as_ref() != Some(a)))?,
+            None => channel.status(START.saturating_sub(begun.elapsed()), |s| channel.refused().map(|said| Err(refused(&said))).or_else(|| new(s).map(Ok)))??,
         };
+        app.joined = before.is_some_and(|b| b.session == app.session);
         channel.connect(&app.name)?;
         Ok(app)
     }

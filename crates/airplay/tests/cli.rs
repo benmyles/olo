@@ -244,18 +244,19 @@ fn a_chromecast() {
     let tv = Arc::new(Mutex::new(cast::fake::Tv::default()));
     let at = cast::fake::serve(tv.clone());
     let receivers = format!("Den=127.0.0.1:9;Den=cast:{at}");
-    let run = |args: &[&str]| {
+    let run_with = |receivers: &str, args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_olo-airplay"))
             .args(args)
             .env("XDG_STATE_HOME", &state)
             .env("XDG_RUNTIME_DIR", state.join("run"))
-            .env("OLO_AIRPLAY_RECEIVERS", &receivers)
+            .env("OLO_AIRPLAY_RECEIVERS", receivers)
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("OLO_SOCKET")
             .output()
             .expect("olo-airplay runs");
         (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
     };
+    let run = |args: &[&str]| run_with(&receivers, args);
 
     let (ok, said) = run(&["list"]);
     assert!(ok && said.contains("Den  Chromecast  video, screens, sound\n") && said.contains("Den  Apple TV"), "{said}");
@@ -280,8 +281,65 @@ fn a_chromecast() {
     assert_eq!(run(&["check", "den"]), (true, "Den answers.\n".into()));
     let (ok, said) = run(&["play", "den", film, "--trace"]);
     assert!(ok && said.contains("LOAD") && !said.contains("/film.webm"), "{said}");
-    assert_eq!(run(&["unpair", "den"]), (true, "Forgotten here.\n".into()));
+    // Kept both ways, its name is two: neither is forgotten by it, and
+    // each is by its own id.
+    let kept = state.join("olo/airplay/pairings.json");
+    let mut both: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&kept).unwrap()).unwrap();
+    both.as_array_mut().unwrap().push(serde_json::json!({ "device_id": "AA:BB:CC:DD:EE:FF", "name": "Den", "credentials": "aa:bb:cc:dd" }));
+    std::fs::write(&kept, both.to_string()).unwrap();
+    let (ok, said) = run(&["unpair", "den"]);
+    assert!(!ok && said.contains(&format!("say which by its id, {id} or AA:BB:CC:DD:EE:FF")), "{said}");
+    assert_eq!(run(&["unpair", "cast:den"]), (true, "Forgotten here.\n".into()));
+    assert_eq!(run(&["paired"]).1, "Den  (AA:BB:CC:DD:EE:FF)\n");
+
+    // The AirPlay one kept, and only a Chromecast of that name there: it
+    // isn't sent what's meant for the other, unless it's named itself.
+    let only = format!("Den=cast:{at}");
+    let (ok, said) = run_with(&only, &["play", "den", film]);
+    assert!(!ok && said.contains("Den didn't answer") && said.contains("a Chromecast of that name did"), "{said}");
+    tv.lock().unwrap().asked.clear();
+    assert!(!run_with(&only, &["show", "den"]).0 && tv.lock().unwrap().asked.is_empty());
+    let id = said.split("its id, ").nth(1).unwrap().split(',').next().unwrap().to_owned();
+    let (ok, said) = run_with(&only, &["play", "--on", &id, film]);
+    assert!(ok, "{said}");
+    assert!(run_with(&only, &["play", "cast:den", film]).0);
+    let (ok, said) = run_with(&only, &["pair", "den"]);
+    assert!(ok && said.starts_with("Added Den."), "{said}");
+    assert!(run_with(&only, &["play", "den", film]).0);
+    assert!(run(&["unpair", &id]).0 && run(&["unpair", "den"]).0);
     assert_eq!(run(&["paired"]).1, "No receiver is paired with.\n");
+
+    // Another whose name begins as what's asked for, where the one that's
+    // kept didn't answer: it isn't sent what's meant for that one, till
+    // it's named itself.
+    let keep = |id: &str, name: &str, more: serde_json::Value| {
+        let mut one = serde_json::json!({ "device_id": id, "name": name, "credentials": "" });
+        one.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        std::fs::write(&kept, serde_json::json!([one]).to_string()).unwrap();
+    };
+    keep("0123", "Den Upstairs", serde_json::json!({ "speaks": "cast" }));
+    let other = format!("Den Downstairs=cast:{at}");
+    tv.lock().unwrap().asked.clear();
+    let (ok, said) = run_with(&other, &["play", "den", film]);
+    assert!(!ok && said.contains("Den Upstairs didn't answer") && said.contains("a Chromecast called Den Downstairs did"), "{said}");
+    assert!(tv.lock().unwrap().asked.is_empty());
+    assert!(run_with(&other, &["play", "den d", film]).0);
+    // A Chromecast that says it has the id of an AirPlay receiver that's
+    // kept: it isn't that one.
+    keep(&id, "Study", serde_json::json!({ "credentials": "aa:bb:cc:dd" }));
+    let _ = cast::fake::asked(&tv);
+    let (ok, said) = run_with(&only, &["play", "--on", &id, film]);
+    assert!(!ok && said.contains("Study didn't answer"), "{said}");
+    assert!(tv.lock().unwrap().asked.is_empty());
+    // Several added at once: all of them are.
+    std::fs::remove_file(&kept).unwrap();
+    std::thread::scope(|s| {
+        for n in 0..8 {
+            let (run, at) = (&run, format!("cast:{at}"));
+            s.spawn(move || assert!(run(&["pair", &format!("Room {n}"), "--at", &at]).0));
+        }
+    });
+    assert_eq!(run(&["paired"]).1.lines().count(), 8);
 
     // By where it is; and where none is.
     let (ok, said) = run(&["check", "Attic", "--at", &format!("cast:{at}")]);

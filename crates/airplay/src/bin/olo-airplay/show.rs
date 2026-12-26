@@ -45,16 +45,20 @@ use std::{
 };
 
 use olo_airplay::{
-    Speaks, cast, kept,
+    Speaks, cast,
     mirror::{Mirror, Options, Screen, Shows},
     our_name,
 };
 use olo_capture::{Capture, Source};
 use olo_protocol::airplay::{self, Playing};
 
-use super::{find, option, sound, tell, words_in};
+use super::{called, find, option, sound, tell, words_in};
 
 static STOP: AtomicBool = AtomicBool::new(false);
+/// The last frame came to nothing (the encoder couldn't take it from the
+/// GPU): the screen is captured afresh, as its next frame comes only
+/// once something on it changes.
+static AFRESH: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 
 /// What is shown, and how it's named to the person.
@@ -243,7 +247,7 @@ pub fn show(args: &[String]) -> Result<(), String> {
     let notify = args.iter().any(|a| a == "--notify");
     let shown = shown(args);
     if notify && let Err(why) = &shown {
-        let receiver = option(args, "--on").map(|on| kept::all().into_iter().find(|k| k.device_id.eq_ignore_ascii_case(on)).map_or_else(|| on.to_owned(), |k| k.name));
+        let receiver = option(args, "--on").map(called);
         let title = what_of(args).map(|w| w.title).unwrap_or_else(|_| "it".into());
         tell(receiver.as_deref().unwrap_or("The receiver"), &title, why);
     }
@@ -262,7 +266,7 @@ fn shown(args: &[String]) -> Result<(), String> {
     let lead = option(args, "--lead").map(|ms| ms.parse::<u64>().map(Duration::from_millis).map_err(|_| format!("{ms} isn't milliseconds"))).transpose()?;
     let words = words_in(args);
     let receiver = option(args, "--on").map(str::to_owned).or_else(|| (!words.is_empty()).then(|| words.join(" "))).ok_or(super::USAGE)?;
-    let found = find(&receiver, args)?;
+    let found = find(&receiver, args, false)?;
     let name = found.name.clone();
     let credentials = super::credentials(found.speaks, &found.device_id, &name)?;
     if found.blind {
@@ -389,7 +393,7 @@ fn shown(args: &[String]) -> Result<(), String> {
         std::thread::Builder::new()
             .name("airplay encoder".into())
             .spawn(move || {
-                let why = encode(&slot, &*mirror, screen, (choice, drawn_on), fps_asked, &fps, &prime, trace);
+                let why = encode(&slot, &*mirror, screen, (choice, drawn_on), fps_asked, &fps, &prime, &poke, trace);
                 if let Err(why) = &why {
                     eprintln!("olo-airplay: {why}");
                 }
@@ -450,9 +454,12 @@ fn shown(args: &[String]) -> Result<(), String> {
             if let Some(why) = mirror.ended() {
                 return Ok(Some(why));
             }
-            if lost {
+            let afresh = AFRESH.swap(false, SeqCst);
+            if lost || afresh {
                 // The receiver keeps the last picture meanwhile.
-                eprintln!("olo-airplay: app_server went away; showing again once it's back");
+                if lost {
+                    eprintln!("olo-airplay: app_server went away; showing again once it's back");
+                }
                 let again = match reconnect(&capture, what.display.as_deref(), screen, &wake) {
                     Ok(again) => again,
                     Err(_) if STOP.load(SeqCst) => return Ok(None),
@@ -547,8 +554,13 @@ fn shown(args: &[String]) -> Result<(), String> {
             }
         }
     })();
-    STOP.store(true, SeqCst);
-    slot.1.notify_all();
+    {
+        // (With the slot held: the encoder's thread looks whether to stop
+        // and then waits, and told in between it would wait for ever.)
+        let _held = slot.0.lock().unwrap_or_else(|e| e.into_inner());
+        STOP.store(true, SeqCst);
+        slot.1.notify_all();
+    }
     drop(sound);
     let _ = worker.join();
     let _ = std::fs::remove_file(airplay::path_of(pid));
@@ -575,16 +587,19 @@ fn shown(args: &[String]) -> Result<(), String> {
 /// device number), else `Auto`'s. As fine as the bits the receiver takes
 /// allow (`bits` a second).
 fn encoder_for((vw, vh): (u32, u32), fps: u32, bits: Option<u32>, (choice, drawn_on): (olo_video::Choice, Option<u64>)) -> Result<olo_video::Encoder, String> {
-    use olo_video::{Choice, Codec, Encoder, Quality};
-    let quality = bits.map_or(Quality::High, |bits| Quality::within(vw, vh, fps, bits));
+    use olo_video::{Choice, Codec, Encoder};
+    let open = |choice| match bits {
+        Some(most) => Encoder::at_most(vw, vh, fps, choice, most),
+        None => Encoder::new(vw, vh, fps, choice, Codec::H264),
+    };
     if choice == Choice::Auto
         && let Some(gpu) = drawn_on
-        && let Ok(e) = Encoder::with_quality(vw, vh, fps, Choice::Vaapi, Codec::H264, quality)
+        && let Ok(e) = open(Choice::Vaapi)
         && e.prime_device() == Some(gpu)
     {
         return Ok(e);
     }
-    Encoder::with_quality(vw, vh, fps, choice, Codec::H264, quality)
+    open(choice)
 }
 
 /// A picture of `size` put in the middle of a black one of `canvas`
@@ -618,15 +633,27 @@ fn say_timings(t: &mut Vec<[f64; 3]>) {
 /// The encoder's worker: each frame made the receiver's size, encoded
 /// and sent, until stopped (the last one again where the receiver wants
 /// that: [`Shows::again`], [`Shows::wants_key`]); `prime` set to the GPU
-/// it encodes frames in that GPU's memory on (0: none, or it took none).
+/// it encodes frames in that GPU's memory on (0: none, or it took none:
+/// `poke` wakes who captures then, for one to copy).
 /// An error: no encoder, or the receiver gone.
 #[allow(clippy::too_many_arguments)]
-fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::Choice, Option<u64>), fps_asked: Option<u32>, fps: &AtomicU32, prime: &AtomicU64, trace: bool) -> Result<(), String> {
+fn encode(
+    slot: &Slot,
+    mirror: &dyn Shows,
+    screen: Screen,
+    choice: (olo_video::Choice, Option<u64>),
+    fps_asked: Option<u32>,
+    fps: &AtomicU32,
+    prime: &AtomicU64,
+    poke: &dyn Fn(),
+    trace: bool,
+) -> Result<(), String> {
     use fast_image_resize::{
         PixelType, ResizeAlg, ResizeOptions, Resizer,
         images::{Image, ImageRef},
     };
     let mut encoder: Option<olo_video::Encoder> = None;
+    let mut coded = false;
     let mut resizer = Resizer::new();
     let mut small: Option<Image<'static>> = None;
     // (With --trace: how long each frame takes, every 120.)
@@ -649,7 +676,8 @@ fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::C
                     if let Some(frame) = held.waiting.take() {
                         break Some(frame);
                     }
-                    if encoder.is_some() {
+                    // (An encoder that has made none has none to repeat.)
+                    if coded {
                         wait = mirror.again().map(|every| every.saturating_sub(last.elapsed()));
                         if mirror.wants_key() || wait.is_some_and(|w| w.is_zero()) {
                             break None;
@@ -690,7 +718,7 @@ fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::C
             prime.store(e.prime_device().unwrap_or(0), SeqCst);
             let lent = if e.prime_device().is_some_and(|d| Some(d) == choice.1) { ", frames lent from the GPU" } else { "" };
             eprintln!("olo-airplay: {}×{} at up to {rate} a second, encoded on {}{lent}", size.0, size.1, e.name());
-            encoder = Some(e);
+            (encoder, coded) = (Some(e), false);
         }
         let e = encoder.as_mut().expect("made above");
         // A frame lent: encoded where it is (made NV12 by the GPU), given
@@ -699,11 +727,12 @@ fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::C
         if let Some(lent) = frame.lent.take() {
             let picture =
                 olo_video::vaapi::Prime { key: lent.key, fd: lent.fd(), modifier: lent.modifier, offset: lent.offset, pitch: lent.pitch, size: lent.size, width: lent.width, height: lent.height };
-            let coded = e.encode_prime(&picture);
+            let made = e.encode_prime(&picture);
             drop(lent);
             let encoded = Instant::now();
-            match coded {
+            match made {
                 Ok((annex_b, key)) => {
+                    coded = true;
                     mirror.show(&annex_b, key, size, frame.at)?;
                     if let Some(t) = timings.as_mut() {
                         t.push([0.0, (encoded - started).as_secs_f64(), (encoded - frame.at).as_secs_f64()]);
@@ -712,6 +741,8 @@ fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::C
                 Err(why) => {
                     eprintln!("olo-airplay: the encoder took no frame from the GPU ({why}): copying them");
                     prime.store(0, SeqCst);
+                    AFRESH.store(true, SeqCst);
+                    poke();
                 }
             }
             if let Some(t) = timings.as_mut().filter(|t| t.len() == 120) {
@@ -744,6 +775,7 @@ fn encode(slot: &Slot, mirror: &dyn Shows, screen: Screen, choice: (olo_video::C
         };
         let resized = Instant::now();
         let (annex_b, key) = e.encode(data, stride, olo_video::Order::Bgra)?;
+        coded = true;
         let encoded = Instant::now();
         mirror.show(&annex_b, key, size, frame.at)?;
         if let Some(t) = timings.as_mut() {

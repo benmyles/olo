@@ -36,6 +36,12 @@ pub struct Shown {
     pub wants_key: bool,
     /// It's to go silent.
     pub silent: bool,
+    /// It takes no more pictures, though it goes on saying how far it is.
+    pub stuck: bool,
+    /// So many of each stream's reports are lost before one gets there;
+    /// and how many came.
+    pub loses_reports: usize,
+    pub reports: usize,
     /// How much later than it might it answers.
     pub slow: Duration,
 }
@@ -58,6 +64,8 @@ struct Lane {
     /// Those after it, as far as they're here.
     frames: BTreeMap<i64, Coming>,
     report: Option<(u32, Instant)>,
+    /// Its reports so far, those lost with them.
+    reports: usize,
 }
 
 fn keys(stream: &Value) -> Option<Keys> {
@@ -81,7 +89,7 @@ pub(super) fn take(offer: &Value, shown: Arc<Mutex<Shown>>) -> Option<(u16, Vec<
             _ => continue,
         };
         let source = s["ssrc"].as_u64()? as u32;
-        lanes.push(Lane { source, ours: source + 1, kind: s["rtpPayloadType"].as_u64()? as u8, keys: keys(s)?, picture, through: -1, frames: BTreeMap::new(), report: None });
+        lanes.push(Lane { source, ours: source + 1, kind: s["rtpPayloadType"].as_u64()? as u8, keys: keys(s)?, picture, through: -1, frames: BTreeMap::new(), report: None, reports: 0 });
         indexes.push(s["index"].as_u64()?);
     }
     let socket = UdpSocket::bind("127.0.0.1:0").ok()?;
@@ -94,7 +102,7 @@ pub(super) fn take(offer: &Value, shown: Arc<Mutex<Shown>>) -> Option<(u16, Vec<
 fn run(socket: &UdpSocket, mut lanes: Vec<Lane>, shown: &Mutex<Shown>) {
     let _ = socket.set_read_timeout(Some(Duration::from_millis(10)));
     let mut buf = [0u8; 2048];
-    let (mut quiet, mut sender, mut said) = (Instant::now(), None, Instant::now());
+    let (began, mut quiet, mut sender, mut said) = (Instant::now(), Instant::now(), None, Instant::now());
     while quiet.elapsed() < Duration::from_secs(5) {
         let mut done = false;
         if let Ok((n, from)) = socket.recv_from(&mut buf) {
@@ -123,7 +131,8 @@ fn run(socket: &UdpSocket, mut lanes: Vec<Lane>, shown: &Mutex<Shown>) {
             }
             missing.truncate(200);
             let heard = l.report.map(|(report, at)| (report, (at.elapsed().as_secs_f64() * 65_536.0) as u32));
-            let _ = socket.send_to(&rtcp::said(l.ours, l.source, heard, l.through as u8, &missing, lost && l.picture), to);
+            let when = (began.elapsed().as_nanos() * (1 << 32) / 1_000_000_000) as u64;
+            let _ = socket.send_to(&rtcp::said(l.ours, l.source, heard, when, l.through as u8, &missing, lost && l.picture), to);
         }
     }
 }
@@ -136,6 +145,11 @@ fn came(bytes: &[u8], lanes: &mut [Lane], shown: &mut Shown) -> bool {
         if let (200, Some(source), Some(high), Some(low), Some(time)) = (bytes[1], four(4), four(8), four(12), four(16))
             && let Some(l) = lanes.iter_mut().find(|l| l.source == source)
         {
+            l.reports += 1;
+            shown.reports += 1;
+            if l.reports <= shown.loses_reports {
+                return false;
+            }
             l.report = Some((high << 16 | low >> 16, Instant::now()));
             shown.clocks.insert(source, (u64::from(high) << 32 | u64::from(low), time));
         }
@@ -143,6 +157,11 @@ fn came(bytes: &[u8], lanes: &mut [Lane], shown: &mut Shown) -> bool {
     }
     let Some(p) = rtp::read(bytes) else { return false };
     let Some(l) = lanes.iter_mut().find(|l| l.source == p.source && l.kind == p.kind) else { return false };
+    // (As Google's own receiver: until it knows the stream's clock, it
+    // can't say when a frame is to be shown, and takes no frame's start.)
+    if (shown.stuck && l.picture) || (l.report.is_none() && p.n == 0) {
+        return false;
+    }
     shown.packets += 1;
     if shown.loses > 0 && shown.packets.is_multiple_of(shown.loses) {
         shown.lost += 1;
