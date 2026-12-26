@@ -39,7 +39,73 @@ const ON_A_HOST: [&str; 3] = ["crates/rex-link/src/main.rs", "crates/pool/src/bi
 /// (`olo_system::fds::exec_failed`). It knows the pipe only by its number,
 /// which could name another file once the program has opened one, and
 /// `install` opens the journal's socket where stderr goes nowhere.
-const INIT_FIRST: [&str; 2] = ["apps/armadad/src/main.rs", "crates/session/src/main.rs"];
+const INIT_FIRST: [(&str, &str); 2] = [
+    (
+        "apps/armadad/src/main.rs",
+        r#"let mut first = std::env::args().skip(1);
+           if matches!(first.next().as_deref(), Some("agent-init" | "sandbox-init")) {
+               let rest: Vec<String> = first.collect();
+               std::process::exit(olo_armada_pty::init::main(&rest));
+           }"#,
+    ),
+    ("crates/session/src/main.rs", "let failed = unsafe { olo_system::fds::exec_failed() };"),
+];
+
+/// Skip a block comment, including any comments nested inside it.
+fn after_comment(mut text: &str) -> Option<&str> {
+    let mut depth = 1;
+    while depth > 0 {
+        text = &text[text.find(['/', '*'])?..];
+        if let Some(rest) = text.strip_prefix("*/") {
+            depth -= 1;
+            text = rest;
+        } else if let Some(rest) = text.strip_prefix("/*") {
+            depth += 1;
+            text = rest;
+        } else {
+            text = &text[1..];
+        }
+    }
+    Some(text)
+}
+
+/// Read the words, quoted names and punctuation in the opening statements.
+fn tokens(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        loop {
+            text = text.trim_start();
+            if text.starts_with("//") {
+                text = text.split_once('\n')?.1;
+            } else if let Some(rest) = text.strip_prefix("/*") {
+                text = after_comment(rest)?;
+            } else {
+                break;
+            }
+        }
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let len = match text.chars().next()? {
+            '"' => text[1..].find('"')? + 2,
+            c if word(c) => text.find(|c| !word(c)).unwrap_or(text.len()),
+            c => c.len_utf8(),
+        };
+        let (token, rest) = text.split_at(len);
+        text = rest;
+        Some(token)
+    })
+}
+
+/// A program's main starts at the left margin. Some library helpers
+/// called main take arguments, and test modules have indented functions.
+fn main_body(text: &str) -> Option<impl Iterator<Item = &str>> {
+    let (at, _) = text.match_indices("fn main()").find(|(i, _)| matches!(text[..*i].rsplit('\n').next(), Some("" | "pub ")))?;
+    let mut body = tokens(&text[at..]);
+    body.find(|&token| token == "{")?;
+    Some(body)
+}
+
+fn installs_first<'a>(mut body: impl Iterator<Item = &'a str>, init: &str) -> bool {
+    tokens(init).chain(tokens("olo_crash::install();")).all(|expected| body.next() == Some(expected))
+}
 
 #[test]
 fn every_program_installs_it_first() {
@@ -49,36 +115,45 @@ fn every_program_installs_it_first() {
     walk(&root.join("crates"), &mut files);
     let mut mains = 0;
     let mut missing = Vec::new();
+    let mut unseen = std::collections::BTreeMap::from(INIT_FIRST);
     for f in files {
-        let text = std::fs::read_to_string(&f).unwrap_or_default();
-        // A program's main: at the start of a line, not in a test module.
-        let Some(at) = text.lines().position(|l| l.starts_with("fn main()")) else { continue };
+        let text = std::fs::read_to_string(&f).unwrap();
+        let Some(body) = main_body(&text) else { continue };
         mains += 1;
-        let first = text.lines().skip(at + 1).map(str::trim).find(|l| !l.is_empty());
         let rel = f.strip_prefix(&root).unwrap_or(&f).display().to_string();
         if ON_A_HOST.contains(&rel.as_str()) {
             continue;
         }
-        if INIT_FIRST.contains(&rel.as_str()) {
-            // (That one thing, then the report, in this main: nothing else first.)
-            let body: Vec<&str> = text.lines().skip(at + 1).map(str::trim).take_while(|l| !l.starts_with("fn ")).collect();
-            let as_it_should = body.iter().position(|l| *l == "olo_crash::install();").is_some_and(|i| {
-                let before = &body[..i];
-                if rel == "crates/session/src/main.rs" {
-                    before.iter().filter(|l| !l.is_empty() && !l.starts_with("//")).eq(&["let failed = unsafe { olo_system::fds::exec_failed() };"])
-                } else {
-                    before.iter().any(|l| l.contains("\"sandbox-init\"")) && !before.iter().any(|l| l.contains("tracing") || l.contains("set_var"))
-                }
-            });
-            if !as_it_should {
-                missing.push(rel);
-            }
-            continue;
-        }
-        if first != Some("olo_crash::install();") {
-            missing.push(f.strip_prefix(&root).unwrap_or(&f).display().to_string());
+        let init = unseen.remove(rel.as_str()).unwrap_or_default();
+        if !installs_first(body, init) {
+            missing.push(rel);
         }
     }
     assert!(mains >= 49, "only {mains} programs found: the walk is wrong");
+    assert!(unseen.is_empty(), "did not check main in {:?}", unseen.keys());
     assert!(missing.is_empty(), "these programs' main doesn't start with olo_crash::install(): {missing:?}");
+}
+
+#[test]
+fn the_first_statement_can_share_a_line_with_the_brace() {
+    for header in ["fn main()", "pub fn main() -> std::process::ExitCode"] {
+        let check = |body: &str| installs_first(main_body(&format!("{header} {{ {body} }}")).unwrap(), "");
+        assert!(check("olo_crash::install(); run();"));
+        assert!(check("/* before */ olo_crash::install(); // first\n run();"));
+        assert!(!check("run();\n olo_crash::install();"));
+        assert!(!check("/* olo_crash::install(); */ run();"));
+    }
+    assert!(main_body("pub fn main(args: &[String]) -> i32 { 0 }").is_none());
+    assert!(main_body("mod test {\n    fn main() {}\n}").is_none());
+}
+
+#[test]
+fn only_the_allowed_startup_code_can_precede_install() {
+    for (_, init) in INIT_FIRST {
+        let check = |body: &str| installs_first(main_body(&format!("pub fn main() {{ {body} }}")).unwrap(), init);
+        assert!(check(&format!("/* tracing /* nested */ */ {init} // set_var\nolo_crash::install(); /* done */")));
+        assert!(!check(&format!("extra();\n{init}\nolo_crash::install();")));
+        assert!(!check(&format!("{init}\nextra(); olo_crash::install();")));
+        assert!(!check(&format!("{init}\n}}\nfn later() {{ olo_crash::install();")));
+    }
 }
