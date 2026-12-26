@@ -24692,9 +24692,10 @@ display or a window, not yet a workspace).
   pairing here. AirScreen on a phone is one: it shows a code once it's
   asked with a session id, and HomeKit's first message gets no answer
   from it with or without one. So it's listed and called that, and
-  neither `olo-airplay pair` nor Preferences asks it. pyatv pairs with
-  these its "legacy" way; a live screen on one would still want
-  FairPlay.
+  neither `olo-airplay pair` nor Preferences asks it. One that
+  announces no features, or features that can't all be read, may have
+  AirPlay 2 and is still asked. pyatv pairs with these its "legacy"
+  way; a live screen on one would still want FairPlay.
 - `olo-airplay list [--json] [--wait SECONDS]` prints them, for people
   and agents, with "paired" beside the ones paired with, "pairs first"
   beside the ones that ask, and an older AirPlay said to be one. It

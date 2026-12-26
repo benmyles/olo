@@ -95,7 +95,7 @@ impl Receiver {
 
     pub fn of(s: &Service) -> Receiver {
         let get = |k: &str| s.txt.get(k).cloned().unwrap_or_default();
-        let (features, flags) = (features(&get("features")), hex(&get("flags")) as u32);
+        let ((features, whole), flags) = (features(&get("features")), hex(&get("flags")).unwrap_or(0) as u32);
         let model = get("model");
         let bit = |n: u32| features >> n & 1 == 1;
         Receiver {
@@ -113,8 +113,9 @@ impl Receiver {
             // A PIN (3), a password (7), pairing once (9), or HomeKit's
             // say on who may (10).
             asks_to_pair: flags & (1 << 3 | 1 << 7 | 1 << 9 | 1 << 10) != 0,
-            // (One that says nothing of what it can do may have it.)
-            older: features != 0 && !AIRPLAY_2.into_iter().any(bit),
+            // (One that says nothing of what it can do may have it, and so
+            // may one that says something that can't be read.)
+            older: whole && features != 0 && !AIRPLAY_2.into_iter().any(bit),
             features,
             flags,
             model,
@@ -135,17 +136,19 @@ fn kind(model: &str, features: u64) -> Kind {
     }
 }
 
-/// "0x4A7FDFD5,0x3C177FDE": the low half, then the high.
-fn features(said: &str) -> u64 {
-    let mut halves = said.split(',');
-    let low = hex(halves.next().unwrap_or_default());
-    let high = halves.next().map_or(0, hex);
-    high << 32 | low & 0xffff_ffff
+/// "0x4A7FDFD5,0x3C177FDE": the low half, then the high, which an older
+/// receiver may leave out. A half that can't be read is 0. Whether every
+/// part of it was read, too.
+fn features(said: &str) -> (u64, bool) {
+    let halves: Vec<Option<u64>> = said.split(',').map(hex).collect();
+    let half = |n: usize| halves.get(n).copied().flatten().unwrap_or(0);
+    let whole = halves.len() <= 2 && halves.iter().all(|h| h.is_some_and(|h| h <= u32::MAX.into()));
+    (half(1) << 32 | half(0) & 0xffff_ffff, whole)
 }
 
-fn hex(s: &str) -> u64 {
+fn hex(s: &str) -> Option<u64> {
     let s = s.trim();
-    u64::from_str_radix(s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s), 16).unwrap_or(0)
+    u64::from_str_radix(s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s), 16).ok()
 }
 
 #[cfg(test)]
@@ -185,5 +188,14 @@ mod tests {
         // One that says nothing of itself is still one to list.
         let bare = said("Bare", &[]);
         assert_eq!((bare.features, bare.flags, bare.plays_video, bare.asks_to_pair, bare.older), (0, 0, false, false, false));
+        // Older only by features that can all be read: any other receiver
+        // may have AirPlay 2.
+        let older = |features| said("Hall", &[("features", features)]).older;
+        for features in ["0x5A7FFFF7", "0x5A7FFFF7,0xE"] {
+            assert!(older(features), "{features}");
+        }
+        for features in ["", "0x0", "0x4A7FDFD5,0x3C177FDE", "0x4A7FDFD5,0xZZ", "0x4A7FDFD5,", "0x3C177FDE4A7FDFD5", "0x5A7FFFF7,0x10000000E", "0x5A7FFFF7,0xE,0x40"] {
+            assert!(!older(features), "{features}");
+        }
     }
 }
