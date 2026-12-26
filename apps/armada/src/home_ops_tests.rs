@@ -207,7 +207,6 @@ fn settle(window: &WindowHandle<ArmadaApp>, choice: Choice) {
         for id in asked {
             app.message(Msg::HomeOp(Told::Choice(id, choice)), cx);
         }
-        cx.invalidate();
         app.home_ops.is_empty() && app.home_uploads.is_empty()
     });
 }
@@ -220,16 +219,23 @@ fn job(window: &WindowHandle<ArmadaApp>, win: u64, kind: JobKind, items: &[PathB
 }
 
 /// What the alert whose title begins with `title` shows, once it is up and drawn.
-fn question(title: &'static str) -> Vec<olo_kit_base::commands::UiNode> {
-    let until = std::time::Instant::now() + HANG_GUARD;
+fn question(window: &WindowHandle<ArmadaApp>, title: &'static str) -> Vec<olo_kit_base::commands::UiNode> {
     loop {
-        let shown = olo_kit::ask_windows(HANG_GUARD, move |cx| cx.window_title().starts_with(title).then(|| olo_kit::agent::tree(cx).nodes));
-        let nodes: Vec<_> = shown.into_iter().flatten().collect();
-        if nodes.iter().any(|n| n.role == "Button") {
+        // The alert opens on the parent window's looper. Count before asking so we
+        // also see a window that opens between the query and the next flush.
+        let before = olo_kit::window_count();
+        let mut shown = olo_kit::ask_windows_with(HANG_GUARD, move |cx, reply| {
+            if cx.window_title().starts_with(title) {
+                cx.flush_then(move |cx| {
+                    let _ = reply.send(olo_kit::agent::tree(cx).nodes);
+                });
+            }
+        });
+        if let Some(nodes) = shown.pop() {
+            assert!(nodes.iter().any(|n| n.role == "Button"), "“{title}” has no buttons");
             return nodes;
         }
-        assert!(std::time::Instant::now() < until, "“{title}” was never asked");
-        std::thread::sleep(Duration::from_millis(10));
+        olo_kit::lint::until_drawn(window, title, move |_, _| olo_kit::window_count() != before);
     }
 }
 
@@ -244,20 +250,14 @@ fn press(title: &'static str, asked: &[olo_kit_base::commands::UiNode], name: &s
 /// question showed.
 fn empty_trash(window: &WindowHandle<ArmadaApp>, host: &Host) -> Vec<olo_kit_base::commands::UiNode> {
     ask(window, |app, cx| app.command("files:empty-trash", cx));
-    let asked = question("Empty the Trash");
+    let asked = question(window, "Empty the Trash");
+    // This test runs alone. Even if the change ends before the next draw, it
+    // took an operation number when the app received the answer.
+    let next = NEXT.load(Ordering::Relaxed);
     press("Empty the Trash", &asked, "Empty Trash");
-    let (until, mut begun) = (Instant::now() + HANG_GUARD, false);
-    while !host.trashed().is_empty() {
-        let at_work = ask(window, |app, _| !app.home_ops.is_empty());
-        if begun && !at_work {
-            break;
-        }
-        begun |= at_work;
-        assert!(Instant::now() < until, "the Trash was never emptied");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    olo_kit::lint::until_drawn(window, "Empty Trash to start", move |_, _| NEXT.load(Ordering::Relaxed) != next);
     settle(window, Choice::Stop);
-    assert_eq!(host.trashed().len(), 0, "items were left");
+    assert!(host.trashed().is_empty(), "items were left");
     asked
 }
 
@@ -584,27 +584,56 @@ fn a_download_still_being_listed_can_be_stopped() {
 /// than it reads, so nothing came.)
 #[test]
 fn thousands_of_items_skipped_leave_the_rest_to_come() {
+    use olo_armada_proto::files::home_take as wire;
+
     if !alone("thousands_of_items_skipped_leave_the_rest_to_come") {
         return;
     }
     let _lint = olo_kit::lint::Lint::new();
     let dir = TestDir::new("ops");
-    let host = Host::quiet(&dir);
+    let (sent, skips) = mpsc::channel();
+    let host = Host::start(
+        &dir,
+        Arc::new(move |from_app, bytes| {
+            if from_app && let Ok(wire::Ask::Skip { roots }) = serde_json::from_slice(bytes) {
+                sent.send(roots).unwrap();
+            }
+            true
+        }),
+    );
     let into = dir.join("here");
-    let mut all: Vec<String> = (0..7_000).map(|n| format!("f{n:04}")).collect();
+    // Each path is a separate root on the wire. Links to one folder give
+    // 7,000 conflicts with only 100 files at each end.
+    let mut all: Vec<String> = (6_900..7_000).map(|n| format!("f{n}")).collect();
     for name in &all {
-        host.put(&format!("many/{name}"), "theirs");
+        host.put(&format!("many/files/{name}"), "theirs");
         put(&into.join(name), "mine");
     }
-    all.push("new".into());
+    let mut cut = Vec::new();
+    for n in 0..70 {
+        let path = format!("many/link{n}");
+        std::os::unix::fs::symlink("files", host.home.join(&path)).unwrap();
+        cut.extend(all.iter().map(|name| format!("{path}/{name}")));
+    }
+    cut.push("many/new".into());
     host.put("many/new", "theirs");
-    let cut: Vec<String> = all.iter().map(|name| format!("many/{name}")).collect();
     let window = cut_out("ops-skip-many", &host, &cut.iter().map(String::as_str).collect::<Vec<_>>(), &into);
     olo_kit::lint::until_drawn(&window, "the paste to begin", |app, _| !app.home_ops.is_empty());
     settle(&window, Choice::Skip);
     window.close();
+    let frames: Vec<_> = skips.try_iter().collect();
+    assert!(frames.len() > 1 && frames.iter().all(|roots| roots.len() <= wire::SKIPPED_AT_ONCE));
+    let roots: Vec<_> = frames.into_iter().flatten().collect();
+    assert!(roots.iter().copied().eq(0..7_000), "the app should skip roots 0 through 6999");
+    assert!(serde_json::to_vec(&wire::Ask::Skip { roots }).unwrap().len() > wire::MAX_FRAME);
+    for name in &all {
+        assert_eq!(std::fs::read_to_string(into.join(name)).unwrap(), "mine");
+        assert_eq!(host.read(&format!("many/files/{name}")).as_deref(), Some("theirs"));
+    }
+    all.push("new".into());
     assert_eq!((names(&into), std::fs::read_to_string(into.join("new")).ok().as_deref()), (all, Some("theirs")));
-    assert_eq!(std::fs::read_to_string(into.join("f6999")).unwrap(), "mine");
+    // A partial Cut leaves all the originals on the host.
+    assert_eq!(host.read("many/new").as_deref(), Some("theirs"));
 }
 
 /// A host's address edited: what was asked or offered of the old one, a drag's items, a
@@ -661,7 +690,7 @@ fn an_edited_address_ends_what_was_asked_of_the_old_one() {
             cx.update_main_view(|app: &mut ArmadaApp, cx| app.host_quick_look(win, cx));
         });
     });
-    question("Upload Name Conflicts");
+    question(&window, "Upload Name Conflicts");
     let shown = |app: &mut ArmadaApp| (app.host_windows.len(), app.look_card().is_some());
     olo_kit::lint::until_drawn(&window, "the folder’s card", move |app, _| shown(app) == (1, true));
 
@@ -898,7 +927,7 @@ fn empty_trash_deletes_only_what_it_asked_about() {
     begun.recv_timeout(HANG_GUARD).expect("the original never moved");
     job(&window, win, JobKind::Trash, &[armada_path(id, "~/coming.txt")], None);
     ask(&window, |app, cx| app.command("files:empty-trash", cx));
-    let asked = question("Empty the Trash");
+    let asked = question(&window, "Empty the Trash");
     job(&window, win, JobKind::Restore, &[armada_path(id, "~/.local/share/Trash/files/again.txt")], None);
     job(&window, win, JobKind::Trash, &[armada_path(id, "~/again.txt")], None);
     press("Empty the Trash", &asked, "Empty Trash");
@@ -1016,7 +1045,7 @@ fn empty_trash_says_why_what_the_host_cannot_look_at_stays() {
     mode(0);
     let (window, _) = file_manager("ops-empty-unread", &host, "shown");
     ask(&window, |app, cx| app.command("files:empty-trash", cx));
-    let asked = question("Empty the Trash");
+    let asked = question(&window, "Empty the Trash");
     press("Empty the Trash", &asked, "Empty Trash");
     olo_kit::lint::until_drawn(&window, "why the note stays", |app, _| app.toast.is_some());
     settle(&window, Choice::Stop);
@@ -1025,6 +1054,70 @@ fn empty_trash_says_why_what_the_host_cannot_look_at_stays() {
     mode(0o700);
     assert!(asked.iter().any(|n| n.name.as_deref() == Some("The item in it is deleted for good.")), "{asked:?}");
     assert_eq!((said.as_deref(), host.trashed()), (Some("“note” couldn’t be removed: Permission denied (os error 13)."), vec!["note".to_owned()]));
+}
+
+const TRASH_COUNT: usize = 11_500;
+
+/// Make the listing large enough for two real Empty Trash requests. The extra
+/// names stand for files already gone by the time the person answers. The host
+/// checks what is still there against the identities in each request.
+fn full_trash(dir: &Path) -> (Host, mpsc::Receiver<Vec<Trashed>>) {
+    use fo::FolderSaid::{Items, Listed};
+
+    let (sent, asks) = mpsc::channel();
+    let host = Host::start(
+        dir,
+        Arc::new(move |from_app, bytes| {
+            if from_app {
+                if let Ok(Ask::EmptyTrash { only: Some(items), .. }) = serde_json::from_slice(bytes) {
+                    sent.send(items).unwrap();
+                }
+                return true;
+            }
+            match serde_json::from_slice(bytes) {
+                Ok(Items { id, items }) if items.iter().any(|item| item.name == "first" && item.visit.is_some()) => {
+                    // The real items fit on a single page. Put the long names
+                    // between them, regardless of directory order.
+                    let (mut items, last): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| matches!(item.name.as_str(), "first" | "a.txt" | "locked"));
+                    let gone = TRASH_COUNT - items.len() - last.len();
+                    let suffix = "\u{1}".repeat(250);
+                    items.extend((0..gone).map(|n| fo::FolderItem {
+                        name: format!("{n:05}{suffix}"),
+                        ident: Some(fo::Ident { dev: 0, ino: n as u64 }),
+                        visit: Some(fo::Visit::default()),
+                        ..Default::default()
+                    }));
+                    items.extend(last);
+                    bytes.clear();
+                    // 128 items fit under PAGE_BYTES even with six JSON bytes per control character.
+                    for page in items.chunks(128) {
+                        serde_json::to_writer(&mut *bytes, &Items { id, items: page.to_vec() }).unwrap();
+                        bytes.push(b'\n');
+                    }
+                }
+                Ok(Listed { id, dir, free_bytes, .. }) if dir == fo::TRASH_FILES => {
+                    *bytes = serde_json::to_vec(&Listed { id, dir, free_bytes, count: TRASH_COUNT as u64 }).unwrap();
+                    bytes.push(b'\n');
+                }
+                _ => {}
+            }
+            true
+        }),
+    );
+    (host, asks)
+}
+
+/// Check the requests the app actually sent, including which real files
+/// were in each one.
+fn check_empty_asks(asks: mpsc::Receiver<Vec<Trashed>>, beside_first: &str) {
+    let batches: Vec<_> = asks.try_iter().collect();
+    assert_eq!(batches.len(), 2, "Empty Trash requests");
+    assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), TRASH_COUNT);
+    let real = |batch: usize| batches[batch].iter().map(|item| item.name.as_str()).filter(|name| !name.ends_with('\u{1}')).collect::<HashSet<_>>();
+    assert_eq!(real(0), HashSet::from(["first", beside_first]));
+    assert_eq!(real(1), HashSet::from(["last", "tail"]));
+    let items = batches.into_iter().flatten().collect();
+    assert!(serde_json::to_vec(&Ask::EmptyTrash { id: 0, only: Some(items) }).unwrap().len() > MAX_ASK, "one ask has room for them");
 }
 
 /// Empty Trash of more than one ask has room to name removes all that the question said it
@@ -1038,24 +1131,21 @@ fn empty_trash_removes_more_than_one_ask_has_room_for() {
     }
     let _lint = olo_kit::lint::Lint::new();
     let dir = TestDir::new("ops");
-    let host = Host::quiet(&dir);
+    let (host, asks) = full_trash(&dir);
     host.put("a.txt", "a");
     let id = "ops-empty-many";
     let (window, win) = file_manager(id, &host, "a.txt");
     job(&window, win, JobKind::Trash, &[armada_path(id, "~/a.txt")], None);
     settle(&window, Choice::Stop);
-    // (Names an ask takes six times their length for.)
-    let many = 11_500;
-    let name = |n: usize| format!("{n:05}{}", "\u{1}".repeat(250));
-    let at = |n| host.home.join(olo_armada_proto::folders::TRASH_FILES).join(name(n));
-    for n in 1..many {
-        if n <= many / 2 { std::fs::write(at(n), "").unwrap() } else { std::fs::hard_link(at(n - many / 2), at(n)).unwrap() }
-    }
-    assert!(serde_json::to_vec(&name(0)).unwrap().len() * many > MAX_ASK, "one ask has room for them");
+    let files = host.home.join(fo::TRASH_FILES);
+    std::fs::write(files.join("first"), "linked").unwrap();
+    std::fs::hard_link(files.join("first"), files.join("last")).unwrap();
+    std::fs::write(files.join("tail"), "tail").unwrap();
     let asked = empty_trash(&window, &host);
     assert!(asked.iter().any(|n| n.name.as_deref() == Some("The 11,500 items in it are deleted for good.")), "{asked:?}");
     let said = ask(&window, |app, _| app.toast.clone());
     window.close();
+    check_empty_asks(asks, "a.txt");
     assert_eq!(said, None);
 }
 
@@ -1071,7 +1161,7 @@ fn empty_trash_goes_on_after_an_ask_with_an_item_that_stays() {
     }
     let _lint = olo_kit::lint::Lint::new();
     let dir = TestDir::new("ops");
-    let host = Host::quiet(&dir);
+    let (host, asks) = full_trash(&dir);
     host.put("first", "first");
     host.put("last", "last");
     let id = "ops-empty-on";
@@ -1085,12 +1175,9 @@ fn empty_trash_goes_on_after_an_ask_with_an_item_that_stays() {
     let mode = |mode| std::fs::set_permissions(files.join("locked/shut"), std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap();
     std::fs::create_dir_all(files.join("locked/shut/in")).unwrap();
     mode(0o300);
-    for n in 0..11_500 {
-        std::fs::write(files.join(format!("{n:05}{}", "\u{1}".repeat(250))), "").unwrap();
-    }
+    std::fs::write(files.join("tail"), "tail").unwrap();
     let scope = ask(&window, move |app, _| app.changing_in(win)).expect("its host");
-    let mut items = calls::in_trash(&scope).unwrap();
-    items.sort_by_key(|item| ["locked", "first"].iter().position(|name| *name == item.name).unwrap_or(if item.name == "last" { 3 } else { 2 }));
+    let items = calls::in_trash(&scope).unwrap();
     assert!(emptied_at_once(&items) < items.len(), "one ask has room for them");
     ask(&window, move |app, cx| app.empty_host_trash(win, scope, InTrash { items, coming: Vec::new(), counted: true }, cx));
     settle(&window, Choice::Stop);
@@ -1100,10 +1187,8 @@ fn empty_trash_goes_on_after_an_ask_with_an_item_that_stays() {
     let then = next_undo(&window);
     mode(0o700);
     window.close();
-    // (The thousands are only counted: their names would be all a failure says.)
-    let left = host.trashed();
-    let named: Vec<_> = left.iter().map(String::as_str).filter(|name| !name.ends_with('\u{1}')).collect();
-    assert_eq!((left.len(), named, said), (1, vec!["locked"], Some("“locked” couldn’t be removed: Permission denied (os error 13).".to_owned())));
+    check_empty_asks(asks, "locked");
+    assert_eq!((host.trashed(), said), (vec!["locked".to_owned()], Some("“locked” couldn’t be removed: Permission denied (os error 13).".to_owned())));
     assert_eq!((undone, then), (true, None), "the step of what went with the first ask, and none for the rest");
 }
 
