@@ -195,7 +195,8 @@ pub fn export(src: &Path, dst: &Path, edit: &Edit, opts: &Options, cancel: &Atom
     if !source.metadata().map_err(|e| format!("{}: {e}", src.display()))?.is_file() {
         return Err(format!("{}: not a file Olo can export", src.display()));
     }
-    let held = PathBuf::from(format!("/proc/self/fd/{}", source.as_raw_fd()));
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let held = AtomicFsOps::fd_path_for_tool(source.as_raw_fd()).map_err(|e| format!("{}: {e}", src.display()))?;
     let part = Hidden::in_folder(folder, "part").map_err(said)?;
     // (From here every road out goes past the part's removal.)
     let made = part.file.try_clone().map_err(said).and_then(|out| export_into(&held, src, out, dst, edit, opts, cancel, progress));
@@ -244,8 +245,9 @@ pub fn export_into(src: &Path, name: &Path, out: File, beside: &Path, edit: &Edi
             let first = Options { format: Format::Mp4, fps, quality: Quality::High, encoder: Choice::Cpu, codec: Codec::H264, ..*opts };
             // (Read back through its own descriptor: another file put under
             // its hidden name is never what the GIF is made of.)
+            use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
             use std::os::fd::AsRawFd as _;
-            let held = PathBuf::from(format!("/proc/self/fd/{}", video.file.as_raw_fd()));
+            let held = AtomicFsOps::fd_path_for_tool(video.file.as_raw_fd()).map_err(|e| format!("{}: {e}", beside.display()))?;
             let made = video.file.try_clone().map_err(said).and_then(|into| to_mp4(src, name, into, &Edit { mute: true, ..edit.clone() }, &first, cancel, &|p| progress(0.6 * p))).and_then(|m| {
                 crate::gif::from_mp4_into(&held, out, &crate::gif::Options { fps, width: 0 }, cancel, &|p| progress(0.6 + 0.4 * p))
                     .map(|(g, _)| Exported { seconds: g.seconds, frames: g.frames, width: g.width, height: g.height, bytes: g.bytes, sound: false, encoder: "GIF" })

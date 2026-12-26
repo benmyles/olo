@@ -84,7 +84,9 @@ fn is_chromium(dir: &Path) -> bool {
 
 /// Whether `pid` has a library whose path contains `lib` loaded.
 fn maps(pid: i32, lib: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/maps")).is_ok_and(|m| m.contains(lib))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let Ok(raw) = u32::try_from(pid) else { return false };
+    ProcessInspector::memory_maps(Pid(raw)).is_ok_and(|regions| regions.iter().any(|r| r.path.as_deref().is_some_and(|p| p.contains(lib))))
 }
 
 /// `frame` as `toolkit` should get it, in a window `height` logical

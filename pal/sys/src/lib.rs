@@ -10,6 +10,61 @@ use olo_pal_sys_stub as backend;
 
 pub use olo_pal_core_api::{PalError, PalResult};
 
+pub mod capabilities {
+    pub use olo_pal_sys_api::capabilities::{
+        SysCapabilities, SysCapabilityProvider as SysCapabilityProviderTrait,
+    };
+    use crate::backend::capabilities as imp;
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SysCapabilityProvider(imp::SysCapabilityProvider);
+
+    impl SysCapabilityProviderTrait for SysCapabilityProvider {
+        #[inline]
+        fn capabilities() -> SysCapabilities {
+            imp::SysCapabilityProvider::capabilities()
+        }
+    }
+}
+
+pub mod tuning {
+    use olo_pal_core_api::PalResult;
+    pub use olo_pal_sys_api::tuning::{
+        BlockDeviceInfo, CpuTuningSnapshot, FanHardwareInfo,
+        KernelTuningProvider as KernelTuningProviderTrait, NvmeControllerInfo, SchedExtInfo,
+        ThunderboltDeviceInfo,
+    };
+    use crate::backend::tuning as imp;
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct KernelTuningProvider(imp::KernelTuningProvider);
+
+    impl KernelTuningProviderTrait for KernelTuningProvider {
+        #[inline] fn read_debug_preempt() -> PalResult<Option<String>> { imp::KernelTuningProvider::read_debug_preempt() }
+        #[inline] fn read_debug_base_slice_ns() -> PalResult<Option<u64>> { imp::KernelTuningProvider::read_debug_base_slice_ns() }
+        #[inline] fn sched_ext_info() -> PalResult<Option<SchedExtInfo>> { imp::KernelTuningProvider::sched_ext_info() }
+        #[inline] fn list_block_devices() -> PalResult<Vec<BlockDeviceInfo>> { imp::KernelTuningProvider::list_block_devices() }
+        #[inline] fn list_nvme_controllers() -> PalResult<Vec<NvmeControllerInfo>> { imp::KernelTuningProvider::list_nvme_controllers() }
+        #[inline] fn sata_link_policy(host: &str) -> PalResult<Option<String>> { imp::KernelTuningProvider::sata_link_policy(host) }
+        #[inline] fn set_sata_link_policy(host: &str, policy: &str) -> PalResult<()> { imp::KernelTuningProvider::set_sata_link_policy(host, policy) }
+        #[inline] fn list_thunderbolt_devices() -> PalResult<Vec<ThunderboltDeviceInfo>> { imp::KernelTuningProvider::list_thunderbolt_devices() }
+        #[inline] fn authorize_thunderbolt_device(id: &str) -> PalResult<()> { imp::KernelTuningProvider::authorize_thunderbolt_device(id) }
+        #[inline] fn set_usb_power_control(port: &str, mode: &str) -> PalResult<()> { imp::KernelTuningProvider::set_usb_power_control(port, mode) }
+        #[inline] fn set_pci_power_control(slot: &str, mode: &str) -> PalResult<()> { imp::KernelTuningProvider::set_pci_power_control(slot, mode) }
+        #[inline] fn trigger_device_uevent(subsystem: &str, device: &str, action: &str) -> PalResult<()> { imp::KernelTuningProvider::trigger_device_uevent(subsystem, device, action) }
+        #[inline] fn read_cgroup_v2(rel_path: &str) -> PalResult<Option<String>> { imp::KernelTuningProvider::read_cgroup_v2(rel_path) }
+        #[inline] fn write_cgroup_v2(rel_path: &str, value: &str) -> PalResult<()> { imp::KernelTuningProvider::write_cgroup_v2(rel_path, value) }
+        #[inline] fn write_module_parameter(module: &str, param: &str, value: &str) -> PalResult<()> { imp::KernelTuningProvider::write_module_parameter(module, param, value) }
+        #[inline] fn write_livepatch_enabled(name: &str, enabled: bool) -> PalResult<()> { imp::KernelTuningProvider::write_livepatch_enabled(name, enabled) }
+        #[inline] fn cpu_tuning_snapshot() -> PalResult<Option<CpuTuningSnapshot>> { imp::KernelTuningProvider::cpu_tuning_snapshot() }
+        #[inline] fn cpu_hybrid_performance_cpus() -> PalResult<Option<Vec<usize>>> { imp::KernelTuningProvider::cpu_hybrid_performance_cpus() }
+        #[inline] fn cpu_shared_cache_key(cpu: usize) -> PalResult<Option<String>> { imp::KernelTuningProvider::cpu_shared_cache_key(cpu) }
+        #[inline] fn fan_hardware_info() -> PalResult<FanHardwareInfo> { imp::KernelTuningProvider::fan_hardware_info() }
+    }
+}
+
 pub mod power {
     use olo_pal_core_api::PalResult;
     pub use olo_pal_sys_api::power::{
@@ -202,10 +257,13 @@ pub mod devices {
     use std::path::Path;
     use olo_pal_core_api::PalResult;
     pub use olo_pal_sys_api::devices::{
-        CameraDevice, CameraProvider as CameraProviderTrait, DiagnosticItem,
+        AmbientLightReading, BacklightDeviceInfo, BacklightProvider as BacklightProviderTrait,
+        CameraDevice, CameraProvider as CameraProviderTrait, CameraUsbId, DiagnosticItem,
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
-        KernelModuleDiagnostics as KernelModuleDiagnosticsTrait,
-        SecurityKeyProvider as SecurityKeyProviderTrait,
+        HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
+        KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
+        SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
+        SoundHardwareProvider as SoundHardwareProviderTrait,
     };
     use crate::backend::devices as imp;
 
@@ -214,6 +272,45 @@ pub mod devices {
     pub struct CameraProvider(imp::CameraProvider);
     impl CameraProviderTrait for CameraProvider {
         #[inline] fn list_cameras() -> PalResult<Vec<CameraDevice>> { imp::CameraProvider::list_cameras() }
+        #[inline] fn usb_interface(node: &Path) -> PalResult<Option<CameraUsbId>> { imp::CameraProvider::usb_interface(node) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct HidProvider(imp::HidProvider);
+    impl HidProviderTrait for HidProvider {
+        #[inline] fn list_hidraw() -> PalResult<Vec<HidRawDevice>> { imp::HidProvider::list_hidraw() }
+        #[inline] fn input_device_bustype(sysname: &str) -> PalResult<Option<u32>> { imp::HidProvider::input_device_bustype(sysname) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SoundHardwareProvider(imp::SoundHardwareProvider);
+    impl SoundHardwareProviderTrait for SoundHardwareProvider {
+        #[inline] fn control_dev(card_index: u32) -> PalResult<Option<SoundControlDev>> { imp::SoundHardwareProvider::control_dev(card_index) }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct IioSensorProvider(imp::IioSensorProvider);
+    impl IioSensorProviderTrait for IioSensorProvider {
+        #[inline] fn has_ambient_light() -> bool { imp::IioSensorProvider::has_ambient_light() }
+        #[inline] fn read_ambient_light() -> PalResult<Option<AmbientLightReading>> { imp::IioSensorProvider::read_ambient_light() }
+        #[inline] fn has_accelerometer() -> bool { imp::IioSensorProvider::has_accelerometer() }
+        #[inline] fn read_accelerometer() -> PalResult<Option<[f32; 3]>> { imp::IioSensorProvider::read_accelerometer() }
+        #[inline] fn presence_sensor_name() -> PalResult<Option<String>> { imp::IioSensorProvider::presence_sensor_name() }
+        #[inline] fn presence_sensor_readable() -> bool { imp::IioSensorProvider::presence_sensor_readable() }
+        #[inline] fn read_presence() -> PalResult<Option<PresenceReading>> { imp::IioSensorProvider::read_presence() }
+    }
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct BacklightProvider(imp::BacklightProvider);
+    impl BacklightProviderTrait for BacklightProvider {
+        #[inline] fn list_display_backlights() -> PalResult<Vec<BacklightDeviceInfo>> { imp::BacklightProvider::list_display_backlights() }
+        #[inline] fn list_keyboard_backlights() -> PalResult<Vec<BacklightDeviceInfo>> { imp::BacklightProvider::list_keyboard_backlights() }
+        #[inline] fn read_brightness(subsystem: &str, name: &str) -> PalResult<Option<u32>> { imp::BacklightProvider::read_brightness(subsystem, name) }
+        #[inline] fn write_brightness(subsystem: &str, name: &str, value: u32) -> PalResult<()> { imp::BacklightProvider::write_brightness(subsystem, name, value) }
     }
 
     #[repr(transparent)]
@@ -249,13 +346,32 @@ pub mod devices {
 
 #[cfg(test)]
 mod tests {
-    use super::{auth::PasswordAuth, devices::CameraProvider, power::PowerControl};
+    use super::{
+        auth::PasswordAuth,
+        capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _},
+        devices::{BacklightProvider, CameraProvider, HidProvider, IioSensorProvider, SoundHardwareProvider},
+        power::PowerControl,
+        tuning::KernelTuningProvider,
+    };
 
     #[test]
     fn sys_zst_wrappers_are_zero_sized() {
         assert_eq!(std::mem::size_of::<PowerControl>(), 0);
         assert_eq!(std::mem::size_of::<PasswordAuth>(), 0);
         assert_eq!(std::mem::size_of::<CameraProvider>(), 0);
+        assert_eq!(std::mem::size_of::<HidProvider>(), 0);
+        assert_eq!(std::mem::size_of::<SoundHardwareProvider>(), 0);
+        assert_eq!(std::mem::size_of::<IioSensorProvider>(), 0);
+        assert_eq!(std::mem::size_of::<BacklightProvider>(), 0);
+        assert_eq!(std::mem::size_of::<SysCapabilityProvider>(), 0);
+        assert_eq!(std::mem::size_of::<KernelTuningProvider>(), 0);
+    }
+
+    #[cfg(not(all(target_os = "linux", not(olo_pal_stub))))]
+    #[test]
+    fn stub_capabilities_are_none() {
+        use super::capabilities::SysCapabilities;
+        assert_eq!(SysCapabilityProvider::capabilities(), SysCapabilities::NONE);
     }
 
     #[cfg(all(target_os = "linux", not(olo_pal_stub)))]
@@ -263,5 +379,6 @@ mod tests {
     fn linux_sys_smoke() {
         use super::auth::PasswordAuthTrait as _;
         assert!(!PasswordAuth::current_user().unwrap().is_empty());
+        assert!(SysCapabilityProvider::capabilities().kernel_sched_tuning);
     }
 }

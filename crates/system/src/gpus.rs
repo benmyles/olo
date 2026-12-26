@@ -60,9 +60,46 @@ fn hex(p: impl AsRef<Path>) -> u16 {
     u16::from_str_radix(read(p).trim().trim_start_matches("0x"), 16).unwrap_or(0)
 }
 
+/// Convert PAL `GpuDeviceInfo` entries when running on a platform without Linux sysfs DRM.
+fn list_from_pal(name_for: impl Fn(u16, u16) -> Option<String>) -> Vec<Gpu> {
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    let Ok(devices) = GpuHardwareProvider::list_gpus() else {
+        return Vec::new();
+    };
+    devices
+        .into_iter()
+        .map(|info| {
+            let m = maker(info.pci_vendor_id);
+            let name = match name_for(info.pci_vendor_id, info.pci_device_id) {
+                Some(model) if model.starts_with(m) => model,
+                Some(model) => format!("{m} {model}"),
+                None => format!("{m} GPU"),
+            };
+            Gpu {
+                pci: info.id,
+                vendor: info.pci_vendor_id,
+                device: info.pci_device_id,
+                driver: String::new(),
+                name,
+                maker: m,
+                boot: info.is_boot_gpu,
+                card: None,
+                render: None,
+                scanout_only: false,
+                connectors: Vec::new(),
+                sysfs: PathBuf::new(),
+            }
+        })
+        .collect()
+}
+
 /// Every GPU with a DRM card, with the preferred renderer first.
 pub fn list() -> Vec<Gpu> {
-    list_in(Path::new("/sys"))
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+    if !CapabilityProvider::capabilities().gpu_runtime_pm {
+        return list_from_pal(pci_name);
+    }
+    list_in(&Path::new("/").join("sys"))
 }
 
 fn list_in(sys: &Path) -> Vec<Gpu> {
@@ -180,8 +217,16 @@ pub fn pci_name(vendor: u16, device: u16) -> Option<String> {
 /// The compositor can reply while the startup worker is reading the
 /// database. A card first seen here starts its own lookup.
 pub fn list_cached() -> Vec<Gpu> {
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
     let privileged = olo_xdg::reference::privileged();
-    cached_in(Path::new("/sys"), &NAMES, privileged, |v, d| lookup(&olo_xdg::reference::directories(), v, d))
+    if !CapabilityProvider::capabilities().gpu_runtime_pm {
+        return list_from_pal(|v, d| {
+            NAMES
+                .cached((v, d, privileged), move || lookup(&olo_xdg::reference::directories(), v, d))
+                .or_else(|| Some(format!("GPU ({v:04x}:{d:04x})")))
+        });
+    }
+    cached_in(&Path::new("/").join("sys"), &NAMES, privileged, |v, d| lookup(&olo_xdg::reference::directories(), v, d))
 }
 
 fn cached_in(sys: &Path, names: &Names, privileged: bool, read: impl Fn(u16, u16) -> Option<String> + Copy + Send + 'static) -> Vec<Gpu> {
@@ -254,10 +299,10 @@ const XE_CONFIG_MAX_PRIORITY: usize = 4;
 pub fn xe_highest_priority(device: std::os::fd::BorrowedFd<'_>) -> Option<u8> {
     use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::MetadataExt as _;
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
     let node = std::fs::File::from(device.try_clone_to_owned().ok()?).metadata().ok()?.rdev();
     let (major, minor) = (libc::major(node), libc::minor(node));
-    let driver = std::fs::read_link(format!("/sys/dev/char/{major}:{minor}/device/driver")).ok()?;
-    if driver.file_name()? != "xe" {
+    if GpuHardwareProvider::char_device_driver(major as u32, minor as u32).ok()?.as_deref() != Some("xe") {
         return None;
     }
     let mut query = XeQuery { query: XE_CONFIG, ..Default::default() };

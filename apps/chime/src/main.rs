@@ -320,8 +320,9 @@ fn plug(pcm: &str) -> String {
 /// database entry is there: ALSA's state put back, which udev runs as it
 /// adds it).
 fn settled(index: u32) -> bool {
-    let Ok(dev) = std::fs::read_to_string(format!("/sys/class/sound/controlC{index}/dev")) else { return false };
-    Path::new("/run/udev/data").join(format!("c{}", dev.trim())).exists()
+    use olo_pal_sys::devices::{SoundHardwareProvider, SoundHardwareProviderTrait as _};
+    let Ok(Some(dev)) = SoundHardwareProvider::control_dev(index) else { return false };
+    Path::new("/run/udev/data").join(format!("c{}:{}", dev.major, dev.minor)).exists()
 }
 
 /// The built-in card, once it's there and settled: looked for again each

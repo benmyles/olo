@@ -49,7 +49,7 @@ pub fn takes_accounts(file: &std::fs::File, role: &[u8]) -> bool {
 /// Set Up asks the staged program before installing it. Read the same
 /// section that a running owner will check when asked to hand over.
 pub fn report_accounts(role: &[u8]) -> std::process::ExitCode {
-    if std::fs::File::open("/proc/self/exe").is_ok_and(|file| takes_accounts(&file, role)) {
+    if std::env::current_exe().and_then(std::fs::File::open).is_ok_and(|file| takes_accounts(&file, role)) {
         print!("{}", String::from_utf8_lossy(role));
         std::process::ExitCode::SUCCESS
     } else {

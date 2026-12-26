@@ -574,24 +574,26 @@ fn broken(e: &zbus::fdo::Error) -> bool {
 /// None where this computer couldn't say for a moment (no file could be
 /// opened): the next note asks again.
 fn is_deskbar(pidfd: &zbus::zvariant::OwnedFd) -> Option<bool> {
+    use olo_pal_core::{
+        PalError,
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+    };
     use std::os::fd::{AsFd, AsRawFd};
     use std::os::unix::ffi::OsStrExt;
     let fd = pidfd.as_fd();
     // (Our own descriptor's: a failure to read it is ours.)
-    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.as_raw_fd())).ok()?;
-    // (Ended, or in another namespace: not the Deskbar beside us.)
-    let Some(pid) = info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|p| p.trim().parse::<i32>().ok()).filter(|p| *p > 0) else { return Some(false) };
-    let theirs = match std::fs::read_link(format!("/proc/{pid}/exe")) {
-        Ok(path) => path,
+    let Some(pid) = ProcessInspector::pidfd_target(fd.as_raw_fd()).ok()? else { return Some(false) };
+    let theirs = match ProcessInspector::executable(pid) {
+        Ok(info) => info.path,
         // (Gone, or a program not ours to read: not Deskbar.)
-        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) || e.raw_os_error() == Some(libc::ESRCH) => return Some(false),
+        Err(PalError::NotFound | PalError::PermissionDenied) => return Some(false),
+        Err(PalError::Io(e)) if e.raw_os_error() == Some(libc::ESRCH) => return Some(false),
         Err(_) => return None,
     };
     // (Beside this service, as `passwords_link::sibling` has it: the
     // installed copy may have been replaced by an upgrade since it ran.)
-    let mine = std::env::current_exe().ok()?;
+    let mine = ProcessInspector::current_executable().ok()?.path;
     let name = theirs.file_name().map(|n| n.as_bytes()).unwrap_or_default();
-    let name = name.strip_suffix(b" (deleted)").unwrap_or(name);
     if theirs.parent() != mine.parent() || name != b"olo-deskbar" {
         return Some(false);
     }

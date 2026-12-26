@@ -477,8 +477,12 @@ impl Machine {
         let me_pid = ProcessInspector::current_pid();
         let me = me_pid.as_i32();
         let cgroup = ProcessInspector::service_group(me_pid).ok().flatten();
-        // PAL-TODO: ProcessInspector / service_group_members for listing cgroup.procs.
-        let members = cgroup.as_ref().and_then(|path| std::fs::read_to_string(PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')).join("cgroup.procs")).ok());
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        let members = cgroup.as_ref().and_then(|path| {
+            let trimmed = path.trim_start_matches('/');
+            let rel = if trimmed.is_empty() { "cgroup.procs".to_owned() } else { format!("{trimmed}/cgroup.procs") };
+            KernelTuningProvider::read_cgroup_v2(&rel).ok().flatten()
+        });
         let children = ProcessInspector::direct_children(me_pid).unwrap_or_default().into_iter().map(Pid::as_i32).collect();
         let parent = ProcessInspector::parent_pid();
         // (Its name, not its number: in a PID namespace of its own (a container's, an older

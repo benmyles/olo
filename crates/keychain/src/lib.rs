@@ -217,7 +217,9 @@ pub mod shared {
 
     /// Whether process `pid` runs on an agent screen.
     pub fn on_a_screen(pid: i32) -> bool {
-        std::fs::read(format!("/proc/{pid}/environ")).map_or(true, |env| env.split(|b| *b == 0).any(|kv| kv.starts_with(b"OLO_SCREEN=") && kv.len() > b"OLO_SCREEN=".len()))
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let Ok(raw) = u32::try_from(pid) else { return true };
+        ProcessInspector::environment(Pid(raw)).map_or(true, |env| env.iter().any(|(k, v)| k == "OLO_SCREEN" && !v.is_empty()))
     }
 }
 
@@ -940,7 +942,11 @@ fn trusted(stream: &UnixStream) -> Result<(String, i32, Option<PathBuf>), String
         return Err(format!("uid {}", cred.uid));
     }
     let pidfd = peer_pidfd(stream);
-    let exe = std::fs::read_link(format!("/proc/{}/exe", cred.pid)).map_err(|e| e.to_string())?;
+    let exe = {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+        let raw_pid = u32::try_from(cred.pid).map_err(|_| format!("invalid pid {}", cred.pid))?;
+        ProcessInspector::executable(Pid(raw_pid)).map_err(|e| e.to_string())?.path
+    };
     // (The file read is the connecting process's: it still runs, so its number is still
     // its own. Ended, the number may be another's, whose file was read.)
     if let Some(pidfd) = &pidfd {

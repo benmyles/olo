@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 olo-pal-core.workspace = true
+olo-pal-sys.workspace = true
 olo-pal-ui.workspace = true
 olo-crash.workspace = true
 olo-net.workspace = true

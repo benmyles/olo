@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 olo-crash.workspace = true
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 olo-system.workspace = true
 olo-protocol.workspace = true

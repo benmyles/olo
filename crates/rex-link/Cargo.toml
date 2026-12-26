@@ -28,7 +28,7 @@ agents = ["dep:tokio", "dep:tungstenite", "dep:tokio-tungstenite", "dep:futures-
 # (Moving an account to another host: its key made here, the copy over
 # an SSH connection of the helper's own; Codex's daemon asked which
 # conversations it has open, over its control socket's WebSocket.)
-move = ["sync", "agents", "dep:russh", "dep:olo-files"]
+move = ["sync", "agents", "dep:russh", "dep:olo-files", "dep:olo-pal-sys"]
 # `olo-rex-link screen`: Agent Screens of the host's own (`src/screens.rs`):
 # Olo's release fetched from GitHub, checked and unpacked under the
 # account (olo-release: TLS and zstd, C both, so built where zig is, as
@@ -39,6 +39,7 @@ screens = ["dep:olo-release", "dep:olo-screen-codec", "dep:libc"]
 [dependencies]
 olo-files = { workspace = true, optional = true }
 olo-pal-core.workspace = true
+olo-pal-sys = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 # (Agents' screens read: `agents`, what the host's agents service and the

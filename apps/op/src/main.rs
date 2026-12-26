@@ -810,7 +810,9 @@ impl Output {
         let path = host_file(path)?;
         let mode = file_mode(a)?;
         let output = |over| Ok(Some(Output { path: path.to_string(), mode, over }));
-        if matches!(path, "/dev/stdout" | "/dev/fd/1" | "/proc/self/fd/1") {
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let is_stdout_fd = AtomicFsOps::fd_path_for_tool(1).ok().is_some_and(|p| p == std::path::Path::new(path));
+        if matches!(path, "/dev/stdout" | "/dev/fd/1") || is_stdout_fd {
             return output(Over::Stdout);
         }
         let found = match std::fs::symlink_metadata(path) {

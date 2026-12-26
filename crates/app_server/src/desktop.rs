@@ -1318,9 +1318,10 @@ fn replace_file<T, E: From<std::io::Error>>(path: &std::path::Path, mode: u32, b
         fd::AsRawFd,
         unix::fs::{OpenOptionsExt, PermissionsExt},
     };
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
     std::fs::create_dir_all(folder_of(path))?;
     let into = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(folder_of(path))?;
-    let dir = PathBuf::from(format!("/proc/self/fd/{}", into.as_raw_fd()));
+    let dir = AtomicFsOps::fd_path_for_tool(into.as_raw_fd()).map_err(std::io::Error::other)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for _ in 0..32 {
         let tmp = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));

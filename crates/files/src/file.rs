@@ -247,7 +247,10 @@ fn chmod(fd: RawFd, mode: u32) -> io::Result<()> {
     if !matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)) {
         return Err(e);
     }
-    let through = std::ffi::CString::new(format!("/proc/self/fd/{fd}")).map_err(|_| e)?;
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    use std::os::unix::ffi::OsStrExt as _;
+    let Ok(path) = AtomicFsOps::fd_path_for_tool(fd) else { return Err(e) };
+    let through = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| e)?;
     // SAFETY: NUL-terminated, and it outlives the call.
     if unsafe { libc::chmod(through.as_ptr(), mode as libc::mode_t) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }

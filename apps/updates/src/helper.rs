@@ -327,9 +327,8 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32
     // The services running what was replaced before it runs, so those it
     // leaves stale are told apart from an earlier update's (this
     // computer's only: a test's made-up Arch has no services).
-    let proc = Path::new("/proc");
     let here = root == Path::new("/");
-    let before = if here { olo_pacman::care::stale_mappings(proc) } else { Default::default() };
+    let before = if here { stale_mappings_live() } else { Default::default() };
     let mut t = alpm::Transaction::open(root, &config)?;
     let planned = match what {
         Pacman::Upgrade { held } => {
@@ -354,8 +353,69 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32
     }
     t.commit_update(&mut |h| hear(Said::Heard(h)))?;
     drop(t);
-    let services = if here { olo_pacman::care::stale_since(&before, proc) } else { Vec::new() };
+    let services = if here { stale_since_live(&before) } else { Vec::new() };
     serde_json::to_string(&Ended { services, freed: 0 }).map_err(|e| e.to_string().into())
+}
+
+/// System services with deleted executable memory mappings, read via PAL.
+fn stale_mappings_live() -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    use olo_pal_core::{
+        capabilities::{CapabilityProvider, CapabilityProviderTrait as _},
+        process::{ProcessInspector, ProcessInspectorTrait as _},
+    };
+    const NEVER: [&str; 11] = [
+        "gdm.service",
+        "sddm.service",
+        "lightdm.service",
+        "lxdm.service",
+        "slim.service",
+        "xdm.service",
+        "greetd.service",
+        "nodm.service",
+        "ly.service",
+        "lemurs.service",
+        "plasmalogin.service",
+    ];
+    let mut out: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = std::collections::BTreeMap::new();
+    if !CapabilityProvider::capabilities().process_memory_maps {
+        return out;
+    }
+    for pid in ProcessInspector::list_pids().unwrap_or_default() {
+        if pid.as_raw() == 1 {
+            continue;
+        }
+        let Ok(Some(cgroup)) = ProcessInspector::service_group(pid) else { continue };
+        let Some(service) = system_service_from_group(&cgroup) else { continue };
+        if NEVER.contains(&service.as_str()) || service.starts_with("olo") {
+            continue;
+        }
+        let Ok(maps) = ProcessInspector::memory_maps(pid) else { continue };
+        for region in maps {
+            let executable = region.perms.as_bytes().get(2) == Some(&b'x');
+            let path = region.path.as_deref().unwrap_or("");
+            if executable && path.starts_with('/') && path.ends_with(" (deleted)") && !path.starts_with("/memfd:") && !path.starts_with("/dev/") && !path.starts_with("/SYSV") {
+                out.entry(service.clone()).or_default().insert(path.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn system_service_from_group(path: &str) -> Option<String> {
+    let mut parts = path.trim_start_matches('/').split('/');
+    if !parts.next()?.ends_with(".slice") {
+        return None;
+    }
+    let unit = parts.find(|p| !p.ends_with(".slice"))?;
+    (unit.ends_with(".service") && !unit.contains('@') && !path.contains("user.slice")).then(|| unit.to_owned())
+}
+
+fn stale_since_live(before: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>) -> Vec<String> {
+    stale_mappings_live()
+        .into_iter()
+        .filter(|(service, files)| before.get(service).is_none_or(|b| !files.is_subset(b)))
+        .map(|(service, _)| service)
+        .collect()
 }
 
 /// pacman and libalpm take the database lock by creating this file

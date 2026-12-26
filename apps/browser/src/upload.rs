@@ -8,13 +8,11 @@ use olo_kit::{
     file_panel::{self, FilePanel, Filter, PanelResult, PanelView},
     words::tr,
 };
+use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},
-    os::{
-        fd::AsRawFd,
-        unix::fs::{MetadataExt, OpenOptionsExt},
-    },
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::PathBuf,
     sync::{
         Arc,
@@ -96,7 +94,7 @@ fn selected(paths: Vec<PathBuf>, drop_at: Option<FileDrop>, scratch: impl Fn() -
             return Err(io::ErrorKind::InvalidData.into());
         }
         copy.set_modified(info.modified()?)?;
-        let read = File::open(format!("/proc/self/fd/{}", copy.as_raw_fd()))?;
+        let read = AtomicFsOps::reopen_file_readonly(&copy).map_err(io::Error::other)?;
         handles.push(read.into());
     }
     Ok(Action::Files { names, handles, drop_at })

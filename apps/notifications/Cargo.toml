@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 olo-chime.workspace = true
 olo-crash.workspace = true
+olo-pal-core.workspace = true
 olo-sync.workspace = true
 olo-kit.workspace = true
 olo-kit-base.workspace = true

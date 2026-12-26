@@ -251,8 +251,7 @@ pub fn glob(pattern: &str, name: &str) -> bool {
 }
 
 /// The architectures `Architecture` says: `auto` is the processor's,
-/// and on CachyOS's pacman also the levels it runs (x86_64_v3, _v4),
-/// as `/proc/cpuinfo`'s flags show them.
+/// and on CachyOS's pacman also the levels it runs (x86_64_v3, _v4).
 fn architectures(said: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for a in said {
@@ -260,14 +259,26 @@ fn architectures(said: &[String]) -> Vec<String> {
             let machine = machine();
             out.push(machine.clone());
             if machine == "x86_64" {
-                let flags = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-                let flags: Vec<&str> = flags.lines().find(|l| l.starts_with("flags")).map(|l| l.split_whitespace().collect()).unwrap_or_default();
-                let has = |f: &[&str]| f.iter().all(|x| flags.contains(x));
-                let v3 = has(&["avx", "avx2", "bmi1", "bmi2", "f16c", "fma", "movbe", "xsave"]);
-                if v3 {
-                    out.push("x86_64_v3".into());
-                    if has(&["avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"]) {
-                        out.push("x86_64_v4".into());
+                #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+                {
+                    let v3 = std::arch::is_x86_feature_detected!("avx")
+                        && std::arch::is_x86_feature_detected!("avx2")
+                        && std::arch::is_x86_feature_detected!("bmi1")
+                        && std::arch::is_x86_feature_detected!("bmi2")
+                        && std::arch::is_x86_feature_detected!("f16c")
+                        && std::arch::is_x86_feature_detected!("fma")
+                        && std::arch::is_x86_feature_detected!("movbe")
+                        && std::arch::is_x86_feature_detected!("xsave");
+                    if v3 {
+                        out.push("x86_64_v3".into());
+                        if std::arch::is_x86_feature_detected!("avx512f")
+                            && std::arch::is_x86_feature_detected!("avx512bw")
+                            && std::arch::is_x86_feature_detected!("avx512cd")
+                            && std::arch::is_x86_feature_detected!("avx512dq")
+                            && std::arch::is_x86_feature_detected!("avx512vl")
+                        {
+                            out.push("x86_64_v4".into());
+                        }
                     }
                 }
             }

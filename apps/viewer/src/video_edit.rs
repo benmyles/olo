@@ -396,8 +396,9 @@ fn still_edited(src: &Path, file: &std::fs::File, source: Option<Identity>) -> b
 /// A name that reaches `file` itself, while it is open, whatever is put
 /// at its own name meanwhile.
 fn by_descriptor(file: &std::fs::File) -> PathBuf {
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
     use std::os::fd::AsRawFd as _;
-    PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()))
+    AtomicFsOps::fd_path_for_tool(file.as_raw_fd()).unwrap_or_else(|_| PathBuf::from(format!("/dev/fd/{}", file.as_raw_fd())))
 }
 
 /// A Save All row's export of `src`'s `edit` to `to` (or the next of its

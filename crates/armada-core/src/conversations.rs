@@ -120,14 +120,14 @@ pub struct Held(HashSet<(u64, u64)>);
 impl Held {
     /// What `pids` hold open, as `/proc` says. (A process gone meanwhile holds nothing.)
     pub fn of(pids: &[u32]) -> Held {
+        use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
         let mut held = HashSet::new();
-        for pid in pids {
-            // PAL-TODO: ProcessInspector::open_files() lacks FileIdentity (dev/ino) and file-type for unlinked/open fds.
-            let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
-            for fd in fds.flatten() {
+        for &pid in pids {
+            let Ok(fds) = ProcessInspector::open_files(Pid(pid)) else { continue };
+            for fd in fds {
                 // (The file it leads to, by its device and inode: the same file however
                 // the process named it.)
-                if let Ok(m) = fs::metadata(fd.path())
+                if let Ok(m) = fs::metadata(&fd.target)
                     && m.is_file()
                 {
                     held.insert((m.dev(), m.ino()));
@@ -838,8 +838,8 @@ fn held_file(fd: &Path) -> std::io::Result<Option<(PathBuf, fs::File)>> {
     if !taken.metadata()?.is_file() {
         return Ok(None);
     }
-    // PAL-TODO: PinnedPath::open_from_process_fd() / reopen_read() for cross-process open fd inspection.
-    let own = PathBuf::from(format!("/proc/self/fd/{}", taken.as_raw_fd()));
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let own = AtomicFsOps::fd_path_for_tool(taken.as_raw_fd()).map_err(|e| std::io::Error::other(e.to_string()))?;
     let Some(path) = path_of(&own) else { return Ok(None) };
     Ok(Some((path, open_quietly(&own)?)))
 }

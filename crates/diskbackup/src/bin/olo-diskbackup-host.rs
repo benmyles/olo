@@ -552,7 +552,10 @@ fn set_priority(p: Priority) {
         Priority::Low => (libc::SCHED_BATCH, Some(19), (2 << 13) | 7),
         Priority::Normal => (libc::SCHED_OTHER, Some(0), (2 << 13) | 4),
     };
-    let tids: Vec<i32> = fs::read_dir("/proc/self/task").map(|rd| rd.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()).unwrap_or_default();
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let tids: Vec<i32> = ProcessInspector::threads(ProcessInspector::current_pid())
+        .map(|ts| ts.into_iter().map(|t| t.tid.0 as i32).collect())
+        .unwrap_or_default();
     for tid in tids {
         // SAFETY: setting scheduling/I/O priority of our own threads.
         unsafe {

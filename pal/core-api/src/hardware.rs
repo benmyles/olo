@@ -205,10 +205,28 @@ pub trait SensorProvider {
     fn read_all() -> PalResult<Vec<SensorReading>>;
 }
 
+/// Raw DRM connector EDID block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrmConnectorEdid {
+    pub connector: String,
+    pub enabled: bool,
+    pub edid: Vec<u8>,
+}
+
+/// Runtime power-management state reported by the NVIDIA driver.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NvidiaRuntimePm {
+    pub runtime_d3_status: Option<String>,
+    pub dynamic_power_management: Option<String>,
+}
+
 /// Stateless GPU topology and load inspection (ZST).
 pub trait GpuHardwareProvider {
     fn list_gpus() -> PalResult<Vec<GpuDeviceInfo>>;
     fn sample_load(id: &str) -> PalResult<GpuLoadSample>;
+    fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>>;
+    fn char_device_driver(major: u32, minor: u32) -> PalResult<Option<String>>;
+    fn nvidia_runtime_pm(pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>>;
 }
 
 /// Stateless block device enumeration (ZST).

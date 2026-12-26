@@ -115,10 +115,39 @@ pub fn run(args: &[String]) -> i32 {
 
 /// The scale the computer's own screen is at in Olo: its built-in
 /// panel's (eDP, LVDS, DSI) when one is connected, else the main
-/// display's, else Olo's default (`olo_system::splash::boot_scale`, which
-/// Olo Doctor checks an installed theme against).
+/// display's, else Olo's default.
 pub fn boot_scale() -> f64 {
-    olo_system::splash::boot_scale(&crate::desktop::load_settings().display, Path::new("/sys"))
+    use olo_pal_core::{
+        capabilities::{CapabilityProvider, CapabilityProviderTrait as _},
+        hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _},
+    };
+    let display = crate::desktop::load_settings().display;
+    if CapabilityProvider::capabilities().drm_edid
+        && let Ok(edids) = GpuHardwareProvider::list_connector_edids()
+        && let Some(panel) = edids
+            .into_iter()
+            .find(|c| c.edid.len() >= 128 && (c.connector.starts_with("eDP") || c.connector.starts_with("LVDS") || c.connector.starts_with("DSI")))
+    {
+        let (maker, model, serial) = olo_system::edid::parse(&panel.edid).map(|e| (e.maker, e.model.unwrap_or_default(), e.serial.unwrap_or_default())).unwrap_or_default();
+        let key = olo_protocol::display_key(&panel.connector, &maker, &model, &serial);
+        let preferred = edid_preferred_mode(&panel.edid);
+        let fitted = preferred.and_then(|mode| olo_protocol::fitted_scale(mode, (i32::from(panel.edid[21]) * 10, i32::from(panel.edid[22]) * 10)));
+        return display.scale_when_new(&key, &panel.connector, fitted).unwrap_or_else(|| display.scale_for(&key, &panel.connector));
+    }
+    match &display.main {
+        Some(main) => display.scale_for(main, main),
+        None => display.scale,
+    }
+}
+
+/// Preferred active resolution from the first EDID detailed timing descriptor.
+fn edid_preferred_mode(edid: &[u8]) -> Option<(i32, i32)> {
+    if edid.len() < 72 || (edid[54] == 0 && edid[55] == 0) {
+        return None;
+    }
+    let w = i32::from(edid[56]) | (i32::from(edid[58] >> 4) << 8);
+    let h = i32::from(edid[59]) | (i32::from(edid[61] >> 4) << 8);
+    (w > 0 && h > 0).then_some((w, h))
 }
 
 /// The theme at `scale`, written into `dir`.

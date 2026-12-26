@@ -91,7 +91,7 @@ impl Places {
     /// The kernel's say on loaded schedulers: there at all where it can
     /// load one.
     pub fn sched_ext(&self) -> PathBuf {
-        self.at("/sys/kernel/sched_ext")
+        self.at("sys/kernel/sched_ext")
     }
 
     /// LAVD's program, root's copy.
@@ -126,12 +126,22 @@ pub struct State {
 /// What there is; None where the kernel can't load a scheduler (no
 /// sched_ext): nothing to choose.
 pub fn look(places: &Places) -> Option<State> {
-    let ext = places.sched_ext();
-    if !ext.is_dir() {
-        return None;
-    }
-    let read = |name: &str| std::fs::read_to_string(ext.join(name)).unwrap_or_default().trim().to_owned();
-    let loaded = (read("state") == "enabled").then(|| read("root/ops")).filter(|ops| !ops.is_empty());
+    let loaded = if !places.stand_in() {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().sched_ext {
+            return None;
+        }
+        let info = KernelTuningProvider::sched_ext_info().ok()??;
+        (info.state == "enabled").then_some(info.ops).flatten().filter(|ops| !ops.is_empty())
+    } else {
+        let ext = places.sched_ext();
+        if !ext.is_dir() {
+            return None;
+        }
+        let read = |name: &str| std::fs::read_to_string(ext.join(name)).unwrap_or_default().trim().to_owned();
+        (read("state") == "enabled").then(|| read("root/ops")).filter(|ops| !ops.is_empty())
+    };
     let installed = places.program().is_file() && places.unit().is_file();
     // (A link whose unit is gone starts nothing.)
     let chosen = if installed && std::fs::symlink_metadata(places.wanted()).is_ok() { Choice::Lavd } else { Choice::Kernel };

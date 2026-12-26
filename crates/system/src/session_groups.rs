@@ -62,17 +62,29 @@ pub const DELEGATE_CONF_TEXT: &str = "# Olo: its login divides a login session i
 /// "/user.slice/…".
 pub fn of(pid: u32) -> Option<String> {
     use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().cgroup_v2 {
+        return None;
+    }
     ProcessInspector::service_group(Pid(pid)).ok()?.filter(|p| p.starts_with('/'))
 }
 
 /// This process's group.
 pub fn own() -> Option<String> {
     use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().cgroup_v2 {
+        return None;
+    }
     ProcessInspector::service_group(ProcessInspector::current_pid()).ok()?.filter(|p| p.starts_with('/'))
 }
 
 /// The directory for this process on the unified hierarchy.
 pub fn own_directory() -> Option<PathBuf> {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().cgroup_v2 {
+        return None;
+    }
     let path = own()?;
     let relative = Path::new(&path).strip_prefix("/").ok()?;
     relative.components().all(|c| matches!(c, std::path::Component::Normal(_))).then(|| Path::new(MOUNT).join(relative))
@@ -81,10 +93,23 @@ pub fn own_directory() -> Option<PathBuf> {
 /// Installed RAM in bytes, limited by the tightest memory controller
 /// from this process up to the root. Read these files off the UI thread.
 pub fn memory_ceiling(directory: Option<&Path>) -> u64 {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
     let mut total = crate::background::Memory::now().map_or(4 << 30, |m| m.total);
+    if !SysCapabilityProvider::capabilities().cgroup_v2 {
+        return total;
+    }
     for ancestor in directory.into_iter().flat_map(Path::ancestors).take_while(|dir| dir.starts_with(MOUNT)) {
+        let Ok(rel) = ancestor.strip_prefix(MOUNT) else { continue };
         for key in ["memory.max", "memory.high"] {
-            if let Some(bytes) = fs::read_to_string(ancestor.join(key)).ok().and_then(|s| s.trim().parse::<u64>().ok()) {
+            let rel_key = if rel.as_os_str().is_empty() {
+                key.to_owned()
+            } else {
+                format!("{}/{key}", rel.display())
+            };
+            if let Ok(Some(s)) = KernelTuningProvider::read_cgroup_v2(&rel_key)
+                && let Ok(bytes) = s.trim().parse::<u64>()
+            {
                 total = total.min(bytes);
             }
         }
@@ -147,6 +172,12 @@ fn delegated(dir: &Path) -> bool {
 /// are the person's. An error says why nothing was made, and whether
 /// what had been made by then was taken apart again.
 pub fn prepare(mount: &Path, own: &str, session: &str, me: u32, uid: u32, gid: u32) -> Result<Made, String> {
+    if mount == Path::new(MOUNT) {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().cgroup_v2 {
+            return Err("cgroup v2 is not supported on this platform".into());
+        }
+    }
     // What logind made for this login and nothing else: a name can't
     // climb out, and another session's scope isn't ours to divide.
     if session.is_empty() || !session.bytes().all(|b| b.is_ascii_alphanumeric()) {
@@ -161,9 +192,18 @@ pub fn prepare(mount: &Path, own: &str, session: &str, me: u32, uid: u32, gid: u
     }
     // Alone in it, and nothing made in it yet: a helper some PAM module
     // left, or groups of someone else's making, and it isn't ours.
-    let occupants = read(&scope.join("cgroup.procs"))?;
-    if occupants.split_whitespace().collect::<Vec<_>>() != [me.to_string().as_str()] {
-        return Err(format!("the scope holds more than the login's worker ({})", occupants.split_whitespace().collect::<Vec<_>>().join(" ")));
+    let occupant_pids: Vec<String> = if mount == Path::new(MOUNT) {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        ProcessInspector::service_group_pids(own)
+            .map_err(|e| format!("{}: {e}", scope.join("cgroup.procs").display()))?
+            .into_iter()
+            .map(|p| p.as_raw().to_string())
+            .collect()
+    } else {
+        read(&scope.join("cgroup.procs"))?.split_whitespace().map(str::to_owned).collect()
+    };
+    if occupant_pids != [me.to_string()] {
+        return Err(format!("the scope holds more than the login's worker ({})", occupant_pids.join(" ")));
     }
     let scan_error = |e: std::io::Error| format!("{}: {e}", scope.display());
     for entry in fs::read_dir(&scope).map_err(scan_error)? {
@@ -296,6 +336,12 @@ pub struct Groups {
 /// its `desk` and may move processes to `bg` and set `bg`'s allowance.
 /// None in a session Olo's login didn't divide.
 pub fn find(mount: &Path, own: &str) -> Option<Groups> {
+    if mount == Path::new(MOUNT) {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().cgroup_v2 {
+            return None;
+        }
+    }
     let olo = own.strip_suffix("/olo/desk").filter(|scope| scope.rsplit('/').next().is_some_and(|s| s.starts_with("session-") && s.ends_with(".scope")))?;
     let olo = mount.join(olo.trim_start_matches('/')).join("olo");
     let (desk, bg) = (olo.join("desk"), olo.join("bg"));

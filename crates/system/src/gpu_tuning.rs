@@ -734,17 +734,27 @@ pub(crate) fn nvml() -> Result<&'static nvml_wrapper::Nvml, String> {
 /// middle of going to sleep or waking (or its state can't be read). One
 /// asleep may be asked, by a caller that means to wake it.
 fn not_failed(pci: &str) -> Result<(), String> {
-    let device = Path::new("/sys/bus/pci/devices").join(pci);
-    if crate::gpu_load::failed(&device) {
-        return Err("it stopped answering (its power management failed): restarting the computer starts it again".into());
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _, GpuPowerState};
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().gpu_power_tuning {
+        return Err("GPU power tuning is not supported on this platform".into());
     }
     if crate::gpu_load::is_unloading() {
         return Err("its driver is being unloaded".into());
     }
-    if !crate::gpu_load::askable(&device) && !crate::gpu_load::asleep(&device) {
-        return Err("it is going to sleep or waking just now".into());
+    if let Some(gpu) = crate::gpus::by_pci(pci) {
+        if crate::gpu_load::failed(&gpu.sysfs) {
+            return Err("it stopped answering (its power management failed): restarting the computer starts it again".into());
+        }
+        if !crate::gpu_load::askable(&gpu.sysfs) && !crate::gpu_load::asleep(&gpu.sysfs) {
+            return Err("it is going to sleep or waking just now".into());
+        }
+        return Ok(());
     }
-    Ok(())
+    match GpuHardwareProvider::sample_load(pci) {
+        Ok(s) if matches!(s.power_state, GpuPowerState::Active | GpuPowerState::Suspended) => Ok(()),
+        _ => Err("it is going to sleep or waking just now".into()),
+    }
 }
 
 /// Its PCI address as NVML has it ("00000000:01:00.0").
@@ -855,9 +865,15 @@ impl NvidiaIdle {
     /// Read here, for the first card NVIDIA's driver has. None where its
     /// driver isn't loaded, or doesn't say.
     pub fn read() -> Option<NvidiaIdle> {
+        use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+        use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+        if !CapabilityProvider::capabilities().gpu_runtime_pm {
+            return None;
+        }
         let gpu = crate::gpus::list().into_iter().find(|g| g.driver == "nvidia")?;
-        let said = std::fs::read_to_string(format!("/proc/driver/nvidia/gpus/{}/power", gpu.pci)).ok().as_deref().and_then(runtime_d3_said)?.to_owned();
-        let told = std::fs::read_to_string("/proc/driver/nvidia/params").ok().as_deref().and_then(dynamic_power_param) == Some(2);
+        let pm = GpuHardwareProvider::nvidia_runtime_pm(&gpu.pci).ok()??;
+        let said = pm.runtime_d3_status.filter(|s| !s.is_empty())?;
+        let told = pm.dynamic_power_management.and_then(|v| v.parse::<u32>().ok()) == Some(2);
         Some(NvidiaIdle { said, told })
     }
 }
@@ -869,7 +885,17 @@ impl NvidiaIdle {
 /// "Disabled by default" on the ThinkPad P1 Gen 9 where 615.71.09 slept
 /// the card 25 s after its last use; in ten days it never slept.)
 pub fn kept_awake_by_driver(gpu: &crate::gpus::Gpu) -> bool {
-    std::fs::read_to_string(format!("/proc/driver/nvidia/gpus/{}/power", gpu.pci)).ok().as_deref().and_then(runtime_d3_said).is_some_and(|said| !said.starts_with("Enabled"))
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    if !CapabilityProvider::capabilities().gpu_runtime_pm {
+        return false;
+    }
+    GpuHardwareProvider::nvidia_runtime_pm(&gpu.pci)
+        .ok()
+        .flatten()
+        .and_then(|pm| pm.runtime_d3_status)
+        .filter(|s| !s.is_empty())
+        .is_some_and(|said| !said.starts_with("Enabled"))
 }
 
 /// Whether the kernel has a GPU's power management in an error state
@@ -889,6 +915,10 @@ pub fn caps(gpu: &crate::gpus::Gpu, wake: bool) -> Option<Caps> {
 /// [`caps`], and when NVIDIA's driver was asked and didn't answer, what
 /// it said ("its driver didn't answer (GPU is lost)"), for the person.
 pub fn caps_or_why(gpu: &crate::gpus::Gpu, wake: bool) -> (Option<Caps>, Option<String>) {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().gpu_power_tuning {
+        return (Some(Caps::None), None);
+    }
     match gpu.driver.as_str() {
         "xe" => (xe_caps(&gpu.sysfs).map(Caps::Xe), None),
         "nvidia" if wake || !asleep(gpu) => match nvidia_caps(&gpu.pci) {

@@ -22,17 +22,22 @@ pub struct Presence {
     pub attentive: Option<bool>,
 }
 
-/// The presence sensor's IIO folder, if this computer has one.
+/// The presence sensor's IIO device name, if this computer has one.
 pub fn sensor() -> Option<PathBuf> {
-    std::fs::read_dir("/sys/bus/iio/devices")
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "prox") && p.join("in_proximity0_raw").exists())
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().human_presence_sensor {
+        return None;
+    }
+    IioSensorProvider::presence_sensor_name().ok()?.map(PathBuf::from)
 }
 
 /// Whether the session may read it (Olo's udev rule is in).
 pub fn readable(sensor: &Path) -> bool {
+    if !sensor.is_absolute() {
+        use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+        return IioSensorProvider::presence_sensor_readable();
+    }
     let dev = Path::new("/dev").join(sensor.file_name().unwrap_or_default());
     std::fs::File::open(dev).is_ok()
 }
@@ -43,6 +48,14 @@ fn read(p: impl AsRef<Path>) -> Option<String> {
 
 /// What it says now (each `_raw` read asks the sensor: at the start only).
 pub fn now(sensor: &Path) -> Presence {
+    if !sensor.is_absolute() {
+        use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+        return IioSensorProvider::read_presence()
+            .ok()
+            .flatten()
+            .map(|r| Presence { present: r.present, attentive: r.attentive })
+            .unwrap_or_default();
+    }
     let num = |f: &str| read(sensor.join(f)).and_then(|v| v.parse::<f64>().ok());
     Presence { present: num("in_proximity0_raw").is_some_and(|v| v > 0.0), attentive: num("in_attention_input").map(|v| v > 0.0) }
 }
@@ -126,7 +139,12 @@ pub fn watch(mut changed: impl FnMut(Presence) -> bool + Send + 'static) -> Opti
             if !changed(last) {
                 return;
             }
-            let (elements, size) = layout(&sensor);
+            let layout_dir = if sensor.is_absolute() {
+                sensor.clone()
+            } else {
+                Path::new("/").join("sys").join("bus/iio/devices").join(&sensor)
+            };
+            let (elements, size) = layout(&layout_dir);
             if size == 0 {
                 tracing::warn!("presence: its buffer has nothing enabled");
                 return;

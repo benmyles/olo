@@ -142,9 +142,22 @@ impl NvmePreset {
     }
 }
 
-/// Every NVMe drive here, by name (sysfs's; no root needed).
+/// Every NVMe drive here, by name (no root needed).
 pub fn drives() -> Vec<Drive> {
-    drives_under(Path::new("/sys/class/nvme"))
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().nvme_power_tuning {
+        return Vec::new();
+    }
+    let Ok(controllers) = KernelTuningProvider::list_nvme_controllers() else {
+        return Vec::new();
+    };
+    let mut v: Vec<Drive> = controllers
+        .into_iter()
+        .map(|c| Drive { name: c.name, model: c.model, serial: c.serial, size: c.size_bytes, sata: false })
+        .collect();
+    v.sort_by(|a, b| a.name.len().cmp(&b.name.len()).then(a.name.cmp(&b.name)));
+    v
 }
 
 pub fn drives_under(class: &Path) -> Vec<Drive> {

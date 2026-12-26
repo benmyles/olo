@@ -100,6 +100,15 @@ impl Places {
     }
 
     pub fn available(&self) -> bool {
+        if !self.stand_in {
+            use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+            use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+            if !SysCapabilityProvider::capabilities().fan_curve_control {
+                return false;
+            }
+            return KernelTuningProvider::fan_hardware_info()
+                .is_ok_and(|info| info.has_thinkpad_fan || info.has_asus_custom_curves);
+        }
         self.fan().exists() || self.curves().is_some()
     }
 
@@ -119,7 +128,7 @@ impl Places {
 
     /// thinkpad_acpi's fan file: read for the speed, written for a level.
     pub fn fan(&self) -> PathBuf {
-        self.at("/proc/acpi/ibm/fan")
+        self.at("proc/acpi/ibm/fan")
     }
 
     /// The profile chosen, one word.
@@ -143,11 +152,11 @@ impl Places {
 
     /// Whether thinkpad_acpi takes levels at all (`Y`).
     pub fn fan_control(&self) -> PathBuf {
-        self.at("/sys/module/thinkpad_acpi/parameters/fan_control")
+        self.at("sys/module/thinkpad_acpi/parameters/fan_control")
     }
 
     pub fn hwmon(&self) -> PathBuf {
-        self.at("/sys/class/hwmon")
+        self.at("sys/class/hwmon")
     }
 
     /// asus-wmi's fan curves (an ASUS laptop's: eight points a fan, which
@@ -159,7 +168,7 @@ impl Places {
     /// The firmware's power mode (quiet, balanced, performance): an ASUS
     /// laptop's own curves are the mode's.
     pub fn platform_profile(&self) -> PathBuf {
-        self.at("/sys/firmware/acpi/platform_profile")
+        self.at("sys/firmware/acpi/platform_profile")
     }
 
     /// Where it's told to, from the next start of the computer.
@@ -285,25 +294,29 @@ fn old_service_running(places: &Places) -> bool {
 /// A disappearing controller can still have fans awaiting recovery.
 /// Show the warning even when there is no longer a profile to choose.
 pub fn look(places: &Places) -> Option<State> {
-    let thinkpad = if places.stand_in() {
-        places.fan().exists()
+    let (thinkpad, curves, control) = if !places.stand_in() {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().fan_curve_control {
+            return None;
+        }
+        let info = KernelTuningProvider::fan_hardware_info().unwrap_or_default();
+        let thinkpad = info.has_thinkpad_fan;
+        let curves = !thinkpad && info.has_asus_custom_curves;
+        let control = curves || info.thinkpad_fan_control_enabled;
+        (thinkpad, curves, control)
     } else {
-        use olo_pal_core::hardware::{ThermalFanControl, ThermalFanControlTrait as _};
-        ThermalFanControl::status().ok().flatten().is_some()
+        let thinkpad = places.fan().exists();
+        let curves = !thinkpad && places.curves().is_some();
+        let control = curves || std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
+        (thinkpad, curves, control)
     };
-    let curves = !thinkpad && places.curves().is_some();
     let pending = marked(&places.marker());
     if !thinkpad && !curves && pending.as_ref().is_ok_and(Pending::is_empty) {
         return None;
     }
     let installed = places.program().is_file() && places.unit().is_file();
     let chosen = std::fs::read_to_string(places.profile()).ok().and_then(|w| Profile::parse(&w));
-    let control = curves || if places.stand_in() {
-        std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"))
-    } else {
-        use olo_pal_core::hardware::{ThermalFanControl, ThermalFanControlTrait as _};
-        ThermalFanControl::is_supported()
-    };
     let control_kept = std::fs::read_to_string(places.modprobe()).ok().as_deref() == Some(CONF);
     let pid = std::fs::read_to_string(places.pid());
     let legacy = thinkpad && installed && pid.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && old_service_running(places);

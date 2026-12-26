@@ -337,10 +337,15 @@ fn serve(roots: &Roots, open: &mut dyn FnMut(&Path, Kind) -> io::Result<File>, s
 }
 
 fn main() -> ExitCode {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
     olo_crash::install();
     if std::env::args().len() > 1 {
         eprintln!("usage: olo-camera-key (run by olo-camera.service)");
         return ExitCode::from(2);
+    }
+    if !SysCapabilityProvider::capabilities().udev_rules {
+        eprintln!("olo-camera-key: hardware camera toggle is not supported on this platform");
+        return ExitCode::FAILURE;
     }
     let roots = Roots { sys: "/sys".into(), dev: "/dev".into(), run: olo_system::camera::RUN.into() };
     match serve(&roots, &mut open_node, None) {

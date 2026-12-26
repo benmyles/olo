@@ -444,7 +444,11 @@ impl SpawnedPty {
                 (init, argv)
             }
             (None, Some(_)) => {
-                let path = format!("/proc/self/fd/{held_raw}");
+                use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+                let path = AtomicFsOps::fd_path_for_tool(held_raw)
+                    .map_err(|e| PtyError::Io(io::Error::other(e.to_string())))?
+                    .to_string_lossy()
+                    .into_owned();
                 let mut argv = cfg.argv.clone();
                 argv[0].clone_from(&path);
                 (path, argv)

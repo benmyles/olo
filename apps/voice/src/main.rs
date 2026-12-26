@@ -1281,7 +1281,8 @@ mod signals {
                     }
                     // (A path that is not UTF-8 could not be started again:
                     // olo-session ends the old version later.)
-                    if upgraded && std::fs::read_link("/proc/self/exe").is_ok_and(|exe| exe.to_str().is_some_and(|exe| exe.ends_with(" (deleted)"))) {
+                    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+                    if upgraded && ProcessInspector::current_executable().is_ok_and(|exe| exe.deleted && exe.path.to_str().is_some()) {
                         let _ = tx.send(Event::Upgrade);
                     }
                 }

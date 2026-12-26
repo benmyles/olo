@@ -47,12 +47,21 @@ impl Up {
     }
 }
 
+/// Sentinel handle returned by [`sensor`] when routing live readings through PAL.
+const PAL_SENSOR: &str = "pal:accel";
+
 /// Prefer a sensor labelled for the display. Without a label, accept
 /// only one candidate after excluding sensors in the keyboard base.
 pub fn sensor() -> Option<PathBuf> {
-    sensor_under(Path::new("/sys/bus/iio/devices"))
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().accelerometer_tilt {
+        return None;
+    }
+    IioSensorProvider::has_accelerometer().then(|| PathBuf::from(PAL_SENSOR))
 }
 
+#[cfg(test)]
 fn sensor_under(dir: &Path) -> Option<PathBuf> {
     let says = |p: &Path, file: &str| std::fs::read_to_string(p.join(file)).map(|t| t.trim().to_owned()).unwrap_or_default();
     let accels: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -73,6 +82,10 @@ fn sensor_under(dir: &Path) -> Option<PathBuf> {
 /// Gravity on the screen's three axes now (raw: only their ratios
 /// matter), turned by the sensor's mounting matrix where it has one.
 pub fn read(sensor: &Path) -> Option<[f32; 3]> {
+    if sensor == Path::new(PAL_SENSOR) {
+        use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+        return IioSensorProvider::read_accelerometer().ok().flatten();
+    }
     let num = |a: char| std::fs::read_to_string(sensor.join(format!("in_accel_{a}_raw"))).ok()?.trim().parse::<f32>().ok();
     let g = [num('x')?, num('y')?, num('z')?];
     let matrix = ["in_accel_mount_matrix", "mount_matrix"].iter().find_map(|f| std::fs::read_to_string(sensor.join(f)).ok().and_then(|m| mount_matrix(&m)));

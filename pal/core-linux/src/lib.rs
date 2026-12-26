@@ -6,6 +6,7 @@
 
 #![cfg(target_os = "linux")]
 
+pub mod capabilities;
 pub mod crash;
 pub mod fs;
 pub mod hardware;

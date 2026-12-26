@@ -9,13 +9,29 @@ fn unsupported<T>(feature: &'static str) -> olo_pal_core_api::PalResult<T> {
     Err(PalError::Unsupported(feature))
 }
 
+pub mod capabilities {
+    use olo_pal_core_api::capabilities::{
+        CapabilityProvider as CapabilityProviderTrait, CoreCapabilities,
+    };
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct CapabilityProvider;
+
+    impl CapabilityProviderTrait for CapabilityProvider {
+        fn capabilities() -> CoreCapabilities {
+            CoreCapabilities::NONE
+        }
+    }
+}
+
 pub mod process {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
     use olo_pal_core_api::{
         PalResult,
         process::{
-            ContextSwitches, ExecutableInfo, FileLockInfo, Gid, OpenFileInfo, Pid,
+            BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
+            MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
             ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
             ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
             ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
@@ -68,6 +84,18 @@ pub mod process {
         fn open_current_executable() -> PalResult<std::fs::File> { unsupported("process::open_current_executable") }
         fn open_executable(_pid: Pid) -> PalResult<std::fs::File> { unsupported("process::open_executable") }
         fn file_locks() -> PalResult<Vec<FileLockInfo>> { unsupported("process::file_locks") }
+        fn capabilities(_pid: Pid) -> PalResult<ProcessCapabilities> { unsupported("process::capabilities") }
+        fn memory_maps(_pid: Pid) -> PalResult<Vec<MemoryMapRegion>> { unsupported("process::memory_maps") }
+        fn blocked_syscall(_pid: Pid) -> PalResult<Option<BlockedSyscall>> { Ok(None) }
+        fn pid_namespace_id(_pid: Pid) -> PalResult<Option<String>> { Ok(None) }
+        fn in_user_namespace() -> PalResult<bool> { Ok(false) }
+        fn pidfd_target(_raw_fd: i32) -> PalResult<Option<Pid>> { unsupported("process::pidfd_target") }
+        fn service_group_pids(_group_path: &str) -> PalResult<Vec<Pid>> { unsupported("process::service_group_pids") }
+        fn drm_clients(_pid: Pid) -> PalResult<Vec<DrmClientUsage>> { Ok(Vec::new()) }
+        fn command_for_current_executable() -> PalResult<std::process::Command> {
+            let exe = std::env::current_exe().map_err(olo_pal_core_api::PalError::from_io)?;
+            Ok(std::process::Command::new(exe))
+        }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -161,6 +189,11 @@ pub mod fs {
         fn identity(_path: &Path, _follow_symlinks: bool) -> PalResult<FileIdentity> { unsupported("fs::identity") }
         fn set_permissions_nofollow(_path: &Path, _mode: u32) -> PalResult<()> { unsupported("fs::set_permissions_nofollow") }
         fn sync_dir(_path: &Path) -> PalResult<()> { unsupported("fs::sync_dir") }
+        fn reopen_file_readonly(_file: &File) -> PalResult<File> { unsupported("fs::reopen_file_readonly") }
+        fn reopen_file_readwrite(_file: &File) -> PalResult<File> { unsupported("fs::reopen_file_readwrite") }
+        fn link_file_at(_file: &File, _dest: &Path) -> PalResult<()> { unsupported("fs::link_file_at") }
+        fn command_for_open_file(_file: &File) -> PalResult<std::process::Command> { unsupported("fs::command_for_open_file") }
+        fn fd_path_for_tool(_raw_fd: i32) -> PalResult<PathBuf> { unsupported("fs::fd_path_for_tool") }
     }
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -389,8 +422,8 @@ pub mod telemetry {
         telemetry::{
             CpuSnapshot, DiskIoCounter, HostIdentity, LoadAverage, MemorySnapshot, NetDevCounter,
             OpenSocket, OpenUnixSocket, PressureResource, PressureSnapshot,
-            PressureWatcher as PressureWatcherTrait, SystemLimits,
-            SystemTelemetry as SystemTelemetryTrait,
+            PressureWatcher as PressureWatcherTrait, SwapDeviceInfo, SystemLimits,
+            SystemTelemetry as SystemTelemetryTrait, VmWritebackStats,
         },
     };
 
@@ -413,6 +446,13 @@ pub mod telemetry {
         fn open_unix_sockets() -> PalResult<Vec<OpenUnixSocket>> { unsupported("telemetry::open_unix_sockets") }
         fn kernel_cmdline() -> PalResult<String> { unsupported("telemetry::kernel_cmdline") }
         fn system_limits() -> PalResult<SystemLimits> { unsupported("telemetry::system_limits") }
+        fn vm_writeback_stats() -> PalResult<VmWritebackStats> { unsupported("telemetry::vm_writeback_stats") }
+        fn irq_count(_name: &str) -> PalResult<Option<u64>> { Ok(None) }
+        fn package_thermal_throttle() -> PalResult<Option<(u64, u64)>> { Ok(None) }
+        fn read_sysctl(_key: &str) -> PalResult<Option<String>> { unsupported("telemetry::read_sysctl") }
+        fn write_sysctl(_key: &str, _value: &str) -> PalResult<()> { unsupported("telemetry::write_sysctl") }
+        fn set_cpu_policy_governor(_policy: u32, _governor: &str) -> PalResult<()> { unsupported("telemetry::set_cpu_policy_governor") }
+        fn swap_devices() -> PalResult<Vec<SwapDeviceInfo>> { Ok(Vec::new()) }
     }
 
     #[derive(Debug)]
@@ -425,6 +465,9 @@ pub mod telemetry {
         fn wait_trigger(&self, _timeout: Option<Duration>) -> PalResult<bool> {
             unsupported("telemetry::PressureWatcher::wait_trigger")
         }
+        fn into_file(self) -> PalResult<std::fs::File> {
+            unsupported("telemetry::PressureWatcher::into_file")
+        }
     }
 }
 
@@ -434,9 +477,9 @@ pub mod hardware {
         hardware::{
             AmbientLight, AmbientSensorProvider as AmbientSensorProviderTrait, BacklightDevice,
             BacklightId, BacklightProvider as BacklightProviderTrait, BatteryInfo, BlockDeviceInfo,
-            BlockDeviceProvider as BlockDeviceProviderTrait, FanControlMode, FanStatus,
-            GpuDeviceInfo, GpuHardwareProvider as GpuHardwareProviderTrait, GpuLoadSample,
-            Orientation, PlatformProfileProvider as PlatformProfileProviderTrait,
+            BlockDeviceProvider as BlockDeviceProviderTrait, DrmConnectorEdid, FanControlMode,
+            FanStatus, GpuDeviceInfo, GpuHardwareProvider as GpuHardwareProviderTrait, GpuLoadSample,
+            NvidiaRuntimePm, Orientation, PlatformProfileProvider as PlatformProfileProviderTrait,
             PowerSupplyProvider as PowerSupplyProviderTrait,
             RadioSwitchProvider as RadioSwitchProviderTrait, RfkillState,
             SensorProvider as SensorProviderTrait, SensorReading,
@@ -472,6 +515,9 @@ pub mod hardware {
     impl GpuHardwareProviderTrait for GpuHardwareProvider {
         fn list_gpus() -> PalResult<Vec<GpuDeviceInfo>> { unsupported("hardware::list_gpus") }
         fn sample_load(_id: &str) -> PalResult<GpuLoadSample> { unsupported("hardware::sample_load") }
+        fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>> { Ok(Vec::new()) }
+        fn char_device_driver(_major: u32, _minor: u32) -> PalResult<Option<String>> { Ok(None) }
+        fn nvidia_runtime_pm(_pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>> { Ok(None) }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

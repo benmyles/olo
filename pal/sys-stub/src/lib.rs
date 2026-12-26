@@ -6,6 +6,55 @@ fn unsupported<T>(feature: &'static str) -> PalResult<T> {
     Err(PalError::Unsupported(feature))
 }
 
+pub mod capabilities {
+    use olo_pal_sys_api::capabilities::{SysCapabilities, SysCapabilityProvider as SysCapabilityProviderTrait};
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SysCapabilityProvider;
+
+    impl SysCapabilityProviderTrait for SysCapabilityProvider {
+        fn capabilities() -> SysCapabilities {
+            SysCapabilities::NONE
+        }
+    }
+}
+
+pub mod tuning {
+    use olo_pal_core_api::PalResult;
+    use olo_pal_sys_api::tuning::{
+        BlockDeviceInfo, CpuTuningSnapshot, FanHardwareInfo,
+        KernelTuningProvider as KernelTuningProviderTrait, NvmeControllerInfo, SchedExtInfo,
+        ThunderboltDeviceInfo,
+    };
+    use crate::unsupported;
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct KernelTuningProvider;
+
+    impl KernelTuningProviderTrait for KernelTuningProvider {
+        fn read_debug_preempt() -> PalResult<Option<String>> { Ok(None) }
+        fn read_debug_base_slice_ns() -> PalResult<Option<u64>> { Ok(None) }
+        fn sched_ext_info() -> PalResult<Option<SchedExtInfo>> { Ok(None) }
+        fn list_block_devices() -> PalResult<Vec<BlockDeviceInfo>> { Ok(Vec::new()) }
+        fn list_nvme_controllers() -> PalResult<Vec<NvmeControllerInfo>> { Ok(Vec::new()) }
+        fn sata_link_policy(_host: &str) -> PalResult<Option<String>> { Ok(None) }
+        fn set_sata_link_policy(_host: &str, _policy: &str) -> PalResult<()> { unsupported("sys::tuning::set_sata_link_policy") }
+        fn list_thunderbolt_devices() -> PalResult<Vec<ThunderboltDeviceInfo>> { Ok(Vec::new()) }
+        fn authorize_thunderbolt_device(_id: &str) -> PalResult<()> { unsupported("sys::tuning::authorize_thunderbolt_device") }
+        fn set_usb_power_control(_port: &str, _mode: &str) -> PalResult<()> { unsupported("sys::tuning::set_usb_power_control") }
+        fn set_pci_power_control(_slot: &str, _mode: &str) -> PalResult<()> { unsupported("sys::tuning::set_pci_power_control") }
+        fn trigger_device_uevent(_subsystem: &str, _device: &str, _action: &str) -> PalResult<()> { unsupported("sys::tuning::trigger_device_uevent") }
+        fn read_cgroup_v2(_rel_path: &str) -> PalResult<Option<String>> { Ok(None) }
+        fn write_cgroup_v2(_rel_path: &str, _value: &str) -> PalResult<()> { unsupported("sys::tuning::write_cgroup_v2") }
+        fn write_module_parameter(_module: &str, _param: &str, _value: &str) -> PalResult<()> { unsupported("sys::tuning::write_module_parameter") }
+        fn write_livepatch_enabled(_name: &str, _enabled: bool) -> PalResult<()> { unsupported("sys::tuning::write_livepatch_enabled") }
+        fn cpu_tuning_snapshot() -> PalResult<Option<CpuTuningSnapshot>> { Ok(None) }
+        fn cpu_hybrid_performance_cpus() -> PalResult<Option<Vec<usize>>> { Ok(None) }
+        fn cpu_shared_cache_key(_cpu: usize) -> PalResult<Option<String>> { Ok(None) }
+        fn fan_hardware_info() -> PalResult<FanHardwareInfo> { Ok(FanHardwareInfo::default()) }
+    }
+}
+
 pub mod power {
     use olo_pal_core_api::PalResult;
     use olo_pal_sys_api::power::*;
@@ -162,12 +211,51 @@ pub mod desktop {
 
 pub mod devices {
     use olo_pal_core_api::PalResult;
-    use olo_pal_sys_api::devices::{CameraDevice, DiagnosticItem, FidoDevice};
+    use olo_pal_sys_api::devices::{
+        AmbientLightReading, BacklightDeviceInfo, CameraDevice, CameraUsbId, DiagnosticItem,
+        FidoDevice, HidRawDevice, PresenceReading, SoundControlDev,
+    };
+    use crate::unsupported;
 
     #[derive(Debug, Default, Clone, Copy)]
     pub struct CameraProvider;
     impl olo_pal_sys_api::devices::CameraProvider for CameraProvider {
         fn list_cameras() -> PalResult<Vec<CameraDevice>> { Ok(Vec::new()) }
+        fn usb_interface(_node: &std::path::Path) -> PalResult<Option<CameraUsbId>> { Ok(None) }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct HidProvider;
+    impl olo_pal_sys_api::devices::HidProvider for HidProvider {
+        fn list_hidraw() -> PalResult<Vec<HidRawDevice>> { Ok(Vec::new()) }
+        fn input_device_bustype(_sysname: &str) -> PalResult<Option<u32>> { Ok(None) }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SoundHardwareProvider;
+    impl olo_pal_sys_api::devices::SoundHardwareProvider for SoundHardwareProvider {
+        fn control_dev(_card_index: u32) -> PalResult<Option<SoundControlDev>> { Ok(None) }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct IioSensorProvider;
+    impl olo_pal_sys_api::devices::IioSensorProvider for IioSensorProvider {
+        fn has_ambient_light() -> bool { false }
+        fn read_ambient_light() -> PalResult<Option<AmbientLightReading>> { Ok(None) }
+        fn has_accelerometer() -> bool { false }
+        fn read_accelerometer() -> PalResult<Option<[f32; 3]>> { Ok(None) }
+        fn presence_sensor_name() -> PalResult<Option<String>> { Ok(None) }
+        fn presence_sensor_readable() -> bool { false }
+        fn read_presence() -> PalResult<Option<PresenceReading>> { Ok(None) }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct BacklightProvider;
+    impl olo_pal_sys_api::devices::BacklightProvider for BacklightProvider {
+        fn list_display_backlights() -> PalResult<Vec<BacklightDeviceInfo>> { Ok(Vec::new()) }
+        fn list_keyboard_backlights() -> PalResult<Vec<BacklightDeviceInfo>> { Ok(Vec::new()) }
+        fn read_brightness(_subsystem: &str, _name: &str) -> PalResult<Option<u32>> { Ok(None) }
+        fn write_brightness(_subsystem: &str, _name: &str, _value: u32) -> PalResult<()> { unsupported("sys::devices::BacklightProvider::write_brightness") }
     }
 
     #[derive(Debug, Default, Clone, Copy)]

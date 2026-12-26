@@ -1084,15 +1084,28 @@ pub fn tell_tray(report: &Report) {
 
 pub fn scan(roots: &Roots) -> Report {
     let mut r = Report::default();
+    let live = is_live(&roots.fs);
+    let (core_caps, sys_caps) = if live {
+        use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        (CapabilityProvider::capabilities(), SysCapabilityProvider::capabilities())
+    } else {
+        (olo_pal_core::capabilities::CoreCapabilities::NONE, olo_pal_sys::capabilities::SysCapabilities::NONE)
+    };
+    let has = |cap: bool| !live || cap;
     let procs = processes(&roots.fs);
     let input_names = input_device_names(&roots.fs);
     remappers(roots, &procs, &input_names, &mut r);
     foreign(roots, &procs, &mut r);
     gnome_services(roots, &procs, &mut r);
     test_desktops(roots, &procs, &mut r);
-    let rule_current = input_rule(roots, &mut r);
-    autosuspend(roots, rule_current, &mut r);
-    display_rule(roots, &mut r);
+    let rule_current = if has(sys_caps.udev_rules && sys_caps.usb_power_tuning) { input_rule(roots, &mut r) } else { false };
+    if has(sys_caps.usb_power_tuning) {
+        autosuspend(roots, rule_current, &mut r);
+    }
+    if has(sys_caps.udev_rules) {
+        display_rule(roots, &mut r);
+    }
     let pcis = pci_devices(&roots.fs);
     let boot = olo_boot_gpu::started_on(&roots.fs.join("sys"));
     let boot_pci = boot.as_ref().and_then(|choice| {
@@ -1109,38 +1122,62 @@ pub fn scan(roots: &Roots) -> Report {
     phone(roots, &mut r);
     phone_link(roots, &mut r);
     phone_class(roots, &procs, &mut r);
-    util_clamp(roots, &mut r);
+    if has(sys_caps.kernel_sched_tuning && core_caps.sysctl_tuning) {
+        util_clamp(roots, &mut r);
+    }
     kept_core(roots, &mut r);
-    session_weight(roots, &mut r);
-    session_groups(roots, &mut r);
+    if has(sys_caps.cgroup_v2 && core_caps.cgroup_v2) {
+        session_weight(roots, &mut r);
+        session_groups(roots, &mut r);
+    }
     compositor_first(roots, &procs, &mut r);
-    idle_gpu(roots, &pcis, boot_pci, &mut r);
+    if has(sys_caps.gpu_power_tuning && sys_caps.udev_rules) {
+        idle_gpu(roots, &pcis, boot_pci, &mut r);
+    }
     gpu_stuck(roots, &pcis, &mut r);
     nvidia_console(roots, &pcis, boot_pci.map(|(p, _)| p), &mut r);
     gpu_driver(roots, &pcis, boot_pci.map(|(p, _)| p), &mut r);
-    graphics_swap(roots, &pcis, &mut r);
-    graphics_pages(roots, &pcis, &mut r);
+    if has(sys_caps.kernel_modules) {
+        graphics_swap(roots, &pcis, &mut r);
+        graphics_pages(roots, &pcis, &mut r);
+    }
     memory_kept(roots, &procs, &mut r);
     open_files(roots, &procs, &mut r);
     inotify(roots, &procs, &mut r);
     language(roots, &procs, &mut r);
-    swappiness(roots, &mut r);
-    swap_size(roots, &pcis, &mut r);
-    tcp_bbr3(roots, &mut r);
+    if has(sys_caps.zram_swap) {
+        swappiness(roots, &mut r);
+        swap_size(roots, &pcis, &mut r);
+    }
+    if has(sys_caps.kernel_modules) {
+        tcp_bbr3(roots, &mut r);
+    }
     ec_storm(roots, &mut r);
     ec_guard(roots, &mut r);
-    kernel_settings(roots, &mut r);
+    if has(sys_caps.kernel_sched_tuning) {
+        kernel_settings(roots, &mut r);
+    }
     intel_video(roots, &pcis, &mut r);
     builtin_sound(roots, &pcis, &mut r);
-    thunderbolt(roots, &mut r);
-    thunderbolt_usb2(roots, &pcis, &mut r);
+    if has(sys_caps.thunderbolt_security) {
+        thunderbolt(roots, &mut r);
+    }
+    if has(sys_caps.thunderbolt_security && sys_caps.usb_power_tuning && sys_caps.udev_rules) {
+        thunderbolt_usb2(roots, &pcis, &mut r);
+    }
     login_keyring(roots, &mut r);
     secrets_store(roots, &procs, &mut r);
-    presence_rule(roots, &mut r);
+    if has(sys_caps.human_presence_sensor && sys_caps.udev_rules) {
+        presence_rule(roots, &mut r);
+    }
     power_now(roots, &mut r);
     camera_key(roots, &mut r);
-    power_modes(roots, &mut r);
-    security_keys(roots, &mut r);
+    if has(sys_caps.cpu_power_tuning || sys_caps.gpu_power_tuning || sys_caps.nvme_power_tuning || sys_caps.sata_alpm_tuning || sys_caps.fan_curve_control) {
+        power_modes(roots, &mut r);
+    }
+    if has(sys_caps.udev_rules) {
+        security_keys(roots, &mut r);
+    }
     panel_hdr(roots, &mut r);
     stale(roots, &procs, &mut r);
     token_pool(roots, &procs, &mut r);
@@ -1150,7 +1187,9 @@ pub fn scan(roots: &Roots) -> Report {
     login_entry(roots, &mut r);
     login_screen_handed_over(roots, &mut r);
     own_login_screen(roots, &mut r);
-    fan_profile(roots, &mut r);
+    if has(sys_caps.fan_curve_control) {
+        fan_profile(roots, &mut r);
+    }
     temp_files(roots, &mut r);
     file_manager(roots, &mut r);
     diskbackup(roots, &mut r);
@@ -2168,7 +2207,7 @@ fn input_rule(roots: &Roots, r: &mut Report) -> bool {
     // what comes later).
     for d in usb_inputs(&roots.fs) {
         if d.control != "on" {
-            steps.push(Step::WriteSysfs { path: PathBuf::from("/sys/bus/usb/devices").join(&d.port).join("power/control"), value: "on".into() });
+            steps.push(Step::SetUsbPowerControl { port: d.port, mode: "on".into() });
         }
     }
     let title = if installed.is_some() || old { en!("Olo's input rule is out of date") } else { en!("Olo's input rule isn't installed") };
@@ -2207,7 +2246,7 @@ fn autosuspend(roots: &Roots, rule_current: bool, r: &mut Report) {
         // (The rule is what keeps it so from its next plugging in and
         // the computer's next start; the value is for now.)
         let mut steps = if rule_current { Vec::new() } else { input_rule_steps(roots) };
-        steps.push(Step::WriteSysfs { path: PathBuf::from("/sys/bus/usb/devices").join(&d.port).join("power/control"), value: "on".into() });
+        steps.push(Step::SetUsbPowerControl { port: d.port.clone(), mode: "on".into() });
         let _ = &d.dir;
         let id = format!("autosuspend:{}", d.port);
         let change = if rule_current { en!("The fix keeps it on.") } else { en!("The fix keeps it on and installs Olo's input rule so it stays on.") };
@@ -2230,7 +2269,9 @@ fn display_rule(roots: &Roots, r: &mut Report) {
     let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(DISPLAY_RULE_PATH), content: DISPLAY_RULE.into(), mode: 0o644 }];
     // A "change" event re-applies the rule to a monitor already there.
     for (_, dir) in &displays {
-        steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(dir.strip_prefix(&roots.fs).unwrap_or(dir)).join("uevent"), value: "change".into() });
+        if let Some(port) = dir.file_name().map(|n| n.to_string_lossy().into_owned()) {
+            steps.push(Step::TriggerUevent { subsystem: "usb".into(), device: port, action: "change".into() });
+        }
     }
     let detail = if displays.is_empty() {
         en!("It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.").into()
@@ -3950,8 +3991,16 @@ fn session_weight_conf(weight: u64) -> String {
 /// later login (a drop-in for `session-*.scope`).
 fn session_weight(roots: &Roots, r: &mut Report) {
     let Some(scope) = roots.scope.as_deref() else { return };
-    let slice = roots.fs.join(format!("sys/fs/cgroup/user.slice/user-{}.slice", roots.uid));
-    let weight = |unit: &str, file: &str| read(&slice.join(unit).join(file)).and_then(|t| t.trim().parse::<u64>().ok());
+    let rel = |unit: &str, file: &str| format!("user.slice/user-{}.slice/{unit}/{file}", roots.uid);
+    let read_cg = |unit: &str, file: &str| -> Option<String> {
+        if is_live(&roots.fs) {
+            use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+            KernelTuningProvider::read_cgroup_v2(&rel(unit, file)).ok().flatten()
+        } else {
+            read(&roots.fs.join("sys/fs/cgroup").join(rel(unit, file)))
+        }
+    };
+    let weight = |unit: &str, file: &str| read_cg(unit, file).and_then(|t| t.trim().parse::<u64>().ok());
     let (Some(ours), Some(theirs)) = (weight(scope, "cpu.weight"), weight(&format!("user@{}.service", roots.uid), "cpu.weight")) else { return };
     if ours >= theirs {
         r.fine.push(Fine {
@@ -3962,11 +4011,10 @@ fn session_weight(roots: &Roots, r: &mut Report) {
     }
     let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(SESSION_WEIGHT_CONF), content: session_weight_conf(theirs), mode: 0o644 }];
     for file in ["cpu.weight", "io.weight"] {
-        if roots.fs.join(format!("sys/fs/cgroup/user.slice/user-{}.slice/{scope}/{file}", roots.uid)).exists() {
-            steps.push(Step::WriteSysfs {
-                path: PathBuf::from(format!("/sys/fs/cgroup/user.slice/user-{}.slice/{scope}/{file}", roots.uid)),
-                value: if file == "io.weight" { format!("default {theirs}") } else { theirs.to_string() },
-            });
+        let rel_path = rel(scope, file);
+        let present = if is_live(&roots.fs) { read_cg(scope, file).is_some() } else { roots.fs.join("sys/fs/cgroup").join(&rel_path).exists() };
+        if present {
+            steps.push(Step::WriteCgroup { rel_path, value: if file == "io.weight" { format!("default {theirs}") } else { theirs.to_string() } });
         }
     }
     r.findings.push(Finding {
@@ -4389,8 +4437,7 @@ fn idle_gpu(roots: &Roots, pcis: &[Pci], boot: Option<(&Pci, olo_boot_gpu::BootM
     let keeps = rule.is_some();
     let mut steps: Vec<Step> = rule.into_iter().map(|content| Step::WriteFile { path: PathBuf::from("/").join(IDLE_GPU_RULE_PATH), content, mode: 0o644 }).collect();
     for p in &second {
-        let control = p.dir.join("power/control");
-        steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(control.strip_prefix(&roots.fs).unwrap_or(&control)), value: "auto".into() });
+        steps.push(Step::SetPciPowerControl { slot: p.address.clone(), mode: "auto".into() });
     }
     let current = if awake.iter().any(|p| p.driver.is_none()) {
         en!("No driver has it. Runtime power management is off, so the card stays powered.")
@@ -5522,6 +5569,12 @@ fn kernel_settings(roots: &Roots, r: &mut Report) {
 /// with LAVD in the guest: the same wakes lazy and full; kernel/TUNING.md)
 /// and isn't suggested.
 fn scheduled_by_another(fs: &Path) -> bool {
+    if is_live(fs) {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().sched_ext {
+            return false;
+        }
+    }
     use olo_system::scheduler;
     scheduler::look(&scheduler::Places::under(fs)).is_some_and(|s| s.loaded.is_some() || s.chosen == scheduler::Choice::Lavd)
 }
@@ -6071,14 +6124,20 @@ fn power_modes(roots: &Roots, r: &mut Report) {
 }
 
 fn presence_rule(roots: &Roots, r: &mut Report) {
-    let iio = roots.fs.join("sys/bus/iio/devices");
-    let Some(sensor) = std::fs::read_dir(&iio).into_iter().flatten().flatten().map(|e| e.path()).find(|p| read(&p.join("name")).is_some_and(|n| n.trim() == "prox")) else { return };
+    let name = if is_live(&roots.fs) {
+        use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+        let Some(name) = IioSensorProvider::presence_sensor_name().ok().flatten() else { return };
+        name
+    } else {
+        let iio = roots.fs.join("sys/bus/iio/devices");
+        let Some(sensor) = std::fs::read_dir(&iio).into_iter().flatten().flatten().map(|e| e.path()).find(|p| read(&p.join("name")).is_some_and(|n| n.trim() == "prox")) else { return };
+        sensor.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    };
     let installed = std::fs::read_to_string(roots.fs.join(PRESENCE_RULE_PATH)).ok();
     if installed.as_deref() == Some(PRESENCE_RULE) {
         r.fine.push(Fine { title: "The presence sensor can be read".into(), detail: "Olo's rule gives the session its buffer (73-olo-presence.rules).".into() });
         return;
     }
-    let name = sensor.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     r.findings.push(Finding {
         id: "rule:presence".into(),
         severity: Severity::Advice,
@@ -6090,7 +6149,7 @@ fn presence_rule(roots: &Roots, r: &mut Report) {
             steps: vec![
                 Step::WriteFile { path: PathBuf::from("/").join(PRESENCE_RULE_PATH), content: PRESENCE_RULE.into(), mode: 0o644 },
                 // (A "change" applies it to the sensor already there.)
-                Step::WriteSysfs { path: PathBuf::from("/sys/bus/iio/devices").join(&name).join("uevent"), value: "change".into() },
+                Step::TriggerUevent { subsystem: "iio".into(), device: name, action: "change".into() },
             ],
         }),
     });
@@ -6102,18 +6161,31 @@ fn presence_rule(roots: &Roots, r: &mut Report) {
 /// person at the seat (fido_id, uaccess); Olo's rule does where they
 /// don't.
 fn security_keys(roots: &Roots, r: &mut Report) {
-    let hidraw = roots.fs.join("sys/class/hidraw");
-    let keys: Vec<(String, String)> = std::fs::read_dir(&hidraw)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| std::fs::read(e.path().join("device/report_descriptor")).is_ok_and(|rd| olo_fido::hid::is_fido(&rd)))
-        .map(|e| {
-            let node = e.file_name().to_string_lossy().into_owned();
-            let name = read(&e.path().join("device/uevent")).and_then(|u| u.lines().find_map(|l| l.strip_prefix("HID_NAME=").map(str::to_owned))).unwrap_or_else(|| node.clone());
-            (node, name)
-        })
-        .collect();
+    let keys: Vec<(String, String)> = if is_live(&roots.fs) {
+        use olo_pal_sys::devices::{HidProvider, HidProviderTrait as _};
+        HidProvider::list_hidraw()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|d| olo_fido::hid::is_fido(&d.report_descriptor))
+            .map(|d| {
+                let name = if d.name.is_empty() { d.node_name.clone() } else { d.name };
+                (d.node_name, name)
+            })
+            .collect()
+    } else {
+        let hidraw = roots.fs.join("sys/class/hidraw");
+        std::fs::read_dir(&hidraw)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| std::fs::read(e.path().join("device/report_descriptor")).is_ok_and(|rd| olo_fido::hid::is_fido(&rd)))
+            .map(|e| {
+                let node = e.file_name().to_string_lossy().into_owned();
+                let name = read(&e.path().join("device/uevent")).and_then(|u| u.lines().find_map(|l| l.strip_prefix("HID_NAME=").map(str::to_owned))).unwrap_or_else(|| node.clone());
+                (node, name)
+            })
+            .collect()
+    };
     if keys.is_empty() {
         return;
     }
@@ -6142,7 +6214,7 @@ fn security_keys(roots: &Roots, r: &mut Report) {
             root: true,
             steps: std::iter::once(Step::WriteFile { path: PathBuf::from("/").join(SECURITY_KEY_RULE_PATH), content: SECURITY_KEY_RULE.into(), mode: 0o644 })
                 // (A "change" applies it to the keys already there.)
-                .chain(shut.iter().map(|(node, _)| Step::WriteSysfs { path: PathBuf::from("/sys/class/hidraw").join(node).join("uevent"), value: "change".into() }))
+                .chain(shut.iter().map(|(node, _)| Step::TriggerUevent { subsystem: "hidraw".into(), device: node.clone(), action: "change".into() }))
                 .collect(),
         }),
     });
@@ -6211,21 +6283,37 @@ fn panel_hdr(roots: &Roots, r: &mut Report) {
 /// (and, with the IOMMU guarding memory, new ones), so one waiting is one
 /// it didn't: allowed here (the kernel's `authorized`, root).
 fn thunderbolt(roots: &Roots, r: &mut Report) {
-    let dir = roots.fs.join("sys/bus/thunderbolt/devices");
-    let Ok(entries) = std::fs::read_dir(&dir) else { return };
-    let mut waiting = Vec::new();
+    let mut waiting: Vec<(String, String, String)> = Vec::new();
     let mut allowed = 0;
-    for e in entries.flatten() {
-        let d = e.path();
-        let name = e.file_name().to_string_lossy().into_owned();
-        // (Devices, not domains, the hosts ("0-0") or their ports.)
-        if name.starts_with("domain") || name.ends_with("-0") || name.contains(':') || !d.join("authorized").exists() {
-            continue;
+    if is_live(&roots.fs) {
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        let Ok(devices) = KernelTuningProvider::list_thunderbolt_devices() else { return };
+        for dev in devices {
+            let what = [dev.vendor_name.trim(), dev.device_name.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+            if !dev.authorized {
+                waiting.push((dev.id, if what.is_empty() { "A Thunderbolt device".into() } else { what }, dev.unique_id));
+            } else {
+                allowed += 1;
+            }
         }
-        let what = [read(&d.join("vendor_name")), read(&d.join("device_name"))].into_iter().flatten().map(|s| s.trim().to_owned()).collect::<Vec<_>>().join(" ");
-        match read(&d.join("authorized")).as_deref().map(str::trim) {
-            Some("0") => waiting.push((name, if what.is_empty() { "A Thunderbolt device".into() } else { what })),
-            _ => allowed += 1,
+    } else {
+        let dir = roots.fs.join("sys/bus/thunderbolt/devices");
+        let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        for e in entries.flatten() {
+            let d = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            // (Devices, not domains, the hosts ("0-0") or their ports.)
+            if name.starts_with("domain") || name.ends_with("-0") || name.contains(':') || !d.join("authorized").exists() {
+                continue;
+            }
+            let what = [read(&d.join("vendor_name")), read(&d.join("device_name"))].into_iter().flatten().map(|s| s.trim().to_owned()).collect::<Vec<_>>().join(" ");
+            match read(&d.join("authorized")).as_deref().map(str::trim) {
+                Some("0") => {
+                    let uid = read(&d.join("unique_id")).map(|u| u.trim().to_owned()).unwrap_or_default();
+                    waiting.push((name, if what.is_empty() { "A Thunderbolt device".into() } else { what }, uid));
+                }
+                _ => allowed += 1,
+            }
         }
     }
     if waiting.is_empty() {
@@ -6234,13 +6322,13 @@ fn thunderbolt(roots: &Roots, r: &mut Report) {
         }
         return;
     }
-    let names: Vec<String> = waiting.iter().map(|(_, w)| w.clone()).collect();
+    let names: Vec<String> = waiting.iter().map(|(_, w, _)| w.clone()).collect();
     // (Remembered, so it's let in whenever it comes: allowed by the
     // kernel's `authorized` alone it waited again at its next plugging
     // in and at every start.)
-    let steps = waiting.iter().map(|(n, _)| Step::AllowThunderbolt { device: n.clone(), uid: read(&dir.join(n).join("unique_id")).map(|u| u.trim().to_owned()).unwrap_or_default() }).collect();
+    let steps = waiting.iter().map(|(n, _, uid)| Step::AllowThunderbolt { device: n.clone(), uid: uid.clone() }).collect();
     r.findings.push(Finding {
-        id: format!("thunderbolt:{}", waiting.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(",")),
+        id: format!("thunderbolt:{}", waiting.iter().map(|(n, _, _)| n.as_str()).collect::<Vec<_>>().join(",")),
         severity: Severity::Problem,
         title: format!("{} is plugged in but not allowed", names.join(", ")),
         detail: "This computer's Thunderbolt lets a device in only once it's allowed, and it hasn't been: until then a dock, a display or a drive on it does nothing. Allow it if you know it: it's remembered, and let in whenever it's plugged in from then on.".into(),
@@ -6268,10 +6356,11 @@ fn thunderbolt_usb2(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         .filter_map(|e| e.file_name().to_str().filter(|n| n.starts_with("usb") && n[3..].parse::<u32>().is_ok()).map(str::to_owned))
         .collect();
     hubs.sort();
-    let sys = PathBuf::from("/sys/bus/pci/devices").join(&xhci.address);
     let rule = std::fs::read_to_string(roots.fs.join(THUNDERBOLT_USB_RULE_PATH)).ok().as_deref() == Some(THUNDERBOLT_USB_RULE);
     let power = |value: &str| -> Vec<Step> {
-        std::iter::once(sys.join("power/control")).chain(hubs.iter().map(|h| sys.join(h).join("power/control"))).map(|path| Step::WriteSysfs { path, value: value.into() }).collect()
+        std::iter::once(Step::SetPciPowerControl { slot: xhci.address.clone(), mode: value.into() })
+            .chain(hubs.iter().map(|h| Step::SetUsbPowerControl { port: h.clone(), mode: value.into() }))
+            .collect()
     };
     if rule && xhci.power_control.as_deref() == Some("on") {
         let title = "The Thunderbolt 5 ports' USB is kept awake";
@@ -8798,16 +8887,14 @@ mod tests {
             .steps
             .iter()
             .map(|s| match s {
-                Step::WriteSysfs { path, value } => format!("{}={value}", path.display()),
+                Step::SetPciPowerControl { slot, mode } => format!("pci:{slot}={mode}"),
+                Step::SetUsbPowerControl { port, mode } => format!("usb:{port}={mode}"),
                 other => format!("{other:?}"),
             })
             .collect();
         // The rule that keeps it so at every start, and the value now.
         assert!(paths[0].contains("75-olo-thunderbolt-usb.rules"), "{paths:?}");
-        assert_eq!(
-            paths[1..],
-            ["/sys/bus/pci/devices/0000:a9:00.0/power/control=on", "/sys/bus/pci/devices/0000:a9:00.0/usb5/power/control=on", "/sys/bus/pci/devices/0000:a9:00.0/usb6/power/control=on"]
-        );
+        assert_eq!(paths[1..], ["pci:0000:a9:00.0=on", "usb:usb5=on", "usb:usb6=on"]);
         // Awake for the day, by the value alone (as the fix once left
         // it): still said, for the rule.
         w(&format!("{dev}/power/control"), "on");
@@ -8821,7 +8908,7 @@ mod tests {
         assert!(r.fine.iter().any(|f| f.title == "The Thunderbolt 5 ports' USB is kept awake"));
         let back = r.undo.iter().find(|u| u.id == "usb2:thunderbolt5:0000:a9:00.0:undo").expect("a way back");
         assert!(matches!(&back.fix.steps[0], Step::RemoveFile { path } if path == Path::new("/etc/udev/rules.d/75-olo-thunderbolt-usb.rules")));
-        assert!(matches!(&back.fix.steps[1], Step::WriteSysfs { value, .. } if value == "auto"));
+        assert!(matches!(&back.fix.steps[1], Step::SetPciPowerControl { mode, .. } if mode == "auto"));
     }
 
     /// What's ignored is out of the counts and what's checked, still found
@@ -9269,13 +9356,13 @@ WantedBy=multi-user.target
         assert_eq!(mouse.title, "Logitech G309 (Logitech USB Receiver) may be put to sleep");
         let steps = &mouse.fix.as_ref().unwrap().steps;
         assert!(matches!(&steps[0], Step::WriteFile { path, content, .. } if path == Path::new("/etc/udev/rules.d/95-olo-input.rules") && content == INPUT_RULE));
-        assert_eq!(steps[1], Step::WriteSysfs { path: "/sys/bus/usb/devices/3-1.3/power/control".into(), value: "on".into() });
+        assert_eq!(steps[1], Step::SetUsbPowerControl { port: "3-1.3".into(), mode: "on".into() });
         // The display is a HID device without input nodes: not a finding
         // of its own, but the display rule applies to it.
         let displays = r.find("rule:displays").unwrap();
         assert_eq!(displays.severity, Severity::Problem);
         assert!(displays.detail.contains("Studio Display"));
-        assert!(matches!(&displays.fix.as_ref().unwrap().steps[1], Step::WriteSysfs { path, value } if path == Path::new("/sys/bus/usb/devices/3-1.4/uevent") && value == "change"));
+        assert!(matches!(&displays.fix.as_ref().unwrap().steps[1], Step::TriggerUevent { subsystem, device, action } if subsystem == "usb" && device == "3-1.4" && action == "change"));
         let rtkit = r.find("rtkit").unwrap();
         assert_eq!(rtkit.fix.as_ref().unwrap().steps, vec![Step::Unit { name: "rtkit-daemon.service".into(), action: UnitAction::Start }]);
         let stale = r.find("stale").unwrap();
@@ -9559,7 +9646,7 @@ WantedBy=multi-user.target
             let f = r.findings.iter().find(|f| f.id == "rule:security-keys").expect("the rule offered");
             let steps = &f.fix.as_ref().unwrap().steps;
             assert!(matches!(&steps[0], Step::WriteFile { content, .. } if content == SECURITY_KEY_RULE));
-            assert!(matches!(&steps[1], Step::WriteSysfs { path, .. } if path == Path::new("/sys/class/hidraw/hidraw4/uevent")));
+            assert!(matches!(&steps[1], Step::TriggerUevent { subsystem, device, action } if subsystem == "hidraw" && device == "hidraw4" && action == "change"));
             assert_eq!(steps.len(), 2);
         }
         let _ = std::fs::remove_dir_all(&fs);
@@ -10676,11 +10763,11 @@ WantedBy=multi-user.target
         let report = scan(&roots);
         assert!(report.find(&console_id).is_some_and(|finding| finding.fix.is_some()));
         let steps = &report.find("gpu:idle").unwrap().fix.as_ref().unwrap().steps;
-        let [Step::WriteFile { content, .. }, Step::WriteSysfs { path, value }] = steps.as_slice() else {
+        let [Step::WriteFile { content, .. }, Step::SetPciPowerControl { slot, mode }] = steps.as_slice() else {
             panic!("expected a rule and one immediate target, got {steps:?}");
         };
-        assert_eq!(path, &PathBuf::from(format!("/sys/bus/pci/devices/{second}/power/control")));
-        assert_eq!(value, "auto");
+        assert_eq!(slot, second);
+        assert_eq!(mode, "auto");
         let rules: Vec<_> = content.lines().filter(|line| line.starts_with("ACTION")).collect();
         assert_eq!(rules.len(), 2);
         for (line, event) in rules.into_iter().zip([boot, second]) {
@@ -10725,12 +10812,12 @@ WantedBy=multi-user.target
             let report = scan(&roots);
             let fix = report.find("gpu:idle").and_then(|f| f.fix.as_ref()).expect("Let It Sleep for a non-VGA secondary");
             assert_eq!(fix.label, "Let It Sleep");
-            let [Step::WriteFile { path, content, .. }, Step::WriteSysfs { path: control, value }] = fix.steps.as_slice() else {
+            let [Step::WriteFile { path, content, .. }, Step::SetPciPowerControl { slot, mode }] = fix.steps.as_slice() else {
                 panic!("expected one rule and one immediate target, got {:?}", fix.steps);
             };
             assert_eq!(path, Path::new("/etc/udev/rules.d/72-olo-idle-gpu.rules"));
-            assert_eq!(control, &PathBuf::from(format!("/sys/bus/pci/devices/{second}/power/control")));
-            assert_eq!(value, "auto");
+            assert_eq!(slot, second);
+            assert_eq!(mode, "auto");
             let rules: Vec<_> = content.lines().filter(|line| line.starts_with("ACTION")).collect();
             assert_eq!(rules.len(), 2);
             assert!(rules[0].contains(&format!("KERNELS==\"{boot}\"")));
@@ -10781,12 +10868,12 @@ WantedBy=multi-user.target
         assert!(idle.detail.contains("The computer started on the Intel graphics"), "{}", idle.detail);
         let fix = idle.fix.as_ref().unwrap();
         assert!(fix.root);
-        let [Step::WriteFile { path, content, mode: 0o644 }, Step::WriteSysfs { path: control, value }] = fix.steps.as_slice() else {
+        let [Step::WriteFile { path, content, mode: 0o644 }, Step::SetPciPowerControl { slot, mode }] = fix.steps.as_slice() else {
             panic!("expected a saved rule and one power setting");
         };
         assert_eq!(path, Path::new("/etc/udev/rules.d/72-olo-idle-gpu.rules"));
-        assert_eq!(control, Path::new("/sys/bus/pci/devices/0000:01:00.0/power/control"));
-        assert_eq!(value, "auto");
+        assert_eq!(slot, "0000:01:00.0");
+        assert_eq!(mode, "auto");
         let rule = content.clone();
         // No PackageKit: what to do, said.
         let driver = r.find("gpu:driver:0000:01:00.0").expect("no driver");

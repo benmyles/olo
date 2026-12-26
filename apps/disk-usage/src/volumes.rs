@@ -1,5 +1,5 @@
 //! The volumes worth scanning: each mounted disk file system once (from
-//! /proc/self/mountinfo), with its name, size and free space, and which
+//! the OS mount table), with its name, size and free space, and which
 //! mounts a scan may cross into (`Mounts`).
 
 use std::{
@@ -26,6 +26,7 @@ struct Mount {
     /// subvolume, "/" for a whole file system).
     root: PathBuf,
     point: PathBuf,
+    #[cfg_attr(not(test), allow(dead_code))]
     fstype: String,
     source: String,
 }
@@ -49,6 +50,7 @@ fn unescape(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[cfg(test)]
 fn parse(text: &str) -> Vec<Mount> {
     text.lines()
         .filter_map(|line| {
@@ -61,7 +63,11 @@ fn parse(text: &str) -> Vec<Mount> {
 }
 
 fn mounts() -> Vec<Mount> {
-    std::fs::read_to_string("/proc/self/mountinfo").map(|t| parse(&t)).unwrap_or_default()
+    MountTableProvider::list_mounts()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| Mount { root: m.mount_root, point: m.mount_point, fstype: m.fs_type, source: m.source })
+        .collect()
 }
 
 /// A file system on a disk (not memory, a network or an image of the system).

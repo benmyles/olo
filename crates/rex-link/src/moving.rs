@@ -2757,6 +2757,10 @@ fn look(args: &[String]) -> i32 {
         use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait};
         SystemTelemetry::host_identity().ok().and_then(|h| h.boot_id).unwrap_or_default()
     };
+    let selinux = {
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        KernelModuleDiagnostics::selinux_enforcing().is_some()
+    };
     let mut v = serde_json::json!({
         "system": os.get("ID").cloned().unwrap_or_default(),
         "system_like": os.get("ID_LIKE").cloned().unwrap_or_default(),
@@ -2767,7 +2771,7 @@ fn look(args: &[String]) -> i32 {
         "admin": groups.iter().any(|g| matches!(g.as_str(), "wheel" | "sudo" | "admin")),
         "groups": groups,
         "tools": tools,
-        "selinux": Path::new("/sys/fs/selinux/enforce").exists(),
+        "selinux": selinux,
         "linger": !user.is_empty() && Path::new("/var/lib/systemd/linger").join(&user).exists(),
         "units": units, "enabled": enabled, "quadlets": quadlet_services,
         "listening": ports,

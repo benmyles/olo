@@ -16,7 +16,8 @@ use olo_pal_core_api::{
         CpuCoreSnapshot, CpuIdleState, CpuSnapshot, CpuTimes, DiskIoCounter, HostIdentity,
         LoadAverage, MemorySnapshot, NetDevCounter, OpenSocket, OpenUnixSocket, PressureAverages,
         PressureResource, PressureSnapshot, PressureWatcher as PressureWatcherTrait, SocketProto,
-        SystemLimits, SystemTelemetry as SystemTelemetryTrait, ZramDevice,
+        SwapDeviceInfo, SystemLimits, SystemTelemetry as SystemTelemetryTrait, VmWritebackStats,
+        ZramDevice,
     },
 };
 
@@ -307,8 +308,11 @@ impl SystemTelemetryTrait for SystemTelemetry {
                 "SwapTotal" => snap.swap_total_bytes = bytes,
                 "SwapFree" => snap.swap_free_bytes = bytes,
                 "SwapCached" => snap.swap_cached_bytes = bytes,
+                "Inactive(file)" => snap.inactive_file_bytes = Some(bytes),
+                "Mapped" => snap.mapped_bytes = Some(bytes),
                 _ => {}
             }
+            snap.raw_counters_kb.push((k.to_owned(), kb));
         }
         if let Ok(vmstat) = fs::read_to_string("/proc/vmstat") {
             for line in vmstat.lines() {
@@ -477,6 +481,101 @@ impl SystemTelemetryTrait for SystemTelemetry {
         let overflow_uid = read_trimmed("/proc/sys/kernel/overflowuid").and_then(|s| s.parse().ok());
         Ok(SystemLimits { open_files_allocated, open_files_max, max_user_watches, max_user_instances, overflow_uid })
     }
+
+    fn vm_writeback_stats() -> PalResult<VmWritebackStats> {
+        let text = fs::read_to_string("/proc/vmstat").map_err(PalError::from_io)?;
+        let mut out = VmWritebackStats::default();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once(' ') else { continue };
+            let val = v.trim().parse::<u64>().unwrap_or(0);
+            match k {
+                "nr_dirty" => out.dirty_pages = val,
+                "nr_writeback" => out.writeback_pages = val,
+                "nr_dirty_threshold" => out.dirty_threshold_pages = val,
+                "nr_dirty_background_threshold" => out.dirty_background_threshold_pages = val,
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+    fn irq_count(name: &str) -> PalResult<Option<u64>> {
+        let text = fs::read_to_string("/proc/interrupts").map_err(PalError::from_io)?;
+        let mut total = 0u64;
+        let mut found = false;
+        for line in text.lines().skip(1) {
+            if !line.split_whitespace().any(|tok| tok == name) {
+                continue;
+            }
+            let Some((_, rest)) = line.split_once(':') else { continue };
+            let sum: u64 = rest
+                .split_whitespace()
+                .take_while(|t| t.bytes().all(|b| b.is_ascii_digit()))
+                .filter_map(|t| t.parse::<u64>().ok())
+                .sum();
+            total = total.saturating_add(sum);
+            found = true;
+        }
+        Ok(found.then_some(total))
+    }
+
+    fn package_thermal_throttle() -> PalResult<Option<(u64, u64)>> {
+        let count = read_trimmed("/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_count")
+            .and_then(|s| s.parse::<u64>().ok());
+        let ms = read_trimmed("/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms")
+            .and_then(|s| s.parse::<u64>().ok());
+        Ok(match (count, ms) {
+            (Some(c), Some(t)) => Some((c, t)),
+            (Some(c), None) => Some((c, 0)),
+            _ => None,
+        })
+    }
+
+    fn read_sysctl(key: &str) -> PalResult<Option<String>> {
+        if key.is_empty() || key.contains("..") || key.starts_with('/') {
+            return Err(PalError::InvalidInput("invalid sysctl key".into()));
+        }
+        let rel = key.replace('.', "/");
+        let path = Path::new("/proc/sys").join(rel);
+        match fs::read_to_string(path) {
+            Ok(s) => Ok(Some(s.trim().to_owned())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(PalError::from_io(e)),
+        }
+    }
+
+    fn write_sysctl(key: &str, value: &str) -> PalResult<()> {
+        if key.is_empty() || key.contains("..") || key.starts_with('/') {
+            return Err(PalError::InvalidInput("invalid sysctl key".into()));
+        }
+        let rel = key.replace('.', "/");
+        let path = Path::new("/proc/sys").join(rel);
+        fs::write(path, value.as_bytes()).map_err(PalError::from_io)
+    }
+
+    fn set_cpu_policy_governor(policy: u32, governor: &str) -> PalResult<()> {
+        let path = format!("/sys/devices/system/cpu/cpufreq/policy{policy}/scaling_governor");
+        fs::write(path, governor.as_bytes()).map_err(PalError::from_io)
+    }
+
+    fn swap_devices() -> PalResult<Vec<SwapDeviceInfo>> {
+        let text = fs::read_to_string("/proc/swaps").map_err(PalError::from_io)?;
+        let mut out = Vec::new();
+        for line in text.lines().skip(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 5 {
+                continue;
+            }
+            out.push(SwapDeviceInfo {
+                path: cols[0].to_owned(),
+                kind: cols[1].to_owned(),
+                size_bytes: cols[2].parse::<u64>().unwrap_or(0).saturating_mul(1024),
+                used_bytes: cols[3].parse::<u64>().unwrap_or(0).saturating_mul(1024),
+                priority: cols[4].parse::<i32>().unwrap_or(0),
+            });
+        }
+        Ok(out)
+    }
 }
 
 #[derive(Debug)]
@@ -521,5 +620,9 @@ impl PressureWatcherTrait for PressureWatcher {
             }
             return Ok(pfd.revents & libc::POLLPRI != 0);
         }
+    }
+
+    fn into_file(self) -> PalResult<File> {
+        Ok(self.file)
     }
 }

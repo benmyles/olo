@@ -13,10 +13,10 @@
 use std::{
     io,
     os::fd::{AsRawFd, OwnedFd},
-    path::Path,
     time::Duration,
 };
 
+use olo_pal_sys::devices::CameraUsbId;
 use serde::{Deserialize, Serialize};
 
 use crate::{camera::Frames, model::Gray};
@@ -75,12 +75,30 @@ pub fn set(fd: &OwnedFd, unit: u8, selector: u8, value: &[u8]) -> io::Result<()>
     query(fd, unit, selector, SET_CUR, &mut b)
 }
 
-/// The extension units of a camera's interface (its sysfs directory,
-/// "…/3-4:1.2"): each unit's id and the selectors its bitmap says it has.
-pub fn units(interface: &Path) -> Vec<(u8, Vec<u8>)> {
-    let Some(dev) = interface.parent() else { return Vec::new() };
-    let Ok(b) = std::fs::read(dev.join("descriptors")) else { return Vec::new() };
-    let number: u8 = std::fs::read_to_string(interface.join("bInterfaceNumber")).ok().and_then(|s| u8::from_str_radix(s.trim(), 16).ok()).unwrap_or(0);
+/// Read the raw USB descriptor stream for `usb` from `/dev/bus/usb`.
+fn read_usb_descriptors(usb: &CameraUsbId) -> Option<Vec<u8>> {
+    for bus in std::fs::read_dir("/dev/bus/usb").ok()?.flatten() {
+        for dev in std::fs::read_dir(bus.path()).into_iter().flatten().flatten() {
+            let Ok(bytes) = std::fs::read(dev.path()) else { continue };
+            // USB Device Descriptor: bLength=18, bDescriptorType=1, idVendor@8..10, idProduct@10..12.
+            if bytes.len() >= 18
+                && bytes[0] == 18
+                && bytes[1] == 1
+                && u16::from_le_bytes([bytes[8], bytes[9]]) == usb.vendor_id
+                && u16::from_le_bytes([bytes[10], bytes[11]]) == usb.product_id
+            {
+                return Some(bytes);
+            }
+        }
+    }
+    None
+}
+
+/// The extension units of a camera's USB interface: each unit's id and
+/// the selectors its bitmap says it has.
+pub fn units(interface: &CameraUsbId) -> Vec<(u8, Vec<u8>)> {
+    let Some(b) = read_usb_descriptors(interface) else { return Vec::new() };
+    let number = interface.interface_number;
     let (mut out, mut i, mut iface) = (Vec::new(), 0usize, None::<(u8, u8, u8)>);
     while i + 2 <= b.len() {
         let len = b[i] as usize;
@@ -151,7 +169,7 @@ fn candidates(cur: &[u8], max: Option<&[u8]>, def: Option<&[u8]>) -> Vec<Vec<u8>
 /// `frames` (its node `fd`, its interface `interface`): `None` if it's
 /// lit already or nothing tried lit it. Each control tried is put back.
 /// `say` hears what's being tried.
-pub fn find(fd: &OwnedFd, frames: &mut dyn Frames, interface: &Path, camera: &str, say: &dyn Fn(&str)) -> Option<Emitter> {
+pub fn find(fd: &OwnedFd, frames: &mut dyn Frames, interface: &CameraUsbId, camera: &str, say: &dyn Fn(&str)) -> Option<Emitter> {
     probe(frames, camera, say, || units(interface), &|unit, selector, request, data| query(fd, unit, selector, request, data))
 }
 
@@ -276,7 +294,7 @@ mod tests {
     fn this_machines_units() {
         for dev in crate::camera::infrared() {
             let iface = crate::camera::usb_interface(&dev).unwrap();
-            println!("{} {}: {:?}", dev.display(), iface.display(), units(&iface));
+            println!("{} {:?}: {:?}", dev.display(), iface, units(&iface));
         }
     }
 }

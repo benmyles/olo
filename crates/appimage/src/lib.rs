@@ -30,10 +30,7 @@
 use std::{
     collections::HashMap,
     io::{BufReader, Read, Seek, SeekFrom, Write as _},
-    os::unix::{
-        ffi::OsStrExt as _,
-        fs::{MetadataExt as _, PermissionsExt as _},
-    },
+    os::unix::fs::{MetadataExt as _, PermissionsExt as _},
     path::{Path, PathBuf},
 };
 
@@ -152,10 +149,12 @@ pub fn scan() -> Option<Vec<AppImage>> {
 /// mounted), and the process's program is in that image (not one an
 /// AppImage started, which inherits them).
 pub fn of_process(pid: i32) -> Option<PathBuf> {
-    let env = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let var = |name: &[u8]| env.split(|b| *b == 0).find_map(|v| v.strip_prefix(name)).map(|v| PathBuf::from(std::ffi::OsStr::from_bytes(v)));
-    let (image, appdir) = (var(b"APPIMAGE=")?, var(b"APPDIR=")?);
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = Pid(u32::try_from(pid).ok()?);
+    let env = ProcessInspector::environment(pid).ok()?;
+    let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| PathBuf::from(v));
+    let (image, appdir) = (var("APPIMAGE")?, var("APPDIR")?);
+    let exe = ProcessInspector::executable(pid).ok()?.path;
     (image.is_absolute() && appdir.is_absolute() && appdir.components().count() > 1 && exe.starts_with(&appdir)).then_some(image)
 }
 

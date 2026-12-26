@@ -2330,7 +2330,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // Read the bus once when the device is added.
         if device.has_capability(DeviceCapability::Keyboard)
             && let Some(id) = device.usb_id()
-            && self.apple_rows.add(std::path::Path::new("/sys"), device.id(), id)
+            && self.apple_rows.add_live(device.id(), id)
         {
             info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
         }

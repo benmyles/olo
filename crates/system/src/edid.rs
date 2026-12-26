@@ -58,16 +58,21 @@ pub fn parse(edid: &[u8]) -> Option<Edid> {
 
 /// The EDID of the monitor on a DRM connector ("DP-1"), from sysfs.
 pub fn for_connector(connector: &str) -> Option<Edid> {
-    let dir = std::fs::read_dir("/sys/class/drm").ok()?;
-    let entry = dir.flatten().find(|e| e.file_name().to_string_lossy().split_once('-').is_some_and(|(card, c)| card.starts_with("card") && c == connector))?;
-    parse(&std::fs::read(entry.path().join("edid")).ok()?)
+    bytes_for_connector(connector).as_deref().and_then(parse)
 }
 
 /// The EDID of the monitor on a DRM connector ("DP-1"), as bytes.
 pub fn bytes_for_connector(connector: &str) -> Option<Vec<u8>> {
-    let dir = std::fs::read_dir("/sys/class/drm").ok()?;
-    let entry = dir.flatten().find(|e| e.file_name().to_string_lossy().split_once('-').is_some_and(|(card, c)| card.starts_with("card") && c == connector))?;
-    std::fs::read(entry.path().join("edid")).ok().filter(|b| b.len() >= 128)
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    if !CapabilityProvider::capabilities().drm_edid {
+        return None;
+    }
+    GpuHardwareProvider::list_connector_edids()
+        .ok()?
+        .into_iter()
+        .find(|entry| entry.connector == connector && entry.edid.len() >= 128)
+        .map(|entry| entry.edid)
 }
 
 /// What an EDID says of the display's colours and light.

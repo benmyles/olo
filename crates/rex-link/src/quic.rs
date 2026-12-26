@@ -17,7 +17,6 @@
 //! within [`FIRST_LINK`] ends it too. Neither runs while a link is up.
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -87,15 +86,15 @@ impl ScreenLimits {
     }
 }
 
-/// Resolve the currently running helper binary via `/proc/self/exe` on Linux so
+/// Build a command targeting the currently running helper binary so
 /// spawning child modes keeps working even if Rex prunes or replaces the file on
 /// disk while the QUIC helper stays up (Finding 20).
-fn self_exe() -> Option<PathBuf> {
-    let proc_self = Path::new("/proc/self/exe");
-    if proc_self.exists() {
-        return Some(proc_self.to_path_buf());
-    }
-    std::env::current_exe().ok()
+fn self_command() -> Option<tokio::process::Command> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let cmd = ProcessInspector::command_for_current_executable()
+        .ok()
+        .or_else(|| std::env::current_exe().ok().map(std::process::Command::new))?;
+    Some(tokio::process::Command::from(cmd))
 }
 
 pub fn run(mut args: Vec<String>) -> ! {
@@ -514,8 +513,7 @@ async fn stream(
         // (Through the helper's gate, as over SSH: this program again.)
         wire::CONTROL => {
             let _ = send.set_priority(1);
-            let Some(me) = self_exe() else { return };
-            let mut command = tokio::process::Command::new(me);
+            let Some(mut command) = self_command() else { return };
             command.arg("--").args(dial.iter());
             command
         }
@@ -565,11 +563,10 @@ async fn stream(
                     }
                     args[0] = "history-stream".to_owned();
                 }
-                let Some(me) = self_exe() else {
+                let Some(mut command) = self_command() else {
                     let _ = send.reset(2u32.into());
                     return;
                 };
-                let mut command = tokio::process::Command::new(me);
                 command.arg("screen").args(args);
                 command
             }

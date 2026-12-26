@@ -53,14 +53,11 @@ impl Session {
     }
 }
 
-/// The session process `pid` is in (from `/proc/PID/stat`).
+/// The session process `pid` is in.
 pub fn session_of(pid: i32) -> Option<Session> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // After the command name (which may hold spaces and parentheses):
-    // state, ppid, pgrp, session, tty_nr.
-    let rest = &stat[stat.rfind(')')? + 2..];
-    let f: Vec<&str> = rest.split_whitespace().collect();
-    Some(Session { sid: f.get(3)?.parse().ok()?, tty: f.get(4)?.parse().ok()? })
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let summary = ProcessInspector::summary(Pid(u32::try_from(pid).ok()?)).ok()?;
+    Some(Session { sid: summary.session.as_i32(), tty: summary.tty_nr })
 }
 
 /// For the alert: what is asking, e.g. "op inject -i .env.example -o .env",

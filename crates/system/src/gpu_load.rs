@@ -40,7 +40,11 @@ fn read(p: impl AsRef<Path>) -> String {
 
 /// The GPUs, with the preferred renderer first.
 pub fn find() -> Vec<Probe> {
-    find_in(Path::new("/sys"))
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+    if !CapabilityProvider::capabilities().gpu_runtime_pm {
+        return Vec::new();
+    }
+    find_in(&Path::new("/").join("sys"))
 }
 
 fn find_in(sys: &Path) -> Vec<Probe> {
@@ -137,7 +141,18 @@ pub fn askable(device: &Path) -> bool {
 
 /// Whether a kernel module of NVIDIA's is being unloaded on this host.
 pub fn is_unloading() -> bool {
-    unloading(Path::new("/sys"))
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+    if !SysCapabilityProvider::capabilities().kernel_modules {
+        return false;
+    }
+    let any_loaded = ["nvidia_drm", "nvidia_modeset", "nvidia_uvm", "nvidia_peermem", "nvidia"]
+        .iter()
+        .any(|m| KernelModuleDiagnostics::is_module_loaded(m));
+    if !any_loaded {
+        return false;
+    }
+    unloading(&Path::new("/").join("sys"))
 }
 
 /// Whether a kernel module of NVIDIA's is being unloaded, under `sys`

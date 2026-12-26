@@ -84,17 +84,47 @@ pub struct Backlights {
 
 impl Backlights {
     pub fn discover() -> Self {
-        Self::read_from(Path::new("/sys/class/backlight"), Path::new("/run/udev/data"))
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::devices::{BacklightProvider, BacklightProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().backlight_control {
+            return Self { devices: Vec::new(), primary: None };
+        }
+        let Ok(list) = BacklightProvider::list_display_backlights() else {
+            return Self { devices: Vec::new(), primary: None };
+        };
+        let devices: Vec<Device> = list
+            .into_iter()
+            .map(|info| {
+                let light = Backlight {
+                    name: info.name,
+                    max: info.max_brightness,
+                    subsystem: "backlight",
+                    dir: PathBuf::new(),
+                };
+                Device {
+                    light,
+                    connector: info.connector,
+                    mapped: info.mapped,
+                    marked: info.marked_internal,
+                    rank: info.rank,
+                }
+            })
+            .collect();
+        Self::from_devices(devices)
     }
 
     /// Read the kernel's backlight class and the corresponding udev records.
     pub fn read_from(class: &Path, data: &Path) -> Self {
-        let mut devices: Vec<_> = std::fs::read_dir(class)
+        let devices: Vec<_> = std::fs::read_dir(class)
             .into_iter()
             .flatten()
             .filter_map(std::result::Result::ok)
             .filter_map(|entry| Device::read(entry.path(), data))
             .collect();
+        Self::from_devices(devices)
+    }
+
+    fn from_devices(mut devices: Vec<Device>) -> Self {
         // Keep the kernel's preference for firmware, then platform, then
         // raw backlights. Directory order can change between reads.
         devices.sort_by(|a, b| (a.rank, &a.light.name).cmp(&(b.rank, &b.light.name)));
@@ -142,18 +172,15 @@ pub fn for_connector(connector: &str) -> Option<Backlight> {
 
 /// The keyboard's backlight (an LED class device named `*kbd_backlight`).
 pub fn keyboard() -> Option<Backlight> {
-    let mut all: Vec<Backlight> = std::fs::read_dir("/sys/class/leds")
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{BacklightProvider, BacklightProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().backlight_control {
+        return None;
+    }
+    let mut all: Vec<Backlight> = BacklightProvider::list_keyboard_backlights()
         .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if !name.ends_with("kbd_backlight") {
-                return None;
-            }
-            let dir = e.path();
-            let max: u32 = read(&dir.join("max_brightness"))?.parse().ok().filter(|&m| m > 0)?;
-            Some(Backlight { name, max, subsystem: "leds", dir })
-        })
+        .into_iter()
+        .map(|info| Backlight { name: info.name, max: info.max_brightness, subsystem: "leds", dir: PathBuf::new() })
         .collect();
     all.sort_by(|a, b| a.name.cmp(&b.name));
     all.into_iter().next()
@@ -191,6 +218,10 @@ pub fn step(level: f32, up: bool, max: u32, fine: f32) -> f32 {
 
 impl Backlight {
     pub fn raw(&self) -> Option<u32> {
+        if self.dir.as_os_str().is_empty() {
+            use olo_pal_sys::devices::{BacklightProvider, BacklightProviderTrait as _};
+            return BacklightProvider::read_brightness(self.subsystem, &self.name).ok().flatten();
+        }
         read(&self.dir.join("brightness"))?.parse().ok()
     }
 
@@ -218,7 +249,12 @@ impl Backlight {
     /// says false. None where the driver doesn't say (no such attribute).
     pub fn watch_hw_changed(&self, mut changed: impl FnMut(u32) -> bool + Send + 'static) -> Option<()> {
         use std::os::{fd::AsRawFd as _, unix::fs::FileExt as _};
-        let file = std::fs::File::open(self.dir.join("brightness_hw_changed")).ok()?;
+        let hw_path = if self.dir.as_os_str().is_empty() {
+            Path::new("/").join("sys").join("class").join(self.subsystem).join(&self.name).join("brightness_hw_changed")
+        } else {
+            self.dir.join("brightness_hw_changed")
+        };
+        let file = std::fs::File::open(hw_path).ok()?;
         let read = move |file: &std::fs::File| {
             let mut buf = [0u8; 16];
             // (ENODATA until the hardware has changed it once.)

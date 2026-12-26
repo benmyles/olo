@@ -339,7 +339,7 @@ pub(crate) fn render_node() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("OLO_RENDER_NODE") {
         return Some(p.into());
     }
-    if let Some(node) = boot_gpu_node(std::path::Path::new("/sys")) {
+    if let Some(node) = boot_gpu_render_node() {
         return Some(node);
     }
     let mut nodes: Vec<_> = std::fs::read_dir("/dev/dri").ok()?.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("renderD"))).collect();
@@ -347,8 +347,24 @@ pub(crate) fn render_node() -> Option<std::path::PathBuf> {
     nodes.into_iter().next()
 }
 
+/// The render node of the boot GPU (or sole display-driving GPU), discovered
+/// via the PAL GPU hardware provider.
+fn boot_gpu_render_node() -> Option<std::path::PathBuf> {
+    use olo_pal_core::hardware::{GpuHardwareProvider, GpuHardwareProviderTrait as _};
+    let gpus = GpuHardwareProvider::list_gpus().ok()?;
+    let chosen = gpus.iter().find(|g| g.is_boot_gpu).or_else(|| {
+        let mut display_gpus = gpus.iter().filter(|g| g.drives_displays);
+        let first = display_gpus.next()?;
+        display_gpus.next().is_none().then_some(first)
+    })?;
+    let card_index: u32 = chosen.name.strip_prefix("card")?.parse().ok()?;
+    let node = std::path::PathBuf::from(format!("/dev/dri/renderD{}", 128 + card_index));
+    node.exists().then_some(node)
+}
+
 /// The render node of the boot GPU or the rendering preference,
 /// if it is known and has one.
+#[cfg(test)]
 fn boot_gpu_node(sys: &std::path::Path) -> Option<std::path::PathBuf> {
     olo_boot_gpu::started_on(sys)?.gpu.render_node()
 }

@@ -5,6 +5,7 @@
 //! crate (`olo-pal-core`), which selects the backend via `#[cfg(target_os)]`
 //! and hides backend types behind `#[repr(transparent)]` wrappers.
 
+pub mod capabilities;
 pub mod crash;
 pub mod error;
 pub mod fs;

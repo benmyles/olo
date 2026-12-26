@@ -1101,8 +1101,8 @@ impl Drop for Holder<'_> {
 }
 
 fn held_path(fd: i32) -> PathBuf {
-    // PAL-TODO: PinnedPath directory-relative ops (replaces /proc/self/fd paths).
-    PathBuf::from(format!("/proc/self/fd/{fd}"))
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::fd_path_for_tool(fd).unwrap_or_default()
 }
 
 fn remove_stage(dest: &Found, stage: &StageName) -> io::Result<()> {

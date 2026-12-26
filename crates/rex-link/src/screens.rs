@@ -563,12 +563,11 @@ pub(crate) fn root_unmapped_owner(path: &Path, owner: u32) -> bool {
     }
     static UNMAPPED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     let unmapped = UNMAPPED.get_or_init(|| {
-        // (`INSIDE OUTSIDE COUNT` a line: root is mapped when a range inside starts at 0.)
-        let map = std::fs::read_to_string("/proc/self/uid_map").ok()?;
-        if map.lines().any(|l| l.split_whitespace().next() == Some("0")) {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        if !ProcessInspector::in_user_namespace().ok()? {
             return None;
         }
-        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait};
         Some(SystemTelemetry::system_limits().ok().and_then(|l| l.overflow_uid).unwrap_or(65534))
     });
     *unmapped == Some(owner)
@@ -1161,6 +1160,7 @@ pub(crate) enum ScreenPresence {
 /// is the file's own, or that of a process that replaced itself. A `read`
 /// that gave less than it had room for met the end itself. Past 16 MiB it
 /// is an error.
+#[cfg(test)]
 fn read_proc_file(path: impl AsRef<Path>) -> io::Result<(Vec<u8>, bool)> {
     const FIRST: usize = 128 * 1024;
     const MOST: usize = 16 * 1024 * 1024;
@@ -1206,10 +1206,51 @@ pub(crate) fn screen_presence(name: &str, pid: i32) -> ScreenPresence {
 /// None for a process that is no longer there (`ENOENT` before the file
 /// opens, `ESRCH` once it has), or why it couldn't be read.
 fn read_of_process(pid: i32, file: &str) -> Result<Option<(Vec<u8>, bool)>, String> {
-    match read_proc_file(format!("/proc/{pid}/{file}")) {
-        Ok(read) => Ok(Some(read)),
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Ok(None),
-        Err(e) => Err(format!("/proc/{pid}/{file}: {e}")),
+    use olo_pal_core::PalError;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    use std::os::unix::ffi::OsStrExt as _;
+    let Ok(raw) = u32::try_from(pid) else {
+        return Err(format!("invalid pid {pid}"));
+    };
+    let pid_val = Pid(raw);
+    let gone = |e: &PalError| e.is_not_found() || matches!(e, PalError::Io(io) if io.raw_os_error() == Some(libc::ESRCH));
+    match file {
+        "stat" => match ProcessInspector::summary(pid_val) {
+            Ok(s) => {
+                let flags: u64 = if s.is_kernel_thread { 0x0020_0000 } else { 0 };
+                let line = format!("{pid} (_) {} 0 0 0 0 0 {flags} 0 0", s.state.code());
+                Ok(Some((line.into_bytes(), false)))
+            }
+            Err(ref e) if gone(e) => Ok(None),
+            Err(e) => Err(format!("process {pid} {file}: {e}")),
+        },
+        "cmdline" => match ProcessInspector::command_line(pid_val) {
+            Ok(args) => {
+                let mut out = Vec::new();
+                for arg in args {
+                    out.extend_from_slice(arg.as_bytes());
+                    out.push(0);
+                }
+                Ok(Some((out, false)))
+            }
+            Err(ref e) if gone(e) => Ok(None),
+            Err(e) => Err(format!("process {pid} {file}: {e}")),
+        },
+        "environ" => match ProcessInspector::environment(pid_val) {
+            Ok(env) => {
+                let mut out = Vec::new();
+                for (k, v) in env {
+                    out.extend_from_slice(k.as_bytes());
+                    out.push(b'=');
+                    out.extend_from_slice(v.as_bytes());
+                    out.push(0);
+                }
+                Ok(Some((out, false)))
+            }
+            Err(ref e) if gone(e) => Ok(None),
+            Err(e) => Err(format!("process {pid} {file}: {e}")),
+        },
+        other => Err(format!("unsupported process field {other}")),
     }
 }
 
@@ -2581,7 +2622,36 @@ fn snapshot_process(pid: i32, read_stat: &impl Fn(i32) -> io::Result<(u8, i32, u
 }
 
 fn live_proc_field(pid: i32, pin: &OwnedFd, field: &str) -> Result<Option<Vec<u8>>, String> {
-    let result = std::fs::read(format!("/proc/{pid}/{field}"));
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    use std::os::unix::ffi::OsStrExt as _;
+    let Ok(raw) = u32::try_from(pid) else {
+        return Err(format!("couldn't inspect session process {pid} {field}: invalid pid"));
+    };
+    let result: Result<Vec<u8>, String> = match field {
+        "cmdline" => ProcessInspector::command_line(Pid(raw))
+            .map(|args| {
+                let mut out = Vec::new();
+                for arg in args {
+                    out.extend_from_slice(arg.as_bytes());
+                    out.push(0);
+                }
+                out
+            })
+            .map_err(|e| e.to_string()),
+        "environ" => ProcessInspector::environment(Pid(raw))
+            .map(|env| {
+                let mut out = Vec::new();
+                for (k, v) in env {
+                    out.extend_from_slice(k.as_bytes());
+                    out.push(b'=');
+                    out.extend_from_slice(v.as_bytes());
+                    out.push(0);
+                }
+                out
+            })
+            .map_err(|e| e.to_string()),
+        other => Err(format!("unsupported field {other}")),
+    };
     if pidfd_exited(pin) {
         return Ok(None);
     }
@@ -3412,10 +3482,11 @@ fn start(args: &[String]) -> ! {
         && let Some((_, session_began)) = parent_and_start(session as i32)
     {
         // (In the screen's process group, so that it is seen with it.
-        // Execute our own running image via `/proc/self/exe` on Linux so
-        // replacing or pruning the helper binary never breaks spawning.)
-        let me = if Path::new("/proc/self/exe").exists() { PathBuf::from("/proc/self/exe") } else { std::env::current_exe().unwrap_or_else(|_| "olo-rex-link".into()) };
-        let kept = Command::new(me)
+        // Execute our own running image so replacing or pruning the helper
+        // binary never breaks spawning.)
+        let mut cmd = ProcessInspector::command_for_current_executable()
+            .unwrap_or_else(|_| Command::new(std::env::current_exe().unwrap_or_else(|_| "olo-rex-link".into())));
+        let kept = cmd
             .args(["screen", "keep-until", name, &owner.to_string(), &began.to_string(), &session.to_string(), &session_began.to_string()])
             .process_group(session as i32)
             .stdin(std::process::Stdio::null())

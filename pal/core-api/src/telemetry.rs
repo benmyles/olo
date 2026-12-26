@@ -121,7 +121,29 @@ pub struct MemorySnapshot {
     pub page_faults_total: Option<u64>,
     pub swap_in_pages: Option<u64>,
     pub swap_out_pages: Option<u64>,
+    pub inactive_file_bytes: Option<u64>,
+    pub mapped_bytes: Option<u64>,
+    pub raw_counters_kb: Vec<(String, u64)>,
     pub zram: Vec<ZramDevice>,
+}
+
+/// Kernel VM dirty-page writeback counters and thresholds (in pages).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VmWritebackStats {
+    pub dirty_pages: u64,
+    pub writeback_pages: u64,
+    pub dirty_threshold_pages: u64,
+    pub dirty_background_threshold_pages: u64,
+}
+
+/// Active swap area summary.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwapDeviceInfo {
+    pub path: String,
+    pub kind: String,
+    pub size_bytes: u64,
+    pub used_bytes: u64,
+    pub priority: i32,
 }
 
 /// 1, 5, and 15 minute load averages.
@@ -242,6 +264,13 @@ pub trait SystemTelemetry {
     fn open_unix_sockets() -> PalResult<Vec<OpenUnixSocket>>;
     fn kernel_cmdline() -> PalResult<String>;
     fn system_limits() -> PalResult<SystemLimits>;
+    fn vm_writeback_stats() -> PalResult<VmWritebackStats>;
+    fn irq_count(name: &str) -> PalResult<Option<u64>>;
+    fn package_thermal_throttle() -> PalResult<Option<(u64, u64)>>;
+    fn read_sysctl(key: &str) -> PalResult<Option<String>>;
+    fn write_sysctl(key: &str, value: &str) -> PalResult<()>;
+    fn set_cpu_policy_governor(policy: u32, governor: &str) -> PalResult<()>;
+    fn swap_devices() -> PalResult<Vec<SwapDeviceInfo>>;
 }
 
 /// Event-driven memory pressure trigger handle (Linux PSI `POLLPRI`; `Unsupported` on BSD).
@@ -249,4 +278,6 @@ pub trait PressureWatcher: Sized + Send {
     fn watch_memory(stall: Duration, window: Duration) -> PalResult<Self>;
     /// Block until a trigger fires or `timeout` elapses. Returns `true` if triggered.
     fn wait_trigger(&self, timeout: Option<Duration>) -> PalResult<bool>;
+    /// Consume the watcher and yield its underlying OS file handle for external event loops.
+    fn into_file(self) -> PalResult<std::fs::File>;
 }

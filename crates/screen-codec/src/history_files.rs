@@ -669,7 +669,8 @@ pub fn clear(screen: BorrowedFd<'_>, expected: Option<ActionStamp>, before_actio
 
     // Linux's remove_dir_all ignores symlink targets. The directory descriptor
     // keeps the walk in the same screen folder even if its path changes.
-    let path = PathBuf::from(format!("/proc/self/fd/{}", screen.as_raw_fd())).join(stage_name);
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let path = AtomicFsOps::fd_path_for_tool(screen.as_raw_fd()).map_err(|e| io::Error::other(e.to_string()))?.join(stage_name);
     std::fs::remove_dir_all(path)?;
     Ok(())
 }

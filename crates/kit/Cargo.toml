@@ -10,6 +10,7 @@ license.workspace = true
 lint = []
 
 [dependencies]
+olo-pal-core.workspace = true
 olo-app.workspace = true
 olo-emoji.workspace = true
 emojis = "0.9"

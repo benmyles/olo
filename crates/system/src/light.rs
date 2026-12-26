@@ -22,11 +22,20 @@ pub const EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 /// `off_at`, is the person's to choose).
 pub const LEAST: f32 = 0.05;
 
-/// The light sensor's IIO folder, if this computer has one.
+/// Sentinel handle returned by [`sensor`] when routing live readings through PAL.
+const PAL_SENSOR: &str = "pal:als";
+
+/// The light sensor's handle, if this computer has one.
 pub fn sensor() -> Option<PathBuf> {
-    sensor_under(Path::new("/sys/bus/iio/devices"))
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().ambient_light_sensor {
+        return None;
+    }
+    IioSensorProvider::has_ambient_light().then(|| PathBuf::from(PAL_SENSOR))
 }
 
+#[cfg(test)]
 fn sensor_under(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "als") && p.join("in_illuminance_raw").exists())
 }
@@ -93,10 +102,17 @@ pub fn changed(was: f32, now: f32) -> bool {
 pub fn watch(sensor: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBool>, mut seen: impl FnMut(f32) -> bool + Send + 'static) -> std::io::Result<()> {
     use std::sync::atomic::Ordering;
     std::thread::Builder::new().name("light".into()).spawn(move || {
-        let scale = scale(&sensor);
+        let use_pal = sensor == Path::new(PAL_SENSOR);
+        let scale = if use_pal { 1.0 } else { scale(&sensor) };
         let mut said: Option<f32> = None;
         while !stop.load(Ordering::Relaxed) {
-            if let Some(now) = lux(&sensor, scale)
+            let reading = if use_pal {
+                use olo_pal_sys::devices::{IioSensorProvider, IioSensorProviderTrait as _};
+                IioSensorProvider::read_ambient_light().ok().flatten().map(|r| ((r.raw + r.offset) * r.scale).max(0.0))
+            } else {
+                lux(&sensor, scale)
+            };
+            if let Some(now) = reading
                 && said.is_none_or(|was| changed(was, now))
             {
                 said = Some(now);

@@ -2,7 +2,11 @@
 //! session delegates memory. The Browser window stays in the desktop group.
 //! With no delegation we read our descendants on demand, never all of /proc.
 
-use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+use olo_pal_core::{
+    capabilities::{CapabilityProvider, CapabilityProviderTrait as _},
+    process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+    telemetry::{PressureWatcher, PressureWatcherTrait as _},
+};
 use olo_protocol::browser::MemoryLimits;
 use olo_system::session_groups;
 use std::{
@@ -61,10 +65,6 @@ fn number(path: &Path, key: &str) -> Option<u64> {
     fs::read_to_string(path.join(key)).ok()?.trim().parse().ok()
 }
 
-fn field(lines: &str, key: &str) -> Option<u64> {
-    lines.lines().find_map(|s| s.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok())?.checked_mul(1024)
-}
-
 fn summary_info(pid: u32) -> Option<(u32, u64, u64, String, u64)> {
     let s = ProcessInspector::summary(Pid(pid)).ok()?;
     let hz = rustix::param::clock_ticks_per_second() as f64;
@@ -92,10 +92,14 @@ fn family(group: Option<&Path>, inspect: bool, charged: bool) -> BTreeMap<u32, P
         }
         // The content group's charge already includes all of its workers.
         // Only the task list needs their individual PSS in that case.
-        // PAL-TODO: ProcessMemory lacks pss_bytes (smaps_rollup).
-        let rollup = if charged && !inspect && pid != process::id() { String::new() } else { fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).unwrap_or_default() };
-        let pss = field(&rollup, "Pss:");
-        let rss = field(&rollup, "Rss:").unwrap_or(summary_rss);
+        let (pss, rss) = if (charged && !inspect && pid != process::id()) || !CapabilityProvider::capabilities().process_smaps_pss {
+            (None, summary_rss)
+        } else {
+            match ProcessInspector::memory(Pid(pid)) {
+                Ok(mem) => (mem.pss_bytes, if mem.rss_bytes > 0 { mem.rss_bytes } else { summary_rss }),
+                Err(_) => (None, summary_rss),
+            }
+        };
         let handles = if inspect { ProcessInspector::open_file_count(Pid(pid)).ok() } else { None };
         let descendants = if group.is_none() {
             ProcessInspector::direct_children(Pid(pid)).unwrap_or_default().into_iter().map(|p| p.as_raw()).collect()
@@ -234,7 +238,14 @@ impl Group {
         let settings = olo_kit::settings::current().map_or_else(crate::preferences::options, |s| s.browser);
         let limits = MemoryLimits::new(ceiling, settings.page_limit_mib);
         let path = own.as_deref().and_then(|dir| create_content(dir, limits.browser_bytes));
-        let pressure = path.iter().chain(&own).find_map(|p| trigger(&p.join("memory.pressure"))).or_else(|| trigger(Path::new("/proc/pressure/memory")));
+        let pressure = path.iter().chain(&own).find_map(|p| trigger(&p.join("memory.pressure"))).or_else(|| {
+            if !CapabilityProvider::capabilities().psi_pressure {
+                return None;
+            }
+            PressureWatcher::watch_memory(std::time::Duration::from_secs(1), std::time::Duration::from_secs(10))
+                .ok()
+                .and_then(|w| w.into_file().ok())
+        });
         let events = path.as_ref().and_then(|p| File::open(p.join("memory.events")).ok());
         Self { path, limits, pressure, events, _reading: Reading::follow(MemoryLimits::path(), limits.page_mib) }
     }

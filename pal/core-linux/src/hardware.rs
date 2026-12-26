@@ -12,12 +12,12 @@ use olo_pal_core_api::{
         AmbientLight, AmbientSensorProvider as AmbientSensorProviderTrait, BacklightDevice,
         BacklightId, BacklightKind, BacklightProvider as BacklightProviderTrait, BatteryInfo,
         BatteryState, BlockDeviceInfo, BlockDeviceProvider as BlockDeviceProviderTrait,
-        FanControlMode, FanStatus, GpuDeviceInfo, GpuHardwareProvider as GpuHardwareProviderTrait,
-        GpuLoadSample, GpuPowerState, GpuVendor, Orientation,
-        PlatformProfileProvider as PlatformProfileProviderTrait,
+        DrmConnectorEdid, FanControlMode, FanStatus, GpuDeviceInfo,
+        GpuHardwareProvider as GpuHardwareProviderTrait, GpuLoadSample, GpuPowerState, GpuVendor,
+        NvidiaRuntimePm, Orientation, PlatformProfileProvider as PlatformProfileProviderTrait,
         PowerSupplyProvider as PowerSupplyProviderTrait,
-        RadioSwitchProvider as RadioSwitchProviderTrait, RfkillKind, RfkillState,
-        SensorKind, SensorProvider as SensorProviderTrait, SensorReading,
+        RadioSwitchProvider as RadioSwitchProviderTrait, RfkillKind, RfkillState, SensorKind,
+        SensorProvider as SensorProviderTrait, SensorReading,
         ThermalFanControl as ThermalFanControlTrait,
     },
 };
@@ -379,6 +379,49 @@ impl GpuHardwareProviderTrait for GpuHardwareProvider {
             temperature_celsius: None,
             power_watts: None,
         })
+    }
+
+    fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>> {
+        let mut out = Vec::new();
+        let Ok(rd) = fs::read_dir("/sys/class/drm") else { return Ok(out) };
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some((_, connector)) = name.split_once('-') else { continue };
+            let dir = entry.path();
+            let Ok(edid) = fs::read(dir.join("edid")) else { continue };
+            if edid.is_empty() {
+                continue;
+            }
+            let enabled = read_str(dir.join("enabled")).as_deref() == Some("enabled");
+            out.push(DrmConnectorEdid { connector: connector.to_owned(), enabled, edid });
+        }
+        out.sort_by(|a, b| a.connector.cmp(&b.connector));
+        Ok(out)
+    }
+
+    fn char_device_driver(major: u32, minor: u32) -> PalResult<Option<String>> {
+        let link = PathBuf::from(format!("/sys/dev/char/{major}:{minor}/device/driver"));
+        match fs::read_link(link) {
+            Ok(target) => Ok(target.file_name().map(|n| n.to_string_lossy().into_owned())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(PalError::from_io(e)),
+        }
+    }
+
+    fn nvidia_runtime_pm(pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>> {
+        let power_path = format!("/proc/driver/nvidia/gpus/{pci_id}/power");
+        let power = fs::read_to_string(&power_path).ok();
+        let params = fs::read_to_string("/proc/driver/nvidia/params").ok();
+        if power.is_none() && params.is_none() {
+            return Ok(None);
+        }
+        let runtime_d3_status = power.as_deref().and_then(|t| {
+            t.lines().find_map(|l| l.strip_prefix("Runtime D3 status:").map(|v| v.trim().to_owned()))
+        });
+        let dynamic_power_management = params.as_deref().and_then(|t| {
+            t.lines().find_map(|l| l.strip_prefix("DynamicPowerManagement:").map(|v| v.trim().to_owned()))
+        });
+        Ok(Some(NvidiaRuntimePm { runtime_d3_status, dynamic_power_management }))
     }
 }
 

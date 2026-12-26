@@ -31,6 +31,8 @@ pub enum MountKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MountEntry {
     pub mount_point: PathBuf,
+    /// Root path within the mounted filesystem (for bind mounts and btrfs subvolumes).
+    pub mount_root: PathBuf,
     pub source: String,
     pub fs_type: String,
     pub kind: MountKind,
@@ -138,6 +140,16 @@ pub trait AtomicFsOps {
     fn identity(path: &Path, follow_symlinks: bool) -> PalResult<FileIdentity>;
     fn set_permissions_nofollow(path: &Path, mode: u32) -> PalResult<()>;
     fn sync_dir(path: &Path) -> PalResult<()>;
+    /// Reopen an already-open file handle read-only via a fresh file description (independent seek offset).
+    fn reopen_file_readonly(file: &File) -> PalResult<File>;
+    /// Reopen an already-open file handle read-write via a fresh file description.
+    fn reopen_file_readwrite(file: &File) -> PalResult<File>;
+    /// Materialize an open anonymous/unlinked file handle at `dest` without path races.
+    fn link_file_at(file: &File, dest: &Path) -> PalResult<()>;
+    /// Build a `Command` targeting an already-open executable file handle (`fexecve` / fd path).
+    fn command_for_open_file(file: &File) -> PalResult<std::process::Command>;
+    /// Return a best-effort OS path referencing an open file descriptor when passing to external tools (e.g. ffmpeg).
+    fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf>;
 }
 
 /// Advisory file locking on open files (ZST).

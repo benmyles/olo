@@ -170,7 +170,7 @@ impl Places {
     /// The running kernel's switch of its preemption (root's to read and
     /// write; refused where the kernel is locked down).
     pub fn preempt_switch(&self) -> PathBuf {
-        self.at("/sys/kernel/debug/sched/preempt")
+        self.at("sys/kernel/debug/sched/preempt")
     }
 
     /// Olo's note of a switch made since the start (the kernel tells no
@@ -183,7 +183,7 @@ impl Places {
     /// The scheduler's base slice (root's to read and write, as the
     /// preemption switch is).
     pub fn turn_switch(&self) -> PathBuf {
-        self.at("/sys/kernel/debug/sched/base_slice_ns")
+        self.at("sys/kernel/debug/sched/base_slice_ns")
     }
 
     /// Olo's note of what the turn was set to since the start, in
@@ -211,16 +211,16 @@ impl Places {
 
     /// A disk's limit (`name`: "sdb").
     pub fn strict_limit(&self, name: &str) -> PathBuf {
-        self.at("/sys/block").join(name).join("bdi/strict_limit")
+        self.at("sys/block").join(name).join("bdi/strict_limit")
     }
 
     pub fn max_bytes(&self, name: &str) -> PathBuf {
-        self.at("/sys/block").join(name).join("bdi/max_bytes")
+        self.at("sys/block").join(name).join("bdi/max_bytes")
     }
 
     /// A disk's limit as a share of the kernel's whole (100: none).
     pub fn max_ratio(&self, name: &str) -> PathBuf {
-        self.at("/sys/block").join(name).join("bdi/max_ratio")
+        self.at("sys/block").join(name).join("bdi/max_ratio")
     }
 
     pub fn dirty_writeback_conf(&self) -> PathBuf {
@@ -228,19 +228,19 @@ impl Places {
     }
 
     pub fn vm_dirty_background_bytes(&self) -> PathBuf {
-        self.at("/proc/sys/vm/dirty_background_bytes")
+        self.at("proc/sys/vm/dirty_background_bytes")
     }
 
     pub fn vm_dirty_bytes(&self) -> PathBuf {
-        self.at("/proc/sys/vm/dirty_bytes")
+        self.at("proc/sys/vm/dirty_bytes")
     }
 
     pub fn vm_dirty_background_ratio(&self) -> PathBuf {
-        self.at("/proc/sys/vm/dirty_background_ratio")
+        self.at("proc/sys/vm/dirty_background_ratio")
     }
 
     pub fn vm_dirty_ratio(&self) -> PathBuf {
-        self.at("/proc/sys/vm/dirty_ratio")
+        self.at("proc/sys/vm/dirty_ratio")
     }
 
     pub fn nvme_scheduler_rule(&self) -> PathBuf {
@@ -249,7 +249,7 @@ impl Places {
 
     /// A block device's I/O scheduler choice (`name`: "nvme0n1").
     pub fn block_scheduler(&self, name: &str) -> PathBuf {
-        self.at("/sys/block").join(name).join("queue/scheduler")
+        self.at("sys/block").join(name).join("queue/scheduler")
     }
 }
 
@@ -401,8 +401,22 @@ fn built(places: &Places) -> Option<String> {
     BUILT.get_or_init(find).clone()
 }
 
+fn kernel_lockdown_live(places: &Places) -> bool {
+    if !places.stand_in {
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        return KernelModuleDiagnostics::kernel_lockdown().is_none_or(|l| l.contains("[none]"));
+    }
+    read(&places.at("sys/kernel/security/lockdown")).is_none_or(|l| l.contains("[none]"))
+}
+
 /// None where this kernel has one way only.
 pub fn preemption(places: &Places) -> Option<Preemption> {
+    if !places.stand_in {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_sched_tuning {
+            return None;
+        }
+    }
     let built = built(places)?;
     let cmdline = if !places.stand_in {
         use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
@@ -422,7 +436,7 @@ pub fn preemption(places: &Places) -> Option<Preemption> {
     let switched = read(&places.preempt_note()).filter(|w| !w.is_empty());
     // (Locked down, the kernel takes no writes through debugfs: Secure
     // Boot's doing. Without the file there is no lockdown at all.)
-    let live = read(&places.at("/sys/kernel/security/lockdown")).is_none_or(|l| l.contains("[none]"));
+    let live = kernel_lockdown_live(places);
     Some(Preemption { built, started, kept, switched, live, lost })
 }
 
@@ -485,6 +499,10 @@ impl Turns {
 pub fn turns(places: &Places) -> Option<Turns> {
     let count = if !places.stand_in {
         use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_sched_tuning {
+            return None;
+        }
         let n = SystemTelemetry::cpu_snapshot().ok()?.cores.iter().filter(|c| c.online).count() as u32;
         if n == 0 { return None; }
         n
@@ -501,17 +519,27 @@ pub fn turns(places: &Places) -> Option<Turns> {
     let kept = std::fs::read_to_string(places.short_turns_lines()).is_ok_and(|t| t == SHORT_TURNS_LINES)
         && places.short_turns_unit().is_file()
         && std::fs::symlink_metadata(places.short_turns_wanted()).is_ok();
-    let live = read(&places.at("/sys/kernel/security/lockdown")).is_none_or(|l| l.contains("[none]"));
+    let live = kernel_lockdown_live(places);
     Some(Turns { built_ns, switched_ns, kept, live })
 }
 
-/// The dirty and writeback counters in /proc/vmstat count kernel pages.
-fn vmstat_bytes(places: &Places) -> impl Fn(&str) -> u64 {
-    let text = read(&places.at("/proc/vmstat")).unwrap_or_default();
-    move |name| {
+/// Dirty/writeback totals and thresholds in bytes: `(waiting, dirty_threshold, dirty_bg_threshold)`.
+fn vm_writeback_bytes(places: &Places) -> (u64, u64, u64) {
+    if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        let stats = SystemTelemetry::vm_writeback_stats().unwrap_or_default();
+        return (
+            stats.dirty_pages.saturating_add(stats.writeback_pages).saturating_mul(places.page_bytes),
+            stats.dirty_threshold_pages.saturating_mul(places.page_bytes),
+            stats.dirty_background_threshold_pages.saturating_mul(places.page_bytes),
+        );
+    }
+    let text = read(&places.at("proc/vmstat")).unwrap_or_default();
+    let bytes = |name: &str| {
         let pages = text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(' ')?.trim().parse::<u64>().ok());
         pages.unwrap_or(0) * places.page_bytes
-    }
+    };
+    (bytes("nr_dirty") + bytes("nr_writeback"), bytes("nr_dirty_threshold"), bytes("nr_dirty_background_threshold"))
 }
 
 /// A removable disk that's here.
@@ -570,9 +598,15 @@ fn removable(disk: &Path) -> bool {
 }
 
 pub fn slow_disks(places: &Places) -> SlowDisks {
+    if !places.stand_in {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_sched_tuning {
+            return SlowDisks::default();
+        }
+    }
     let kept = std::fs::read_to_string(places.slow_disk_rule()).is_ok_and(|t| t == SLOW_DISK_RULE);
     let (mut disks, mut can) = (Vec::new(), false);
-    for e in std::fs::read_dir(places.at("/sys/block")).into_iter().flatten().flatten() {
+    for e in std::fs::read_dir(places.at("sys/block")).into_iter().flatten().flatten() {
         let (dir, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
         can |= places.strict_limit(&name).exists();
         // (A reader with no card in it has no size: nothing to write to.)
@@ -590,8 +624,8 @@ pub fn slow_disks(places: &Places) -> SlowDisks {
         disks.push(SlowDisk { name, model, limit });
     }
     disks.sort_by(|a, b| a.name.cmp(&b.name));
-    let bytes = vmstat_bytes(places);
-    SlowDisks { can, kept, disks, may_wait: bytes("nr_dirty_threshold"), waiting: bytes("nr_dirty") + bytes("nr_writeback") }
+    let (waiting, may_wait, _) = vm_writeback_bytes(places);
+    SlowDisks { can, kept, disks, may_wait, waiting }
 }
 
 /// Byte caps on unwritten dirty pages in memory (`vm.dirty_background_bytes`,
@@ -638,31 +672,48 @@ fn mem_total(places: &Places) -> Option<u64> {
     Some(kb.saturating_mul(1024))
 }
 
-/// None on machines whose `/proc/sys/vm/dirty_bytes` isn't there, or with
+/// None on machines whose `vm.dirty_bytes` sysctl isn't there, or with
 /// less than `DIRTY_MIN_RAM_BYTES` of RAM (unless Olo's file is already kept,
 /// so it can still be turned off).
 pub fn dirty_writeback(places: &Places) -> Option<DirtyWriteback> {
-    let dirty_bytes: u64 = read(&places.vm_dirty_bytes())?.parse().ok()?;
-    let bg_bytes: u64 = read(&places.vm_dirty_background_bytes())?.parse().ok()?;
-    let dirty_ratio: u64 = read(&places.vm_dirty_ratio()).and_then(|v| v.parse().ok()).unwrap_or(0);
-    let bg_ratio: u64 = read(&places.vm_dirty_background_ratio()).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let (dirty_bytes, bg_bytes, dirty_ratio, bg_ratio) = if !places.stand_in {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_sched_tuning {
+            return None;
+        }
+        let sysctl = |key: &str| SystemTelemetry::read_sysctl(key).ok().flatten().and_then(|v| v.parse::<u64>().ok());
+        (
+            sysctl("vm.dirty_bytes")?,
+            sysctl("vm.dirty_background_bytes")?,
+            sysctl("vm.dirty_ratio").unwrap_or(0),
+            sysctl("vm.dirty_background_ratio").unwrap_or(0),
+        )
+    } else {
+        (
+            read(&places.vm_dirty_bytes())?.parse().ok()?,
+            read(&places.vm_dirty_background_bytes())?.parse().ok()?,
+            read(&places.vm_dirty_ratio()).and_then(|v| v.parse().ok()).unwrap_or(0),
+            read(&places.vm_dirty_background_ratio()).and_then(|v| v.parse().ok()).unwrap_or(0),
+        )
+    };
     let kept = std::fs::read_to_string(places.dirty_writeback_conf()).is_ok_and(|t| t == DIRTY_WRITEBACK_CONF);
     let ram_bytes = mem_total(places).unwrap_or(0);
     if !kept && ram_bytes < DIRTY_MIN_RAM_BYTES {
         return None;
     }
-    let bytes = vmstat_bytes(places);
-    let bg_now_bytes = match bytes("nr_dirty_background_threshold") {
+    let (waiting_bytes, dirty_threshold, bg_threshold) = vm_writeback_bytes(places);
+    let bg_now_bytes = match bg_threshold {
         0 if bg_bytes > 0 => bg_bytes,
         0 => ram_bytes.saturating_mul(bg_ratio) / 100,
         n => n,
     };
-    let limit_now_bytes = match bytes("nr_dirty_threshold") {
+    let limit_now_bytes = match dirty_threshold {
         0 if dirty_bytes > 0 => dirty_bytes,
         0 => ram_bytes.saturating_mul(dirty_ratio) / 100,
         n => n,
     };
-    Some(DirtyWriteback { ram_bytes, bg_bytes, dirty_bytes, bg_ratio, dirty_ratio, bg_now_bytes, limit_now_bytes, waiting_bytes: bytes("nr_dirty") + bytes("nr_writeback"), kept })
+    Some(DirtyWriteback { ram_bytes, bg_bytes, dirty_bytes, bg_ratio, dirty_ratio, bg_now_bytes, limit_now_bytes, waiting_bytes, kept })
 }
 
 /// An NVMe drive seen in `/sys/block`.
@@ -731,25 +782,42 @@ fn is_nvme_disk_name(name: &str) -> bool {
 pub fn nvme_scheduler(places: &Places) -> Option<NvmeScheduler> {
     let kept = std::fs::read_to_string(places.nvme_scheduler_rule()).is_ok_and(|t| t == NVME_SCHEDULER_RULE);
     let mut disks = Vec::new();
-    for e in std::fs::read_dir(places.at("/sys/block")).into_iter().flatten().flatten() {
-        let (dir, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
-        if !is_nvme_disk_name(&name) {
-            continue;
+    if !places.stand_in {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_sched_tuning {
+            return None;
         }
-        if read(&dir.join("size")).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) == 0 {
-            continue;
+        for b in KernelTuningProvider::list_block_devices().unwrap_or_default() {
+            if !is_nvme_disk_name(&b.name) || b.size_bytes == 0 || b.rotational {
+                continue;
+            }
+            let Some(scheduler) = b.scheduler.filter(|s| !s.is_empty()) else { continue };
+            let has_kyber = b.available_schedulers.iter().any(|a| a == NVME_SCHEDULER);
+            let model = b.model.replace('_', " ");
+            disks.push(NvmeDisk { name: b.name, model, scheduler, has_kyber });
         }
-        if read(&dir.join("queue/rotational")).as_deref() == Some("1") {
-            continue;
+    } else {
+        for e in std::fs::read_dir(places.at("sys/block")).into_iter().flatten().flatten() {
+            let (dir, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            if !is_nvme_disk_name(&name) {
+                continue;
+            }
+            if read(&dir.join("size")).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) == 0 {
+                continue;
+            }
+            if read(&dir.join("queue/rotational")).as_deref() == Some("1") {
+                continue;
+            }
+            let Some(sched_text) = read(&places.block_scheduler(&name)) else { continue };
+            let (scheduler, avail) = parse_scheduler(&sched_text);
+            if scheduler.is_empty() {
+                continue;
+            }
+            let has_kyber = avail.iter().any(|a| a == NVME_SCHEDULER);
+            let model = read(&dir.join("device/model")).unwrap_or_default().replace('_', " ");
+            disks.push(NvmeDisk { name, model, scheduler, has_kyber });
         }
-        let Some(sched_text) = read(&places.block_scheduler(&name)) else { continue };
-        let (scheduler, avail) = parse_scheduler(&sched_text);
-        if scheduler.is_empty() {
-            continue;
-        }
-        let has_kyber = avail.iter().any(|a| a == NVME_SCHEDULER);
-        let model = read(&dir.join("device/model")).unwrap_or_default().replace('_', " ");
-        disks.push(NvmeDisk { name, model, scheduler, has_kyber });
     }
     disks.sort_by(|a, b| a.name.cmp(&b.name));
     if disks.is_empty() && !kept {
@@ -847,13 +915,17 @@ pub fn bbr3(places: &Places) -> Option<Bbr3> {
 /// whole table of connections (4 ms of its time on a computer of 64 GB),
 /// and they change slowly.
 fn bbr3_with(places: &Places, before: Option<Option<OnIt>>) -> Option<Bbr3> {
-    let control = if !places.stand_in {
+    let (control, loaded) = if !places.stand_in {
         use olo_pal_core::net::{NetTopologyProvider, NetTopologyProviderTrait as _};
-        NetTopologyProvider::active_congestion_control().ok()??
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_modules {
+            return None;
+        }
+        (NetTopologyProvider::active_congestion_control().ok()??, KernelModuleDiagnostics::is_module_loaded("tcp_bbr3"))
     } else {
-        read(&places.at("proc/sys/net/ipv4/tcp_congestion_control"))?
+        (read(&places.at("proc/sys/net/ipv4/tcp_congestion_control"))?, places.at("sys/module/tcp_bbr3").is_dir())
     };
-    let loaded = places.at("/sys/module/tcp_bbr3").is_dir();
     let kept = places.at("/etc/systemd/system/olo-bbr3.service").is_file() && std::fs::symlink_metadata(places.at("/etc/systemd/system/multi-user.target.wants/olo-bbr3.service")).is_ok();
     let said = read(&places.at("/run/olo-bbr3/status")).filter(|s| !s.is_empty());
     // (BBRv3 is Olo's "bbr3", or the kernel's own "bbr" where the
@@ -892,9 +964,24 @@ impl GraphicsMemory {
 /// None where there is nothing for it to patch (no xe driver), unless
 /// it's there all the same.
 pub fn graphics_memory(places: &Places) -> Option<GraphicsMemory> {
-    let patched = read(&places.at("/sys/kernel/livepatch/olo_gpu_memory/enabled")).as_deref() == Some("1");
+    let (patched, has_xe) = if !places.stand_in {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_modules {
+            return None;
+        }
+        (
+            KernelModuleDiagnostics::livepatch_enabled("olo_gpu_memory") == Some(true),
+            KernelModuleDiagnostics::is_module_loaded("xe"),
+        )
+    } else {
+        (
+            read(&places.at("sys/kernel/livepatch/olo_gpu_memory/enabled")).as_deref() == Some("1"),
+            places.at("sys/module/xe").is_dir(),
+        )
+    };
     let kept = places.at("/etc/systemd/system/olo-gpu-memory.service").is_file() && std::fs::symlink_metadata(places.at("/etc/systemd/system/multi-user.target.wants/olo-gpu-memory.service")).is_ok();
-    if !patched && !kept && !places.at("/sys/module/xe").is_dir() {
+    if !patched && !kept && !has_xe {
         return None;
     }
     let said = read(&places.at("/run/olo-gpu-memory/status")).filter(|s| !s.is_empty());
@@ -979,19 +1066,35 @@ pub fn graphics_pages(places: &Places) -> Option<GraphicsPages> {
 
 /// [`graphics_pages`], offered or not.
 pub fn graphics_pages_where(places: &Places, offered: bool) -> Option<GraphicsPages> {
-    let parameters = places.at("/sys/module/olo_gpu_pages/parameters");
-    let in_force = read(&parameters.join("on")).as_deref() == Some("Y");
+    use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+    let (in_force, loaded, has_xe, changed) = if !places.stand_in {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        if !SysCapabilityProvider::capabilities().kernel_modules {
+            return None;
+        }
+        (
+            KernelModuleDiagnostics::module_parameter("olo_gpu_pages", "on").as_deref() == Some("Y"),
+            KernelModuleDiagnostics::is_module_loaded("olo_gpu_pages"),
+            KernelModuleDiagnostics::is_module_loaded("xe"),
+            KernelModuleDiagnostics::module_parameter("olo_gpu_pages", "changed").and_then(|c| c.parse().ok()),
+        )
+    } else {
+        let parameters = places.at("sys/module/olo_gpu_pages/parameters");
+        (
+            read(&parameters.join("on")).as_deref() == Some("Y"),
+            parameters.is_dir(),
+            places.at("sys/module/xe").is_dir(),
+            read(&parameters.join("changed")).and_then(|c| c.parse().ok()),
+        )
+    };
     let kept = places.at("/etc/systemd/system/olo-gpu-pages.service").is_file() && std::fs::symlink_metadata(places.at("/etc/systemd/system/multi-user.target.wants/olo-gpu-pages.service")).is_ok();
-    let loaded = parameters.is_dir();
     let here = loaded || places.at("/etc/systemd/system/olo-gpu-pages.service").is_file();
-    if !here && !(offered && places.at("/sys/module/xe").is_dir()) {
+    if !here && !(offered && has_xe) {
         return None;
     }
-    use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
     let release = kernel_release(places).unwrap_or_default();
     let checked = KernelModuleDiagnostics::running_build_ids(&places.at("/"), "ttm")
         .is_some_and(|b| KernelModuleDiagnostics::is_qualified_build(GRAPHICS_PAGES_QUALIFIED, &release, &b));
-    let changed = read(&parameters.join("changed")).and_then(|c| c.parse().ok());
     let said = read(&places.at("/run/olo-gpu-pages/status")).filter(|s| !s.is_empty());
     Some(GraphicsPages { loaded, offered, in_force, kept, checked, changed, said, kernel: release })
 }

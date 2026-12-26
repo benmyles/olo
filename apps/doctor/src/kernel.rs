@@ -220,26 +220,26 @@ fn piece_steps(setting: Setting, on: bool, places: &Places) -> Result<Vec<Step>,
                 vec![
                     write(&format!("/etc/systemd/system/{service}"), unit),
                     Step::WriteFile { path: wanted, content: String::new(), mode: 0o644 },
-                    write("/proc/sys/net/ipv4/tcp_congestion_control", "bbr3\n"),
+                    write("proc/sys/net/ipv4/tcp_congestion_control", "bbr3\n"),
                     write("/run/olo-bbr3/status", "bbr3\n"),
                 ]
             }
             (true, false, Setting::GraphicsPages) => vec![
                 write(&format!("/etc/systemd/system/{service}"), unit),
                 Step::WriteFile { path: wanted, content: String::new(), mode: 0o644 },
-                write("/sys/module/olo_gpu_pages/parameters/on", "Y\n"),
+                write("sys/module/olo_gpu_pages/parameters/on", "Y\n"),
                 write("/run/olo-gpu-pages/status", "in force\n"),
             ],
             (true, false, _) => vec![
                 write(&format!("/etc/systemd/system/{service}"), unit),
                 Step::WriteFile { path: wanted, content: String::new(), mode: 0o644 },
-                write("/sys/kernel/livepatch/olo_gpu_memory/enabled", "1\n"),
+                write("sys/kernel/livepatch/olo_gpu_memory/enabled", "1\n"),
             ],
-            (false, _, Setting::Bbr3) if std::fs::symlink_metadata(&wanted).is_ok() => vec![Step::RemoveFile { path: wanted }, write("/proc/sys/net/ipv4/tcp_congestion_control", "cubic\n")],
+            (false, _, Setting::Bbr3) if std::fs::symlink_metadata(&wanted).is_ok() => vec![Step::RemoveFile { path: wanted }, write("proc/sys/net/ipv4/tcp_congestion_control", "cubic\n")],
             (false, _, Setting::GraphicsPages) if std::fs::symlink_metadata(&wanted).is_ok() => {
-                vec![Step::RemoveFile { path: wanted }, Step::RemoveFile { path: places.at("/sys/module/olo_gpu_pages/parameters/on") }]
+                vec![Step::RemoveFile { path: wanted }, Step::RemoveFile { path: places.at("sys/module/olo_gpu_pages/parameters/on") }]
             }
-            (false, _, _) if std::fs::symlink_metadata(&wanted).is_ok() => vec![Step::RemoveFile { path: wanted }, write("/sys/kernel/livepatch/olo_gpu_memory/enabled", "0\n")],
+            (false, _, _) if std::fs::symlink_metadata(&wanted).is_ok() => vec![Step::RemoveFile { path: wanted }, write("sys/kernel/livepatch/olo_gpu_memory/enabled", "0\n")],
             _ => Vec::new(),
         });
     }
@@ -351,11 +351,20 @@ pub fn apply(setting: Setting, on: bool, places: &Places, progress: &mut dyn FnM
             Some(tuning::GraphicsPages { said: Some(said), .. }) if said.starts_with("failed: ") => return Err(format!("Olo's module isn't in the kernel: {}.", &said["failed: ".len()..])),
             _ => return Err("Olo's module isn't in the kernel, and its service hasn't said why.".into()),
         },
-        (Setting::GraphicsPages, false) if places.at("/sys/module/olo_gpu_pages/parameters/on").exists() => {
+        (Setting::GraphicsPages, false) if gpu_pages_param_present(places) => {
             return Err("Olo's service for it is off, and a module that isn't the service's is still in the kernel (a trial's, or one put in by hand): that one is its loader's to take out.".into());
         }
         (Setting::GraphicsPages, false) => "The graphics-pages module is out of the running kernel, and stays out.".to_owned(),
     })
+}
+
+fn gpu_pages_param_present(places: &Places) -> bool {
+    if places.stand_in() {
+        places.at("sys/module/olo_gpu_pages/parameters/on").exists()
+    } else {
+        use olo_pal_sys::devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _};
+        KernelModuleDiagnostics::module_parameter("olo_gpu_pages", "on").is_some()
+    }
 }
 
 /// What there is, as JSON: every setting with whether it's on (now and

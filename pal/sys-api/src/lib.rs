@@ -7,6 +7,9 @@
 
 pub use olo_pal_core_api::{PalError, PalResult};
 
+pub mod capabilities;
+pub mod tuning;
+
 pub mod power {
     use serde::{Deserialize, Serialize};
     use crate::PalResult;
@@ -287,8 +290,85 @@ pub mod devices {
         pub severity: DiagnosticSeverity,
     }
 
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct CameraUsbId {
+        pub vendor_id: u16,
+        pub product_id: u16,
+        pub interface_number: u8,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct HidRawDevice {
+        pub node_name: String,
+        pub device_path: PathBuf,
+        pub name: String,
+        pub vendor_id: u16,
+        pub product_id: u16,
+        pub report_descriptor: Vec<u8>,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct SoundControlDev {
+        pub major: u32,
+        pub minor: u32,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+    pub struct AmbientLightReading {
+        pub raw: f32,
+        pub offset: f32,
+        pub scale: f32,
+        /// True when the sensor reports whole lux regardless of its scale attribute.
+        pub whole_lux_quirk: bool,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+    pub struct PresenceReading {
+        pub present: bool,
+        pub attentive: Option<bool>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct BacklightDeviceInfo {
+        pub name: String,
+        pub subsystem: String,
+        pub max_brightness: u32,
+        pub brightness: Option<u32>,
+        pub connector: Option<String>,
+        pub mapped: bool,
+        pub marked_internal: bool,
+        pub rank: u8,
+    }
+
     pub trait CameraProvider {
         fn list_cameras() -> PalResult<Vec<CameraDevice>>;
+        fn usb_interface(node: &std::path::Path) -> PalResult<Option<CameraUsbId>>;
+    }
+
+    pub trait HidProvider {
+        fn list_hidraw() -> PalResult<Vec<HidRawDevice>>;
+        fn input_device_bustype(sysname: &str) -> PalResult<Option<u32>>;
+    }
+
+    pub trait SoundHardwareProvider {
+        fn control_dev(card_index: u32) -> PalResult<Option<SoundControlDev>>;
+    }
+
+    pub trait IioSensorProvider {
+        fn has_ambient_light() -> bool;
+        fn read_ambient_light() -> PalResult<Option<AmbientLightReading>>;
+        fn has_accelerometer() -> bool;
+        fn read_accelerometer() -> PalResult<Option<[f32; 3]>>;
+        fn presence_sensor_name() -> PalResult<Option<String>>;
+        fn presence_sensor_readable() -> bool;
+        fn read_presence() -> PalResult<Option<PresenceReading>>;
+    }
+
+    pub trait BacklightProvider {
+        fn list_display_backlights() -> PalResult<Vec<BacklightDeviceInfo>>;
+        fn list_keyboard_backlights() -> PalResult<Vec<BacklightDeviceInfo>>;
+        fn read_brightness(subsystem: &str, name: &str) -> PalResult<Option<u32>>;
+        fn write_brightness(subsystem: &str, name: &str, value: u32) -> PalResult<()>;
     }
 
     pub trait SecurityKeyProvider {

@@ -88,11 +88,11 @@ pub fn infrared() -> Vec<PathBuf> {
     out
 }
 
-/// The USB interface a node is (its sysfs directory: "…/3-4:1.2"), for
-/// its extension units.
-pub fn usb_interface(dev: &Path) -> Option<PathBuf> {
-    let name = dev.file_name()?;
-    std::fs::canonicalize(Path::new("/sys/class/video4linux").join(name).join("device")).ok()
+/// The USB vendor, product, and interface number of a camera node,
+/// for its extension units.
+pub fn usb_interface(dev: &Path) -> Option<olo_pal_sys::devices::CameraUsbId> {
+    use olo_pal_sys::devices::{CameraProvider, CameraProviderTrait as _};
+    CameraProvider::usb_interface(dev).ok().flatten()
 }
 
 /// Frames as they come.

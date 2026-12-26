@@ -7,7 +7,8 @@ use std::{collections::HashMap, path::Path};
 
 use olo_pal_core::{
     PalError,
-    process::{Pid, ProcessInspector, ProcessInspectorTrait, Tid},
+    capabilities::{CapabilityProvider, CapabilityProviderTrait},
+    process::{MemoryMapRegion, Pid, ProcessInspector, ProcessInspectorTrait, Tid},
     sched::{SchedulePolicy, ThreadScheduler, ThreadSchedulerTrait},
     telemetry::{SocketProto, SystemTelemetry, SystemTelemetryTrait},
 };
@@ -213,6 +214,7 @@ fn sockets() -> HashMap<u64, String> {
 }
 
 /// The mappings in /proc/PID/maps, summed by what they map.
+#[cfg(test)]
 fn regions(maps: &str) -> Vec<Region> {
     let mut by: HashMap<String, Region> = HashMap::new();
     for l in maps.lines() {
@@ -227,6 +229,29 @@ fn regions(maps: &str) -> Vec<Region> {
         r.count += 1;
         r.size += b.saturating_sub(a);
         let perms = f[1].as_bytes();
+        let mut have: Vec<char> = r.perms.chars().collect();
+        for (i, ch) in ['r', 'w', 'x'].into_iter().enumerate() {
+            if perms.get(i) == Some(&(ch as u8)) && !have.contains(&ch) {
+                have.push(ch);
+            }
+        }
+        have.sort_by_key(|c| ['r', 'w', 'x'].iter().position(|x| x == c));
+        r.perms = have.into_iter().collect();
+    }
+    let mut v: Vec<Region> = by.into_values().collect();
+    v.sort_by_key(|r| std::cmp::Reverse(r.size));
+    v
+}
+
+/// Sum PAL memory map regions by mapped path.
+fn regions_from_pal(maps: &[MemoryMapRegion]) -> Vec<Region> {
+    let mut by: HashMap<String, Region> = HashMap::new();
+    for m in maps {
+        let path = m.path.as_deref().filter(|p| !p.is_empty()).unwrap_or("[anonymous]").to_owned();
+        let r = by.entry(path.clone()).or_insert_with(|| Region { path, ..Default::default() });
+        r.count += 1;
+        r.size += m.end.saturating_sub(m.start);
+        let perms = m.perms.as_bytes();
         let mut have: Vec<char> = r.perms.chars().collect();
         for (i, ch) in ['r', 'w', 'x'].into_iter().enumerate() {
             if perms.get(i) == Some(&(ch as u8)) && !have.contains(&ch) {
@@ -377,8 +402,14 @@ pub fn read_details(pid: i32) -> Result<Details, String> {
         }
         Err(PalError::PermissionDenied) | Err(_) => {}
     }
-    // PAL-TODO: ProcessInspector lacks memory mappings (/proc/{pid}/maps).
-    d.regions = read(dir.join("maps")).filter(|m| !m.is_empty() || d.exe.is_some()).map(|m| regions(&m));
+    d.regions = if CapabilityProvider::capabilities().process_memory_maps {
+        ProcessInspector::memory_maps(pal_pid)
+            .ok()
+            .filter(|m| !m.is_empty() || d.exe.is_some())
+            .map(|m| regions_from_pal(&m))
+    } else {
+        None
+    };
     d.environment = ProcessInspector::environment(pal_pid).ok().map(|env| {
         let mut out: Vec<(String, String)> = env
             .into_iter()

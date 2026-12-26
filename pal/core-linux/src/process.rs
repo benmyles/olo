@@ -14,7 +14,8 @@ use std::{
 use olo_pal_core_api::{
     PalError, PalResult,
     process::{
-        ContextSwitches, ExecutableInfo, FileLockInfo, Gid, OpenFileInfo, Pid,
+        BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
+        MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
         ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
         ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
         ProcessState, ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
@@ -69,6 +70,7 @@ struct ParsedStat {
     ppid: u32,
     pgrp: u32,
     session: u32,
+    tty_nr: u64,
     flags: u64,
     utime: u64,
     stime: u64,
@@ -89,7 +91,7 @@ fn parse_stat_bytes(stat: &[u8]) -> Option<ParsedStat> {
     let comm = String::from_utf8_lossy(&stat[open + 1..close]).into_owned();
     let rest = String::from_utf8_lossy(&stat[close + 2..]);
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // Fields after ')': 0=state, 1=ppid, 2=pgrp, 3=session, 6=flags, 11=utime, 12=stime, 16=nice, 17=threads, 19=starttime, 20=vsize, 21=rss, 36=processor
+    // Fields after ')': 0=state, 1=ppid, 2=pgrp, 3=session, 4=tty_nr, 6=flags, 11=utime, 12=stime, 16=nice, 17=threads, 19=starttime, 20=vsize, 21=rss, 36=processor
     if fields.len() < 22 {
         return None;
     }
@@ -97,6 +99,7 @@ fn parse_stat_bytes(stat: &[u8]) -> Option<ParsedStat> {
     let ppid = fields[1].parse::<i32>().ok().unwrap_or(0).max(0) as u32;
     let pgrp = fields[2].parse::<i32>().ok().unwrap_or(0).max(0) as u32;
     let session = fields[3].parse::<i32>().ok().unwrap_or(0).max(0) as u32;
+    let tty_nr = fields[4].parse::<i64>().ok().unwrap_or(0).max(0) as u64;
     let flags = fields[6].parse::<u64>().unwrap_or(0);
     let utime = fields[11].parse::<u64>().unwrap_or(0);
     let stime = fields[12].parse::<u64>().unwrap_or(0);
@@ -106,7 +109,7 @@ fn parse_stat_bytes(stat: &[u8]) -> Option<ParsedStat> {
     let vsize = fields[20].parse::<u64>().unwrap_or(0);
     let rss_pages = fields[21].parse::<i64>().unwrap_or(0).max(0) as u64;
     let processor = fields.get(36).and_then(|s| s.parse::<u32>().ok());
-    Some(ParsedStat { comm, state, ppid, pgrp, session, flags, utime, stime, nice, threads, starttime, vsize, rss_pages, processor })
+    Some(ParsedStat { comm, state, ppid, pgrp, session, tty_nr, flags, utime, stime, nice, threads, starttime, vsize, rss_pages, processor })
 }
 
 fn parse_exe_link(path: PathBuf) -> ExecutableInfo {
@@ -116,6 +119,17 @@ fn parse_exe_link(path: PathBuf) -> ExecutableInfo {
         ExecutableInfo { path: PathBuf::from(OsStr::from_bytes(trimmed)), deleted: true }
     } else {
         ExecutableInfo { path, deleted: false }
+    }
+}
+
+fn parse_size_bytes(val: &str) -> u64 {
+    let mut parts = val.split_whitespace();
+    let num = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    match parts.next() {
+        Some("KiB" | "kB") => num.saturating_mul(1024),
+        Some("MiB" | "MB") => num.saturating_mul(1024 * 1024),
+        Some("GiB" | "GB") => num.saturating_mul(1024 * 1024 * 1024),
+        _ => num,
     }
 }
 
@@ -220,6 +234,7 @@ impl ProcessInspectorTrait for ProcessInspector {
             rss_bytes: parsed.rss_pages.saturating_mul(page_size()),
             is_kernel_thread,
             last_cpu: parsed.processor,
+            tty_nr: parsed.tty_nr,
         })
     }
 
@@ -363,7 +378,37 @@ impl ProcessInspectorTrait for ProcessInspector {
                 }
             }
         }
-        Ok(ProcessMemory { rss_bytes, virtual_bytes, shared_bytes, anon_rss_bytes, peak_rss_bytes, private_dirty_bytes: None, swap_bytes })
+        let mut pss_bytes = None;
+        let mut pss_anon_bytes = None;
+        let mut pss_file_bytes = None;
+        let mut pss_shmem_bytes = None;
+        if let Ok(rollup) = fs::read_to_string(format!("/proc/{}/smaps_rollup", pid.0)) {
+            for line in rollup.lines() {
+                let kb = |prefix: &str| {
+                    line.strip_prefix(prefix)
+                        .and_then(|r| r.split_whitespace().next())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .map(|k| k.saturating_mul(1024))
+                };
+                if let Some(v) = kb("Pss:") { pss_bytes = Some(v); }
+                else if let Some(v) = kb("Pss_Anon:") { pss_anon_bytes = Some(v); }
+                else if let Some(v) = kb("Pss_File:") { pss_file_bytes = Some(v); }
+                else if let Some(v) = kb("Pss_Shmem:") { pss_shmem_bytes = Some(v); }
+            }
+        }
+        Ok(ProcessMemory {
+            rss_bytes,
+            virtual_bytes,
+            shared_bytes,
+            anon_rss_bytes,
+            peak_rss_bytes,
+            private_dirty_bytes: None,
+            swap_bytes,
+            pss_bytes,
+            pss_anon_bytes,
+            pss_file_bytes,
+            pss_shmem_bytes,
+        })
     }
 
     fn io(pid: Pid) -> PalResult<ProcessIo> {
@@ -539,6 +584,12 @@ impl ProcessInspectorTrait for ProcessInspector {
                 out.locked_memory_soft = s;
                 out.locked_memory_hard = h;
                 continue;
+            } else if let Some(rest) = line.strip_prefix("Max realtime timeout") {
+                let mut cols = rest.split_whitespace();
+                let (s, h) = (cols.next().and_then(parse_val), cols.next().and_then(parse_val));
+                out.rt_time_soft_us = s;
+                out.rt_time_hard_us = h;
+                continue;
             } else {
                 continue;
             };
@@ -582,14 +633,16 @@ impl ProcessInspectorTrait for ProcessInspector {
         let text = fs::read_to_string("/proc/locks").map_err(PalError::from_io)?;
         let mut out = Vec::new();
         for line in text.lines() {
-            // Format: "1: FLOCK  ADVISORY  WRITE 1234 00:1a:56789 0 EOF"
+            // Held: "1: FLOCK  ADVISORY  WRITE 1234 00:1a:56789 0 EOF"
+            // Waiting: "1: -> FLOCK  ADVISORY  WRITE 1234 00:1a:56789 0 EOF"
             let cols: Vec<&str> = line.split_whitespace().collect();
-            if cols.len() < 6 {
+            let (is_waiting, off) = if cols.get(1) == Some(&"->") { (true, 1) } else { (false, 0) };
+            if cols.len() < 6 + off {
                 continue;
             }
-            let is_write = cols[3].eq_ignore_ascii_case("WRITE");
-            let pid = cols[4].parse::<i32>().ok().filter(|&p| p > 0).map(|p| Pid(p as u32));
-            let mut parts = cols[5].split(':');
+            let is_write = cols[3 + off].eq_ignore_ascii_case("WRITE");
+            let pid = cols[4 + off].parse::<i32>().ok().filter(|&p| p > 0).map(|p| Pid(p as u32));
+            let mut parts = cols[5 + off].split(':');
             let (Some(maj), Some(min), Some(ino)) = (parts.next(), parts.next(), parts.next()) else {
                 continue;
             };
@@ -600,9 +653,170 @@ impl ProcessInspectorTrait for ProcessInspector {
             ) else {
                 continue;
             };
-            out.push(FileLockInfo { pid, dev_major, dev_minor, inode, is_write });
+            out.push(FileLockInfo { pid, dev_major, dev_minor, inode, is_write, is_waiting });
         }
         Ok(out)
+    }
+
+    fn capabilities(pid: Pid) -> PalResult<ProcessCapabilities> {
+        let text = fs::read_to_string(format!("/proc/{}/status", pid.0)).map_err(PalError::from_io)?;
+        let mut out = ProcessCapabilities::default();
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("CapEff:") {
+                out.effective = u64::from_str_radix(rest.trim(), 16).unwrap_or(0);
+            } else if let Some(rest) = line.strip_prefix("CapPrm:") {
+                out.permitted = u64::from_str_radix(rest.trim(), 16).unwrap_or(0);
+            }
+        }
+        Ok(out)
+    }
+
+    fn memory_maps(pid: Pid) -> PalResult<Vec<MemoryMapRegion>> {
+        let text = fs::read_to_string(format!("/proc/{}/maps", pid.0)).map_err(PalError::from_io)?;
+        let mut out = Vec::new();
+        for line in text.lines() {
+            let mut parts = line.splitn(6, char::is_whitespace).filter(|s| !s.is_empty());
+            let Some(range) = parts.next() else { continue };
+            let Some((start_s, end_s)) = range.split_once('-') else { continue };
+            let (Ok(start), Ok(end)) = (u64::from_str_radix(start_s, 16), u64::from_str_radix(end_s, 16)) else {
+                continue;
+            };
+            let perms = parts.next().unwrap_or("").to_owned();
+            // Skip offset, dev, inode
+            let _ = (parts.next(), parts.next(), parts.next());
+            let path = parts.next().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+            out.push(MemoryMapRegion { start, end, perms, path });
+        }
+        Ok(out)
+    }
+
+    fn blocked_syscall(pid: Pid) -> PalResult<Option<BlockedSyscall>> {
+        let text = match fs::read_to_string(format!("/proc/{}/syscall", pid.0)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(PalError::from_io(e)),
+        };
+        let t = text.trim();
+        if t == "running" || t.is_empty() {
+            return Ok(None);
+        }
+        let mut cols = t.split_whitespace();
+        let Some(num) = cols.next().and_then(|s| s.parse::<i64>().ok()) else {
+            return Ok(None);
+        };
+        let mut args = [0u64; 6];
+        for slot in &mut args {
+            if let Some(tok) = cols.next() {
+                *slot = u64::from_str_radix(tok.trim_start_matches("0x"), 16).unwrap_or(0);
+            }
+        }
+        Ok(Some(BlockedSyscall { number: num, args }))
+    }
+
+    fn pid_namespace_id(pid: Pid) -> PalResult<Option<String>> {
+        match fs::read_link(format!("/proc/{}/ns/pid", pid.0)) {
+            Ok(p) => Ok(Some(p.to_string_lossy().into_owned())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(PalError::from_io(e)),
+        }
+    }
+
+    fn in_user_namespace() -> PalResult<bool> {
+        let text = match fs::read_to_string("/proc/self/uid_map") {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(PalError::from_io(e)),
+        };
+        let lines: Vec<Vec<&str>> = text
+            .lines()
+            .map(|l| l.split_whitespace().collect())
+            .filter(|c: &Vec<&str>| !c.is_empty())
+            .collect();
+        let is_init = lines.len() == 1
+            && lines[0].len() >= 3
+            && lines[0][0] == "0"
+            && lines[0][1] == "0"
+            && lines[0][2] == "4294967295";
+        Ok(!is_init)
+    }
+
+    fn pidfd_target(raw_fd: i32) -> PalResult<Option<Pid>> {
+        let text = fs::read_to_string(format!("/proc/self/fdinfo/{raw_fd}")).map_err(PalError::from_io)?;
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("Pid:") {
+                return Ok(rest.trim().parse::<i32>().ok().filter(|&p| p > 0).map(|p| Pid(p as u32)));
+            }
+        }
+        Ok(None)
+    }
+
+    fn service_group_pids(group_path: &str) -> PalResult<Vec<Pid>> {
+        let rel = group_path.trim_start_matches('/');
+        let path = Path::new("/sys/fs/cgroup").join(rel).join("cgroup.procs");
+        let text = fs::read_to_string(path).map_err(PalError::from_io)?;
+        Ok(text
+            .lines()
+            .filter_map(|l| l.trim().parse::<u32>().ok().filter(|&p| p > 0).map(Pid))
+            .collect())
+    }
+
+    fn drm_clients(pid: Pid) -> PalResult<Vec<DrmClientUsage>> {
+        let rd = fs::read_dir(format!("/proc/{}/fdinfo", pid.0)).map_err(PalError::from_io)?;
+        let mut by_client = std::collections::BTreeMap::<(String, u64), DrmClientUsage>::new();
+        for entry in rd.flatten() {
+            let Ok(text) = fs::read_to_string(entry.path()) else { continue };
+            if !text.contains("drm-driver:") {
+                continue;
+            }
+            let mut driver = String::new();
+            let mut client_id = 0u64;
+            let mut pdev = None;
+            let mut mem_resident = 0u64;
+            let mut mem_total = 0u64;
+            let mut engines = Vec::new();
+            for line in text.lines() {
+                let Some((k, v)) = line.split_once(':') else { continue };
+                let k = k.trim();
+                let v = v.trim();
+                if k == "drm-driver" {
+                    driver = v.to_owned();
+                } else if k == "drm-client-id" {
+                    client_id = v.parse().unwrap_or(0);
+                } else if k == "drm-pdev" {
+                    pdev = Some(v.to_owned());
+                } else if k.starts_with("drm-resident-") || k.starts_with("drm-memory-") {
+                    let bytes = parse_size_bytes(v);
+                    if k.starts_with("drm-resident-") {
+                        mem_resident = mem_resident.saturating_add(bytes);
+                    } else {
+                        mem_total = mem_total.saturating_add(bytes);
+                    }
+                } else if k.starts_with("drm-total-") {
+                    mem_total = mem_total.saturating_add(parse_size_bytes(v));
+                } else if let Some(eng) = k.strip_prefix("drm-engine-") {
+                    if let Some(ns_str) = v.split_whitespace().next()
+                        && let Ok(ns) = ns_str.parse::<u64>()
+                    {
+                        engines.push((eng.to_owned(), ns));
+                    }
+                }
+            }
+            if !driver.is_empty() {
+                by_client.entry((driver.clone(), client_id)).or_insert(DrmClientUsage {
+                    driver,
+                    client_id,
+                    pdev,
+                    memory_resident_bytes: mem_resident,
+                    memory_total_bytes: mem_total,
+                    engine_busy_ns: engines,
+                });
+            }
+        }
+        Ok(by_client.into_values().collect())
+    }
+
+    fn command_for_current_executable() -> PalResult<std::process::Command> {
+        Ok(std::process::Command::new("/proc/self/exe"))
     }
 }
 

@@ -175,10 +175,8 @@ impl Face {
 
 /// A camera node's USB vendor and product ("04f2:b8b3").
 fn camera_id(dev: &Path) -> String {
-    let Some(iface) = camera::usb_interface(dev) else { return String::new() };
-    let Some(usb) = iface.parent() else { return String::new() };
-    let read = |f: &str| std::fs::read_to_string(usb.join(f)).map(|s| s.trim().to_owned()).unwrap_or_default();
-    format!("{}:{}", read("idVendor"), read("idProduct"))
+    let Some(usb) = camera::usb_interface(dev) else { return String::new() };
+    format!("{:04x}:{:04x}", usb.vendor_id, usb.product_id)
 }
 
 fn write_private(path: &Path, data: &[u8]) -> Result<(), String> {

@@ -10,7 +10,7 @@ use std::{
     fs::File,
     io,
     os::fd::AsRawFd,
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use crate::backlight::{to_level, to_raw};
@@ -100,26 +100,19 @@ fn feature(file: &File, buf: &mut [u8], set: bool) -> io::Result<()> {
     if r < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 
-fn ids(dir: &Path) -> Option<(u16, u16)> {
-    let uevent = std::fs::read_to_string(dir.join("device/uevent")).ok()?;
-    let id = uevent.lines().find_map(|l| l.strip_prefix("HID_ID="))?;
-    let mut parts = id.split(':').skip(1);
-    let vendor = u32::from_str_radix(parts.next()?, 16).ok()?;
-    let product = u32::from_str_radix(parts.next()?, 16).ok()?;
-    Some((vendor as u16, product as u16))
-}
-
 /// Every connected monitor with a USB brightness control.
 pub fn all() -> Vec<HidMonitor> {
-    let Ok(dir) = std::fs::read_dir("/sys/class/hidraw") else { return Vec::new() };
-    let mut found: Vec<HidMonitor> = dir
-        .flatten()
-        .filter_map(|e| {
-            let sys = e.path();
-            let desc = std::fs::read(sys.join("device/report_descriptor")).ok()?;
-            let field = parse(&desc)?;
-            let (vendor, product) = ids(&sys)?;
-            Some(HidMonitor { path: Path::new("/dev").join(e.file_name()), vendor, product, field })
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::devices::{HidProvider, HidProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().hid_monitor_brightness {
+        return Vec::new();
+    }
+    let Ok(devices) = HidProvider::list_hidraw() else { return Vec::new() };
+    let mut found: Vec<HidMonitor> = devices
+        .into_iter()
+        .filter_map(|dev| {
+            let field = parse(&dev.report_descriptor)?;
+            Some(HidMonitor { path: dev.device_path, vendor: dev.vendor_id, product: dev.product_id, field })
         })
         .collect();
     found.sort_by(|a, b| a.path.cmp(&b.path));

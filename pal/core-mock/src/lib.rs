@@ -17,14 +17,15 @@ use olo_pal_core_api::{
     fs::{FsSpaceInfo, MountEntry, MountTableProvider as MountTableProviderTrait},
     hardware::{BatteryInfo, PowerSupplyProvider as PowerSupplyProviderTrait, SensorProvider as SensorProviderTrait, SensorReading},
     process::{
-        ContextSwitches, ExecutableInfo, FileLockInfo, Gid, OpenFileInfo, Pid,
+        BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
+        MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
         ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
         ProcessSummary, ProcessToken, ThreadInfo, Tid, Uid,
     },
     telemetry::{
         CpuSnapshot, DiskIoCounter, HostIdentity, LoadAverage, MemorySnapshot, NetDevCounter,
-        OpenSocket, OpenUnixSocket, PressureResource, PressureSnapshot, SystemLimits,
-        SystemTelemetry as SystemTelemetryTrait,
+        OpenSocket, OpenUnixSocket, PressureResource, PressureSnapshot, SwapDeviceInfo,
+        SystemLimits, SystemTelemetry as SystemTelemetryTrait, VmWritebackStats,
     },
 };
 use olo_sync::Mutex;
@@ -207,6 +208,15 @@ impl ProcessInspectorTrait for MockProcessInspector {
     fn open_current_executable() -> PalResult<std::fs::File> { Err(PalError::Unsupported("mock::open_current_executable")) }
     fn open_executable(_pid: Pid) -> PalResult<std::fs::File> { Err(PalError::Unsupported("mock::open_executable")) }
     fn file_locks() -> PalResult<Vec<FileLockInfo>> { Ok(Vec::new()) }
+    fn capabilities(_pid: Pid) -> PalResult<ProcessCapabilities> { Ok(ProcessCapabilities::default()) }
+    fn memory_maps(_pid: Pid) -> PalResult<Vec<MemoryMapRegion>> { Ok(Vec::new()) }
+    fn blocked_syscall(_pid: Pid) -> PalResult<Option<BlockedSyscall>> { Ok(None) }
+    fn pid_namespace_id(_pid: Pid) -> PalResult<Option<String>> { Ok(None) }
+    fn in_user_namespace() -> PalResult<bool> { Ok(false) }
+    fn pidfd_target(_raw_fd: i32) -> PalResult<Option<Pid>> { Ok(None) }
+    fn service_group_pids(_group_path: &str) -> PalResult<Vec<Pid>> { Ok(Vec::new()) }
+    fn drm_clients(_pid: Pid) -> PalResult<Vec<DrmClientUsage>> { Ok(Vec::new()) }
+    fn command_for_current_executable() -> PalResult<std::process::Command> { Err(PalError::Unsupported("mock::command_for_current_executable")) }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -246,6 +256,13 @@ impl SystemTelemetryTrait for MockSystemTelemetry {
     fn open_unix_sockets() -> PalResult<Vec<OpenUnixSocket>> { Ok(Vec::new()) }
     fn kernel_cmdline() -> PalResult<String> { Ok(String::new()) }
     fn system_limits() -> PalResult<SystemLimits> { Ok(with_state(|s| s.limits)) }
+    fn vm_writeback_stats() -> PalResult<VmWritebackStats> { Ok(VmWritebackStats::default()) }
+    fn irq_count(_name: &str) -> PalResult<Option<u64>> { Ok(None) }
+    fn package_thermal_throttle() -> PalResult<Option<(u64, u64)>> { Ok(None) }
+    fn read_sysctl(_key: &str) -> PalResult<Option<String>> { Ok(None) }
+    fn write_sysctl(_key: &str, _value: &str) -> PalResult<()> { Ok(()) }
+    fn set_cpu_policy_governor(_policy: u32, _governor: &str) -> PalResult<()> { Ok(()) }
+    fn swap_devices() -> PalResult<Vec<SwapDeviceInfo>> { Ok(Vec::new()) }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

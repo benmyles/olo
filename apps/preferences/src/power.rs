@@ -54,8 +54,10 @@ struct Facts {
     /// PCI address, maker, whether NVIDIA's), the drives (serial, model)
     /// and whether the fans can be set.
     plan: gpu_tuning::Plan,
+    cpu_tuning: bool,
     gpus: Vec<(String, String, bool)>,
     drives: Vec<(String, String)>,
+    sata_alpm: bool,
     fans: bool,
     /// How NVIDIA's card's powering down while idle stands, as its
     /// driver says; none: no card its driver has.
@@ -86,7 +88,33 @@ const TOP: f32 = 80.0;
 /// 75% of its original capacity. It provides no threshold to query.
 const SERVICE_BELOW: u32 = 75;
 
+fn sys_caps() -> olo_pal_sys::capabilities::SysCapabilities {
+    if demo() {
+        olo_pal_sys::capabilities::SysCapabilities {
+            power_profiles: true,
+            human_presence_sensor: true,
+            fan_curve_control: true,
+            cpu_power_tuning: true,
+            gpu_power_tuning: true,
+            nvme_power_tuning: true,
+            sata_alpm_tuning: true,
+            ..Default::default()
+        }
+    } else {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        SysCapabilityProvider::capabilities()
+    }
+}
+
+fn has_tuning_capabilities(caps: olo_pal_sys::capabilities::SysCapabilities) -> bool {
+    caps.cpu_power_tuning || caps.gpu_power_tuning || caps.nvme_power_tuning || caps.sata_alpm_tuning || caps.fan_curve_control
+}
+
 pub fn presence_sensor() -> Option<bool> {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().human_presence_sensor {
+        return None;
+    }
     olo_system::presence::sensor().map(|s| olo_system::presence::readable(&s))
 }
 
@@ -97,13 +125,19 @@ pub fn demo() -> bool {
 impl Facts {
     /// What each mode is set to do as the computer keeps it, and what
     /// there is here for a mode to set (the GPUs, the drives, the fans).
-    fn read_what_modes_set(&mut self) {
+    fn read_what_modes_set(&mut self, caps: olo_pal_sys::capabilities::SysCapabilities) {
         self.plan = gpu_tuning::Tuning::load().plan;
-        self.gpus = olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect();
-        self.drives = olo_system::nvme_power::drives().into_iter().map(|d| (d.serial, d.model)).collect();
+        self.cpu_tuning = caps.cpu_power_tuning;
+        self.gpus = if caps.gpu_power_tuning {
+            olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect()
+        } else {
+            Vec::new()
+        };
+        self.drives = if caps.nvme_power_tuning { olo_system::nvme_power::drives().into_iter().map(|d| (d.serial, d.model)).collect() } else { Vec::new() };
+        self.sata_alpm = caps.sata_alpm_tuning;
         let places = fans::Places::here();
-        self.fans = places.available() && fans::look(&places).is_some_and(|f| f.installed);
-        self.nvidia_idle = gpu_tuning::NvidiaIdle::read();
+        self.fans = caps.fan_curve_control && places.available() && fans::look(&places).is_some_and(|f| f.installed);
+        self.nvidia_idle = if caps.gpu_power_tuning { gpu_tuning::NvidiaIdle::read() } else { None };
     }
 
     /// The demo's NVIDIA card, for pictures of its check box in each
@@ -163,33 +197,40 @@ impl Facts {
                     ("NVIDIA".into(), olo_kit::tr!("asleep").into()),
                     ("Cooling".into(), olo_kit::tr!("Fan level {}", 3)),
                 ],
+                cpu_tuning: true,
                 gpus: vec![("0000:00:02.0".into(), "Intel".into(), false), ("0000:01:00.0".into(), "NVIDIA".into(), true)],
                 drives: vec![("S7HDNJ0X123456".into(), "Samsung SSD 990 PRO 2TB".into())],
+                sata_alpm: true,
                 fans: true,
                 ..Self::default()
             };
             demo.demo_nvidia();
             return demo;
         }
+        let caps = sys_caps();
         let mut f = Self { battery: battery::battery(), limit: battery::charge_limit(), charge_writable: olo_xdg::session::real(), presence: presence_sensor(), ..Default::default() };
-        if let Some(followed) = gpu_tuning::Followed::load(Path::new("/")) {
-            if followed.version < gpu_tuning::FOLLOWER_VERSION {
-                f.issue = Some("Update the power service in Olo Doctor to use these policies.".into());
-            } else if !followed.failed.is_empty() {
-                f.issue = Some("The power service reported a problem applying this mode. Olo Doctor has the details.".into());
+        if has_tuning_capabilities(caps) {
+            if let Some(followed) = gpu_tuning::Followed::load(Path::new("/")) {
+                if followed.version < gpu_tuning::FOLLOWER_VERSION {
+                    f.issue = Some("Update the power service in Olo Doctor to use these policies.".into());
+                } else if !followed.failed.is_empty() {
+                    f.issue = Some("The power service reported a problem applying this mode. Olo Doctor has the details.".into());
+                }
+            } else {
+                f.issue = Some("Olo Doctor can set up the hardware power service.".into());
             }
-        } else {
-            f.issue = Some("Olo Doctor can set up the hardware power service.".into());
         }
         // What a mode can be set to do here, whether or not the hardware's
         // state is asked for (read only with that pane open, the mode's
         // box showed the processors alone, as the mode comes: Ben,
         // 2026-11-21, "why no intel or nvidia").
-        f.read_what_modes_set();
+        f.read_what_modes_set(caps);
         if !details {
             return f;
         }
-        if let Some(c) = olo_system::cpu_tuning::caps() {
+        if caps.cpu_power_tuning
+            && let Some(c) = olo_system::cpu_tuning::caps()
+        {
             let mut parts = vec![olo_kit::words::tr(if c.turbo { "Turbo on" } else { "Turbo off" }).to_owned()];
             match (c.floor, c.top) {
                 (Some(lo), Some(hi)) if lo == hi => parts.push(olo_kit::tr!("minimum and maximum both {}%", hi)),
@@ -207,69 +248,73 @@ impl Facts {
             }
             f.hardware.push(("CPU".into(), parts.join(", ")));
         }
-        let enabled_outputs: std::collections::HashSet<String> = {
-            use olo_pal_ui::compositor::{CompositorHostBackend, CompositorHostBackendTrait as _};
-            CompositorHostBackend::list_outputs()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|o| o.enabled)
-                .map(|o| o.connector)
-                .collect()
-        };
-        for gpu in olo_system::gpus::list() {
-            let ports: Vec<_> = gpu
-                .connectors
-                .iter()
-                .filter(|port| enabled_outputs.contains(port.as_str()))
-                .cloned()
-                .collect();
-            let status = if gpu_tuning::asleep(&gpu) {
-                olo_kit::tr!("asleep").to_owned()
-            } else if !ports.is_empty() {
-                olo_kit::tr!(
-                    "driving {}",
-                    ports.iter().map(|p| if p.starts_with("eDP") || p.starts_with("LVDS") { olo_kit::words::tr("the built-in display").to_owned() } else { p.clone() }).collect::<Vec<_>>().join(", ")
-                )
-            } else if gpu_tuning::kept_awake_by_driver(&gpu) {
-                // (Why it's awake with nothing on it: its driver's own
-                // word, read from /proc, never asked of the card.)
-                olo_kit::words::tr("awake: its driver doesn’t power it down when idle").to_owned()
-            } else {
-                olo_kit::tr!("awake").into()
+        if caps.gpu_power_tuning {
+            let enabled_outputs: std::collections::HashSet<String> = {
+                use olo_pal_ui::compositor::{CompositorHostBackend, CompositorHostBackendTrait as _};
+                CompositorHostBackend::list_outputs()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|o| o.enabled)
+                    .map(|o| o.connector)
+                    .collect()
             };
-            // (A display controller, with no GPU of its own, by what it is:
-            // an Apple silicon Mac's beside its GPU, both Apple's.)
-            f.hardware.push((if gpu.scanout_only { "Display".into() } else { gpu.maker().into() }, status));
+            for gpu in olo_system::gpus::list() {
+                let ports: Vec<_> = gpu
+                    .connectors
+                    .iter()
+                    .filter(|port| enabled_outputs.contains(port.as_str()))
+                    .cloned()
+                    .collect();
+                let status = if gpu_tuning::asleep(&gpu) {
+                    olo_kit::tr!("asleep").to_owned()
+                } else if !ports.is_empty() {
+                    olo_kit::tr!(
+                        "driving {}",
+                        ports.iter().map(|p| if p.starts_with("eDP") || p.starts_with("LVDS") { olo_kit::words::tr("the built-in display").to_owned() } else { p.clone() }).collect::<Vec<_>>().join(", ")
+                    )
+                } else if gpu_tuning::kept_awake_by_driver(&gpu) {
+                    // (Why it's awake with nothing on it: its driver's own
+                    // word, read from /proc, never asked of the card.)
+                    olo_kit::words::tr("awake: its driver doesn’t power it down when idle").to_owned()
+                } else {
+                    olo_kit::tr!("awake").into()
+                };
+                // (A display controller, with no GPU of its own, by what it is:
+                // an Apple silicon Mac's beside its GPU, both Apple's.)
+                f.hardware.push((if gpu.scanout_only { "Display".into() } else { gpu.maker().into() }, status));
+            }
         }
-        let cooling = fans::look(&fans::Places::here())
-            .and_then(|f| {
-                f.level().map(|(l, w)| {
-                    let fault = fans::CurveFault::parse(w);
-                    if l == fans::STUCK && !f.running {
-                        olo_kit::tr!("{} · the fan service is stopped", warning(w))
-                    } else if l == fans::STUCK {
-                        warning(w)
-                    } else if l == "curve" {
-                        olo_kit::words::tr("Olo’s fan curve").to_owned()
-                    } else if let (Some(fault), "auto") = (&fault, l) {
-                        olo_kit::tr!("Firmware curve · {}", curve_fault(fault))
-                    } else if l == "auto" {
-                        olo_kit::words::tr("Firmware curve").to_owned()
-                    } else if w.is_empty() {
-                        olo_kit::tr!("Fan level {}", l)
-                    } else {
-                        olo_kit::tr!("Fan level {} · {}", l, w)
-                    }
+        if caps.fan_curve_control {
+            let cooling = fans::look(&fans::Places::here())
+                .and_then(|f| {
+                    f.level().map(|(l, w)| {
+                        let fault = fans::CurveFault::parse(w);
+                        if l == fans::STUCK && !f.running {
+                            olo_kit::tr!("{} · the fan service is stopped", warning(w))
+                        } else if l == fans::STUCK {
+                            warning(w)
+                        } else if l == "curve" {
+                            olo_kit::words::tr("Olo’s fan curve").to_owned()
+                        } else if let (Some(fault), "auto") = (&fault, l) {
+                            olo_kit::tr!("Firmware curve · {}", curve_fault(fault))
+                        } else if l == "auto" {
+                            olo_kit::words::tr("Firmware curve").to_owned()
+                        } else if w.is_empty() {
+                            olo_kit::tr!("Fan level {}", l)
+                        } else {
+                            olo_kit::tr!("Fan level {} · {}", l, w)
+                        }
+                    })
                 })
-            })
-            .unwrap_or_else(|| olo_kit::words::tr("Firmware curve").to_owned());
-        let pressure = std::fs::read_to_string(fans::Places::here().running().join("pressure")).unwrap_or_default();
-        let cooling = match pressure.trim() {
-            "background" => olo_kit::tr!("{} · easing background work", cooling),
-            "hot" => olo_kit::tr!("{} · limiting sustained power", cooling),
-            _ => cooling,
-        };
-        f.hardware.push(("Cooling".into(), cooling));
+                .unwrap_or_else(|| olo_kit::words::tr("Firmware curve").to_owned());
+            let pressure = std::fs::read_to_string(fans::Places::here().running().join("pressure")).unwrap_or_default();
+            let cooling = match pressure.trim() {
+                "background" => olo_kit::tr!("{} · easing background work", cooling),
+                "hot" => olo_kit::tr!("{} · limiting sustained power", cooling),
+                _ => cooling,
+            };
+            f.hardware.push(("Cooling".into(), cooling));
+        }
         f
     }
 }
@@ -458,18 +503,32 @@ pub fn ui(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut St
             let _ = st.refresh.try_send(());
         }
     }
+    let caps = sys_caps();
+    let show_tuning = has_tuning_capabilities(caps);
+    let visible: Vec<(usize, &str)> = TABS
+        .iter()
+        .zip(PAGE_IDS)
+        .filter(|&(_, id)| id != 2 || show_tuning)
+        .map(|(&name, id)| (id, name))
+        .collect();
+    if !visible.iter().any(|&(id, _)| id == st.tab) {
+        st.tab = 0;
+    }
     let items = ui.collect(|ui| match st.tab {
         1 => idle_ui(ui, facts.as_ref(), st),
         _ => modes_ui(ui, power, facts.as_ref(), server, st),
     });
-    let pick = ui.on_view(|v, i: &usize, cx| {
-        if let crate::panel::State::Power(st) = &mut v.state {
-            st.tab = PAGE_IDS[*i];
+    let visible_ids: Vec<usize> = visible.iter().map(|&(id, _)| id).collect();
+    let pick = ui.on_view(move |v, i: &usize, cx| {
+        if let crate::panel::State::Power(st) = &mut v.state
+            && let Some(&id) = visible_ids.get(*i)
+        {
+            st.tab = id;
         }
         cx.notify();
     });
-    let selected = PAGE_IDS.iter().position(|id| *id == st.tab).unwrap_or(0);
-    let tabs = TabView::new("power-tabs", TABS.into_iter().map(SharedString::from).collect::<Vec<_>>(), selected).grows().on_select(pick);
+    let selected = visible.iter().position(|&(id, _)| id == st.tab).unwrap_or(0);
+    let tabs = TabView::new("power-tabs", visible.iter().map(|&(_, name)| SharedString::from(name)).collect::<Vec<_>>(), selected).grows().on_select(pick);
     crate::windows::tabbed(ui, tabs, items, WIDTH);
 }
 
@@ -532,20 +591,22 @@ fn mode_box(ui: &mut Ui, mode: Mode, on_battery: bool, facts: &Facts, st: &State
     let tops = || TOPS.iter().map(|t| SharedString::from(format!("{t}%"))).collect::<Vec<_>>();
     let top_at = |pct: u8| TOPS.iter().position(|t| *t <= pct).unwrap_or(0);
     let items = ui.collect(|ui| {
-        let cpu = plan.mode_cpu(mode);
-        let fields = vec![
-            field(
-                ui,
-                "power-mode-cpu".into(),
-                CpuPreset::ALL.iter().map(|p| olo_kit::words::tr(p.name()).into()).collect(),
-                CpuPreset::ALL.iter().position(|p| *p == cpu).unwrap_or(0),
-                preset_width,
-                Box::new(move |p, i| p.set_mode(mode, "cpu", (CpuPreset::ALL[i] != gpu_tuning::cpu_for_mode(mode)).then(|| CpuPreset::ALL[i].id().into()))),
-            ),
-            up_to(),
-            field(ui, "power-mode-cpu-top".into(), tops(), top_at(plan.mode_cpu_top(mode)), TOP, Box::new(move |p, i| p.set_mode(mode, "cpu-top", (TOPS[i] != 100).then(|| TOPS[i].to_string())))),
-        ];
-        row(ui, olo_kit::words::tr("Processors:").into(), fields);
+        if facts.cpu_tuning {
+            let cpu = plan.mode_cpu(mode);
+            let fields = vec![
+                field(
+                    ui,
+                    "power-mode-cpu".into(),
+                    CpuPreset::ALL.iter().map(|p| olo_kit::words::tr(p.name()).into()).collect(),
+                    CpuPreset::ALL.iter().position(|p| *p == cpu).unwrap_or(0),
+                    preset_width,
+                    Box::new(move |p, i| p.set_mode(mode, "cpu", (CpuPreset::ALL[i] != gpu_tuning::cpu_for_mode(mode)).then(|| CpuPreset::ALL[i].id().into()))),
+                ),
+                up_to(),
+                field(ui, "power-mode-cpu-top".into(), tops(), top_at(plan.mode_cpu_top(mode)), TOP, Box::new(move |p, i| p.set_mode(mode, "cpu-top", (TOPS[i] != 100).then(|| TOPS[i].to_string())))),
+            ];
+            row(ui, olo_kit::words::tr("Processors:").into(), fields);
+        }
         for (pci, maker, nvidia) in &facts.gpus {
             let (now, nvidia) = (plan.mode_gpu(mode, pci, *nvidia, on_battery), *nvidia);
             let (key, top_key) = (pci.clone(), format!("{pci}:top"));
@@ -771,36 +832,39 @@ fn mode_choices(ui: &mut Ui, power: Option<&PowerStatus>, facts: Option<&Facts>,
         });
         crate::windows::section(ui, "Apply immediately", at_once);
     }
-    let toggle = ui.on_view(|v, open: &bool, cx| {
-        if let crate::panel::State::Power(st) = &mut v.state {
-            st.set_details(*open);
-        }
-        cx.notify();
-    });
-    ui.add(PaneSwitch::new("Current hardware state", st.details).id("power-hardware").on_toggle(toggle));
-    if st.details {
-        let rows = ui.collect(|ui| match facts {
-            Some(f) if !f.hardware.is_empty() => {
-                for (name, value) in &f.hardware {
-                    ui.add(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_start()
-                            .gap(px(m::SPACING))
-                            .child(div().w(px(76.0)).flex_shrink_0().child(StringView::new(olo_kit::words::of_text(name)).dim(true).wrap(true)))
-                            .child(div().flex_1().min_w_0().child(StringView::new(value.clone()).wrap(true))),
-                    );
-                }
-
-                let tx = st.refresh.clone();
-                ui.button("Refresh", move |_, _| {
-                    let _ = tx.try_send(());
-                });
+    let caps = sys_caps();
+    if caps.cpu_power_tuning || caps.gpu_power_tuning || caps.fan_curve_control {
+        let toggle = ui.on_view(|v, open: &bool, cx| {
+            if let crate::panel::State::Power(st) = &mut v.state {
+                st.set_details(*open);
             }
-            _ => ui.label("Reading hardware…"),
+            cx.notify();
         });
-        ui.add(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).flex().flex_col().gap(px(m::TIGHT)).children(rows));
+        ui.add(PaneSwitch::new("Current hardware state", st.details).id("power-hardware").on_toggle(toggle));
+        if st.details {
+            let rows = ui.collect(|ui| match facts {
+                Some(f) if !f.hardware.is_empty() => {
+                    for (name, value) in &f.hardware {
+                        ui.add(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_start()
+                                .gap(px(m::SPACING))
+                                .child(div().w(px(76.0)).flex_shrink_0().child(StringView::new(olo_kit::words::of_text(name)).dim(true).wrap(true)))
+                                .child(div().flex_1().min_w_0().child(StringView::new(value.clone()).wrap(true))),
+                        );
+                    }
+
+                    let tx = st.refresh.clone();
+                    ui.button("Refresh", move |_, _| {
+                        let _ = tx.try_send(());
+                    });
+                }
+                _ => ui.label("Reading hardware…"),
+            });
+            ui.add(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).flex().flex_col().gap(px(m::TIGHT)).children(rows));
+        }
     }
 }
 
@@ -989,6 +1053,9 @@ pub fn away_menu(ui: &mut Ui) {
 }
 
 fn presence_box(ui: &mut Ui, sensor: Option<bool>) {
+    if !sys_caps().human_presence_sensor {
+        return;
+    }
     let Some(readable) = sensor else { return };
     let p = ui.s.power.clone();
     let presence = ui.collect(|ui| {

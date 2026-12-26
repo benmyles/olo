@@ -181,8 +181,8 @@ fn saved_of(skills: &HeldDir, given: &BTreeMap<&str, Files>, state: &Path) -> io
                 let Some(dir) = folder(skills, &name)? else { continue };
                 there.insert(name.clone(), (dir, BTreeSet::new()));
             }
-            // PAL-TODO: PinnedPath directory traversal (once HeldDir wraps PinnedPath).
-            let whole = |saved: HeldDir| read(Path::new(&format!("/proc/self/fd/{}", saved.0.as_raw_fd()))).ok().filter(|files| digest(files) == id);
+            use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+            let whole = |saved: HeldDir| AtomicFsOps::fd_path_for_tool(saved.0.as_raw_fd()).ok().and_then(|p| read(&p).ok()).filter(|files| digest(files) == id);
             let mut files = folder(&revision, &name)?.and_then(whole).ok_or_else(|| io::Error::other(format!("{name}, saved as {id}, isn't as it was saved")))?;
             if !given.contains_key(&*name)
                 && let (Some((_, saved)), Some((text, _))) = (there.get_mut(&name), files.remove(FILE))

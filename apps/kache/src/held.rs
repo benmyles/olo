@@ -25,9 +25,56 @@ pub struct Held {
 
 /// The tests holding slots in the store at `dir`, most slots first.
 pub fn held(dir: &Path) -> Vec<Held> {
-    held_in(dir, Path::new("/proc"))
+    use olo_pal_core::{
+        process::{Pid, ProcessInspector, ProcessInspectorTrait as _},
+        telemetry::{SystemTelemetry, SystemTelemetryTrait as _},
+    };
+    use std::os::unix::fs::MetadataExt as _;
+
+    let holders: BTreeMap<u64, i32> = ProcessInspector::file_locks()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|l| !l.is_waiting)
+        .filter_map(|l| Some((l.inode, l.pid?.as_i32())))
+        .collect();
+    let mut slots: BTreeMap<i32, u32> = BTreeMap::new();
+    for e in std::fs::read_dir(dir.join("scheduler/tests")).into_iter().flatten().flatten() {
+        if let Some(pid) = e.metadata().ok().and_then(|m| holders.get(&m.ino()).copied()) {
+            *slots.entry(pid).or_default() += 1;
+        }
+    }
+    let boot_ms = SystemTelemetry::uptime()
+        .ok()
+        .map(|u| crate::data::now_ms().saturating_sub(u.as_millis() as u64))
+        .unwrap_or(0);
+    let mut out: Vec<Held> = slots
+        .into_iter()
+        .filter_map(|(pid, slots)| {
+            let pal_pid = Pid(u32::try_from(pid).ok()?);
+            let cmd = ProcessInspector::command_line(pal_pid).ok()?;
+            let program = cmd.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
+            let base = program.rsplit('/').next().unwrap_or_default();
+            // (A test binary's name ends in its unit's hash.)
+            let name = match base.rsplit_once('-') {
+                Some((n, h)) if h.len() == 16 && h.chars().all(|c| c.is_ascii_hexdigit()) => n.to_owned(),
+                _ => base.to_owned(),
+            };
+            let project = ProcessInspector::working_dir(pal_pid)
+                .ok()
+                .and_then(|c| c.file_name().map(|n| n.to_string_lossy().into_owned()))
+                .unwrap_or_default();
+            let since_ms = ProcessInspector::summary(pal_pid)
+                .ok()
+                .and_then(|s| s.started_since_boot)
+                .map_or(0, |d| boot_ms.saturating_add(d.as_millis() as u64));
+            Some(Held { pid, name, project, slots, since_ms })
+        })
+        .collect();
+    out.sort_by(|a, b| b.slots.cmp(&a.slots).then(a.pid.cmp(&b.pid)));
+    out
 }
 
+#[cfg(test)]
 pub fn held_in(dir: &Path, proc: &Path) -> Vec<Held> {
     use std::os::unix::fs::MetadataExt as _;
     let locks = std::fs::read_to_string(proc.join("locks")).unwrap_or_default();
@@ -68,6 +115,7 @@ pub fn held_in(dir: &Path, proc: &Path) -> Vec<Held> {
 }
 
 /// When the computer started (ms since 1970).
+#[cfg(test)]
 fn boot_ms(proc: &Path) -> u64 {
     let up: f64 = std::fs::read_to_string(proc.join("uptime")).ok().and_then(|t| t.split_whitespace().next()?.parse().ok()).unwrap_or(0.0);
     crate::data::now_ms().saturating_sub((up * 1000.0) as u64)
@@ -75,6 +123,7 @@ fn boot_ms(proc: &Path) -> u64 {
 
 /// When process `p` started (ms since 1970), from its stat's start time
 /// (clock ticks since boot).
+#[cfg(test)]
 fn started_ms(p: &Path, boot_ms: u64) -> u64 {
     let stat = std::fs::read_to_string(p.join("stat")).unwrap_or_default();
     // (After the command's closing parenthesis: field 22 is the 20th.)

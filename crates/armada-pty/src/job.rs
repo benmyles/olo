@@ -223,13 +223,12 @@ fn group_of(pid: i32) -> Option<i32> {
 /// The descriptor process `pid` is blocked reading (`read` or `readv`), by `/proc/PID/
 /// syscall`: none where it is in another call, running, or can't be read.
 fn reading(pid: i32) -> Option<i32> {
-    let said = std::fs::read_to_string(format!("/proc/{pid}/syscall")).ok()?;
-    let mut words = said.split_whitespace();
-    let call: libc::c_long = words.next()?.parse().ok()?;
-    if call != libc::SYS_read && call != libc::SYS_readv {
+    let raw = u32::try_from(pid).ok()?;
+    let call = ProcessInspector::blocked_syscall(Pid(raw)).ok()??;
+    if call.number != libc::SYS_read as i64 && call.number != libc::SYS_readv as i64 {
         return None;
     }
-    i32::from_str_radix(words.next()?.trim_start_matches("0x"), 16).ok()
+    i32::try_from(call.args[0]).ok()
 }
 
 /// The device of what process `pid`'s descriptor `fd` is open on.

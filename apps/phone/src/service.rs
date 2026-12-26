@@ -2905,8 +2905,9 @@ fn peer(stream: &UnixStream) -> (u32, Option<String>) {
     if r != 0 || cred.pid <= 0 {
         return (0, Some(String::new()));
     }
-    let screen = match std::fs::read(format!("/proc/{}/environ", cred.pid)) {
-        Ok(env) => env.split(|b| *b == 0).find_map(|kv| kv.strip_prefix(b"OLO_SCREEN=")).filter(|v| !v.is_empty()).map(|v| String::from_utf8_lossy(v).into_owned()),
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let screen = match ProcessInspector::environment(Pid(cred.pid as u32)) {
+        Ok(env) => env.into_iter().find_map(|(k, v)| (k == "OLO_SCREEN" && !v.is_empty()).then(|| v.to_string_lossy().into_owned())),
         Err(_) => Some(String::new()),
     };
     (cred.pid as u32, screen)

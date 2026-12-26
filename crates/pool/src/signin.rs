@@ -609,29 +609,28 @@ fn launcher(dir: &Path) -> Launched {
 /// its program is still taking in ([`whose`]), which says nothing of whose
 /// it is.
 fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
-    use std::{io::Read as _, os::unix::ffi::OsStrExt as _};
+    use std::os::unix::ffi::OsStrExt as _;
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    let pid = Pid(u32::try_from(pid).ok()?);
     let d = dir.as_os_str().as_bytes();
-    // (Each read whole, in one asking: the kernel answers one from one
-    // memory. Read in pieces, a program that became another between two of
-    // them gave the first words of its environment and no more, which
-    // named no directory: "another program's", twice in two hundred looks
-    // at one that only becomes itself.)
-    let read = |what: &str, most: usize| {
-        let mut b = vec![0u8; most];
-        // PAL-TODO: ProcessInspector::environment_raw() (single-read raw bytes preserving malformed entries without '=' during shell startup).
-        let n = std::fs::File::open(format!("/proc/{pid}/{what}")).and_then(|mut f| f.read(&mut b)).unwrap_or(0);
-        b.truncate(n);
-        b
-    };
     // (The launcher itself, as it runs: `olo-pool-sign-in DIR`, nothing
     // else; never Terminal, whose own command names the directory as one
     // of its arguments too: Astra's second review, #36.)
-    let cmdline = read("cmdline", 64 << 10);
-    let args: Vec<&[u8]> = cmdline.split(|&b| b == 0).filter(|a| !a.is_empty()).collect();
-    if args.len() == 2 && args[0].rsplit(|&b| b == b'/').next() == Some(LAUNCHER.as_bytes()) && args[1] == d {
+    if let Ok(args) = ProcessInspector::command_line(pid)
+        && args.len() == 2
+        && args[0].as_bytes().rsplit(|&b| b == b'/').next() == Some(LAUNCHER.as_bytes())
+        && args[1].as_bytes() == d
+    {
         return Some(true);
     }
-    whose(&read("environ", 1 << 20), d)
+    let env = ProcessInspector::environment(pid).ok()?;
+    if env.is_empty() {
+        return None;
+    }
+    if env.iter().any(|(k, v)| matches!(k.as_bytes(), b"CLAUDE_CONFIG_DIR" | b"CODEX_HOME" | b"HOME") && v.as_bytes() == d) {
+        return Some(true);
+    }
+    Some(false)
 }
 
 /// What a process's environment as read (`environ`, its entries each ended
@@ -643,6 +642,7 @@ fn launched_for(pid: i32, dir: &Path) -> Option<bool> {
 /// `=` back after. Read then, the sign-in's own entry was two strings and
 /// its program "another's": the sign-in given up, its directory kept, in 2
 /// to 25 of 320 runs of the test below, 16 at once.)
+#[cfg(test)]
 fn whose(environ: &[u8], d: &[u8]) -> Option<bool> {
     let entries = || environ.split(|&b| b == 0).filter(|kv| !kv.is_empty());
     if entries().any(|kv| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "HOME="].iter().any(|k| kv.strip_prefix(k.as_bytes()) == Some(d))) {

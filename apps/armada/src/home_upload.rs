@@ -693,7 +693,8 @@ fn open_source(path: &Path) -> std::io::Result<File> {
 }
 
 fn held_path(file: &File) -> PathBuf {
-    PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()))
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::fd_path_for_tool(file.as_raw_fd()).unwrap_or_default()
 }
 
 fn open_child(dir: &File, name: &[u8]) -> std::io::Result<File> {

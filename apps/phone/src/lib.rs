@@ -42,11 +42,14 @@ pub fn upgrade_on_signal() {
                 if unsafe { libc::read(read, b.as_mut_ptr().cast(), 1) } != 1 {
                     return;
                 }
-                let exe = std::fs::read_link("/proc/self/exe").unwrap_or_default();
-                let Some(path) = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) else { continue };
+                use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+                let Ok(exe) = ProcessInspector::current_executable() else { continue };
+                if !exe.deleted {
+                    continue;
+                }
                 tracing::info!("phone: upgraded: starting again as the new version");
                 let _ = std::fs::remove_file(PhoneState::socket());
-                let e = olo_xdg::exec_self(std::process::Command::new(path).args(std::env::args_os().skip(1)));
+                let e = olo_xdg::exec_self(std::process::Command::new(&exe.path).args(std::env::args_os().skip(1)));
                 tracing::warn!("phone: couldn't start the new version: {e}");
             }
         })

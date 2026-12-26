@@ -1268,8 +1268,12 @@ fn build_to_start(paths: &Paths, own: PathBuf) -> (PathBuf, Option<std::fs::File
     };
     match pinned {
         Some(file) => {
+            use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
             use std::os::fd::AsRawFd as _;
-            (PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd())), Some(file))
+            match AtomicFsOps::fd_path_for_tool(file.as_raw_fd()) {
+                Ok(path) => (path, Some(file)),
+                Err(_) => (own, None),
+            }
         }
         None => {
             // (The build the hold holds isn't there as it served: said, and

@@ -98,7 +98,8 @@ fn waiting_now() -> u32 {
 
 /// This moment, read from the host.
 pub fn read() -> Option<Reading> {
-    let interrupts = interrupts(&std::fs::read_to_string("/proc/interrupts").ok()?)?;
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let interrupts = SystemTelemetry::irq_count("acpi").ok()??;
     Some(Reading { interrupts, waiting: waiting_now(), at: Instant::now() })
 }
 

@@ -111,13 +111,6 @@ pub fn online() -> Vec<usize> {
     cpus
 }
 
-/// Where this computer's processors are described: `CPU_DIR`, or in the
-/// copy of another computer's `/sys/devices` that `OLO_SYS_DEVICES` names
-/// (tests, and pictures of windows on a computer with two kinds of core).
-fn cpu_dir() -> PathBuf {
-    std::env::var_os("OLO_SYS_DEVICES").map_or_else(|| PathBuf::from(CPU_DIR), |devices| PathBuf::from(devices).join("system/cpu"))
-}
-
 fn read_u64(path: PathBuf) -> Option<u64> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
@@ -251,9 +244,66 @@ pub struct Taken {
 impl Cores {
     /// This computer's, with `kept` kept.
     pub fn now(kept: &[usize]) -> Cores {
-        let cpu = cpu_dir();
-        let devices = cpu.ancestors().nth(2).unwrap_or(Path::new("/sys/devices"));
-        Cores::read(devices, kept, &amd_types)
+        if let Some(devices) = std::env::var_os("OLO_SYS_DEVICES") {
+            return Cores::read(Path::new(&devices), kept, &amd_types);
+        }
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+        let Ok(snap) = SystemTelemetry::cpu_snapshot() else {
+            return Cores::default();
+        };
+        let by_index: BTreeMap<usize, _> = snap
+            .cores
+            .iter()
+            .filter(|c| c.online)
+            .map(|c| (c.index as usize, c))
+            .collect();
+        let online: Vec<usize> = by_index.keys().copied().collect();
+        let fast = KernelTuningProvider::cpu_hybrid_performance_cpus()
+            .ok()
+            .flatten()
+            .map(|core| online.iter().copied().filter(|c| core.contains(c)).collect::<Vec<_>>())
+            .filter(|fast| !fast.is_empty())
+            .or_else(|| {
+                let types = amd_types(&online)?;
+                Some(online.iter().zip(types).filter(|(_, t)| *t == 0).map(|(c, _)| *c).collect())
+            })
+            .filter(|fast| !fast.is_empty() && fast.len() < online.len());
+        let mut cores: Vec<Core> = Vec::new();
+        for &c in online.iter().filter(|c| !kept.contains(c)) {
+            let siblings: Vec<usize> = by_index
+                .get(&c)
+                .map(|info| info.core_siblings.iter().map(|&s| s as usize).collect())
+                .unwrap_or_default();
+            let threads: Core = online
+                .iter()
+                .copied()
+                .filter(|s| !kept.contains(s) && (*s == c || siblings.contains(s)))
+                .collect();
+            if threads.first() == Some(&c) {
+                cores.push(threads);
+            }
+        }
+        cores.sort_by_cached_key(|core| {
+            let speed = core
+                .iter()
+                .filter_map(|c| by_index.get(c))
+                .map(|info| (info.highest_perf.unwrap_or(0), None::<u64>, info.max_frequency_khz.unwrap_or(0)))
+                .max();
+            let cache_key = KernelTuningProvider::cpu_shared_cache_key(core[0])
+                .ok()
+                .flatten()
+                .and_then(|list| parse_list(&list).first().copied())
+                .unwrap_or(core[0]);
+            (speed, Reverse(cache_key), Reverse(core[0]))
+        });
+        match fast {
+            None => Cores { same: cores, ..Cores::default() },
+            Some(fast) => {
+                let (performance, efficiency) = cores.into_iter().partition(|core| core.iter().any(|c| fast.contains(c)));
+                Cores { performance, efficiency, same: Vec::new() }
+            }
+        }
     }
 
     /// Those that `devices` (`/sys/devices`, or a copy of another
@@ -1343,17 +1393,25 @@ pub fn sweep(pids: &[i32], how: Sweep, spare: &[i32]) -> Swept {
 /// one.
 pub fn plain() -> Vec<usize> {
     use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
-    let cgroup = ProcessInspector::service_group(ProcessInspector::current_pid()).ok().flatten();
-    if let Some(path) = cgroup {
-        let mut at = PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/'));
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if SysCapabilityProvider::capabilities().cgroup_v2
+        && let Some(path) = ProcessInspector::service_group(ProcessInspector::current_pid()).ok().flatten()
+    {
+        let mut rel = PathBuf::from(path.trim_start_matches('/'));
         loop {
-            if let Ok(t) = std::fs::read_to_string(at.join("cpuset.cpus.effective")) {
+            let file = if rel.as_os_str().is_empty() {
+                "cpuset.cpus.effective".to_owned()
+            } else {
+                format!("{}/cpuset.cpus.effective", rel.display())
+            };
+            if let Ok(Some(t)) = KernelTuningProvider::read_cgroup_v2(&file) {
                 let cpus = parse_list(&t);
                 if !cpus.is_empty() {
                     return cpus;
                 }
             }
-            if !at.pop() || at == Path::new("/sys/fs") {
+            if !rel.pop() {
                 break;
             }
         }

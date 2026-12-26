@@ -291,10 +291,9 @@ pub(super) fn plain_id(id: &str) -> bool {
 /// The process a pidfd is of, by the kernel's word for it (`/proc/self/fdinfo`): None where
 /// it has ended.
 pub(super) fn asker_pid(asker: &Asker) -> Option<i32> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
     use std::os::fd::AsRawFd;
-    // PAL-TODO: ProcessHandle::from_peer_pidfd() / live PID lookup from pidfd.
-    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", asker.0.as_raw_fd())).ok()?;
-    info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|p| p.trim().parse::<i32>().ok()).filter(|p| *p > 0)
+    ProcessInspector::pidfd_target(asker.0.as_raw_fd()).ok()?.and_then(|p| i32::try_from(p.as_raw()).ok())
 }
 
 /// The process a hook's report came from: its pidfd's, or, only where the kernel gave none

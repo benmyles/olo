@@ -20,6 +20,7 @@ use std::{
 
 use olo_kit::style;
 use olo_pal_core::{
+    capabilities::{CapabilityProvider, CapabilityProviderTrait},
     fs::{MountEntry, MountKind, MountTableProvider, MountTableProviderTrait},
     hardware::{
         BatteryInfo, BatteryState, BlockDeviceProvider, BlockDeviceProviderTrait,
@@ -270,9 +271,12 @@ fn fan_state(state: Option<&olo_system::fans::State>) -> (String, String, String
 
 fn cooling() -> Cooling {
     let (profile, level, why, amiss) = fan_state(olo_system::fans::look(&olo_system::fans::Places::here()).as_ref());
-    // PAL-TODO: SystemTelemetry::cpu_snapshot() exposes core_throttle_count, not package_throttle_count / package_throttle_total_time_ms.
-    let count = |name: &str| read(format!("/sys/devices/system/cpu/cpu0/thermal_throttle/{name}")).trim().parse().ok();
-    Cooling { profile, level, why, amiss, throttled: count("package_throttle_count"), throttled_ms: count("package_throttle_total_time_ms") }
+    let (throttled, throttled_ms) = if CapabilityProvider::capabilities().cpu_thermal_throttle {
+        SystemTelemetry::package_thermal_throttle().ok().flatten().map_or((None, None), |(count, ms)| (Some(count), Some(ms)))
+    } else {
+        (None, None)
+    };
+    Cooling { profile, level, why, amiss, throttled, throttled_ms }
 }
 
 /// What isn't a series: the machine, and the state of things now.
@@ -421,11 +425,6 @@ pub const TUNABLES: &[(&str, &str)] = &[
 
 pub fn tunable_description(key: &str) -> &'static str {
     TUNABLES.iter().find(|(name, _)| *name == key).map_or("", |(_, description)| olo_kit::words::tr(description))
-}
-
-pub fn sysctl_path(name: &str) -> PathBuf {
-    // PAL-TODO: PAL lacks generic sysctl read/write API for TUNABLES.
-    Path::new("/proc/sys").join(name.replace('.', "/"))
 }
 
 /// Identifies a sensor returned by `SensorProvider::read_all()`.
@@ -844,6 +843,7 @@ fn volumes(mounts: &str) -> Vec<Volume> {
             };
             Some(MountEntry {
                 mount_point: PathBuf::from(mount),
+                mount_root: PathBuf::from("/"),
                 source,
                 fs_type,
                 kind,
@@ -1145,7 +1145,6 @@ fn system(
     la: LoadAverage,
     psi: &[(PressureResource, PressureSnapshot)],
     battery_info: Option<&BatteryInfo>,
-    mi: &str,
     static_disks: &[Disk],
     disk_rates: &HashMap<String, (f64, f64)>,
     links: &[crate::netdiag::Link],
@@ -1158,6 +1157,7 @@ fn system(
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or_else(|| (now_unix - uptime).max(0.0).round() as u64, |d| d.as_secs());
+    let caps = CapabilityProvider::capabilities();
     let mut s = System {
         // SAFETY: geteuid has no preconditions.
         privileged: unsafe { libc::geteuid() } == 0,
@@ -1170,15 +1170,12 @@ fn system(
         cores: probe.cpus.len(),
         ..Default::default()
     };
-    s.policies = policies();
+    s.policies = if caps.cpu_freq_scaling { policies() } else { Vec::new() };
     s.cpu_model = cpu_model(cpu_snap.model_name.as_deref(), &model);
-    let raw_mem: Vec<(String, u64)> = mi
-        .lines()
-        .filter_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            let kb = v.split_whitespace().next()?.parse::<u64>().ok()?;
-            Some((k.trim().to_owned(), if v.contains("kB") { kb * 1024 } else { kb }))
-        })
+    let raw_mem: Vec<(String, u64)> = mem_snap
+        .raw_counters_kb
+        .iter()
+        .map(|(k, v)| (k.clone(), if k.starts_with("HugePages_") { *v } else { v.saturating_mul(1024) }))
         .collect();
     s.memory = if raw_mem.is_empty() { memory_counters_fallback(mem_snap) } else { raw_mem };
     s.zram = mem_snap
@@ -1261,7 +1258,17 @@ fn system(
         s.gpus.push(Gpu { prefix: g.prefix.clone(), name, driver: g.driver.clone(), memory_used: used, memory_limit: limit, jobs, asleep });
     }
     s.cooling = cooling();
-    s.tunables = TUNABLES.iter().map(|(k, _)| ((*k).to_owned(), read(sysctl_path(k)).trim().to_owned())).filter(|(_, v)| !v.is_empty()).collect();
+    s.tunables = if caps.sysctl_tuning {
+        TUNABLES
+            .iter()
+            .filter_map(|(k, _)| {
+                let v = SystemTelemetry::read_sysctl(k).ok().flatten()?;
+                (!v.is_empty()).then(|| ((*k).to_owned(), v))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let lim = SystemTelemetry::system_limits().unwrap_or_default();
     s.open_files = (lim.open_files_allocated.unwrap_or(0), lim.open_files_max.unwrap_or(0));
     s
@@ -1356,8 +1363,6 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 values.push(share(None, |t| t.iowait));
 
                 let mem_snap = SystemTelemetry::memory_snapshot().unwrap_or_default();
-                // PAL-TODO: MemorySnapshot covers structured fields, not the full raw /proc/meminfo counter table ("Every Counter" card).
-                let mi = read("/proc/meminfo");
                 let cached = mem_snap
                     .cached_bytes
                     .saturating_add(mem_snap.buffers_bytes)
@@ -1578,7 +1583,7 @@ pub fn start(control: Control, send_sources: impl FnOnce(Vec<Source>) + Send + '
                 if want_connections && connections.is_none() {
                     connections = processes.as_deref().map(self::connections);
                 }
-                let mut system = Box::new(system(&probe, &cpu_snap, &mem_snap, la, &psi, battery_info.as_ref(), &mi, &facts, &disk_rates, &links));
+                let mut system = Box::new(system(&probe, &cpu_snap, &mem_snap, la, &psi, battery_info.as_ref(), &facts, &disk_rates, &links));
                 // Volumes every few seconds: they change rarely, and a
                 // slow disk can make statvfs wait.
                 if volumes_at.as_ref().is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(5)) {

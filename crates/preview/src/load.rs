@@ -4,10 +4,7 @@
 use std::{
     fs::{File, Metadata},
     io::{self, BufRead, BufReader, Read},
-    os::{
-        fd::AsRawFd,
-        unix::fs::{MetadataExt, OpenOptionsExt},
-    },
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
     sync::{
         Arc, Mutex,
@@ -240,7 +237,13 @@ pub(crate) fn regular_entry(path: &Path) -> io::Result<(File, Metadata)> {
 
 /// Open a verified, still-held regular file with a fresh read position.
 pub(crate) fn reopen_regular_file(file: &File) -> io::Result<File> {
-    File::options().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", file.as_raw_fd()))
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::reopen_file_readonly(file).map_err(|e| match e {
+        olo_pal_core::PalError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        olo_pal_core::PalError::PermissionDenied => io::Error::from(io::ErrorKind::PermissionDenied),
+        olo_pal_core::PalError::Io(err) => err,
+        other => io::Error::other(other.to_string()),
+    })
 }
 
 pub(crate) fn read_regular_file(path: &Path) -> Result<Vec<u8>, String> {

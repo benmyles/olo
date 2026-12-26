@@ -591,8 +591,9 @@ impl InFolder {
     }
 
     fn by_handle(open: &std::fs::File) -> std::path::PathBuf {
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
         use std::os::fd::AsRawFd as _;
-        std::path::Path::new("/proc/self/fd").join(open.as_raw_fd().to_string())
+        AtomicFsOps::fd_path_for_tool(open.as_raw_fd()).unwrap_or_default()
     }
 
     /// The file a link at this name leads to, in its own folder. None where

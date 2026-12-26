@@ -13,12 +13,38 @@ use olo_pal_core_stub as backend;
 
 pub use olo_pal_core_api::{PalError, PalResult};
 
+pub mod capabilities {
+    pub use olo_pal_core_api::capabilities::{
+        CapabilityProvider as CapabilityProviderTrait, CoreCapabilities,
+    };
+
+    use crate::backend::capabilities as imp;
+
+    #[repr(transparent)]
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct CapabilityProvider(imp::CapabilityProvider);
+
+    impl CapabilityProvider {
+        pub const fn new() -> Self {
+            Self(imp::CapabilityProvider)
+        }
+    }
+
+    impl CapabilityProviderTrait for CapabilityProvider {
+        #[inline]
+        fn capabilities() -> CoreCapabilities {
+            imp::CapabilityProvider::capabilities()
+        }
+    }
+}
+
 pub mod process {
     use std::{ffi::OsString, path::PathBuf, time::Duration};
 
     use olo_pal_core_api::PalResult;
     pub use olo_pal_core_api::process::{
-        ContextSwitches, ExecutableInfo, FileLockInfo, Gid, OpenFileInfo, Pid,
+        BlockedSyscall, ContextSwitches, DrmClientUsage, ExecutableInfo, FileLockInfo, Gid,
+        MemoryMapRegion, OpenFileInfo, Pid, ProcessCapabilities,
         ProcessControl as ProcessControlTrait, ProcessHandle as ProcessHandleTrait,
         ProcessInspector as ProcessInspectorTrait, ProcessIo, ProcessLimits, ProcessMemory,
         ProcessState, ProcessSummary, ProcessToken, Signal, ThreadInfo, Tid, Uid, WaitOutcome,
@@ -75,6 +101,15 @@ pub mod process {
         #[inline] fn open_current_executable() -> PalResult<std::fs::File> { imp::ProcessInspector::open_current_executable() }
         #[inline] fn open_executable(pid: Pid) -> PalResult<std::fs::File> { imp::ProcessInspector::open_executable(pid) }
         #[inline] fn file_locks() -> PalResult<Vec<FileLockInfo>> { imp::ProcessInspector::file_locks() }
+        #[inline] fn capabilities(pid: Pid) -> PalResult<ProcessCapabilities> { imp::ProcessInspector::capabilities(pid) }
+        #[inline] fn memory_maps(pid: Pid) -> PalResult<Vec<MemoryMapRegion>> { imp::ProcessInspector::memory_maps(pid) }
+        #[inline] fn blocked_syscall(pid: Pid) -> PalResult<Option<BlockedSyscall>> { imp::ProcessInspector::blocked_syscall(pid) }
+        #[inline] fn pid_namespace_id(pid: Pid) -> PalResult<Option<String>> { imp::ProcessInspector::pid_namespace_id(pid) }
+        #[inline] fn in_user_namespace() -> PalResult<bool> { imp::ProcessInspector::in_user_namespace() }
+        #[inline] fn pidfd_target(raw_fd: i32) -> PalResult<Option<Pid>> { imp::ProcessInspector::pidfd_target(raw_fd) }
+        #[inline] fn service_group_pids(group_path: &str) -> PalResult<Vec<Pid>> { imp::ProcessInspector::service_group_pids(group_path) }
+        #[inline] fn drm_clients(pid: Pid) -> PalResult<Vec<DrmClientUsage>> { imp::ProcessInspector::drm_clients(pid) }
+        #[inline] fn command_for_current_executable() -> PalResult<std::process::Command> { imp::ProcessInspector::command_for_current_executable() }
     }
 
     #[repr(transparent)]
@@ -184,6 +219,11 @@ pub mod fs {
         #[inline] fn identity(path: &Path, follow_symlinks: bool) -> PalResult<FileIdentity> { imp::AtomicFsOps::identity(path, follow_symlinks) }
         #[inline] fn set_permissions_nofollow(path: &Path, mode: u32) -> PalResult<()> { imp::AtomicFsOps::set_permissions_nofollow(path, mode) }
         #[inline] fn sync_dir(path: &Path) -> PalResult<()> { imp::AtomicFsOps::sync_dir(path) }
+        #[inline] fn reopen_file_readonly(file: &File) -> PalResult<File> { imp::AtomicFsOps::reopen_file_readonly(file) }
+        #[inline] fn reopen_file_readwrite(file: &File) -> PalResult<File> { imp::AtomicFsOps::reopen_file_readwrite(file) }
+        #[inline] fn link_file_at(file: &File, dest: &Path) -> PalResult<()> { imp::AtomicFsOps::link_file_at(file, dest) }
+        #[inline] fn command_for_open_file(file: &File) -> PalResult<std::process::Command> { imp::AtomicFsOps::command_for_open_file(file) }
+        #[inline] fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf> { imp::AtomicFsOps::fd_path_for_tool(raw_fd) }
     }
 
     #[repr(transparent)]
@@ -427,7 +467,8 @@ pub mod telemetry {
         CpuCoreSnapshot, CpuIdleState, CpuSnapshot, CpuTimes, DiskIoCounter, HostIdentity,
         LoadAverage, MemorySnapshot, NetDevCounter, OpenSocket, OpenUnixSocket, PressureAverages,
         PressureResource, PressureSnapshot, PressureWatcher as PressureWatcherTrait, SocketProto,
-        SystemLimits, SystemTelemetry as SystemTelemetryTrait, ZramDevice,
+        SwapDeviceInfo, SystemLimits, SystemTelemetry as SystemTelemetryTrait, VmWritebackStats,
+        ZramDevice,
     };
 
     use crate::backend::telemetry as imp;
@@ -454,6 +495,13 @@ pub mod telemetry {
         #[inline] fn open_unix_sockets() -> PalResult<Vec<OpenUnixSocket>> { imp::SystemTelemetry::open_unix_sockets() }
         #[inline] fn kernel_cmdline() -> PalResult<String> { imp::SystemTelemetry::kernel_cmdline() }
         #[inline] fn system_limits() -> PalResult<SystemLimits> { imp::SystemTelemetry::system_limits() }
+        #[inline] fn vm_writeback_stats() -> PalResult<VmWritebackStats> { imp::SystemTelemetry::vm_writeback_stats() }
+        #[inline] fn irq_count(name: &str) -> PalResult<Option<u64>> { imp::SystemTelemetry::irq_count(name) }
+        #[inline] fn package_thermal_throttle() -> PalResult<Option<(u64, u64)>> { imp::SystemTelemetry::package_thermal_throttle() }
+        #[inline] fn read_sysctl(key: &str) -> PalResult<Option<String>> { imp::SystemTelemetry::read_sysctl(key) }
+        #[inline] fn write_sysctl(key: &str, value: &str) -> PalResult<()> { imp::SystemTelemetry::write_sysctl(key, value) }
+        #[inline] fn set_cpu_policy_governor(policy: u32, governor: &str) -> PalResult<()> { imp::SystemTelemetry::set_cpu_policy_governor(policy, governor) }
+        #[inline] fn swap_devices() -> PalResult<Vec<SwapDeviceInfo>> { imp::SystemTelemetry::swap_devices() }
     }
 
     #[repr(transparent)]
@@ -463,6 +511,7 @@ pub mod telemetry {
     impl PressureWatcherTrait for PressureWatcher {
         #[inline] fn watch_memory(stall: Duration, window: Duration) -> PalResult<Self> { imp::PressureWatcher::watch_memory(stall, window).map(Self) }
         #[inline] fn wait_trigger(&self, timeout: Option<Duration>) -> PalResult<bool> { self.0.wait_trigger(timeout) }
+        #[inline] fn into_file(self) -> PalResult<std::fs::File> { self.0.into_file() }
     }
 }
 
@@ -472,9 +521,9 @@ pub mod hardware {
         AmbientLight, AmbientSensorProvider as AmbientSensorProviderTrait, BacklightDevice,
         BacklightId, BacklightKind, BacklightProvider as BacklightProviderTrait, BatteryInfo,
         BatteryState, BlockDeviceInfo, BlockDeviceProvider as BlockDeviceProviderTrait,
-        FanControlMode, FanStatus, GpuDeviceInfo, GpuHardwareProvider as GpuHardwareProviderTrait,
-        GpuLoadSample, GpuPowerState, GpuVendor, Orientation,
-        PlatformProfileProvider as PlatformProfileProviderTrait,
+        DrmConnectorEdid, FanControlMode, FanStatus, GpuDeviceInfo,
+        GpuHardwareProvider as GpuHardwareProviderTrait, GpuLoadSample, GpuPowerState, GpuVendor,
+        NvidiaRuntimePm, Orientation, PlatformProfileProvider as PlatformProfileProviderTrait,
         PowerSupplyProvider as PowerSupplyProviderTrait,
         RadioSwitchProvider as RadioSwitchProviderTrait, RfkillKind, RfkillState, SensorKind,
         SensorProvider as SensorProviderTrait, SensorReading,
@@ -513,6 +562,9 @@ pub mod hardware {
     impl GpuHardwareProviderTrait for GpuHardwareProvider {
         #[inline] fn list_gpus() -> PalResult<Vec<GpuDeviceInfo>> { imp::GpuHardwareProvider::list_gpus() }
         #[inline] fn sample_load(id: &str) -> PalResult<GpuLoadSample> { imp::GpuHardwareProvider::sample_load(id) }
+        #[inline] fn list_connector_edids() -> PalResult<Vec<DrmConnectorEdid>> { imp::GpuHardwareProvider::list_connector_edids() }
+        #[inline] fn char_device_driver(major: u32, minor: u32) -> PalResult<Option<String>> { imp::GpuHardwareProvider::char_device_driver(major, minor) }
+        #[inline] fn nvidia_runtime_pm(pci_id: &str) -> PalResult<Option<NvidiaRuntimePm>> { imp::GpuHardwareProvider::nvidia_runtime_pm(pci_id) }
     }
 
     #[repr(transparent)]

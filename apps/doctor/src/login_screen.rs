@@ -95,7 +95,11 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
     // (SELinux's labels are set with its own semanage, which a minimal
     // Fedora doesn't have: installed first where SELinux is on and it
     // isn't, 2026-11-15.)
-    if Path::new("/sys/fs/selinux/enforce").exists() && !Path::new("/usr/sbin/semanage").exists() {
+    use olo_pal_sys::{
+        capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _},
+        devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _},
+    };
+    if SysCapabilityProvider::capabilities().selinux && KernelModuleDiagnostics::selinux_enforcing().is_some() && !Path::new("/usr/sbin/semanage").exists() {
         steps.push(Step::InstallPackages { names: vec![SEMANAGE_PACKAGE.into()] });
     }
     steps.push(Step::SelinuxLabels {

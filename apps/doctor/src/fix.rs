@@ -82,6 +82,30 @@ pub enum Step {
         path: PathBuf,
         value: String,
     },
+    /// Set runtime power control (`"on"` or `"auto"`) for a USB device port
+    /// through the platform tuning layer.
+    SetUsbPowerControl {
+        port: String,
+        mode: String,
+    },
+    /// Set runtime power control (`"on"` or `"auto"`) for a PCI device slot
+    /// through the platform tuning layer.
+    SetPciPowerControl {
+        slot: String,
+        mode: String,
+    },
+    /// Trigger a device uevent (`"change"`, `"add"`, ...) for a subsystem
+    /// device so newly written device rules apply immediately.
+    TriggerUevent {
+        subsystem: String,
+        device: String,
+        action: String,
+    },
+    /// Write a cgroup v2 control file relative to the cgroup v2 mount root.
+    WriteCgroup {
+        rel_path: String,
+        value: String,
+    },
     /// Let a Thunderbolt device in, for good: boltd told to remember it
     /// (`olo_system::bolt::enroll`, by its unique id), which lets it in
     /// now and whenever it's plugged in; without boltd, or if it says
@@ -348,6 +372,10 @@ impl Step {
             Step::SessionBusReload => "Reloading the session bus's settings".into(),
             Step::SetSessionEnvironment { vars } => format!("Setting {} for the session", vars.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ")),
             Step::WriteSysfs { path, value } => format!("Setting {} to {value}", path.display()),
+            Step::SetUsbPowerControl { port, mode } => format!("Setting USB power control for {port} to {mode}"),
+            Step::SetPciPowerControl { slot, mode } => format!("Setting PCI power control for {slot} to {mode}"),
+            Step::TriggerUevent { subsystem, device, .. } => format!("Reapplying device rules for {subsystem}/{device}"),
+            Step::WriteCgroup { rel_path, value } => format!("Setting cgroup {rel_path} to {value}"),
             Step::AllowThunderbolt { device, .. } => format!("Letting Thunderbolt device {device} in, now and from now on"),
             Step::RemoveFile { path } => format!("Removing {}", path.display()),
             Step::Unit { name, action } | Step::UserUnit { name, action } => {
@@ -517,6 +545,22 @@ impl Step {
                 olo_system::env::update_activation_environment(&pairs).map_err(|e| format!("{}: {e}", self.describe()))
             }
             Step::WriteSysfs { path, value } => std::fs::write(path, value).map_err(failed),
+            Step::SetUsbPowerControl { port, mode } => {
+                use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                KernelTuningProvider::set_usb_power_control(port, mode).map_err(|e| format!("{}: {e}", self.describe()))
+            }
+            Step::SetPciPowerControl { slot, mode } => {
+                use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                KernelTuningProvider::set_pci_power_control(slot, mode).map_err(|e| format!("{}: {e}", self.describe()))
+            }
+            Step::TriggerUevent { subsystem, device, action } => {
+                use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                KernelTuningProvider::trigger_device_uevent(subsystem, device, action).map_err(|e| format!("{}: {e}", self.describe()))
+            }
+            Step::WriteCgroup { rel_path, value } => {
+                use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                KernelTuningProvider::write_cgroup_v2(rel_path, value).map_err(|e| format!("{}: {e}", self.describe()))
+            }
             Step::AllowThunderbolt { device, uid } => {
                 let remembered = if uid.is_empty() { Err("it has no unique id".to_owned()) } else { olo_system::bolt::enroll(uid).map_err(|e| e.to_string()) };
                 match remembered {
@@ -524,7 +568,8 @@ impl Step {
                     // (Not remembered: in for this once, and said.)
                     Err(why) => {
                         tracing::warn!("doctor: boltd didn't remember Thunderbolt device {device} ({why}): allowed until it's unplugged");
-                        std::fs::write(Path::new("/sys/bus/thunderbolt/devices").join(device).join("authorized"), "1").map_err(failed)
+                        use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                        KernelTuningProvider::authorize_thunderbolt_device(device).map_err(|e| format!("{}: {e}", self.describe()))
                     }
                 }
             }
@@ -558,10 +603,10 @@ impl Step {
                 olo_xdg::open::spawn(&argv).map_err(failed)
             }
             Step::RemoveKeptBuild { home, name } => remove_kept_build(home, name, SESSION_ENTRIES).map_err(failed),
-            Step::SwapOff => swap_off(Path::new("/proc/swaps")).map_err(|e| format!("{}: {e}", self.describe())),
+            Step::SwapOff => swap_off_live().map_err(|e| format!("{}: {e}", self.describe())),
             Step::FstabSwapOff => fstab_swap_off(Path::new("/etc/fstab")).map_err(failed),
-            Step::LetSessionLockMemory { uid } => let_lock_memory(Path::new("/proc"), *uid).map_err(|e| format!("{}: {e}", self.describe())),
-            Step::LetOloOpenFiles { uid, hard } => let_open_files(Path::new("/proc"), *uid, *hard).map_err(|e| format!("{}: {e}", self.describe())),
+            Step::LetSessionLockMemory { uid } => let_lock_memory_live(*uid).map_err(|e| format!("{}: {e}", self.describe())),
+            Step::LetOloOpenFiles { uid, hard } => let_open_files_live(*uid, *hard).map_err(|e| format!("{}: {e}", self.describe())),
             Step::RemakeZramSwap { device } => {
                 let start = |unit: &str| olo_system::systemd::start_afresh(unit, std::time::Duration::from_secs(30)).map_err(|e| e.to_string());
                 remake_zram_swap(Path::new("/"), device, std::time::Duration::from_secs(10), &start).map_err(|e| format!("{}: {e}", self.describe()))
@@ -809,6 +854,25 @@ impl Step {
                 }
                 Err(_) => cant(&format!("What {} was set to couldn't be read.", path.display())),
             },
+            Step::SetUsbPowerControl { port, mode } => {
+                let prev = if mode.trim() == "on" { "auto" } else { "on" };
+                Inverse::restore(vec![Step::SetUsbPowerControl { port: port.clone(), mode: prev.into() }])
+            }
+            Step::SetPciPowerControl { slot, mode } => {
+                let prev = if mode.trim() == "on" { "auto" } else { "on" };
+                Inverse::restore(vec![Step::SetPciPowerControl { slot: slot.clone(), mode: prev.into() }])
+            }
+            Step::TriggerUevent { subsystem, device, action } => {
+                Inverse::after(Step::TriggerUevent { subsystem: subsystem.clone(), device: device.clone(), action: action.clone() })
+            }
+            Step::WriteCgroup { rel_path, value } => {
+                use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+                match KernelTuningProvider::read_cgroup_v2(rel_path) {
+                    Ok(Some(now)) if now.trim() == value.trim() => Inverse::default(),
+                    Ok(Some(now)) => Inverse::restore(vec![Step::WriteCgroup { rel_path: rel_path.clone(), value: now }]),
+                    _ => cant(&format!("What cgroup {rel_path} was set to couldn't be read.")),
+                }
+            }
             Step::UserUnit { name, action } => {
                 let active = olo_system::systemd::user_unit(name).is_ok_and(|u| u.running());
                 let unit = |action: UnitAction| Step::UserUnit { name: name.clone(), action };
@@ -928,7 +992,11 @@ impl Step {
 /// Record SELinux's labels for `rules` and put them on `restore` (see
 /// `Step::SelinuxLabels`); nothing where SELinux is off.
 fn selinux_labels(rules: &[(String, String)], restore: &[PathBuf]) -> Result<(), String> {
-    if !Path::new("/sys/fs/selinux/enforce").exists() {
+    use olo_pal_sys::{
+        capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _},
+        devices::{KernelModuleDiagnostics, KernelModuleDiagnosticsTrait as _},
+    };
+    if !SysCapabilityProvider::capabilities().selinux || KernelModuleDiagnostics::selinux_enforcing().is_none() {
         return Ok(());
     }
     let run = |args: &[&str]| -> Result<String, String> {
@@ -1131,22 +1199,44 @@ fn copy_tree(from: &Path, to: &Path, mode: u32) -> std::io::Result<()> {
 /// unbound (if currently bound), reset where it can be, bound again —
 /// compacting/reclaiming contiguous memory on `ENOMEM`; BlueZ takes it up.
 fn restart_bluetooth(device: &Path, driver: &Path) -> Result<(), String> {
-    restart_bluetooth_in(
+    restart_bluetooth_with(
         device,
         driver,
-        Path::new("/proc"),
         std::time::Duration::from_millis(500),
         || {
             // SAFETY: sync() flushes dirty pages before emergency cache drop.
             unsafe { libc::sync() };
         },
+        |name, val| {
+            use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+            let _ = SystemTelemetry::write_sysctl(&format!("vm.{name}"), val.trim());
+        },
         |bind_path, id| std::fs::write(bind_path, id),
     )
 }
 
-fn restart_bluetooth_in<S, B>(device: &Path, driver: &Path, proc_root: &Path, pause: std::time::Duration, mut sync_fn: S, mut try_bind: B) -> Result<(), String>
+#[cfg(test)]
+fn restart_bluetooth_in<S, B>(device: &Path, driver: &Path, proc_root: &Path, pause: std::time::Duration, sync_fn: S, try_bind: B) -> Result<(), String>
 where
     S: FnMut(),
+    B: FnMut(&Path, &str) -> std::io::Result<()>,
+{
+    restart_bluetooth_with(
+        device,
+        driver,
+        pause,
+        sync_fn,
+        |name, val| {
+            let _ = std::fs::write(proc_root.join("sys/vm").join(name), val);
+        },
+        try_bind,
+    )
+}
+
+fn restart_bluetooth_with<S, W, B>(device: &Path, driver: &Path, pause: std::time::Duration, mut sync_fn: S, mut write_vm: W, mut try_bind: B) -> Result<(), String>
+where
+    S: FnMut(),
+    W: FnMut(&str, &str),
     B: FnMut(&Path, &str) -> std::io::Result<()>,
 {
     let id = device.file_name().ok_or("no device name")?.to_string_lossy().into_owned();
@@ -1166,9 +1256,6 @@ where
     }
     let bind_path = driver.join("bind");
     let is_oom = |e: &std::io::Error| e.raw_os_error() == Some(libc::ENOMEM) || e.kind() == std::io::ErrorKind::OutOfMemory;
-    let write_vm = |name: &str, val: &str| {
-        let _ = std::fs::write(proc_root.join("sys/vm").join(name), val);
-    };
     match try_bind(&bind_path, &id) {
         Ok(()) => return Ok(()),
         Err(e) if !is_oom(&e) => return Err(format!("taking up {id} again: {e}")),
@@ -1300,12 +1387,11 @@ pub fn swap_areas(swaps: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// Every swap area in `swaps` (/proc/swaps) turned off. All are tried;
-/// the first that couldn't be is the error.
-fn swap_off(swaps: &Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(swaps).map_err(|e| e.to_string())?;
+/// Every swap area in `areas` turned off. All are tried; the first that
+/// couldn't be is the error.
+fn swap_off_areas(areas: impl IntoIterator<Item = String>) -> Result<(), String> {
     let mut failed = None;
-    for (area, _) in swap_areas(&text) {
+    for area in areas {
         let Ok(path) = std::ffi::CString::new(area.as_bytes()) else { continue };
         // SAFETY: swapoff(2) with a NUL-terminated path.
         if unsafe { libc::swapoff(path.as_ptr()) } != 0 {
@@ -1314,6 +1400,20 @@ fn swap_off(swaps: &Path) -> Result<(), String> {
         }
     }
     failed.map_or(Ok(()), Err)
+}
+
+/// Every active swap area on the live system turned off.
+fn swap_off_live() -> Result<(), String> {
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    let devices = SystemTelemetry::swap_devices().map_err(|e| e.to_string())?;
+    swap_off_areas(devices.into_iter().map(|d| d.path))
+}
+
+/// Every swap area in `swaps` (a `/proc/swaps`-format file) turned off.
+#[cfg(test)]
+fn swap_off(swaps: &Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(swaps).map_err(|e| e.to_string())?;
+    swap_off_areas(swap_areas(&text).into_iter().map(|(area, _)| area))
 }
 
 /// See `Step::RemakeZramSwap`. `root` is the file system's ("/"; a
@@ -1355,20 +1455,22 @@ fn remake_zram_swap(root: &Path, device: &str, patience: std::time::Duration, st
     Ok(())
 }
 
-/// The processes of account `uid` under `proc`, by their ids.
+/// The live processes of account `uid`, by their ids, via the PAL.
+pub fn processes_of_live(uid: u32) -> Vec<i32> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Uid};
+    let target = Uid(uid);
+    let mut pids: Vec<i32> = ProcessInspector::list_pids()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&pid| ProcessInspector::summary(pid).is_ok_and(|s| s.uid == target))
+        .map(|p| p.as_i32())
+        .collect();
+    pids.sort_unstable();
+    pids
+}
+
+/// The processes of account `uid` under a fake `proc` directory (tests).
 pub fn processes_of(proc: &Path, uid: u32) -> Vec<i32> {
-    if proc == Path::new("/proc") {
-        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Uid};
-        let target = Uid(uid);
-        let mut pids: Vec<i32> = ProcessInspector::list_pids()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|&pid| ProcessInspector::summary(pid).is_ok_and(|s| s.uid == target))
-            .map(|p| p.as_i32())
-            .collect();
-        pids.sort_unstable();
-        return pids;
-    }
     use std::os::unix::fs::MetadataExt as _;
     let mut pids: Vec<i32> =
         std::fs::read_dir(proc).into_iter().flatten().flatten().filter(|e| e.metadata().is_ok_and(|m| m.uid() == uid)).filter_map(|e| e.file_name().to_string_lossy().parse::<i32>().ok()).collect();
@@ -1376,13 +1478,13 @@ pub fn processes_of(proc: &Path, uid: u32) -> Vec<i32> {
     pids
 }
 
-/// Every running process of `uid` let lock memory without limit. Those
+/// Every running process in `pids` let lock memory without limit. Those
 /// that have ended meanwhile are passed over; the error is the first
 /// other refusal, when none could be changed.
-fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
+fn let_lock_memory_pids(pids: impl IntoIterator<Item = i32>) -> Result<(), String> {
     let all = libc::rlimit64 { rlim_cur: libc::RLIM64_INFINITY, rlim_max: libc::RLIM64_INFINITY };
     let (mut changed, mut refused) = (0, None);
-    for pid in processes_of(proc, uid) {
+    for pid in pids {
         // SAFETY: prlimit64(2) reads `all`; no old limit is asked for.
         if unsafe { libc::prlimit64(pid, libc::RLIMIT_MEMLOCK, &all, std::ptr::null_mut()) } == 0 {
             changed += 1;
@@ -1399,6 +1501,15 @@ fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
     }
 }
 
+fn let_lock_memory_live(uid: u32) -> Result<(), String> {
+    let_lock_memory_pids(processes_of_live(uid))
+}
+
+#[cfg(test)]
+fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
+    let_lock_memory_pids(processes_of(proc, uid))
+}
+
 /// Every running Olo program of `uid` (by its name: "olo-…") let keep
 /// as many files open as Olo gives every program: its soft limit raised
 /// towards its hard one as far as Olo's number, never lowered
@@ -1408,19 +1519,27 @@ fn let_lock_memory(proc: &Path, uid: u32) -> Result<(), String> {
 /// hard limit alone (its name, "systemd"). Those that have ended
 /// meanwhile are passed over; the error is the first other refusal,
 /// when none could be changed.
-fn let_open_files(proc: &Path, uid: u32, hard: u64) -> Result<(), String> {
+fn let_open_files_live(uid: u32, hard: u64) -> Result<(), String> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _, Uid};
     // SAFETY: geteuid(2) only reads.
     let root = unsafe { libc::geteuid() } == 0;
+    let target = Uid(uid);
     let (mut changed, mut refused) = (0, None);
-    for pid in processes_of(proc, uid) {
-        let name = std::fs::read_to_string(proc.join(format!("{pid}/comm"))).unwrap_or_default();
-        let manager = root && name.trim_end() == "systemd";
-        if !name.starts_with("olo-") && !manager {
+    let mut pids = ProcessInspector::list_pids().unwrap_or_default();
+    pids.sort_unstable();
+    for pid in pids {
+        let Ok(summary) = ProcessInspector::summary(pid) else { continue };
+        if summary.uid != target {
             continue;
         }
+        let manager = root && summary.name.trim_end() == "systemd";
+        if !summary.name.starts_with("olo-") && !manager {
+            continue;
+        }
+        let raw_pid = pid.as_i32();
         let mut limit = libc::rlimit64 { rlim_cur: 0, rlim_max: 0 };
         // SAFETY: prlimit64(2) writes `limit`; nothing is set.
-        if unsafe { libc::prlimit64(pid, libc::RLIMIT_NOFILE, std::ptr::null(), &mut limit) } != 0 {
+        if unsafe { libc::prlimit64(raw_pid, libc::RLIMIT_NOFILE, std::ptr::null(), &mut limit) } != 0 {
             continue;
         }
         let was = (limit.rlim_cur, limit.rlim_max);
@@ -1434,7 +1553,7 @@ fn let_open_files(proc: &Path, uid: u32, hard: u64) -> Result<(), String> {
             continue;
         }
         // SAFETY: prlimit64(2) reads `limit`; no old limit is asked for.
-        if unsafe { libc::prlimit64(pid, libc::RLIMIT_NOFILE, &limit, std::ptr::null_mut()) } == 0 {
+        if unsafe { libc::prlimit64(raw_pid, libc::RLIMIT_NOFILE, &limit, std::ptr::null_mut()) } == 0 {
             changed += 1;
         } else {
             let e = std::io::Error::last_os_error();
@@ -2249,7 +2368,7 @@ mod tests {
     fn an_accounts_processes_let_lock_memory() {
         use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _, Uid};
         let me = ProcessInspector::current_uid().as_raw();
-        let mine = processes_of(Path::new("/proc"), me);
+        let mine = processes_of_live(me);
         assert!(mine.contains(&(std::process::id() as i32)));
         assert!(mine.windows(2).all(|w| w[0] < w[1]));
         // In a private PID namespace the test account may own process 1.

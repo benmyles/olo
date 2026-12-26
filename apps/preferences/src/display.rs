@@ -457,9 +457,26 @@ fn map(ui: &mut Ui, all: &[OutputInfo], server: &Server, st: &State) {
     // (The press on the map; the drag wherever the pointer goes.)
     // Leave space for the sensor controls on a short screen. Keep the
     // map still when the user selects a different display.
-    let sensors = all.iter().any(|o| o.auto_rotate.is_some() || o.auto_brightness.is_some());
+    let sensor_caps = display_sensor_caps();
+    let sensors = all.iter().any(|o| {
+        (sensor_caps.accelerometer_tilt && o.auto_rotate.is_some())
+            || (sensor_caps.ambient_light_sensor && o.auto_brightness.is_some())
+    });
     let height = if sensors { 150.0 - m::CONTROL_HEIGHT - m::SPACING } else { 150.0 };
     ui.add(canvas(paint).w_full().h(px(height)).flex_shrink_0().on_mouse_down(MouseButton::Left, down).on_drag_move(moved).on_window_mouse_up(up));
+}
+
+fn display_sensor_caps() -> olo_pal_sys::capabilities::SysCapabilities {
+    if cfg!(test) {
+        olo_pal_sys::capabilities::SysCapabilities {
+            ambient_light_sensor: true,
+            accelerometer_tilt: true,
+            ..Default::default()
+        }
+    } else {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        SysCapabilityProvider::capabilities()
+    }
 }
 
 /// The chosen display's resolution, refresh rate, scale, rotation, use,
@@ -567,7 +584,9 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         });
         // A computer that folds into a tablet (an accelerometer and a
         // tablet switch): its picture turned as it's held, in tablet mode.
-        if let Some(turns) = o.auto_rotate {
+        if display_sensor_caps().accelerometer_tilt
+            && let Some(turns) = o.auto_rotate
+        {
             let (name, to) = (o.name.clone(), server.clone());
             let check = CheckBox::new("Rotate automatically in tablet mode", turns)
                 .wrap()
@@ -658,7 +677,9 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         ui.add(Slider::new(format!("brightness-{}", o.name), v, 0.0..=1.0).step(1.0 / 64.0).label("Brightness").value_text(format!("{:.0}%", v * 100.0)).on_change(on));
         // A light sensor: the brightness follows the room's light, and the
         // slider and keys move it above or below what the light gives.
-        if let Some(follows) = o.auto_brightness {
+        if display_sensor_caps().ambient_light_sensor
+            && let Some(follows) = o.auto_brightness
+        {
             let (name, to) = (o.name.clone(), server.clone());
             let check = CheckBox::new("Adjust brightness automatically", follows)
                 .wrap()

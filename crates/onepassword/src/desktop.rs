@@ -63,13 +63,12 @@ pub struct Desktop {
 /// Flatpak's): told apart from its not letting apps in (its socket is
 /// there only with Settings ▸ Developer ▸ Integrate with other apps on).
 pub fn app_running() -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    let Ok(me) = std::fs::metadata("/proc/self").map(|m| m.uid()) else { return false };
-    std::fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| {
-        let dir = e.path();
-        let ours = std::fs::metadata(&dir).is_ok_and(|m| m.uid() == me);
-        ours && std::fs::read(dir.join("comm")).is_ok_and(|c| c.trim_ascii() == b"1password")
-    })
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let me = ProcessInspector::current_uid();
+    ProcessInspector::list_pids()
+        .unwrap_or_default()
+        .into_iter()
+        .any(|pid| ProcessInspector::summary(pid).is_ok_and(|s| s.uid == me && s.name == "1password"))
 }
 
 impl Desktop {

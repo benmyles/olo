@@ -85,6 +85,7 @@ pub fn read_record(path: &Path, buf: &mut Vec<u8>) -> Option<usize> {
     }
 }
 
+#[cfg(test)]
 fn num(s: &str) -> u64 {
     s.trim().parse().unwrap_or(0)
 }
@@ -302,6 +303,7 @@ pub const DISPLAY_SERVER: &str = "olo-app-server";
 /// What a DRM client's fdinfo says it has on the GPU, in bytes: what's
 /// resident (`drm-resident-*`, every kind of memory), and how much of
 /// what it holds another client holds too (`drm-shared-*`).
+#[cfg(test)]
 fn drm_memory(info: &str) -> (u64, u64) {
     let (mut resident, mut shared) = (0u64, 0u64);
     for l in info.lines() {
@@ -332,67 +334,49 @@ fn drm_memory(info: &str) -> (u64, u64) {
 /// descriptors sharing a client count once, and the display server's
 /// memory is its own alone ([`DISPLAY_SERVER`]).
 pub fn gpu_clients(gpus: &[crate::gpu_load::Probe], pids: &[(i32, String)], before: &HashMap<(u64, u64), (u64, u64)>, elapsed: f64) -> (Vec<GpuClient>, HashMap<(u64, u64), (u64, u64)>) {
-    use std::os::unix::fs::MetadataExt as _;
-    // Each GPU's device numbers (its card and render nodes).
-    let mut nodes: HashMap<u64, usize> = HashMap::new();
-    for (i, g) in gpus.iter().enumerate() {
-        for e in std::fs::read_dir(g.device.join("drm")).into_iter().flatten().flatten() {
-            if let Ok(m) = std::fs::metadata(format!("/dev/dri/{}", e.file_name().to_string_lossy())) {
-                nodes.insert(m.rdev(), i);
-            }
-        }
-    }
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
     use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
     let mut out: Vec<GpuClient> = Vec::new();
     let mut busy = HashMap::new();
-    for (pid, name) in pids {
-        let Ok(pid_u32) = u32::try_from(*pid) else { continue };
-        let Ok(open) = ProcessInspector::open_files(Pid(pid_u32)) else { continue };
-        let mut seen = std::collections::HashSet::new();
-        let mut clients: HashMap<usize, GpuClient> = HashMap::new();
-        for f in open {
-            if !f.target.starts_with("/dev/dri/") {
-                continue;
-            }
-            let Some(&gpu) = std::fs::metadata(&f.target).ok().and_then(|m| nodes.get(&m.rdev())) else { continue };
-            let info = read(format!("/proc/{pid}/fdinfo/{}", f.fd));
-            let field = |k: &str| info.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
-            let Some(id) = field("drm-client-id:").and_then(|v| v.parse::<u64>().ok()) else { continue };
-            if !seen.insert((gpu, id)) {
-                continue;
-            }
-            let client = clients.entry(gpu).or_insert_with(|| GpuClient { pid: *pid, name: name.clone(), gpu, ..Default::default() });
-            let (resident, shared) = drm_memory(&info);
-            client.memory += if name == DISPLAY_SERVER { resident.saturating_sub(shared) } else { resident };
-            let (mut ns, mut cycles, mut total) = (None, 0u64, 0u64);
-            for l in info.lines() {
-                let Some((k, v)) = l.split_once(':') else { continue };
-                let n = v.split_whitespace().next().map_or(0, num);
-                if k.starts_with("drm-engine-") && !k.starts_with("drm-engine-capacity") {
-                    *ns.get_or_insert(0u64) += n;
-                } else if k.starts_with("drm-total-cycles-") {
-                    total = total.max(n);
-                } else if k.starts_with("drm-cycles-") {
-                    cycles += n;
+    if CapabilityProvider::capabilities().gpu_drm_fdinfo {
+        for (pid, name) in pids {
+            let Ok(pid_u32) = u32::try_from(*pid) else { continue };
+            let Ok(drm_list) = ProcessInspector::drm_clients(Pid(pid_u32)) else { continue };
+            let mut seen = std::collections::HashSet::new();
+            let mut clients: HashMap<usize, GpuClient> = HashMap::new();
+            for c in drm_list {
+                let gpu = c
+                    .pdev
+                    .as_deref()
+                    .and_then(|pdev| gpus.iter().position(|g| g.device.file_name().and_then(|n| n.to_str()) == Some(pdev)))
+                    .or_else(|| gpus.iter().position(|g| g.driver == c.driver));
+                let Some(gpu) = gpu else { continue };
+                if !seen.insert((gpu, c.client_id)) {
+                    continue;
                 }
+                let client = clients.entry(gpu).or_insert_with(|| GpuClient { pid: *pid, name: name.clone(), gpu, ..Default::default() });
+                let mem = if c.memory_resident_bytes > 0 { c.memory_resident_bytes } else { c.memory_total_bytes };
+                client.memory += mem;
+                if c.engine_busy_ns.is_empty() {
+                    continue;
+                }
+                let ns: u64 = c
+                    .engine_busy_ns
+                    .iter()
+                    .filter(|(k, _)| !k.starts_with("capacity"))
+                    .map(|(_, v)| *v)
+                    .sum();
+                let key = (gpu as u64, c.client_id);
+                let now = (ns, 0u64);
+                busy.insert(key, now);
+                let share = match before.get(&key) {
+                    Some(&(was, 0)) if elapsed > 0.0 => now.0.saturating_sub(was) as f64 / (elapsed * 1e9) * 100.0,
+                    _ => 0.0,
+                };
+                client.busy = Some(client.busy.unwrap_or(0.0) + share);
             }
-            let key = (gpu as u64, id);
-            let now = match ns {
-                Some(ns) => (ns, 0),
-                None if total > 0 => (cycles, total),
-                None => continue,
-            };
-            busy.insert(key, now);
-            let share = match before.get(&key) {
-                // Nanoseconds of engine time a second.
-                Some(&(was, 0)) if now.1 == 0 => now.0.saturating_sub(was) as f64 / (elapsed * 1e9) * 100.0,
-                // Cycles busy of the cycles there were.
-                Some(&(was, was_total)) if now.1 > was_total => now.0.saturating_sub(was) as f64 / (now.1 - was_total) as f64 * 100.0,
-                _ => 0.0,
-            };
-            client.busy = Some(client.busy.unwrap_or(0.0) + share);
+            out.extend(clients.into_values());
         }
-        out.extend(clients.into_values());
     }
     // NVIDIA's (its driver's descriptors say no engine time): its library's
     // users, while it's awake.

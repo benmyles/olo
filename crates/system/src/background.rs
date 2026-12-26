@@ -197,10 +197,21 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// As /proc/meminfo has it now.
+    /// As system telemetry has it now.
     #[cfg(not(test))]
     pub fn now() -> Option<Memory> {
-        Memory::parse(&fs::read_to_string("/proc/meminfo").ok()?)
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        let snap = SystemTelemetry::memory_snapshot().ok()?;
+        if snap.total_bytes == 0 {
+            return None;
+        }
+        Some(Memory {
+            total: snap.total_bytes,
+            free: snap.free_bytes,
+            available: snap.available_bytes,
+            unused_cache: snap.inactive_file_bytes?,
+            mapped: snap.mapped_bytes?,
+        })
     }
 
     /// In this crate's own tests: a computer made up, with memory to
@@ -218,6 +229,7 @@ impl Memory {
         Some(Memory { total: 64 * GB, free: 8 * GB, available: 48 * GB, unused_cache: 24 * GB, mapped: 2 * GB })
     }
 
+    #[cfg(test)]
     fn parse(meminfo: &str) -> Option<Memory> {
         let kb = |key: &str| meminfo.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':')?.split_ascii_whitespace().next()?.parse::<u64>().ok()).map(|kb| kb * 1024);
         Some(Memory { total: kb("MemTotal")?, free: kb("MemFree")?, available: kb("MemAvailable")?, unused_cache: kb("Inactive(file)")?, mapped: kb("Mapped")? })

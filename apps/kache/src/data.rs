@@ -271,15 +271,20 @@ pub struct Pool {
 
 /// The pool as it is (None: kache's scheduler isn't there).
 pub fn pool(dir: &std::path::Path, permits: Option<u32>) -> Option<Pool> {
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
     use std::os::unix::fs::MetadataExt as _;
     let dir = dir.join("scheduler");
     if !dir.is_dir() {
         return None;
     }
-    let locks = std::fs::read_to_string("/proc/locks").unwrap_or_default();
     // (By inode alone: the kernel names a lock's file by its filesystem's
     // device, which on btrfs isn't the subvolume's that `stat` gives.)
-    let held: std::collections::HashSet<u64> = locks.lines().filter_map(|l| l.split_whitespace().nth(5)?.rsplit(':').next()?.parse().ok()).collect();
+    let held: std::collections::HashSet<u64> = ProcessInspector::file_locks()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|l| !l.is_waiting)
+        .map(|l| l.inode)
+        .collect();
     let locked = |sub: &str| -> u32 { std::fs::read_dir(dir.join(sub)).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).filter(|m| held.contains(&m.ino())).count() as u32 };
     let count = |sub: &str| std::fs::read_dir(dir.join(sub)).map_or(0, |d| d.flatten().count() as u32);
     let size = permits.filter(|n| *n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get() as u32));

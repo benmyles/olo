@@ -5,18 +5,28 @@ use std::{collections::BTreeMap, sync::OnceLock};
 use olo_pal_core_api::PalResult;
 use olo_pal_sys_api::{
     auth::SessionKeyBridge as SessionKeyBridgeTrait,
-    devices::{CameraDevice, CameraProvider as CameraProviderTrait, DiagnosticItem, DiagnosticProvider as DiagnosticProviderTrait, FidoDevice, SecurityKeyProvider as SecurityKeyProviderTrait},
+    capabilities::{SysCapabilities, SysCapabilityProvider as SysCapabilityProviderTrait},
+    devices::{CameraDevice, CameraProvider as CameraProviderTrait, CameraUsbId, DiagnosticItem, DiagnosticProvider as DiagnosticProviderTrait, FidoDevice, SecurityKeyProvider as SecurityKeyProviderTrait},
     power::{LidState, PowerAction, PowerControl as PowerControlTrait},
 };
 use olo_sync::Mutex;
 
 #[derive(Debug, Default)]
 pub struct MockSysState {
+    pub capabilities: SysCapabilities,
     pub lid_state: Option<LidState>,
     pub login_keys: BTreeMap<String, Vec<u8>>,
     pub cameras: Vec<CameraDevice>,
     pub fido_keys: Vec<FidoDevice>,
     pub diagnostics: Vec<DiagnosticItem>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct MockSysCapabilityProvider;
+impl SysCapabilityProviderTrait for MockSysCapabilityProvider {
+    fn capabilities() -> SysCapabilities {
+        with_state(|s| s.capabilities)
+    }
 }
 
 static STATE: OnceLock<Mutex<MockSysState>> = OnceLock::new();
@@ -63,6 +73,7 @@ impl SessionKeyBridgeTrait for MockSessionKeyBridge {
 pub struct MockCameraProvider;
 impl CameraProviderTrait for MockCameraProvider {
     fn list_cameras() -> PalResult<Vec<CameraDevice>> { Ok(with_state(|s| s.cameras.clone())) }
+    fn usb_interface(_node: &std::path::Path) -> PalResult<Option<CameraUsbId>> { Ok(None) }
 }
 
 #[derive(Debug, Default, Clone, Copy)]

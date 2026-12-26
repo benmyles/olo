@@ -217,6 +217,8 @@ pub fn registered() -> Vec<(i32, u32)> {
 /// a limit, whatever the program mapped past it would fail to map, and
 /// it would end for want of memory that was there. The error says why
 /// it isn't locked. (Not inherited: a program it starts isn't locked.)
+static MEMORY_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn lock_memory() -> Result<(), String> {
     let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
     // SAFETY: getrlimit writes `limit`.
@@ -237,27 +239,26 @@ pub fn lock_memory() -> Result<(), String> {
     if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE | libc::MCL_ONFAULT) } != 0 {
         return Err(std::io::Error::last_os_error().to_string());
     }
+    MEMORY_LOCKED.store(true, Ordering::Release);
     Ok(())
 }
 
-/// How much of this program is locked in memory, in bytes (the
-/// kernel's count, `VmLck`: what's mapped under the lock).
+/// How much of this program is locked in memory, in bytes.
 pub fn locked_memory() -> u64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmLck:")).and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok()))
-        .map_or(0, |kb| kb * 1024)
+    if !MEMORY_LOCKED.load(Ordering::Acquire) {
+        return 0;
+    }
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::memory(ProcessInspector::current_pid()).map_or(0, |m| m.rss_bytes)
 }
 
 /// Whether process `pid`'s limits are this guard's (a thread there ends
-/// only stuck, 30 s, with a report). Read from /proc: for app_server,
-/// before it makes another program's threads realtime.
+/// only stuck, 30 s, with a report): for app_server, before it makes
+/// another program's threads realtime.
 pub fn guarded(pid: u32) -> bool {
-    let Ok(limits) = std::fs::read_to_string(format!("/proc/{pid}/limits")) else { return false };
-    limits.lines().find(|l| l.starts_with("Max realtime timeout")).is_some_and(|l| {
-        let mut n = l["Max realtime timeout".len()..].split_whitespace();
-        let (soft, hard) = (n.next().and_then(|v| v.parse::<u64>().ok()), n.next().and_then(|v| v.parse::<u64>().ok()));
-        (soft, hard) == (Some(STUCK_LIMIT_US), Some(HARD_LIMIT_US))
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    ProcessInspector::limits(Pid(pid)).is_ok_and(|lim| {
+        lim.rt_time_soft_us == Some(STUCK_LIMIT_US) && lim.rt_time_hard_us == Some(HARD_LIMIT_US)
     })
 }
 

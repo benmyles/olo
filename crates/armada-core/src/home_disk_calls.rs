@@ -30,8 +30,9 @@ impl Drop for Watched {
 
 /// `call` is about to be made on `name` in folder `dir` (or on `dir`, with no name).
 pub(super) fn before(call: DiskCall, dir: &impl AsRawFd, name: &CStr) -> io::Result<()> {
-    // PAL-TODO: PinnedPath::debug_path() / fd path lookup helper.
-    let Ok(mut path) = std::fs::read_link(format!("/proc/self/fd/{}", dir.as_raw_fd())) else { return Ok(()) };
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let Ok(fd_path) = AtomicFsOps::fd_path_for_tool(dir.as_raw_fd()) else { return Ok(()) };
+    let Ok(mut path) = std::fs::read_link(fd_path) else { return Ok(()) };
     if !name.is_empty() {
         path.push(OsStr::from_bytes(name.to_bytes()));
     }

@@ -466,32 +466,39 @@ impl Inspector {
                 })
             }));
         // When memory runs out.
-        let options: Vec<SharedString> = OOM.iter().map(|(v, n)| SharedString::from(format!("{} ({v})", tr(n)))).collect();
-        let adj = d.oom_adjust.unwrap_or(0);
-        let chosen = OOM.iter().position(|(v, _)| *v <= adj).unwrap_or(OOM.len() - 1);
-        let oom_me = *me;
-        let field = MenuField::new(SharedString::from(format!("inspect-oom-{pid}")), options, chosen).label("Out of memory:").divider(divider).on_change(move |i, cx| {
-            Inspector::act_on(&oom_me, Action::OomAdjust { pid, value: OOM[*i].0 }, cx);
+        let show_oom = {
+            use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+            CapabilityProvider::capabilities().process_oom_score
+        };
+        let oom = show_oom.then(|| {
+            let options: Vec<SharedString> = OOM.iter().map(|(v, n)| SharedString::from(format!("{} ({v})", tr(n)))).collect();
+            let adj = d.oom_adjust.unwrap_or(0);
+            let chosen = OOM.iter().position(|(v, _)| *v <= adj).unwrap_or(OOM.len() - 1);
+            let oom_me = *me;
+            let field = MenuField::new(SharedString::from(format!("inspect-oom-{pid}")), options, chosen).label("Out of memory:").divider(divider).on_change(move |i, cx| {
+                Inspector::act_on(&oom_me, Action::OomAdjust { pid, value: OOM[*i].0 }, cx);
+            });
+            let score: SharedString = d.oom_score.map(|s| olo_kit::tr!("Score {} of {}", style::integer(s), style::integer(2000u32))).unwrap_or_default().into();
+            let dim = style::disabled_text(&p);
+            let score_width = f32::from(style::text_width(score.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+            let stacked = field.natural_width() + m::SPACING + score_width > settings_width;
+            let score_el = canvas(move |g, b| {
+                // On the field's text's baseline.
+                let baseline = style::baseline_at(g, b.center().y, style::PLAIN_SIZE);
+                let r = style::label_on_baseline(g, b.left(), baseline, style::Align::Left, score.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), dim);
+                agent::record(g, agent::Node::label(score.clone(), r));
+            })
+            .w(px(score_width))
+            .h(px(if stacked { m::LABEL_ROW } else { m::CONTROL_HEIGHT }));
+            let mut oom = div().flex().flex_shrink_0();
+            if stacked {
+                oom = oom.flex_col().gap(px(m::TIGHT)).child(field.width(settings_width)).child(div().pl(px(divider)).child(score_el));
+            } else {
+                let room = settings_width - m::SPACING - score_width;
+                oom = oom.flex_row().gap(px(m::SPACING)).child(field.width(room.min(divider + 180.0))).child(score_el);
+            }
+            oom
         });
-        let score: SharedString = d.oom_score.map(|s| olo_kit::tr!("Score {} of {}", style::integer(s), style::integer(2000u32))).unwrap_or_default().into();
-        let dim = style::disabled_text(&p);
-        let score_width = f32::from(style::text_width(score.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-        let stacked = field.natural_width() + m::SPACING + score_width > settings_width;
-        let score_el = canvas(move |g, b| {
-            // On the field's text's baseline.
-            let baseline = style::baseline_at(g, b.center().y, style::PLAIN_SIZE);
-            let r = style::label_on_baseline(g, b.left(), baseline, style::Align::Left, score.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), dim);
-            agent::record(g, agent::Node::label(score.clone(), r));
-        })
-        .w(px(score_width))
-        .h(px(if stacked { m::LABEL_ROW } else { m::CONTROL_HEIGHT }));
-        let mut oom = div().flex().flex_shrink_0();
-        if stacked {
-            oom = oom.flex_col().gap(px(m::TIGHT)).child(field.width(settings_width)).child(div().pl(px(divider)).child(score_el));
-        } else {
-            let room = settings_width - m::SPACING - score_width;
-            oom = oom.flex_row().gap(px(m::SPACING)).child(field.width(room.min(divider + 180.0))).child(score_el);
-        }
         // Its limits.
         let columns = vec![Column::new("Limit", 180.0), Column::new("Soft", 110.0).right(), Column::new("Hard", 110.0).right(), Column::new("Units", 80.0)];
         let cells: Rc<Vec<[String; 4]>> =
@@ -521,7 +528,10 @@ impl Inspector {
         let table = column().flex_1().min_h(px(HEADER_HEIGHT + m::LIST_ROW + olo_kit::widgets::SCROLL_BAR + 4.0)).child(limits_list);
         let settings = if short && !beside {
             // At the window minimum in both directions, scroll the controls together.
-            let controls = column().flex_shrink_0().child(cpus.child(div().flex_1().min_w_0().child(boxes))).child(buttons).child(oom.mt(px(m::SECTION)));
+            let mut controls = column().flex_shrink_0().child(cpus.child(div().flex_1().min_w_0().child(boxes))).child(buttons);
+            if let Some(oom) = oom {
+                controls = controls.child(oom.mt(px(m::SECTION)));
+            }
             column().flex_1().child(scroll.child(controls))
         } else {
             let cpus = cpus.child(div().flex_1().min_w_0().child(scroll.child(boxes)));
@@ -529,11 +539,19 @@ impl Inspector {
                 // The first checkbox and the memory field share a baseline.
                 let inset = (m::CONTROL_HEIGHT - m::MARK_ROW) / 2.0;
                 let affinity = column().flex_1().pt(px(inset)).child(cpus.flex_1()).child(buttons);
-                let limits = column().flex_1().gap(px(m::SPACING)).child(oom).child(table);
+                let mut limits = column().flex_1().gap(px(m::SPACING));
+                if let Some(oom) = oom {
+                    limits = limits.child(oom);
+                }
+                let limits = limits.child(table);
                 return page.flex_row().gap(px(m::SECTION)).child(affinity).child(limits).into_any_element();
             }
             let rows = n.div_ceil(per_row) as f32;
-            column().child(cpus.h(px(rows * m::MARK_ROW))).child(buttons).child(oom.mt(px(m::SECTION)))
+            let mut col = column().child(cpus.h(px(rows * m::MARK_ROW))).child(buttons);
+            if let Some(oom) = oom {
+                col = col.child(oom.mt(px(m::SECTION)));
+            }
+            col
         };
         page.flex_col().gap(px(m::SPACING)).child(settings).child(table).into_any_element()
     }

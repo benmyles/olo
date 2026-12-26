@@ -61,8 +61,22 @@ pub enum RowKey {
 }
 
 impl Keyboards {
+    #[allow(dead_code)]
     pub fn add(&mut self, sys: &Path, device: String, ids: (u32, u32)) -> bool {
         has_apple_row(sys, &device, ids) && self.0.insert(device)
+    }
+
+    pub fn add_live(&mut self, device: String, ids: (u32, u32)) -> bool {
+        if is_magic_keyboard(ids) {
+            return self.0.insert(device);
+        }
+        let (product, vendor) = ids;
+        if vendor != APPLE[0] || TOUCH_BAR.contains(&product) {
+            return false;
+        }
+        use olo_pal_sys::devices::{HidProvider, HidProviderTrait as _};
+        let bus = HidProvider::input_device_bustype(&device).ok().flatten();
+        matches!(bus, Some(BUS_SPI | BUS_HOST)) && self.0.insert(device)
     }
 
     pub fn remove(&mut self, device: impl FnOnce() -> String) {

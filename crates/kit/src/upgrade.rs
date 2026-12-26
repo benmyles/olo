@@ -593,7 +593,8 @@ impl Binary {
         })?;
         // Both exec_self and exec_private resolve this path before
         // close-on-exec closes the file. Neither trusts a second lookup.
-        let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let path = AtomicFsOps::fd_path_for_tool(file.as_raw_fd()).map_err(|e| std::io::Error::other(e.to_string()))?;
         Ok(Next { path, checked: Some((file, lock, check)) })
     }
 }
@@ -608,7 +609,12 @@ impl Next {
     /// `state` (and, when the GPU device was lost, when that was), with
     /// the environment `env` changes (another display's: a move).
     fn exec_with(&self, state: Option<String>, gpu_lost: bool, protocol_errors: Option<u32>, env: Option<&olo_kit_base::moving::MoveTo>, reason: Option<UpgradeReason>) {
-        let mut cmd = std::process::Command::new(&self.path);
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let mut cmd = self
+            .checked
+            .as_ref()
+            .and_then(|(file, _, _)| AtomicFsOps::command_for_open_file(file).ok())
+            .unwrap_or_else(|| std::process::Command::new(&self.path));
         if !hooks().lock().unwrap_or_else(|e| e.into_inner()).omit_args {
             cmd.args(std::env::args_os().skip(1));
         }

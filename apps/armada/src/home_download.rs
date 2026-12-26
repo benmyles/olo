@@ -400,7 +400,8 @@ fn parent_of(root: &impl AsRawFd, path: &[u8]) -> io::Result<(OwnedFd, CString)>
 
 /// The path of what a descriptor holds, wherever that is by now.
 fn by_fd(fd: &impl AsRawFd) -> PathBuf {
-    PathBuf::from(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::fd_path_for_tool(fd.as_raw_fd()).unwrap_or_default()
 }
 
 /// What `fd` holds marked as the download's whose record's word is `tag`. (A disk that keeps

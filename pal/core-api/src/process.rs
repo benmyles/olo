@@ -121,6 +121,8 @@ pub struct ProcessSummary {
     pub is_kernel_thread: bool,
     /// Logical CPU index the process last executed on, if available.
     pub last_cpu: Option<u32>,
+    /// Controlling terminal device number (`tty_nr`), or 0 if none.
+    pub tty_nr: u64,
 }
 
 /// Memory breakdown for a single process.
@@ -133,6 +135,10 @@ pub struct ProcessMemory {
     pub peak_rss_bytes: Option<u64>,
     pub private_dirty_bytes: Option<u64>,
     pub swap_bytes: Option<u64>,
+    pub pss_bytes: Option<u64>,
+    pub pss_anon_bytes: Option<u64>,
+    pub pss_file_bytes: Option<u64>,
+    pub pss_shmem_bytes: Option<u64>,
 }
 
 /// Cumulative I/O counters for a single process.
@@ -166,6 +172,8 @@ pub struct ProcessLimits {
     pub max_processes_hard: Option<u64>,
     pub locked_memory_soft: Option<u64>,
     pub locked_memory_hard: Option<u64>,
+    pub rt_time_soft_us: Option<u64>,
+    pub rt_time_hard_us: Option<u64>,
 }
 
 /// System-wide advisory file lock entry.
@@ -176,6 +184,41 @@ pub struct FileLockInfo {
     pub dev_minor: u32,
     pub inode: u64,
     pub is_write: bool,
+    pub is_waiting: bool,
+}
+
+/// Effective and permitted privilege capability masks of a process.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProcessCapabilities {
+    pub effective: u64,
+    pub permitted: u64,
+}
+
+/// Single virtual memory mapping of a process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryMapRegion {
+    pub start: u64,
+    pub end: u64,
+    pub perms: String,
+    pub path: Option<String>,
+}
+
+/// Snapshot of a process currently blocked inside a system call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockedSyscall {
+    pub number: i64,
+    pub args: [u64; 6],
+}
+
+/// Per-process GPU DRM client memory and engine usage (from fdinfo).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrmClientUsage {
+    pub driver: String,
+    pub client_id: u64,
+    pub pdev: Option<String>,
+    pub memory_resident_bytes: u64,
+    pub memory_total_bytes: u64,
+    pub engine_busy_ns: Vec<(String, u64)>,
 }
 
 /// Summary of an open file descriptor held by a process.
@@ -322,6 +365,33 @@ pub trait ProcessInspector {
 
     /// Enumerate advisory file locks currently held on the system.
     fn file_locks() -> PalResult<Vec<FileLockInfo>>;
+
+    /// Privilege capability bitmasks of `pid` (`Unsupported` on platforms without POSIX/Linux caps).
+    fn capabilities(pid: Pid) -> PalResult<ProcessCapabilities>;
+
+    /// Virtual memory mappings of `pid` (`Unsupported` where unavailable).
+    fn memory_maps(pid: Pid) -> PalResult<Vec<MemoryMapRegion>>;
+
+    /// Currently executing / blocked syscall of `pid`, if inspectable.
+    fn blocked_syscall(pid: Pid) -> PalResult<Option<BlockedSyscall>>;
+
+    /// Opaque PID namespace identifier of `pid`, if the OS supports PID namespaces.
+    fn pid_namespace_id(pid: Pid) -> PalResult<Option<String>>;
+
+    /// Whether the current process runs inside a non-initial user namespace.
+    fn in_user_namespace() -> PalResult<bool>;
+
+    /// Resolve the target `Pid` referenced by a process file descriptor (e.g. Linux `pidfd`).
+    fn pidfd_target(raw_fd: i32) -> PalResult<Option<Pid>>;
+
+    /// Member PIDs of a service group / cgroup path.
+    fn service_group_pids(group_path: &str) -> PalResult<Vec<Pid>>;
+
+    /// Per-process DRM GPU client memory/engine usage (from fdinfo).
+    fn drm_clients(pid: Pid) -> PalResult<Vec<DrmClientUsage>>;
+
+    /// Build a `Command` that re-executes the calling process's own binary (even if replaced on disk).
+    fn command_for_current_executable() -> PalResult<std::process::Command>;
 }
 
 /// Stateless process signaling and control capability (ZST unit type).

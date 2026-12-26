@@ -450,8 +450,13 @@ fn connect() -> Result<(UnixStream, u16), String> {
     if let Ok(user) = std::env::var("USER") {
         props.set(protocol::Prop::ApplicationProcessUser, CString::new(user).unwrap_or_default());
     }
-    if let Ok(host) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
-        props.set(protocol::Prop::ApplicationProcessHost, CString::new(host.trim()).unwrap_or_default());
+    {
+        use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+        if let Ok(identity) = SystemTelemetry::host_identity()
+            && !identity.hostname.is_empty()
+        {
+            props.set(protocol::Prop::ApplicationProcessHost, CString::new(identity.hostname.trim()).unwrap_or_default());
+        }
     }
     protocol::write_command_message(&mut w, 1, &protocol::Command::SetClientName(props), version).map_err(err)?;
     protocol::read_reply_message::<protocol::SetClientNameReply>(&mut r, version).map_err(err)?;

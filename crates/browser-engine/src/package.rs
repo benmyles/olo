@@ -324,10 +324,12 @@ impl Installation {
     }
 
     pub(crate) fn for_browser(root: &Path, mut progress: impl FnMut(u64, u64) -> bool) -> io::Result<Self> {
+        use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
         // An update may already have replaced bin/olo-browser. Check the
         // executable that opened this window, even after its last unlink.
         let exe = env::current_exe()?;
-        Self::inspect(root, &trust()?, Some(File::open("/proc/self/exe")?), running_release(&exe)?, &mut progress)
+        let open_exe = ProcessInspector::open_current_executable().map_err(|e| io::Error::other(e.to_string()))?;
+        Self::inspect(root, &trust()?, Some(open_exe), running_release(&exe)?, &mut progress)
     }
 
     /// About Browser uses the same checks as launch. Call on a worker.

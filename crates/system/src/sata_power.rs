@@ -24,9 +24,6 @@ use std::path::{Path, PathBuf};
 
 use crate::nvme_power::{Drive, NvmePreset};
 
-/// Where the kernel keeps SATA hosts' link policies.
-pub const HOSTS: &str = "/sys/class/scsi_host";
-
 /// A SATA SSD and its host adapter ("host2").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SataDrive {
@@ -34,10 +31,32 @@ pub struct SataDrive {
     pub host: String,
 }
 
-/// Every SATA SSD here: libata's disks (`/sys/block/sd*` under an
-/// `ata` port: not USB's, not a card reader's), not spinning.
+/// Every SATA SSD here: libata's disks (under an `ata` port, not USB's,
+/// not a card reader's), not spinning.
 pub fn drives() -> Vec<SataDrive> {
-    drives_under(Path::new("/sys/block"))
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().sata_alpm_tuning {
+        return Vec::new();
+    }
+    let Ok(blocks) = KernelTuningProvider::list_block_devices() else {
+        return Vec::new();
+    };
+    let mut v: Vec<SataDrive> = blocks
+        .into_iter()
+        .filter_map(|b| {
+            if !b.name.starts_with("sd") || b.rotational {
+                return None;
+            }
+            let host = b.ata_host?;
+            Some(SataDrive {
+                drive: Drive { name: b.name, model: b.model, serial: b.serial, size: b.size_bytes, sata: true },
+                host,
+            })
+        })
+        .collect();
+    v.sort_by(|a, b| a.drive.name.len().cmp(&b.drive.name.len()).then(a.drive.name.cmp(&b.drive.name)));
+    v
 }
 
 pub fn drives_under(block: &Path) -> Vec<SataDrive> {
@@ -113,7 +132,16 @@ fn policy_path(hosts: &Path, host: &str) -> PathBuf {
 
 /// Host `host`'s link policy now.
 pub fn current(host: &str) -> std::io::Result<String> {
-    current_in(Path::new(HOSTS), host)
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().sata_alpm_tuning {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "SATA ALPM tuning is not supported on this platform"));
+    }
+    match KernelTuningProvider::sata_link_policy(host) {
+        Ok(Some(policy)) => Ok(policy),
+        Ok(None) => Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("no SATA link policy for {host}"))),
+        Err(e) => Err(std::io::Error::other(e.to_string())),
+    }
 }
 
 pub fn current_in(hosts: &Path, host: &str) -> std::io::Result<String> {
@@ -122,7 +150,12 @@ pub fn current_in(hosts: &Path, host: &str) -> std::io::Result<String> {
 
 /// Host `host`'s link put on `policy` (root).
 pub fn set(host: &str, policy: &str) -> std::io::Result<()> {
-    set_in(Path::new(HOSTS), host, policy)
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().sata_alpm_tuning {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "SATA ALPM tuning is not supported on this platform"));
+    }
+    KernelTuningProvider::set_sata_link_policy(host, policy).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 pub fn set_in(hosts: &Path, host: &str, policy: &str) -> std::io::Result<()> {

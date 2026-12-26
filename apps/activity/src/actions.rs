@@ -7,7 +7,9 @@
 
 use olo_pal_core::{
     PalError,
+    capabilities::{CapabilityProvider, CapabilityProviderTrait},
     process::{Pid, ProcessControl, ProcessControlTrait, ProcessInspector, ProcessInspectorTrait},
+    telemetry::{SystemTelemetry, SystemTelemetryTrait},
 };
 use serde::{Deserialize, Serialize};
 
@@ -154,29 +156,47 @@ impl Action {
                 }
             }
             Action::OomAdjust { pid, value } => {
+                if !CapabilityProvider::capabilities().process_oom_score {
+                    return Err(Refusal { message: olo_kit::words::tr("Out-of-memory adjustment is not supported on this platform.").into(), needs_access: false });
+                }
                 let Ok(raw) = u32::try_from(*pid) else {
                     return Err(Refusal { message: olo_kit::words::tr("The process has quit.").into(), needs_access: false });
                 };
                 ProcessControl::set_oom_score_adj(Pid(raw), *value).map_err(|e| pal_refusal(&what, &e))?;
             }
             Action::Sysctl { name, value } => {
+                if !CapabilityProvider::capabilities().sysctl_tuning {
+                    return Err(Refusal { message: olo_kit::words::tr("Kernel tuning is not supported on this platform.").into(), needs_access: false });
+                }
                 if !crate::sample::TUNABLES.iter().any(|(n, _)| n == name) {
                     return Err(Refusal { message: olo_kit::tr!("Activity Monitor doesn't change {}.", name), needs_access: false });
                 }
                 if value.contains(['\n', '\0']) {
                     return Err(Refusal { message: olo_kit::words::tr("That isn't a value.").into(), needs_access: false });
                 }
-                // PAL-TODO: PAL lacks generic sysctl write API for TUNABLES.
-                std::fs::write(crate::sample::sysctl_path(name), value.trim()).map_err(|e| refusal(&what, &e))?;
+                SystemTelemetry::write_sysctl(name, value.trim()).map_err(|e| pal_refusal(&what, &e))?;
             }
             Action::Governor { policy, governor } => {
-                // PAL-TODO: PAL lacks cpufreq governor write and available-governors query.
-                let dir = format!("/sys/devices/system/cpu/cpufreq/policy{policy}");
-                let offered = std::fs::read_to_string(format!("{dir}/scaling_available_governors")).unwrap_or_default();
-                if !offered.split_whitespace().any(|g| g == governor) {
+                if !CapabilityProvider::capabilities().cpu_freq_scaling {
+                    return Err(Refusal { message: olo_kit::words::tr("CPU frequency scaling is not supported on this platform.").into(), needs_access: false });
+                }
+                let Ok(policy_u32) = u32::try_from(*policy) else {
+                    return Err(Refusal { message: olo_kit::tr!("The CPU doesn't offer “{}”.", governor), needs_access: false });
+                };
+                let offered = SystemTelemetry::cpu_snapshot()
+                    .ok()
+                    .and_then(|snap| {
+                        snap.cores
+                            .iter()
+                            .find(|c| c.index == policy_u32)
+                            .or_else(|| snap.cores.first())
+                            .map(|c| c.available_governors.clone())
+                    })
+                    .unwrap_or_default();
+                if !offered.iter().any(|g| g == governor) {
                     return Err(Refusal { message: olo_kit::tr!("The CPU doesn't offer “{}”.", governor), needs_access: false });
                 }
-                std::fs::write(format!("{dir}/scaling_governor"), governor).map_err(|e| refusal(&what, &e))?;
+                SystemTelemetry::set_cpu_policy_governor(policy_u32, governor).map_err(|e| pal_refusal(&what, &e))?;
             }
         }
         Ok(())

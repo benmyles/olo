@@ -115,7 +115,8 @@ fn write(store: &dyn Store, key: &Key, info: &Info) -> Result<String> {
 /// Stale: not refreshed for `STALE`, or this computer's and its process
 /// gone.
 fn stale(info: &Info, me: &str) -> bool {
-    now() - info.time > STALE || (info.host == me && !std::path::Path::new(&format!("/proc/{}", info.pid)).exists())
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    now() - info.time > STALE || (info.host == me && !ProcessInspector::is_alive(Pid(info.pid)))
 }
 
 /// Take a lock on the repository in `store`: shared (backing up, restoring)

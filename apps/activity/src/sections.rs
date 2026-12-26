@@ -620,6 +620,8 @@ fn cpu(app: &Activity, me: &Me, inner: f32, cx: &Cx<Activity>) -> Vec<Element> {
 
     // Clusters: frequencies and governors.
     if !sys.policies.is_empty() {
+        use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+        let can_scale = CapabilityProvider::capabilities().cpu_freq_scaling;
         let freq_keys: Vec<String> = sys.policies.iter().filter_map(|pol| pol.cores.iter().map(|c| format!("freq{c}")).find(|key| app.sources.iter().any(|s| s.key == *key))).collect();
         let fk: Vec<&str> = freq_keys.iter().map(String::as_str).collect();
         let names: Vec<String> = sys.policies.iter().map(cluster_name).collect();
@@ -631,14 +633,15 @@ fn cpu(app: &Activity, me: &Me, inner: f32, cx: &Cx<Activity>) -> Vec<Element> {
             let label: SharedString = olo_kit::tr!("{}: {} to {}, now {}", names[k], ghz(pol.min), ghz(pol.max), ghz(pol.now)).into();
             let chosen = pol.governors.iter().position(|g| *g == pol.governor).unwrap_or(0);
             let options: Vec<SharedString> = pol.governors.iter().map(|g| SharedString::from(g.clone())).collect();
+            let show_gov = can_scale && !options.is_empty();
             let label_w = f32::from(style::text_width(label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
-            let mut row = if options.is_empty() || label_w + m::SPACING + field_w > inner {
+            let mut row = if !show_gov || label_w + m::SPACING + field_w > inner {
                 div().flex().flex_col().items_start().gap(px(m::TIGHT)).child(para(label, style::card_ink(&p).text))
             } else {
                 div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).child(StringView::new(label).color(style::card_ink(&p).text))
             }
             .mb(px(m::TIGHT));
-            if !options.is_empty() {
+            if show_gov {
                 let (policy, governors, act) = (pol.id, pol.governors.clone(), *me);
                 row = row.child(MenuField::new(SharedString::from(format!("governor-{}", pol.id)), options, chosen).label("Governor:").width(field_w).on_change(move |i, cx| {
                     let governor = governors[*i].clone();
@@ -762,7 +765,7 @@ fn memory(app: &Activity, area: f32, inner: f32, cx: &Cx<Activity>) -> Vec<Eleme
 
     // Every counter the kernel keeps.
     let all: Vec<(String, String)> = sys.memory.iter().map(|(k, v)| (k.clone(), if k.starts_with("HugePages_") { style::integer(*v) } else { format_size(*v) })).collect();
-    out.push(Card::new("meminfo", "Every Counter").caption("/proc/meminfo").child(facts_two(all, inner)).into_any_element());
+    out.push(Card::new("meminfo", "Every Counter").caption("Kernel memory counters").child(facts_two(all, inner)).into_any_element());
     out
 }
 
@@ -1773,6 +1776,12 @@ fn system(app: &Activity, me: &Me, inner: f32, cx: &Cx<Activity>) -> Vec<Element
     );
 
     // Tuning: the kernel's knobs.
+    {
+        use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+        if !CapabilityProvider::capabilities().sysctl_tuning && sys.tunables.is_empty() {
+            return out;
+        }
+    }
     let tuning = Card::new("tuning", tr_keyed("Kernel Tuning", "Tuning").to_owned());
     if sys.tunables.is_empty() {
         out.push(tuning.child(StringView::new("None just now").height(FACT_ROW).color(style::card_ink(&p).dim)).into_any_element());

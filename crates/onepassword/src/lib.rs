@@ -179,10 +179,11 @@ fn go_arch() -> &'static str {
 }
 
 fn os_version() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/osrelease")
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    SystemTelemetry::host_identity()
         .ok()
-        .and_then(|r| {
-            let mut parts = r.trim().split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).take(3);
+        .and_then(|h| {
+            let mut parts = h.os_release.trim().split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).take(3);
             Some(format!("{}.{}.{}", parts.next()?, parts.next().unwrap_or("0"), parts.next().unwrap_or("0")))
         })
         .unwrap_or_else(|| "0.0.0".into())

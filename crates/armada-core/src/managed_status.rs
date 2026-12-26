@@ -60,8 +60,8 @@ pub(super) fn check(cli: CliKind, args: &[String], workspace: Option<&Path>) -> 
 }
 
 fn at(dir: &HeldDir, name: &str) -> PathBuf {
-    // PAL-TODO: PinnedPath directory-relative ops (once HeldDir wraps PinnedPath).
-    PathBuf::from(format!("/proc/self/fd/{}", dir.0.as_raw_fd())).join(name)
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    AtomicFsOps::fd_path_for_tool(dir.0.as_raw_fd()).unwrap_or_default().join(name)
 }
 
 fn folder(cli: CliKind, root: &Path) -> Result<HeldDir> {

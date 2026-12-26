@@ -141,7 +141,8 @@ pub struct Sys {
 
 impl Default for Sys {
     fn default() -> Sys {
-        Sys { cpu: PathBuf::from("/sys/devices/system/cpu"), firmware: PathBuf::from("/sys/firmware/acpi") }
+        let root = Path::new("/");
+        Sys { cpu: root.join("sys/devices/system/cpu"), firmware: root.join("sys/firmware/acpi") }
     }
 }
 
@@ -288,12 +289,38 @@ impl Sys {
 
 /// What the processors allow (None: no cpufreq here).
 pub fn caps() -> Option<CpuCaps> {
-    Sys::default().caps()
+    use olo_pal_core::telemetry::{SystemTelemetry, SystemTelemetryTrait as _};
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    use olo_pal_sys::tuning::{KernelTuningProvider, KernelTuningProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().cpu_power_tuning {
+        return None;
+    }
+    let snap = KernelTuningProvider::cpu_tuning_snapshot().ok()??;
+    let driver = SystemTelemetry::cpu_snapshot()
+        .ok()
+        .and_then(|c| c.cores.into_iter().find_map(|core| core.scaling_driver))
+        .unwrap_or_default();
+    Some(CpuCaps {
+        driver,
+        governor: snap.governor,
+        preferences: snap.epp_choices,
+        preference: snap.epp,
+        turbo_switch: snap.turbo_supported,
+        turbo: if snap.turbo_supported { snap.turbo_enabled } else { true },
+        platforms: snap.platform_profiles,
+        platform: snap.platform_profile,
+        top: snap.top_percent,
+        floor: snap.hwp_floor_percent,
+    })
 }
 
 /// `preset` set with its top speed `top` percent, as it should be on
 /// battery or not (root).
 pub fn apply(preset: CpuPreset, top: u8, on_battery: bool) -> Vec<Result<String, String>> {
+    use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+    if !SysCapabilityProvider::capabilities().cpu_power_tuning {
+        return vec![Err("CPU power tuning is not supported on this platform".into())];
+    }
     Sys::default().apply(preset, top, on_battery)
 }
 

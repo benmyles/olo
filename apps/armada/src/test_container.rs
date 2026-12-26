@@ -12,8 +12,9 @@ const PREFIX: &str = "olo-armada-host-test-";
 /// A different checkout or PID namespace cannot judge whether our
 /// process is still running. Keep each one's containers separate.
 fn label() -> String {
-    let namespace = fs::read_link("/proc/self/ns/pid").unwrap();
-    format!("io.olo.armada.host-test={}:{}", env!("CARGO_MANIFEST_DIR"), namespace.display())
+    use olo_pal_core::process::{ProcessInspector, ProcessInspectorTrait as _};
+    let namespace = ProcessInspector::pid_namespace_id(ProcessInspector::current_pid()).ok().flatten().unwrap_or_default();
+    format!("io.olo.armada.host-test={}:{namespace}", env!("CARGO_MANIFEST_DIR"))
 }
 
 fn start_ticks(pid: u32) -> io::Result<u64> {

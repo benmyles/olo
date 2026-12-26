@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+olo-pal-core.workspace = true
 # Their SquashFS image read in process.
 backhand = { version = "0.25", default-features = false, features = ["xz", "gzip", "zstd", "lz4"] }
 olo-xdg.workspace = true

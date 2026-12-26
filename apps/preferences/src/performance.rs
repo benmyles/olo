@@ -103,12 +103,15 @@ struct KernelWatch {
 }
 
 impl KernelWatch {
-    fn new() -> KernelWatch {
+    fn new(enabled: bool) -> KernelWatch {
         let (shared, shown, closed): (Arc<Mutex<Kernel>>, _, _) = (Default::default(), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         // Tests (the layout lint): a computer with everything on, and
         // the longest of what each says.
         if cfg!(test) {
             shared.lock().unwrap().state = Some(made_up_kernel());
+            return KernelWatch { shared, shown, closed, thread: None };
+        }
+        if !enabled {
             return KernelWatch { shared, shown, closed, thread: None };
         }
         let (out, proxy, is_shown, is_closed) = (shared.clone(), olo_kit::proxy(), shown.clone(), closed.clone());
@@ -487,6 +490,7 @@ impl State {
         // The scheduler: read as the panel opens and again every few
         // seconds while it's open (the kernel can put one out at any
         // time). Tests: LAVD chosen and scheduling.
+        let caps = sys_caps();
         let scheduler: Arc<Mutex<Scheduler>> = Default::default();
         if cfg!(test) {
             let mut s = scheduler.lock().unwrap();
@@ -497,6 +501,7 @@ impl State {
             s.cores = Some(Arc::new([thinkpads_cores(&[]), thinkpads_cores(&[2])]));
         } else {
             let (out, proxy) = (Arc::downgrade(&scheduler), olo_kit::proxy());
+            let poll_sched_ext = caps.sched_ext;
             std::thread::Builder::new()
                 .name("scheduler".into())
                 .spawn(move || {
@@ -510,7 +515,7 @@ impl State {
                         if look_at_cores(&shared, &mut seen, olo_system::cores::online()) {
                             proxy.send(Msg::Redraw);
                         }
-                        let now = scheduler::look(&places);
+                        let now = if poll_sched_ext { scheduler::look(&places) } else { None };
                         let system_kept = olo_system::cores::system_kept();
                         {
                             let mut s = shared.lock().unwrap();
@@ -525,7 +530,17 @@ impl State {
                 })
                 .expect("thread");
         }
-        State { file, scheduler, kernel: KernelWatch::new(), background, list: None, tab: 0, condition: 0, editing: false, ignored: None }
+        State {
+            file,
+            scheduler,
+            kernel: KernelWatch::new(caps.kernel_sched_tuning || caps.sched_ext),
+            background,
+            list: None,
+            tab: 0,
+            condition: 0,
+            editing: false,
+            ignored: None,
+        }
     }
 }
 
@@ -564,13 +579,51 @@ pub const TABS: [&str; 5] = ["Supervisor", "Watchdog", "Scheduler", "Kernel", "D
 const KERNEL_TAB: usize = 3;
 const DISKS_TAB: usize = 4;
 
+fn sys_caps() -> olo_pal_sys::capabilities::SysCapabilities {
+    if cfg!(test) {
+        olo_pal_sys::capabilities::SysCapabilities {
+            kernel_sched_tuning: true,
+            sched_ext: true,
+            kernel_modules: true,
+            cgroup_v2: true,
+            ..Default::default()
+        }
+    } else {
+        use olo_pal_sys::capabilities::{SysCapabilityProvider, SysCapabilityProviderTrait as _};
+        SysCapabilityProvider::capabilities()
+    }
+}
+
+fn core_caps() -> olo_pal_core::capabilities::CoreCapabilities {
+    if cfg!(test) {
+        olo_pal_core::capabilities::CoreCapabilities { cgroup_v2: true, ..Default::default() }
+    } else {
+        use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+        CapabilityProvider::capabilities()
+    }
+}
+
+fn visible_tabs(caps: olo_pal_sys::capabilities::SysCapabilities) -> Vec<usize> {
+    let mut tabs = vec![0, 1, 2];
+    if caps.kernel_sched_tuning || caps.sched_ext {
+        tabs.push(KERNEL_TAB);
+    }
+    if caps.kernel_sched_tuning {
+        tabs.push(DISKS_TAB);
+    }
+    tabs
+}
+
 fn is_kernel_tab(tab: usize) -> bool {
     tab == KERNEL_TAB || tab == DISKS_TAB
 }
 
 /// Performance shown on tab `name` (`--tab`).
 pub fn show_tab(st: &mut State, name: &str) {
-    if let Some(i) = TABS.iter().position(|t| t.eq_ignore_ascii_case(name)) {
+    let visible = visible_tabs(sys_caps());
+    if let Some(i) = TABS.iter().position(|t| t.eq_ignore_ascii_case(name))
+        && visible.contains(&i)
+    {
         st.tab = i;
         st.kernel.show(is_kernel_tab(i));
     }
@@ -1392,7 +1445,11 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     ui.small_notes(true);
     // Tabs, so it fits a laptop's screen: what the supervisor does, the
     // watchdog's thresholds, and the computer's scheduler.
-    let tab = st.tab;
+    let caps = sys_caps();
+    let core = core_caps();
+    let visible = visible_tabs(caps);
+    let tab = if visible.contains(&st.tab) { st.tab } else { 0 };
+    st.tab = tab;
     let scheduler = st.scheduler.clone();
     let kernel = st.kernel.shared.clone();
     st.kernel.show(is_kernel_tab(tab));
@@ -1405,7 +1462,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             return kernel_tab(ui, &kernel, by.as_deref(), tab == DISKS_TAB);
         }
         if tab == 2 {
-            scheduler_tab(ui, &scheduler);
+            if caps.sched_ext {
+                scheduler_tab(ui, &scheduler);
+            }
             kept_core_box(ui, &scheduler);
             return pointer_box(ui);
         }
@@ -1449,7 +1508,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                             ui.add(div().mt(px(SETTING_GAP - m::STACK)).child(slider));
                             ui.note("The nice value lasts until each program exits.");
                             core_limit(ui, &s, &cores, ui.s.keep_core);
-                            background_memory(ui, &s);
+                            if caps.cgroup_v2 && core.cgroup_v2 {
+                                background_memory(ui, &s);
+                            }
                         });
                     });
                 });
@@ -1525,15 +1586,19 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             });
         });
     });
-    let pick = ui.on_view(|v, i: &usize, cx| {
-        if let Some(st) = state_of(v) {
-            st.tab = *i;
-            st.kernel.show(is_kernel_tab(*i));
+    let selected = visible.iter().position(|&id| id == tab).unwrap_or(0);
+    let visible_for_pick = visible.clone();
+    let pick = ui.on_view(move |v, i: &usize, cx| {
+        if let Some(st) = state_of(v)
+            && let Some(&canonical) = visible_for_pick.get(*i)
+        {
+            st.tab = canonical;
+            st.kernel.show(is_kernel_tab(canonical));
         }
         cx.notify();
     });
-    let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    crate::windows::tabbed(ui, TabView::new("performance-tabs", tabs, tab).on_select(pick), items, WIDTH);
+    let tabs: Vec<SharedString> = visible.iter().map(|&i| SharedString::from(TABS[i])).collect();
+    crate::windows::tabbed(ui, TabView::new("performance-tabs", tabs, selected).on_select(pick), items, WIDTH);
 }
 
 #[test]

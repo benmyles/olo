@@ -42,12 +42,77 @@ const GATHER: Duration = Duration::from_millis(30);
 enum Request {
     Watch(BTreeSet<PathBuf>),
     Reread(Vec<PathBuf>),
+    Mounts,
+}
+
+struct WakeSignal {
+    tx: mpsc::Sender<Request>,
+    wake: OwnedFd,
+}
+
+impl WakeSignal {
+    fn send(&self, request: Request) {
+        if self.tx.send(request).is_ok() {
+            // SAFETY: writing one byte to our own non-blocking pipe.
+            unsafe { libc::write(self.wake.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
+        }
+    }
+}
+
+struct MountHub {
+    next_id: u64,
+    listeners: Vec<(u64, std::sync::Weak<std::sync::Mutex<Option<WakeSignal>>>)>,
+}
+
+fn mount_hub() -> &'static std::sync::Mutex<MountHub> {
+    static HUB: std::sync::OnceLock<std::sync::Mutex<MountHub>> = std::sync::OnceLock::new();
+    HUB.get_or_init(|| {
+        use olo_pal_core::fs::{MountWatcher, MountWatcherTrait as _};
+        if let Ok(mut watcher) = MountWatcher::open() {
+            let _ = std::thread::Builder::new().name("mount-watch".into()).spawn(move || {
+                loop {
+                    match watcher.wait_change(None) {
+                        Ok(true) => {
+                            let targets: Vec<std::sync::Arc<std::sync::Mutex<Option<WakeSignal>>>> = {
+                                let mut hub = mount_hub().lock().unwrap_or_else(|e| e.into_inner());
+                                hub.listeners.retain(|(_, w)| w.strong_count() > 0);
+                                hub.listeners.iter().filter_map(|(_, w)| w.upgrade()).collect()
+                            };
+                            for target in targets {
+                                if let Some(sig) = target.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                                    sig.send(Request::Mounts);
+                                }
+                            }
+                            match MountWatcher::open() {
+                                Ok(next) => watcher = next,
+                                Err(_) => break,
+                            }
+                        }
+                        Ok(false) => {}
+                        Err(_) => break,
+                    }
+                }
+            });
+        }
+        std::sync::Mutex::new(MountHub { next_id: 1, listeners: Vec::new() })
+    })
 }
 
 pub struct Watcher {
-    tx: mpsc::Sender<Request>,
-    wake: OwnedFd,
+    signal: std::sync::Arc<std::sync::Mutex<Option<WakeSignal>>>,
+    mount_id: u64,
     current: BTreeSet<PathBuf>,
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        {
+            let mut hub = mount_hub().lock().unwrap_or_else(|e| e.into_inner());
+            hub.listeners.retain(|(id, _)| *id != self.mount_id);
+        }
+        // Dropping `WakeSignal` closes the wake pipe and ends the watch thread.
+        self.signal.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
 }
 
 impl Watcher {
@@ -67,7 +132,15 @@ impl Watcher {
         let (rx_end, wake) = unsafe { (OwnedFd::from_raw_fd(pipe[0]), OwnedFd::from_raw_fd(pipe[1])) };
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new().name("watch".into()).spawn(move || run(inotify, rx_end, rx, send)).ok()?;
-        Some(Watcher { tx, wake, current: BTreeSet::new() })
+        let signal = std::sync::Arc::new(std::sync::Mutex::new(Some(WakeSignal { tx, wake })));
+        let mount_id = {
+            let mut hub = mount_hub().lock().unwrap_or_else(|e| e.into_inner());
+            let id = hub.next_id;
+            hub.next_id += 1;
+            hub.listeners.push((id, std::sync::Arc::downgrade(&signal)));
+            id
+        };
+        Some(Watcher { signal, mount_id, current: BTreeSet::new() })
     }
 
     /// Watch exactly `paths` from now on. Cheap when nothing changed, so
@@ -87,9 +160,8 @@ impl Watcher {
     }
 
     fn send(&self, request: Request) {
-        if self.tx.send(request).is_ok() {
-            // SAFETY: writing one byte to our own non-blocking pipe.
-            unsafe { libc::write(self.wake.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
+        if let Some(sig) = self.signal.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            sig.send(request);
         }
     }
 }
@@ -390,8 +462,6 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<Request>, send: impl Fn(Ve
         mounts: false,
         since: None,
     };
-    // The mount table polls "priority" whenever something is (un)mounted.
-    let mounts = std::fs::File::open("/proc/self/mountinfo").ok();
     loop {
         let timeout = match s.since {
             Some(t) => GATHER.saturating_sub(t.elapsed()).as_millis() as i32,
@@ -400,7 +470,6 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<Request>, send: impl Fn(Ve
         let mut fds = [
             libc::pollfd { fd: s.fd.as_raw_fd(), events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: wake.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: mounts.as_ref().map_or(-1, |f| f.as_raw_fd()), events: libc::POLLPRI, revents: 0 },
         ];
         // SAFETY: polling our own fds.
         let r = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
@@ -426,6 +495,10 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<Request>, send: impl Fn(Ve
                         }
                         s.touch();
                     }
+                    Ok(Request::Mounts) => {
+                        s.mounts = true;
+                        s.touch();
+                    }
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => return,
                 }
@@ -443,15 +516,6 @@ fn run(fd: OwnedFd, wake: OwnedFd, rx: mpsc::Receiver<Request>, send: impl Fn(Ve
             // one put in its place a moment later) are watched again.
             s.follow_missing();
             s.follow_above();
-        }
-        if fds[2].revents != 0 {
-            if let Some(f) = &mounts {
-                // Reading the table to the end re-arms the notification.
-                let _ = std::io::copy(&mut &*f, &mut std::io::sink());
-                let _ = std::io::Seek::rewind(&mut &*f);
-            }
-            s.mounts = true;
-            s.touch();
         }
         if s.since.is_some_and(|t| t.elapsed() >= GATHER) {
             s.flush(&send);

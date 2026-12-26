@@ -24,7 +24,12 @@ pub use choice::{CHOICE_DIR, OLD_SWITCH, chosen, set_choice};
 /// status: a process that holds a capability can't otherwise be looked
 /// into by one that doesn't).
 pub fn held_by(pid: u32, cap: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/status")).ok().is_some_and(|status| effective_in(&status, cap))
+    use olo_pal_core::capabilities::{CapabilityProvider, CapabilityProviderTrait as _};
+    use olo_pal_core::process::{Pid, ProcessInspector, ProcessInspectorTrait as _};
+    if !CapabilityProvider::capabilities().process_capabilities || cap >= 64 {
+        return false;
+    }
+    ProcessInspector::capabilities(Pid(pid)).is_ok_and(|c| c.effective & (1u64 << cap) != 0)
 }
 
 /// [`held_by`], from a process's status as read.

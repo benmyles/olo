@@ -68,7 +68,9 @@ pub(crate) fn open_at(dir: &impl AsRawFd, name: &CStr, flags: libc::c_int) -> io
 
 /// The names in folder `dir` (held): `Interrupted` once `goes_on`, asked before each, says no.
 fn names_in(dir: &OwnedFd, goes_on: &mut dyn FnMut() -> bool) -> io::Result<Vec<CString>> {
-    let inside = std::fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+    let dir_path = AtomicFsOps::fd_path_for_tool(dir.as_raw_fd()).map_err(|e| io::Error::other(e.to_string()))?;
+    let inside = std::fs::read_dir(dir_path)?;
     let name = |entry: io::Result<std::fs::DirEntry>| {
         if goes_on() { CString::new(entry?.file_name().as_bytes()).map_err(|_| io::ErrorKind::InvalidInput.into()) } else { Err(io::ErrorKind::Interrupted.into()) }
     };

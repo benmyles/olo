@@ -8114,8 +8114,9 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
     let mut spawned_child: Option<(PathBuf, std::process::ChildStdin, std::process::Child)> = None;
     let mut fatal_before_spawn: Option<&'static str> = None;
     if let Some((exe, pinned)) = heir {
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
         use std::os::fd::AsRawFd as _;
-        let through = PathBuf::from(format!("/proc/self/fd/{}", pinned.as_raw_fd()));
+        let through = AtomicFsOps::fd_path_for_tool(pinned.as_raw_fd()).unwrap_or_else(|_| exe.clone());
         match start_successor(&through, &server, &paths, &lock) {
             Ok(SpawnedSuccessor { stdin, ready, child }) => {
                 // Wait up to 1.5 s for successor to attach to Rex while our

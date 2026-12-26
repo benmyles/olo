@@ -8,6 +8,9 @@
 
 use olo_pal_core_api::PalError;
 
+pub mod capabilities;
+pub mod tuning;
+
 fn unsupported<T>(feature: &'static str) -> olo_pal_core_api::PalResult<T> {
     Err(PalError::Unsupported(feature))
 }
@@ -411,12 +414,15 @@ pub mod desktop {
 
 pub mod devices {
     use std::{fs, path::{Path, PathBuf}};
-    use olo_pal_core_api::PalResult;
+    use olo_pal_core_api::{PalError, PalResult};
     use olo_pal_sys_api::devices::{
-        CameraDevice, CameraProvider as CameraProviderTrait, DiagnosticItem,
+        AmbientLightReading, BacklightDeviceInfo, BacklightProvider as BacklightProviderTrait,
+        CameraDevice, CameraProvider as CameraProviderTrait, CameraUsbId, DiagnosticItem,
         DiagnosticProvider as DiagnosticProviderTrait, DiagnosticSeverity, FidoDevice,
-        KernelModuleDiagnostics as KernelModuleDiagnosticsTrait,
-        SecurityKeyProvider as SecurityKeyProviderTrait,
+        HidProvider as HidProviderTrait, HidRawDevice, IioSensorProvider as IioSensorProviderTrait,
+        KernelModuleDiagnostics as KernelModuleDiagnosticsTrait, PresenceReading,
+        SecurityKeyProvider as SecurityKeyProviderTrait, SoundControlDev,
+        SoundHardwareProvider as SoundHardwareProviderTrait,
     };
 
     #[derive(Debug, Default, Clone, Copy)]
@@ -442,6 +448,321 @@ pub mod devices {
             }
             out.sort_by(|a, b| a.id.cmp(&b.id));
             Ok(out)
+        }
+
+        fn usb_interface(node: &Path) -> PalResult<Option<CameraUsbId>> {
+            let Some(name) = node.file_name() else { return Ok(None) };
+            let iface = Path::new("/sys/class/video4linux").join(name).join("device");
+            let read_hex = |p: PathBuf| {
+                fs::read_to_string(p).ok().and_then(|s| u16::from_str_radix(s.trim(), 16).ok())
+            };
+            let Some(interface_number) = read_hex(iface.join("bInterfaceNumber")).map(|v| v as u8) else {
+                return Ok(None);
+            };
+            let Ok(canon) = fs::canonicalize(&iface) else { return Ok(None) };
+            let Some(parent) = canon.parent() else { return Ok(None) };
+            let (Some(vendor_id), Some(product_id)) = (read_hex(parent.join("idVendor")), read_hex(parent.join("idProduct"))) else {
+                return Ok(None);
+            };
+            Ok(Some(CameraUsbId { vendor_id, product_id, interface_number }))
+        }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct HidProvider;
+
+    impl HidProviderTrait for HidProvider {
+        fn list_hidraw() -> PalResult<Vec<HidRawDevice>> {
+            let mut out = Vec::new();
+            let Ok(rd) = fs::read_dir("/sys/class/hidraw") else { return Ok(out) };
+            for entry in rd.flatten() {
+                let node_name = entry.file_name().to_string_lossy().into_owned();
+                let dev = entry.path().join("device");
+                let Ok(report_descriptor) = fs::read(dev.join("report_descriptor")) else { continue };
+                let uevent = fs::read_to_string(dev.join("uevent")).unwrap_or_default();
+                let mut name = String::new();
+                let mut vendor_id = 0u16;
+                let mut product_id = 0u16;
+                for line in uevent.lines() {
+                    if let Some(n) = line.strip_prefix("HID_NAME=") {
+                        name = n.trim().to_owned();
+                    } else if let Some(hid_id) = line.strip_prefix("HID_ID=") {
+                        let parts: Vec<&str> = hid_id.split(':').collect();
+                        if parts.len() == 3 {
+                            vendor_id = u16::from_str_radix(parts[1].trim_start_matches('0'), 16).unwrap_or(0);
+                            product_id = u16::from_str_radix(parts[2].trim_start_matches('0'), 16).unwrap_or(0);
+                        }
+                    }
+                }
+                if name.is_empty() {
+                    name = node_name.clone();
+                }
+                out.push(HidRawDevice {
+                    device_path: Path::new("/dev").join(&node_name),
+                    node_name,
+                    name,
+                    vendor_id,
+                    product_id,
+                    report_descriptor,
+                });
+            }
+            out.sort_by(|a, b| a.device_path.cmp(&b.device_path));
+            Ok(out)
+        }
+
+        fn input_device_bustype(sysname: &str) -> PalResult<Option<u32>> {
+            if sysname.is_empty() || sysname.contains('/') || sysname == "." || sysname == ".." {
+                return Err(PalError::InvalidInput(format!("invalid input device name: {sysname}")));
+            }
+            let p = Path::new("/sys/class/input").join(sysname).join("device/id/bustype");
+            Ok(fs::read_to_string(p).ok().and_then(|b| u32::from_str_radix(b.trim(), 16).ok()))
+        }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct SoundHardwareProvider;
+
+    impl SoundHardwareProviderTrait for SoundHardwareProvider {
+        fn control_dev(card_index: u32) -> PalResult<Option<SoundControlDev>> {
+            let path = format!("/sys/class/sound/controlC{card_index}/dev");
+            let Ok(text) = fs::read_to_string(path) else { return Ok(None) };
+            let Some((maj, min)) = text.trim().split_once(':') else { return Ok(None) };
+            let (Ok(major), Ok(minor)) = (maj.parse::<u32>(), min.parse::<u32>()) else { return Ok(None) };
+            Ok(Some(SoundControlDev { major, minor }))
+        }
+    }
+
+    fn find_iio_als() -> Option<PathBuf> {
+        fs::read_dir("/sys/bus/iio/devices")
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "als") && p.join("in_illuminance_raw").exists())
+    }
+
+    fn find_iio_accel() -> Option<PathBuf> {
+        let says = |p: &Path, file: &str| fs::read_to_string(p.join(file)).map(|t| t.trim().to_owned()).unwrap_or_default();
+        let accels: Vec<PathBuf> = fs::read_dir("/sys/bus/iio/devices")
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| says(p, "name") == "accel_3d" && p.join("in_accel_x_raw").exists())
+            .filter(|p| says(p, "label") != "accel-base" && says(p, "location") != "base")
+            .collect();
+        let display: Vec<&PathBuf> = accels
+            .iter()
+            .filter(|&p| says(p, "label") == "accel-display" || matches!(says(p, "location").as_str(), "lid" | "display"))
+            .collect();
+        match (display.as_slice(), accels.as_slice()) {
+            ([one], _) => Some((*one).clone()),
+            ([], [one]) => Some(one.clone()),
+            _ => None,
+        }
+    }
+
+    fn find_iio_presence() -> Option<PathBuf> {
+        fs::read_dir("/sys/bus/iio/devices")
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "prox") && p.join("in_proximity0_raw").exists())
+    }
+
+    fn parse_mount_matrix(text: &str) -> Option<[[f32; 3]; 3]> {
+        let rows: Vec<Vec<f32>> = text
+            .trim()
+            .split(';')
+            .map(|r| r.split(',').map(|v| v.trim().parse::<f32>()).collect::<Result<_, _>>())
+            .collect::<Result<_, _>>()
+            .ok()?;
+        if rows.len() != 3 || rows.iter().any(|r| r.len() != 3) {
+            return None;
+        }
+        Some([
+            [rows[0][0], rows[0][1], rows[0][2]],
+            [rows[1][0], rows[1][1], rows[1][2]],
+            [rows[2][0], rows[2][1], rows[2][2]],
+        ])
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct IioSensorProvider;
+
+    impl IioSensorProviderTrait for IioSensorProvider {
+        fn has_ambient_light() -> bool {
+            find_iio_als().is_some()
+        }
+
+        fn read_ambient_light() -> PalResult<Option<AmbientLightReading>> {
+            let Some(sensor) = find_iio_als() else { return Ok(None) };
+            let num = |f: &str| fs::read_to_string(sensor.join(f)).ok().and_then(|v| v.trim().parse::<f32>().ok());
+            let Some(raw) = num("in_illuminance_raw") else { return Ok(None) };
+            let offset = num("in_illuminance_offset").unwrap_or(0.0);
+            let whole_lux_quirk = fs::canonicalize(&sensor).is_ok_and(|p| {
+                p.components()
+                    .any(|c| c.as_os_str().to_str().is_some_and(|s| s.starts_with("0020:1022:")))
+            });
+            let scale = if whole_lux_quirk {
+                1.0
+            } else {
+                num("in_illuminance_scale").filter(|s| *s > 0.0).unwrap_or(1.0)
+            };
+            Ok(Some(AmbientLightReading { raw, offset, scale, whole_lux_quirk }))
+        }
+
+        fn has_accelerometer() -> bool {
+            find_iio_accel().is_some()
+        }
+
+        fn read_accelerometer() -> PalResult<Option<[f32; 3]>> {
+            let Some(sensor) = find_iio_accel() else { return Ok(None) };
+            let num = |a: char| {
+                fs::read_to_string(sensor.join(format!("in_accel_{a}_raw")))
+                    .ok()?
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+            };
+            let (Some(x), Some(y), Some(z)) = (num('x'), num('y'), num('z')) else {
+                return Ok(None);
+            };
+            let g = [x, y, z];
+            let matrix = ["in_accel_mount_matrix", "mount_matrix"]
+                .iter()
+                .find_map(|f| fs::read_to_string(sensor.join(f)).ok().and_then(|m| parse_mount_matrix(&m)));
+            Ok(Some(matrix.map_or(g, |m| m.map(|row| row[0] * g[0] + row[1] * g[1] + row[2] * g[2]))))
+        }
+
+        fn presence_sensor_name() -> PalResult<Option<String>> {
+            Ok(find_iio_presence().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())))
+        }
+
+        fn presence_sensor_readable() -> bool {
+            let Some(sensor) = find_iio_presence() else { return false };
+            let Some(name) = sensor.file_name() else { return false };
+            fs::File::open(Path::new("/dev").join(name)).is_ok()
+        }
+
+        fn read_presence() -> PalResult<Option<PresenceReading>> {
+            let Some(sensor) = find_iio_presence() else { return Ok(None) };
+            let num = |f: &str| fs::read_to_string(sensor.join(f)).ok().and_then(|v| v.trim().parse::<f64>().ok());
+            Ok(Some(PresenceReading {
+                present: num("in_proximity0_raw").is_some_and(|v| v > 0.0),
+                attentive: num("in_attention_input").map(|v| v > 0.0),
+            }))
+        }
+    }
+
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct BacklightProvider;
+
+    impl BacklightProviderTrait for BacklightProvider {
+        fn list_display_backlights() -> PalResult<Vec<BacklightDeviceInfo>> {
+            let Ok(rd) = fs::read_dir("/sys/class/backlight") else { return Ok(Vec::new()) };
+            let udev_data = Path::new("/run/udev/data");
+            let mut out = Vec::new();
+            for entry in rd.flatten() {
+                let dir = entry.path();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let Some(max_brightness) = fs::read_to_string(dir.join("max_brightness"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|&m| m > 0)
+                else {
+                    continue;
+                };
+                let brightness = fs::read_to_string(dir.join("brightness"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok());
+                let rank = match fs::read_to_string(dir.join("type")).ok().as_deref().map(str::trim) {
+                    Some("firmware") => 0,
+                    Some("platform") => 1,
+                    _ => 2,
+                };
+                let mut connector = fs::read_link(dir.join("device"))
+                    .ok()
+                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .and_then(|n| n.strip_prefix("card").and_then(|r| r.split_once('-')).map(|(_, c)| c.to_owned()));
+                let mut mapped = false;
+                let mut marked_internal = false;
+                if let Ok(record) = fs::read_to_string(udev_data.join(format!("+backlight:{name}"))) {
+                    for line in record.lines() {
+                        if let Some(value) = line.strip_prefix("E:OLO_CONNECTOR=")
+                            && connector.is_none()
+                            && let Some((kind, number)) = value.rsplit_once('-')
+                            && matches!(kind, "DSI" | "LVDS" | "eDP")
+                            && !number.is_empty()
+                            && number.bytes().all(|c| c.is_ascii_digit())
+                        {
+                            connector = Some(value.to_owned());
+                            mapped = true;
+                        }
+                        marked_internal |= line == "E:OLO_INTERNAL=1";
+                    }
+                }
+                out.push(BacklightDeviceInfo {
+                    name,
+                    subsystem: "backlight".into(),
+                    max_brightness,
+                    brightness,
+                    connector,
+                    mapped,
+                    marked_internal,
+                    rank,
+                });
+            }
+            out.sort_by(|a, b| (a.rank, &a.name).cmp(&(b.rank, &b.name)));
+            Ok(out)
+        }
+
+        fn list_keyboard_backlights() -> PalResult<Vec<BacklightDeviceInfo>> {
+            let Ok(rd) = fs::read_dir("/sys/class/leds") else { return Ok(Vec::new()) };
+            let mut out = Vec::new();
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !name.ends_with("kbd_backlight") {
+                    continue;
+                }
+                let dir = entry.path();
+                let Some(max_brightness) = fs::read_to_string(dir.join("max_brightness"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .filter(|&m| m > 0)
+                else {
+                    continue;
+                };
+                let brightness = fs::read_to_string(dir.join("brightness"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok());
+                out.push(BacklightDeviceInfo {
+                    name,
+                    subsystem: "leds".into(),
+                    max_brightness,
+                    brightness,
+                    connector: None,
+                    mapped: false,
+                    marked_internal: false,
+                    rank: 0,
+                });
+            }
+            out.sort_by(|a, b| a.name.cmp(&b.name));
+            Ok(out)
+        }
+
+        fn read_brightness(subsystem: &str, name: &str) -> PalResult<Option<u32>> {
+            if !matches!(subsystem, "backlight" | "leds") || name.contains('/') || name.is_empty() {
+                return Err(PalError::InvalidInput(format!("invalid backlight {subsystem}/{name}")));
+            }
+            let p = Path::new("/sys/class").join(subsystem).join(name).join("brightness");
+            Ok(fs::read_to_string(p).ok().and_then(|s| s.trim().parse().ok()))
+        }
+
+        fn write_brightness(subsystem: &str, name: &str, value: u32) -> PalResult<()> {
+            if !matches!(subsystem, "backlight" | "leds") || name.contains('/') || name.is_empty() {
+                return Err(PalError::InvalidInput(format!("invalid backlight {subsystem}/{name}")));
+            }
+            let p = Path::new("/sys/class").join(subsystem).join(name).join("brightness");
+            fs::write(p, value.to_string()).map_err(PalError::from_io)
         }
     }
 

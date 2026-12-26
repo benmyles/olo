@@ -219,8 +219,10 @@ fn link_in(dir: &std::os::fd::OwnedFd, name: &str) -> Option<bool> {
 
 /// Where the file open as `fd` is, as the kernel says.
 fn where_open(fd: &std::os::fd::OwnedFd) -> Option<std::path::PathBuf> {
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
     use std::os::fd::AsRawFd as _;
-    std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).ok()
+    let fd_path = AtomicFsOps::fd_path_for_tool(fd.as_raw_fd()).ok()?;
+    std::fs::read_link(fd_path).ok()
 }
 
 /// What is in the folder open as `dir`, carried as `carried`, and as it
@@ -231,10 +233,12 @@ fn where_open(fd: &std::os::fd::OwnedFd) -> Option<std::path::PathBuf> {
 /// then; and what a folder of another name held was left out by that
 /// name, never by what it was, Olo's own rule carried through it).
 fn walk(dir: &std::os::fd::OwnedFd, carried: &str, within: &str, depth: usize, roots: &[(&str, std::path::PathBuf)], files: &mut Vec<File>, short: &mut bool) {
+    use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
     use std::io::Read as _;
     use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::PermissionsExt as _;
-    let Ok(entries) = std::fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) else { return };
+    let Ok(dir_path) = AtomicFsOps::fd_path_for_tool(dir.as_raw_fd()) else { return };
+    let Ok(entries) = std::fs::read_dir(dir_path) else { return };
     let mut names: Vec<String> = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
     names.sort();
     for name in names {

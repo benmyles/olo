@@ -93,8 +93,9 @@ impl Installed {
             return Ok(None);
         }
         let held = self.file.as_raw_fd();
-        // PAL-TODO: PAL exec-from-fd (fexecve) for spawning a verified open binary fd.
-        let mut command = olo_armada_proto::fds::command(format!("/proc/self/fd/{held}"));
+        use olo_pal_core::fs::{AtomicFsOps, AtomicFsOpsTrait as _};
+        let Ok(held_path) = AtomicFsOps::fd_path_for_tool(held) else { return Ok(None) };
+        let mut command = olo_armada_proto::fds::command(held_path);
         // The child keeps this one descriptor, the program's own file,
         // open across its exec: a script's interpreter opens it again.
         // SAFETY: fcntl alone between fork and exec, after the marking

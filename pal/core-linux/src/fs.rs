@@ -78,6 +78,7 @@ pub fn parse_mountinfo(data: &[u8]) -> Vec<MountEntry> {
             let device_id = dev_str.split_once(':').and_then(|(maj, min)| {
                 Some((maj.parse::<u32>().ok()?, min.parse::<u32>().ok()?))
             });
+            let mount_root = unescape_mountinfo(left[3]);
             let mount_point = unescape_mountinfo(left[4]);
             let opts = std::str::from_utf8(left[5]).unwrap_or("");
             let read_only = opts.split(',').any(|o| o == "ro");
@@ -102,7 +103,7 @@ pub fn parse_mountinfo(data: &[u8]) -> Vec<MountEntry> {
                 MountKind::Local
             };
 
-            Some(MountEntry { mount_point, source, fs_type, kind, read_only, device_id })
+            Some(MountEntry { mount_point, mount_root, source, fs_type, kind, read_only, device_id })
         })
         .collect()
 }
@@ -473,6 +474,42 @@ impl AtomicFsOpsTrait for AtomicFsOps {
         } else {
             Err(last_os_err())
         }
+    }
+
+    fn reopen_file_readonly(file: &File) -> PalResult<File> {
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK)
+            .open(format!("/proc/self/fd/{}", file.as_raw_fd()))
+            .map_err(PalError::from_io)
+    }
+
+    fn reopen_file_readwrite(file: &File) -> PalResult<File> {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK)
+            .open(format!("/proc/self/fd/{}", file.as_raw_fd()))
+            .map_err(PalError::from_io)
+    }
+
+    fn link_file_at(file: &File, dest: &Path) -> PalResult<()> {
+        let src = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
+        let dst = path_to_cstring(dest)?;
+        // SAFETY: linkat with AT_SYMLINK_FOLLOW materializes an O_TMPFILE or pinned fd at dest.
+        if unsafe { libc::linkat(libc::AT_FDCWD, src.as_ptr(), libc::AT_FDCWD, dst.as_ptr(), libc::AT_SYMLINK_FOLLOW) } == 0 {
+            Ok(())
+        } else {
+            Err(last_os_err())
+        }
+    }
+
+    fn command_for_open_file(file: &File) -> PalResult<std::process::Command> {
+        Ok(std::process::Command::new(format!("/proc/self/fd/{}", file.as_raw_fd())))
+    }
+
+    fn fd_path_for_tool(raw_fd: i32) -> PalResult<PathBuf> {
+        Ok(PathBuf::from(format!("/proc/self/fd/{raw_fd}")))
     }
 }
 
