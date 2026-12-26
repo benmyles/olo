@@ -4206,13 +4206,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         Ok(())
     }
 
+    /// A future display with this name can belong to another connection.
+    pub(crate) fn end_display_captures(&mut self, output: &Output) {
+        let name = output.name();
+        self.ipc.refuse_shots_for(&name);
+        self.ipc.recording.take_if(|r| r.output.as_ref() == Some(&name));
+        self.captures.stop_cursors_on(output);
+    }
+
     /// A test screen unplugged, its windows and layers gone to the rest,
     /// the rest not yet settled (`displays_settled`): several of them
     /// leave as a whole card or dock does.
     pub(crate) fn test_display_gone(&mut self, output: &Output) {
-        // A remote display can come back under the same name for a
-        // different connection. Its frames belong to the new connection.
-        self.ipc.refuse_shots_for(&output.name());
+        self.end_display_captures(output);
         if self.space.output_geometry(output).is_some() {
             self.display_leaving(output);
         }

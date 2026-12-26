@@ -1750,8 +1750,16 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
             Request::Record { path, frames, output } => {
-                self.ipc.recording = Some(crate::screenshot::Recording::start(PathBuf::from(path), frames, output));
-                Reply::Ok
+                // Choose once so unplugging the first display ends its
+                // recording too.
+                let display = self.space.outputs().chain(&self.mirrors).find(|o| output.as_ref().is_none_or(|name| *name == o.name()));
+                match display {
+                    Some(o) => {
+                        self.ipc.recording = Some(crate::screenshot::Recording::start(PathBuf::from(path), frames, Some(o.name())));
+                        Reply::Ok
+                    }
+                    None => Reply::Error { message: output.map_or_else(|| "no display to record".into(), |name| format!("no output {name}")) },
+                }
             }
             Request::Timings { quiet } => {
                 let mut timings = self.take_timings(quiet);
@@ -2009,6 +2017,50 @@ mod tests {
     use super::*;
     use olo_protocol::WindowInfo;
     use std::io::{BufRead, BufReader};
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_recording_ends_with_its_remote_display() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::remote_desktop::{Ask, Device, OUTPUT, Size};
+
+        isolated("ipc::tests::a_recording_ends_with_its_remote_display", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let (ours, _service) = UnixStream::pair().unwrap();
+            rig.state.remote_test_client(ours);
+            let enter = |width| Ask::Enter { device: Device { name: "Viewer".into(), network: "Test".into() }, size: Size { width, height: 900, scale: 1.0 } };
+            rig.state.remote_ask(enter(1440));
+            let path = std::env::temp_dir().join("frames").to_string_lossy().into_owned();
+            let record = |output| Request::Record { path: path.clone(), frames: 120, output };
+            assert!(matches!(rig.state.handle_ipc(record(Some(OUTPUT.into())), &Conn::test_pair().0), Some(Reply::Ok)));
+            assert!(rig.state.ipc.recording.is_some());
+            rig.state.remote_ask(Ask::Leave);
+            rig.state.remote_ask(enter(1600));
+            assert!(rig.state.ipc.recording.is_none(), "the next display inherited the recording");
+
+            // REMOTE-1 is also the default display while connected.
+            assert!(matches!(rig.state.handle_ipc(record(None), &Conn::test_pair().0), Some(Reply::Ok)));
+            rig.state.remote_ask(Ask::Resize { size: Size { width: 1440, height: 900, scale: 1.0 } });
+            assert_eq!(rig.state.ipc.recording.as_ref().and_then(|r| r.output.as_deref()), Some(OUTPUT));
+            rig.state.remote_ask(enter(1440));
+            assert!(rig.state.ipc.recording.is_none(), "a second device took over the recording without Leave");
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_recording_cannot_wait_for_a_future_display() {
+        use crate::test_panels::{Rig, isolated};
+
+        isolated("ipc::tests::a_recording_cannot_wait_for_a_future_display", || {
+            let mut rig = Rig::start();
+            let path = std::env::temp_dir().join("frames");
+            let request = Request::Record { path: path.to_string_lossy().into_owned(), frames: 1, output: Some(olo_protocol::remote_desktop::OUTPUT.into()) };
+            assert!(matches!(rig.state.handle_ipc(request, &Conn::test_pair().0), Some(Reply::Error { .. })));
+            assert!(!path.exists());
+        });
+    }
 
     #[cfg(feature = "udev")]
     #[test]

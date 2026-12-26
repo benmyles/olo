@@ -23,7 +23,7 @@ use smithay::{
     backend::{
         allocator::{Buffer as _, Fourcc, dmabuf::Dmabuf},
         renderer::{
-            Bind, Color32F, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureMapping as _,
+            Bind, Color32F, ErasedContextId, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureMapping as _,
             damage::OutputDamageTracker,
             element::{Element, RenderElement},
             gles::GlesTexture,
@@ -254,17 +254,17 @@ where
 {
     match what {
         Target::Workspace(index) if !locked && !desk.shows(index) => {
-            let elements = crate::render::workspace_picture(renderer, output, space, &desk.windows(index));
+            let (elements, scale) = crate::render::workspace_picture(renderer, output, space, &desk.windows(index));
             let clear = desk.colors.get(desk.index(index) as usize).copied().unwrap_or(Color32F::BLACK);
-            Some(Picture { elements, clear, size: size(output)?, scale: output.current_scale().fractional_scale() })
+            Some(Picture { elements, clear, size: size(output)?, scale })
         }
         Target::Output | Target::Workspace(_) => {
             // (A share of the workspace showing: that workspace, at rest,
             // while the display slides to the one beside under a swipe.)
             let _at_rest = matches!(what, Target::Workspace(_)).then(crate::swipe::at_rest);
             let (overlays, overview, color, pointer) = screen();
-            let (elements, clear) = crate::render::capture_elements(renderer, output, space, overlays, overview, color, locked, pointer, true);
-            Some(Picture { elements, clear, size: size(output)?, scale: output.current_scale().fractional_scale() })
+            let (elements, clear, scale) = crate::render::capture_elements(renderer, output, space, overlays, overview, color, locked, pointer, true);
+            Some(Picture { elements, clear, size: size(output)?, scale })
         }
         Target::Window(id) => {
             let (mut elements, size, scale) = crate::render::window_picture(renderer, space, parked, output, id)?;
@@ -372,12 +372,22 @@ impl Seen {
     }
 }
 
+/// A lit mirror on another GPU can take over for a dark panel. A GL
+/// texture name only identifies its storage in the original context.
+struct ShmTarget {
+    context: ErasedContextId,
+    texture: GlesTexture,
+    tracker: OutputDamageTracker,
+    size: Size<i32, Physical>,
+    scale: f64,
+}
+
 /// Where a session's frames are drawn.
 #[derive(Default)]
 struct Targets {
     /// Its shared-memory frames, drawn here first (only where they
     /// changed) and read back.
-    target: Option<(GlesTexture, OutputDamageTracker, Size<i32, Physical>, f64)>,
+    target: Option<ShmTarget>,
     /// The shared-memory buffer that received the texture's last frame,
     /// until another session draws into it (`drawn_by_another`).
     /// Keep its identity alone so a discarded pool can go away.
@@ -395,6 +405,10 @@ struct CursorCast {
     seen: Seen,
 }
 
+fn cursor_on(session: &CursorSessionRef, output: &Output) -> bool {
+    session.source().user_data().get::<WeakOutput>().and_then(|w| w.upgrade()).is_some_and(|o| o == *output)
+}
+
 /// A cursor's picture is a square this many points wide, whatever its
 /// shape (Haiku's cursors are drawn on 32; a program's own larger than
 /// that is cut).
@@ -409,7 +423,20 @@ pub fn cursor_size(scale: f64) -> Size<i32, Physical> {
 /// What a client's buffers for the cursor on `output` must be (shared
 /// memory: it's small).
 pub fn cursor_constraints(output: &Output) -> BufferConstraints {
-    cursor_constraints_for(cursor_size(output.current_scale().fractional_scale()))
+    let (scale, fit) = cursor_fit(output);
+    cursor_constraints_for(cursor_size(scale * fit.factor))
+}
+
+/// Use the same source pixels and letterbox as the frame. The initial
+/// constraints arrive without a Space, so round the logical size up as
+/// Space::output_geometry does.
+fn cursor_fit(output: &Output) -> (f64, crate::render::Fit) {
+    let Some(source) = crate::render::mirror_source(output) else {
+        return (output.current_scale().fractional_scale(), crate::render::Fit { factor: 1.0, offset: (0, 0).into() });
+    };
+    let scale = source.current_scale().fractional_scale();
+    let logical = size(&source).unwrap_or_default().to_f64().to_logical(scale).to_i32_ceil::<i32>();
+    (scale, crate::render::fit(logical.to_physical_precise_round(scale), size(output).unwrap_or_default()))
 }
 
 fn cursor_constraints_for(size: Size<i32, Physical>) -> BufferConstraints {
@@ -435,6 +462,9 @@ pub struct Captures {
     /// (the first: for its output's next frame).
     pending_cursors: Vec<(CursorSessionRef, Frame)>,
     drawn: Vec<Drawn>,
+    /// The DRM loop needs to update its fence watches, even if a new
+    /// frame took a cancelled one's place in the same dispatch.
+    pub(crate) drawn_changed: bool,
     /// Whether a session's last frame has come since its client destroyed
     /// it (`ended`).
     ended: bool,
@@ -528,6 +558,7 @@ impl Captures {
         self.pending_cursors.retain(|(_, f)| *f != *frame);
         if let Some(i) = self.drawn.iter().position(|d| d.frame == *frame) {
             let session = self.drawn.swap_remove(i).session;
+            self.drawn_changed = true;
             if let Some(cast) = self.casts.iter_mut().find(|c| c.session == session) {
                 cast.seen = Seen::default();
             }
@@ -550,6 +581,13 @@ impl Captures {
         self.pending_cursors.push((session.clone(), frame));
     }
 
+    /// Dropping the session tells the client it stopped and fails its
+    /// active frame. Then we can release our copy of the frame.
+    pub(crate) fn stop_cursors_on(&mut self, output: &Output) {
+        self.cursors.retain(|c| !cursor_on(&c.session, output));
+        self.pending_cursors.retain(|(s, _)| !cursor_on(s, output));
+    }
+
     /// `output`'s frame: its cursor sessions told where the pointer is
     /// on it (`at`, in the desktop's points; None off it, or hidden) and
     /// its hotspot, and the cursor frames waiting drawn if its picture
@@ -567,31 +605,31 @@ impl Captures {
         R::Error: std::fmt::Debug,
         R::TextureId: Texture + Clone + Send + 'static,
     {
-        let on = |s: &CursorSessionRef| s.source().user_data().get::<WeakOutput>().and_then(|w| w.upgrade()).is_some_and(|o| o == *output);
+        let on = |s: &CursorSessionRef| cursor_on(s, output);
         if !self.cursors.iter().any(|c| on(&c.session)) {
             return;
         }
-        let scale = output.current_scale().fractional_scale();
+        let (scale, fit) = cursor_fit(output);
         let hidden = matches!(status, smithay::input::pointer::CursorImageStatus::Hidden);
         let position = (!hidden && area.contains(at)).then(|| {
-            let p = (at - area.loc).to_physical(scale).to_i32_round::<i32>();
+            let p = (at - area.loc).to_physical(scale * fit.factor).to_i32_round::<i32>() + fit.offset;
             smithay::utils::Point::<i32, BufferCoords>::from((p.x, p.y))
         });
         let named = crate::cursor::named(status).map(|icon| crate::cursor::buffer(icon, scale));
         let image = named.as_ref().map(|(_, image)| image.as_ref());
-        let hotspot = crate::cursor::hotspot(status, scale, image).to_i32_round::<i32>();
+        let hotspot = crate::cursor::hotspot(status, scale, image).upscale(fit.factor).to_i32_round::<i32>();
         for c in &self.cursors {
             if on(&c.session) {
                 c.session.set_cursor_hotspot((hotspot.x, hotspot.y));
                 c.session.set_cursor_pos(position);
             }
         }
-        let mut size = cursor_size(scale);
+        let mut size = cursor_size(scale * fit.factor);
         if let Some(image) = image {
-            size.w = size.w.max(image.size.0 as i32);
-            size.h = size.h.max(image.size.1 as i32);
+            size.w = size.w.max((f64::from(image.size.0) * fit.factor).round() as i32);
+            size.h = size.h.max((f64::from(image.size.1) * fit.factor).round() as i32);
         }
-        let mut elements: Option<Vec<crate::render::CustomRenderElements<R>>> = None;
+        let mut elements = None;
         for (session, frame) in std::mem::take(&mut self.pending_cursors) {
             if !on(&session) || hidden {
                 self.pending_cursors.push((session, frame));
@@ -609,7 +647,12 @@ impl Captures {
                 frame.fail(CaptureFailureReason::BufferConstraints);
                 continue;
             }
-            let elements = elements.get_or_insert_with(|| crate::render::cursor_picture(renderer, scale, status, named.as_ref()));
+            let elements = elements.get_or_insert_with(|| {
+                crate::render::cursor_picture(renderer, scale, status, named.as_ref())
+                    .into_iter()
+                    .map(|e| smithay::backend::renderer::element::utils::RescaleRenderElement::from_element(e, (0, 0).into(), fit.factor))
+                    .collect::<Vec<_>>()
+            });
             let damage = match cast.seen.changed(elements, Color32F::TRANSPARENT, (size, scale)) {
                 Ok(Some(damage)) => damage,
                 Ok(None) => {
@@ -651,7 +694,7 @@ impl Captures {
     /// Shared workspaces on this display and directly shared windows on any display.
     fn followed_targets<'a>(&'a self, output: &'a Output, last: u32) -> impl Iterator<Item = Target> + 'a {
         self.casts.iter().filter_map(move |c| match target(&c.session.as_ref()) {
-            Some((Target::Workspace(i), Some(o))) if o == *output => Some(Target::Workspace(i.min(last))),
+            Some((Target::Workspace(i), Some(o))) if o == *output || crate::render::mirror_source(&o).as_ref() == Some(output) => Some(Target::Workspace(i.min(last))),
             Some((Target::Window(id), _)) => Some(Target::Window(id)),
             _ => None,
         })
@@ -692,6 +735,11 @@ impl Captures {
         self.drawn.iter().map(|d| (&*d.frame, &d.sync))
     }
 
+    fn wait_for_gpu(&mut self, frame: Drawn) {
+        self.drawn.push(frame);
+        self.drawn_changed = true;
+    }
+
     /// Tell the frames whose drawing the GPU has finished.
     pub fn finish(&mut self) {
         let (done, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.drawn).into_iter().partition(|d| d.sync.is_reached());
@@ -699,6 +747,7 @@ impl Captures {
         if done.is_empty() {
             return;
         }
+        self.drawn_changed = true;
         for d in done {
             d.frame.success(Transform::Normal, d.damage, d.presented);
         }
@@ -794,7 +843,7 @@ impl Captures {
             };
             let buffer = frame.buffer().id();
             match draw(renderer, &mut cast.seen.targets, &frame, &pic.elements, pic.clear, (size, scale), &damage) {
-                Ok(Some(sync)) => self.drawn.push(Drawn { session: session.clone(), frame, sync, damage, presented }),
+                Ok(Some(sync)) => self.wait_for_gpu(Drawn { session: session.clone(), frame, sync, damage, presented }),
                 Ok(None) => frame.success(Transform::Normal, damage, presented),
                 Err(e) => {
                     tracing::warn!("capture for {}: {e}", output.name());
@@ -875,7 +924,7 @@ fn draw<R, E>(
 where
     R: Renderer + Bind<Dmabuf> + Offscreen<GlesTexture> + ExportMem,
     R::Error: std::fmt::Debug,
-    R::TextureId: Texture,
+    R::TextureId: Texture + 'static,
     E: RenderElement<R>,
 {
     let other = |e: &dyn std::fmt::Debug| DrawError::Other(format!("{e:?}"));
@@ -903,15 +952,25 @@ where
     if data.width != size.w || data.height != size.h || !matches!(data.format, wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888) {
         return Err(DrawError::Constraints);
     }
-    let new_target = cast.target.as_ref().is_none_or(|(_, _, s, sc)| *s != size || *sc != scale);
+    let context = renderer.context_id().erased();
+    let new_target = cast.target.as_ref().is_none_or(|t| t.context != context || t.size != size || t.scale != scale);
     if new_target {
         let texture = renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| other(&e))?;
-        cast.target = Some((texture, OutputDamageTracker::new(size, scale, Transform::Normal), size, scale));
+        cast.target = Some(ShmTarget { context, texture, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), size, scale });
     }
-    let (texture, tracker, _, _) = cast.target.as_mut().unwrap();
+    let ShmTarget { texture, tracker, .. } = cast.target.as_mut().unwrap();
     let full = Rectangle::from_size((size.w, size.h).into());
     let (mapping, swizzle, region) = {
-        let mut fb = renderer.bind(texture).map_err(|e| other(&e))?;
+        let binding = renderer.bind(texture);
+        let mut fb = match binding {
+            Ok(fb) => fb,
+            Err(ref e) => {
+                let error = other(e);
+                drop(binding);
+                cast.target = None;
+                return Err(error);
+            }
+        };
         let drawn = tracker.render_output(renderer, &mut fb, 1, elements, clear).map_err(|e| other(&e))?;
         let region = if !new_target && previous.as_ref() == Some(&buffer.id()) { read_region(full, drawn.damage.map_or(&[], Vec::as_slice), damage, frame.damage()) } else { full };
         // BGRA as it is in memory, where the GPU can give it (no swizzle).
@@ -1162,25 +1221,74 @@ mod tests {
     #[cfg(feature = "udev")]
     #[test]
     fn a_frame_taken_back_from_the_gpu_is_drawn_whole() {
-        gpu_frame("capture::tests::a_frame_taken_back_from_the_gpu_is_drawn_whole", true, true);
+        test_frame("capture::tests::a_frame_taken_back_from_the_gpu_is_drawn_whole", FrameTest::Dmabuf { export: true, cancel: true });
     }
 
     #[cfg(feature = "udev")]
     #[test]
     fn a_resting_display_delivers_the_last_frame_on_its_fence() {
-        gpu_frame("capture::tests::a_resting_display_delivers_the_last_frame_on_its_fence", true, false);
+        test_frame("capture::tests::a_resting_display_delivers_the_last_frame_on_its_fence", FrameTest::Dmabuf { export: true, cancel: false });
     }
 
     #[cfg(feature = "udev")]
     #[test]
     fn a_resting_display_rechecks_only_a_draw_without_a_fence_fd() {
-        gpu_frame("capture::tests::a_resting_display_rechecks_only_a_draw_without_a_fence_fd", false, false);
+        test_frame("capture::tests::a_resting_display_rechecks_only_a_draw_without_a_fence_fd", FrameTest::Dmabuf { export: false, cancel: false });
     }
 
     #[cfg(feature = "udev")]
-    fn gpu_frame(case: &str, export: bool, cancel: bool) {
+    #[test]
+    #[ignore = "live: a shared memory frame moves between two software EGL contexts"]
+    fn a_share_moving_to_another_renderer_copies_the_whole_frame() {
+        test_frame("capture::tests::a_share_moving_to_another_renderer_copies_the_whole_frame", FrameTest::SwitchRenderer);
+    }
+
+    #[cfg(feature = "udev")]
+    enum FrameTest {
+        Dmabuf { export: bool, cancel: bool },
+        SwitchRenderer,
+    }
+
+    #[cfg(feature = "udev")]
+    fn switch_renderer(frame: &super::Frame, file: &std::fs::File) {
+        use crate::test_panels::{HEIGHT, WIDTH};
+        use smithay::backend::{
+            egl::{EGLContext, EGLDevice, EGLDisplay},
+            renderer::{Color32F, Offscreen, Renderer, element::solid::SolidColorRenderElement, gles::GlesRenderer},
+        };
+        use std::os::unix::fs::FileExt;
+
+        let device = EGLDevice::enumerate().unwrap().find(EGLDevice::is_software).unwrap();
+        // SAFETY: the display owns the device. Each renderer has its own context.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let renderer = || unsafe { GlesRenderer::new(EGLContext::new(&display).unwrap()) }.unwrap();
+        let (mut a, mut b) = (renderer(), renderer());
+        assert_ne!(a.context_id(), b.context_id());
+        let mut targets = super::Targets::default();
+        let draw = |renderer: &mut GlesRenderer, targets: &mut super::Targets| {
+            let damage = [super::Rectangle::from_size((1, 1).into())];
+            super::draw::<_, SolidColorRenderElement>(renderer, targets, frame, &[], Color32F::BLACK, ((WIDTH, HEIGHT).into(), 1.0), &damage).unwrap_or_else(|e| panic!("{e}"));
+        };
+        draw(&mut a, &mut targets);
+        let mut old = targets.target.as_ref().unwrap().texture.clone();
+        draw(&mut a, &mut targets);
+        assert!(!old.is_unique_reference(), "the first renderer lost its cached texture");
+        // The same GL name can refer to unrelated storage in the second context.
+        let other: super::GlesTexture = b.create_buffer(super::Fourcc::Abgr8888, (WIDTH, HEIGHT).into()).unwrap();
+        let last = (WIDTH * HEIGHT * 4 - 4) as u64;
+        file.write_all_at(&[255; 4], last).unwrap();
+        draw(&mut b, &mut targets);
+        assert!(old.is_unique_reference(), "the second renderer reused the first renderer's texture");
+        assert_ne!(targets.target.as_ref().unwrap().texture.tex_id(), other.tex_id());
+        let mut pixel = [0; 4];
+        file.read_exact_at(&mut pixel, last).unwrap();
+        assert_eq!(pixel, [0, 0, 0, 255], "the copy stopped at the one damaged pixel");
+    }
+
+    #[cfg(feature = "udev")]
+    fn test_frame(case: &str, test: FrameTest) {
         use super::{Drawn, OutputDamageTracker, SyncPoint, Transform};
-        use crate::test_panels::{HEIGHT, Rig, WIDTH, isolated, ready};
+        use crate::test_panels::{HEIGHT, Rig, WIDTH, isolated_with_env, ready};
         use smithay::backend::renderer::sync::{Fence, Interrupted};
         use std::io::Write;
         use std::os::{
@@ -1208,7 +1316,8 @@ mod tests {
             }
         }
 
-        isolated(case, || {
+        let software = [("LIBGL_ALWAYS_SOFTWARE", "1"), ("GALLIUM_DRIVER", "llvmpipe"), ("LP_NUM_THREADS", "2"), ("MESA_SHADER_CACHE_DISABLE", "true")];
+        isolated_with_env(case, &software, || {
             let mut rig = Rig::start();
             let (server, peer) = UnixStream::pair().unwrap();
             rig.state.display_handle.insert_client(server, std::sync::Arc::new(crate::state::ClientState::default())).unwrap();
@@ -1250,10 +1359,13 @@ mod tests {
             assert_eq!(fences.timeout(idle), idle, "a request waiting for damage cannot wake the loop");
             let captures = &mut rig.state.captures;
             let (session, frame) = captures.pending.pop().expect("the frame asked for");
+            let FrameTest::Dmabuf { export, cancel } = test else {
+                return switch_renderer(&frame, &file);
+            };
             let size = (WIDTH, HEIGHT).into();
             captures.casts[0].seen.targets.drawn_into = Some((frame.buffer(), OutputDamageTracker::new(size, 1.0, Transform::Normal), size, 1.0));
             let (fd, mut signal) = UnixStream::pair().unwrap();
-            captures.drawn.push(Drawn { session, frame, sync: SyncPoint::from(TestFence(fd, export)), damage: Vec::new(), presented: Default::default() });
+            captures.wait_for_gpu(Drawn { session, frame, sync: SyncPoint::from(TestFence(fd, export)), damage: Vec::new(), presented: Default::default() });
             fences.after_dispatch(&mut rig.state);
             assert_eq!(rig.state.captures.drawn.len(), 1, "told ready before the GPU was done");
             if export {
@@ -1264,9 +1376,22 @@ mod tests {
             }
             if cancel {
                 asked.destroy();
+                let next = share.create_frame(&qh, ());
+                next.attach_buffer(&buffer);
+                next.capture();
+                sync(&mut rig, &mut viewer);
+                assert!(rig.state.captures.casts[0].seen.targets.drawn_into.is_none(), "the next frame could reuse a buffer the GPU is still at");
+                // One frame both times, but the replacement has no fd.
+                // The old watch must close and the fallback must run.
+                let (session, frame) = rig.state.captures.pending.pop().unwrap();
+                let (fd, _other) = UnixStream::pair().unwrap();
+                rig.state.captures.wait_for_gpu(Drawn { session, frame, sync: SyncPoint::from(TestFence(fd, false)), damage: Vec::new(), presented: Default::default() });
+                fences.after_dispatch(&mut rig.state);
+                assert!(ready(signal.as_raw_fd(), 0), "the cancelled frame's watch survived");
+                assert!(fences.timeout(idle) <= Duration::from_millis(16));
+                next.destroy();
                 sync(&mut rig, &mut viewer);
                 fences.after_dispatch(&mut rig.state);
-                assert!(rig.state.captures.casts[0].seen.targets.drawn_into.is_none(), "the next frame could reuse a buffer the GPU is still at");
                 assert_eq!(viewer.ready, 0);
             } else {
                 share.destroy();

@@ -12,15 +12,38 @@ pub mod test_dir;
 mod headless;
 use headless::{Server, pump_until};
 
-use std::os::{fd::AsFd, unix::net::UnixStream};
+use std::os::{
+    fd::{AsFd, AsRawFd},
+    unix::{fs::FileExt, net::UnixStream},
+};
 
 use olo_protocol::{Event, EventKind, Frame, ImageFormat, Mode, OutputConfig, Reply, Request, SyntheticEvent, WindowId};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface},
+};
+use wayland_protocols::ext::{
+    image_capture_source::v1::client::{ext_image_capture_source_v1::ExtImageCaptureSourceV1 as Source, ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1 as Sources},
+    image_copy_capture::v1::client::{
+        ext_image_copy_capture_cursor_session_v1 as cursor, ext_image_copy_capture_frame_v1 as frame, ext_image_copy_capture_manager_v1 as copy, ext_image_copy_capture_session_v1 as session,
+    },
 };
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, wp_fractional_scale_v1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+
+#[allow(non_upper_case_globals, non_camel_case_types, unused_imports, dead_code, missing_docs, clippy::all)]
+mod fitted {
+    use wayland_client::{self, protocol::*};
+    use wayland_protocols::ext::image_capture_source::v1::client::*;
+    pub mod __interfaces {
+        use wayland_client::{backend as wayland_backend, protocol::__interfaces::*};
+        use wayland_protocols::ext::image_capture_source::v1::client::__interfaces::*;
+        wayland_scanner::generate_interfaces!("../capture/protocols/olo-image-capture-source-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("../capture/protocols/olo-image-capture-source-v1.xml");
+}
+use fitted::olo_image_capture_source_manager_v1::OloImageCaptureSourceManagerV1 as FittedSources;
 
 impl Server {
     fn configure(&self, name: &str, config: OutputConfig) {
@@ -31,6 +54,22 @@ impl Server {
         let path = self.dir.path().join("screenshot.rgba");
         self.ask(Request::Screenshot { path: path.to_string_lossy().into_owned(), output: Some(name.into()), window: None, border: true, pointer, format: ImageFormat::Rgba, as_shown: false });
         std::fs::read(path).unwrap()
+    }
+
+    fn record(&self, name: &str) -> image::RgbaImage {
+        use rustix::fs::inotify;
+        let path = self.dir.path().join(name);
+        std::fs::create_dir(&path).unwrap();
+        let watch = inotify::init(inotify::CreateFlags::CLOEXEC).unwrap();
+        inotify::add_watch(&watch, &path, inotify::WatchFlags::CLOSE_WRITE).unwrap();
+        self.ask(Request::Record { path: path.to_string_lossy().into_owned(), frames: 1, output: Some(name.into()) });
+        // Record replies as it starts. Read the PNG once its writer closes it.
+        let mut fd = libc::pollfd { fd: watch.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        let left = self.deadline.saturating_duration_since(std::time::Instant::now());
+        // SAFETY: the watch stays open and fd describes one descriptor.
+        assert_eq!(unsafe { libc::poll(&mut fd, 1, left.as_millis() as i32) }, 1, "waiting for {name}'s recording");
+        let frame = std::fs::read_dir(path).unwrap().next().unwrap().unwrap().path();
+        image::open(frame).unwrap().into_rgba8()
     }
 }
 
@@ -44,6 +83,15 @@ struct Client {
     /// The preferred scale last told, in 120ths.
     preferred: Option<u32>,
     synced: usize,
+    seat: Option<wl_seat::WlSeat>,
+    outputs: Vec<(String, wl_output::WlOutput)>,
+    sources: Option<Sources>,
+    fitted: Option<FittedSources>,
+    copier: Option<copy::ExtImageCopyCaptureManagerV1>,
+    size: Option<(i32, i32)>,
+    captured: Option<bool>,
+    stopped: bool,
+    position: Option<(i32, i32)>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -52,12 +100,155 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
             match interface.as_str() {
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
+                "wl_seat" => c.seat = Some(registry.bind(name, 1, qh, ())),
+                "wl_output" => {
+                    let _: wl_output::WlOutput = registry.bind(name, 4, qh, ());
+                }
+                "ext_output_image_capture_source_manager_v1" => c.sources = Some(registry.bind(name, 1, qh, ())),
+                "olo_image_capture_source_manager_v1" => c.fitted = Some(registry.bind(name, 1, qh, ())),
+                "ext_image_copy_capture_manager_v1" => c.copier = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.wm = Some(registry.bind(name, 1, qh, ())),
                 "wp_fractional_scale_manager_v1" => c.scales = Some(registry.bind(name, 1, qh, ())),
                 _ => {}
             }
         }
     }
+}
+
+impl Dispatch<wl_output::WlOutput, ()> for Client {
+    fn event(c: &mut Self, output: &wl_output::WlOutput, event: wl_output::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_output::Event::Name { name } = event {
+            c.outputs.push((name, output.clone()));
+        }
+    }
+}
+
+impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Client {
+    fn event(c: &mut Self, _: &session::ExtImageCopyCaptureSessionV1, event: session::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            session::Event::BufferSize { width, height } => c.size = Some((width as i32, height as i32)),
+            session::Event::Stopped => c.stopped = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Client {
+    fn event(c: &mut Self, _: &frame::ExtImageCopyCaptureFrameV1, event: frame::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            frame::Event::Ready => c.captured = Some(true),
+            frame::Event::Failed { .. } => c.captured = Some(false),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<cursor::ExtImageCopyCaptureCursorSessionV1, ()> for Client {
+    fn event(c: &mut Self, _: &cursor::ExtImageCopyCaptureCursorSessionV1, event: cursor::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            cursor::Event::Position { x, y } => c.position = Some((x, y)),
+            cursor::Event::Leave => c.position = None,
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(Client: ignore wl_seat::WlSeat);
+delegate_noop!(Client: ignore wl_pointer::WlPointer);
+delegate_noop!(Client: ignore Source);
+delegate_noop!(Client: ignore Sources);
+delegate_noop!(Client: ignore FittedSources);
+delegate_noop!(Client: ignore copy::ExtImageCopyCaptureManagerV1);
+
+enum Share<'a> {
+    Screen,
+    CompareFitted,
+    Cursor,
+    CursorUntilRemoved(&'a dyn Fn()),
+    RetryAfterBindFailure,
+}
+
+fn share(server: &Server, name: &str, what: Share<'_>) -> (image::RgbaImage, Option<(i32, i32)>) {
+    let conn = Connection::from_socket(UnixStream::connect(&server.wayland).unwrap()).unwrap();
+    let mut queue = conn.new_event_queue::<Client>();
+    let qh = queue.handle();
+    let mut client = Client::default();
+    let mut sync = |client: &mut Client| {
+        let before = client.synced;
+        conn.display().sync(&qh, ());
+        pump_until(server.deadline, &mut queue, client, "Wayland round trip", |c| c.synced > before);
+    };
+    conn.display().get_registry(&qh, ());
+    sync(&mut client);
+    sync(&mut client);
+    let (_, output) = client.outputs.iter().find(|(n, _)| n == name).unwrap();
+    let source = client.sources.as_ref().unwrap().create_source(output, &qh, ());
+    let copier = client.copier.as_ref().unwrap();
+    let session = if matches!(what, Share::Cursor | Share::CursorUntilRemoved(_)) {
+        let pointer = client.seat.as_ref().unwrap().get_pointer(&qh, ());
+        copier.create_pointer_cursor_session(&source, &pointer, &qh, ()).get_capture_session(&qh, ())
+    } else {
+        copier.create_session(&source, copy::Options::empty(), &qh, ())
+    };
+    sync(&mut client);
+    let (w, h) = client.size.expect("the share's size");
+    let allocate = || {
+        let file = tempfile::tempfile_in(server.dir.path()).unwrap();
+        file.set_len((w * h * 4) as u64).unwrap();
+        let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), w * h * 4, &qh, ());
+        (file, pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ()))
+    };
+    let (file, buffer) = allocate();
+    let fitted = matches!(what, Share::CompareFitted).then(|| {
+        let second = client.fitted.as_ref().unwrap().create_fitted_source(&source, w as u32, h as u32, &qh, ());
+        (client.copier.as_ref().unwrap().create_session(&second, copy::Options::empty(), &qh, ()), allocate())
+    });
+    sync(&mut client);
+    let mut draw = || {
+        let frame = session.create_frame(&qh, ());
+        frame.attach_buffer(&buffer);
+        frame.damage_buffer(0, 0, w, h);
+        frame.capture();
+        // Send both in one flush. The size limit makes this a different
+        // picture key even though both pictures should be identical.
+        if let Some((second, (_, buffer))) = &fitted {
+            let next = second.create_frame(&qh, ());
+            next.attach_buffer(buffer);
+            next.capture();
+        }
+        // The first sync reaches the server with the request. A new
+        // session's first frame is due before the next turn.
+        sync(&mut client);
+        sync(&mut client);
+        frame.destroy();
+        client.captured.take()
+    };
+    if matches!(what, Share::RetryAfterBindFailure) {
+        assert_eq!(server.with_memory_limit(24, &mut draw), Some(false));
+    }
+    assert_eq!(draw(), Some(true), "no frame from {name}");
+    if let Share::CursorUntilRemoved(remove) = what {
+        let next = session.create_frame(&qh, ());
+        next.attach_buffer(&buffer);
+        next.capture();
+        sync(&mut client);
+        sync(&mut client);
+        assert_eq!(client.captured, None, "the cursor picture has not changed");
+        remove();
+        sync(&mut client);
+        assert_eq!((client.stopped, client.captured), (true, Some(false)), "the cursor share still waits for {name}");
+    }
+    let mut pixels = image::RgbaImage::new(w as u32, h as u32);
+    file.read_exact_at(&mut pixels, 0).unwrap();
+    if let Some((_, (copy, _))) = fitted {
+        let mut other = vec![0; pixels.len()];
+        copy.read_exact_at(&mut other, 0).unwrap();
+        assert!(other == *pixels.as_raw(), "one share missed the overlay");
+    }
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    (pixels, client.position)
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Client {
@@ -215,6 +406,92 @@ fn a_mirror_screenshot_has_the_source_workspace_colour() {
 }
 
 #[test]
+#[ignore = "live: shared frames on a mirror with another scale and workspace"]
+fn sharing_a_mirror_uses_the_source_workspace_and_scale() {
+    let server = Server::with_screens("1280x800,1280x800", &[]);
+    let window = open_window(&server, (48, 64));
+    server.ask(Request::SwitchWorkspace { index: 1, output: Some("HEADLESS-2".into()) });
+    server.configure("HEADLESS-2", OutputConfig { scale: Some(1.0), mirror: Some("HEADLESS-1".into()), ..Default::default() });
+    server.ask(Request::Place { id: window.id, frame: Frame { x: 41, y: 97, width: 48, height: 64 } });
+    let expected = server.display_picture("HEADLESS-1");
+    let mirror = share(&server, "HEADLESS-2", Share::Screen).0;
+    assert_eq!(mirror.pixels().filter(|p| p.0 == [0, 0, 0, 255]).count(), 96 * 128);
+    assert!(mirror.as_raw() == &expected[8..]);
+    assert!(server.record("HEADLESS-2").as_raw() == &expected[8..]);
+}
+
+#[test]
+#[ignore = "live: two simultaneous captures of the same overlay"]
+fn both_shares_of_a_mirror_include_the_window_ring() {
+    let server = Server::with_screens("1280x800,1280x800", &[]);
+    let window = open_window(&server, (48, 64));
+    server.configure("HEADLESS-2", OutputConfig { mirror: Some("HEADLESS-1".into()), ..Default::default() });
+    server.ask(Request::Place { id: window.id, frame: Frame { x: 41, y: 97, width: 48, height: 64 } });
+    server.ask(Request::SharedWindows { ids: vec![window.id] });
+    let (image, _) = share(&server, "HEADLESS-2", Share::CompareFitted);
+    assert!(image.pixels().any(|p| p[0] > 220 && p[1] < 90 && p[2] < 80), "the red ring is missing");
+}
+
+#[test]
+#[ignore = "live: a cursor session on a letterboxed mirror"]
+fn a_mirror_shares_the_fitted_cursor() {
+    let server = Server::with_screens("1280x800,1280x800,800x800", &[]);
+    server.configure("HEADLESS-3", OutputConfig { scale: Some(1.0), mirror: Some("HEADLESS-2".into()), ..Default::default() });
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::Move { x: 640.0 + 160.0, y: 120.0 }] });
+    let (cursor, position) = share(&server, "HEADLESS-3", Share::Cursor);
+    assert_eq!(position, Some((200, 300)));
+    assert_eq!(cursor.dimensions(), (40, 40));
+    assert!(cursor.pixels().any(|p| p[3] != 0));
+}
+
+#[test]
+#[ignore = "live: recovery after a failed offscreen allocation"]
+fn the_same_size_screenshot_recovers_when_memory_returns() {
+    let server = Server::with_screens("4096x3072", &[("MALLOC_ARENA_MAX", "1")]);
+    let path = server.dir.path().join("shot.rgba");
+    let shot =
+        Request::Screenshot { path: path.to_string_lossy().into_owned(), output: Some("HEADLESS-1".into()), window: None, border: true, pointer: false, format: ImageFormat::Rgba, as_shown: false };
+    // A new offscreen texture needs 48 MiB.
+    let answer = server.with_memory_limit(24, || server.ipc().request(&shot));
+    assert!(matches!(answer, Err(olo_protocol::ClientError::Server(_))), "answered {answer:?}");
+    server.ask(shot);
+    assert_eq!(std::fs::metadata(path).unwrap().len(), 8 + 4096 * 3072 * 4);
+}
+
+#[test]
+#[ignore = "live: a shared-memory capture retries after a failed bind"]
+fn a_share_recovers_when_memory_returns() {
+    let server = Server::with_screens("4096x3072", &[("MALLOC_ARENA_MAX", "1")]);
+    let (frame, _) = share(&server, "HEADLESS-1", Share::RetryAfterBindFailure);
+    assert_eq!(frame.dimensions(), (4096, 3072));
+    assert!(frame.as_raw() == &server.display_picture("HEADLESS-1")[8..]);
+}
+
+#[test]
+#[ignore = "live: rotating HDR with room for one float buffer"]
+fn rotating_hdr_needs_only_one_float_buffer() {
+    let server = Server::with_screens("3072x2048", &[("OLO_HEADLESS_COLOR", "p3-hdr"), ("MALLOC_ARENA_MAX", "1")]);
+    let rotate = |rotation| {
+        server.configure("HEADLESS-1", OutputConfig { rotation: Some(rotation), hdr: Some(true), ..Default::default() });
+        let mut ipc = server.ipc();
+        let watch = Request::Timings { quiet: true };
+        ipc.request(&watch).unwrap();
+        loop {
+            assert!(std::time::Instant::now() < server.deadline, "waiting for the HDR frame");
+            let Reply::Timings { timings } = ipc.request(&watch).unwrap() else { panic!("no frame counts") };
+            if timings.phases.iter().any(|p| p.name == "pre_repaint" && p.count > 0) {
+                break;
+            }
+        }
+    };
+    rotate(0);
+    // The float texture takes 48 MiB in either orientation.
+    server.with_memory_limit(24, || rotate(90));
+    let log = std::fs::read_to_string(server.dir.path().join("app_server.log")).unwrap();
+    assert!(!log.contains("no float buffer for HDR"));
+}
+
+#[test]
 #[ignore = "live: the pointer on a letterboxed headless mirror"]
 fn a_mirror_screenshot_fits_the_pointer_along_with_the_scene() {
     let server = Server::with_screens("1280x800,1280x800,800x800", &[("OLO_HEADLESS_RESIZE", "1")]);
@@ -239,6 +516,13 @@ fn a_mirror_screenshot_fits_the_pointer_along_with_the_scene() {
     }
     assert!(changed > 0, "the mirror dropped the pointer");
 
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::Move { x: 640.0 + 320.0, y: 200.0 }] });
+    server.ask(Request::Countdown { n: 3 });
+    let covered = server.screenshot("HEADLESS-3", false);
+    let above = server.screenshot("HEADLESS-3", true);
+    assert!(rgba_pixels(&covered).iter().zip(rgba_pixels(&above)).zip(rgba_pixels(&plain)).any(|((a, b), p)| a != p && a != b), "the countdown covered the cursor");
+    server.ask(Request::Countdown { n: 0 });
+
     let mode = Some(Mode { width: 1280, height: 800, refresh: 60_000 });
     server.configure("HEADLESS-3", OutputConfig { mode, ..Default::default() });
     assert!(server.screenshot("HEADLESS-3", true) == server.screenshot("HEADLESS-2", true), "the full-size copy changed the cursor");
@@ -252,14 +536,21 @@ fn a_rotated_hdr_frame_reaches_the_far_edge() {
     let plain = server.display_picture("HEADLESS-1");
     let background = rgba_pixels(&plain)[0];
     let window = open_window(&server, (48, 64));
-    for rotation in [90, 270, 0] {
+    for rotation in [90, 180, 270, 0] {
         server.configure("HEADLESS-1", OutputConfig { rotation: Some(rotation), ..Default::default() });
-        let y = if rotation == 0 { 97 } else { 1007 };
-        server.ask(Request::Place { id: window.id, frame: Frame { x: 41, y, width: 48, height: 64 } });
-        let frame = server.display_picture("HEADLESS-1");
-        assert_eq!(frame.len(), plain.len());
-        let changed = rgba_pixels(&frame).iter().filter(|p| **p != background).count();
-        assert_eq!(changed, 48 * 64, "window pixels at {rotation} degrees");
+        let y = if rotation % 180 == 0 { 97 } else { 1007 };
+        let place = |x| {
+            server.ask(Request::Place { id: window.id, frame: Frame { x, y, width: 48, height: 64 } });
+            let frame = server.display_picture("HEADLESS-1");
+            assert_eq!(frame.len(), plain.len());
+            let changed = rgba_pixels(&frame).iter().filter(|p| **p != background).count();
+            assert_eq!(changed, 48 * 64, "window pixels at {rotation} degrees");
+            frame
+        };
+        // Moving the window changes only two rectangles after the turn.
+        let before = place(41);
+        let after = place(157);
+        assert!(rgba_pixels(&before).iter().zip(rgba_pixels(&after)).all(|(a, b)| *a == background || *b == background), "stale pixels at {rotation} degrees");
     }
 }
 
@@ -279,24 +570,69 @@ fn an_hdr_window_follows_scale_changes_at_the_same_mode() {
     }
 }
 
+fn remote_peer(server: &Server) -> UnixStream {
+    use olo_protocol::remote_desktop as rd;
+    let peer = UnixStream::connect(rd::socket(&server.dir.path().join("r"), "wayland-1")).unwrap();
+    peer.set_read_timeout(Some(server.deadline.saturating_duration_since(std::time::Instant::now()))).unwrap();
+    peer
+}
+
+fn enter(mut peer: &UnixStream, width: u32) {
+    use olo_protocol::remote_desktop::{self as rd, Ask, Device, Said, Size};
+    use std::io::Write;
+
+    let size = Size { width, height: 900, scale: 1.0 };
+    let enter = Ask::Enter { device: Device { name: "Viewer".into(), network: "Test".into() }, size };
+    writeln!(peer, "{}", serde_json::to_string(&enter).unwrap()).unwrap();
+    for expected in [Said::Entered { size }, Said::Locked { locked: true }] {
+        let (line, _) = rd::read_line_with_fd(peer, 4096).unwrap();
+        assert_eq!(serde_json::from_slice::<Said>(&line).unwrap(), expected);
+    }
+}
+
+#[test]
+#[ignore = "live: a cursor share with a frame pending when the remote display leaves"]
+fn the_next_remote_display_cannot_inherit_a_cursor_share() {
+    use olo_protocol::remote_desktop as rd;
+    use std::io::Write;
+
+    let me = std::env::current_exe().unwrap();
+    let server = Server::start_with(&[("OLO_REMOTE_DESKTOP_TEST_PEER", me.to_str().unwrap())]);
+    let peer = remote_peer(&server);
+    enter(&peer, 1440);
+    share(
+        &server,
+        rd::OUTPUT,
+        Share::CursorUntilRemoved(&|| {
+            writeln!(&peer, "{}", serde_json::to_string(&rd::Ask::Leave).unwrap()).unwrap();
+            enter(&peer, 1600);
+        }),
+    );
+}
+
+#[test]
+#[ignore = "live: a cursor frame pending during unplug"]
+fn a_cursor_share_stops_on_unplug() {
+    let server = Server::with_screens("1280x800,1280x800", &[]);
+    share(
+        &server,
+        "HEADLESS-2",
+        Share::CursorUntilRemoved(&|| {
+            server.ask(Request::PlugDisplay { name: "HEADLESS-2".into(), plugged: false });
+        }),
+    );
+}
+
 #[test]
 #[ignore = "live: screenshots during a locked Remote Desktop session"]
 fn a_remote_display_takes_its_screenshots_while_connected() {
-    use olo_protocol::remote_desktop::{self as rd, Ask, Device, Said, Size};
-    use std::{io::Write, time::Instant};
+    use olo_protocol::remote_desktop as rd;
 
     let me = std::env::current_exe().unwrap();
     let server = Server::start_with(&[("OLO_REMOTE_DESKTOP_TEST_PEER", me.to_str().unwrap())]);
     let window = open_window(&server, (48, 64));
-    let mut peer = UnixStream::connect(rd::socket(&server.dir.path().join("r"), "wayland-1")).unwrap();
-    peer.set_read_timeout(Some(server.deadline.saturating_duration_since(Instant::now()))).unwrap();
-    let size = Size { width: 1440, height: 900, scale: 1.0 };
-    let enter = Ask::Enter { device: Device { name: "Viewer".into(), network: "Test".into() }, size };
-    writeln!(peer, "{}", serde_json::to_string(&enter).unwrap()).unwrap();
-    for expected in [Said::Entered { size }, Said::Locked { locked: true }] {
-        let (line, _) = rd::read_line_with_fd(&peer, 4096).unwrap();
-        assert_eq!(serde_json::from_slice::<Said>(&line).unwrap(), expected);
-    }
+    let peer = remote_peer(&server);
+    enter(&peer, 1440);
 
     let screen = server.dir.path().join("remote.rgba");
     let private = server.dir.path().join("window.rgba");
@@ -305,25 +641,16 @@ fn a_remote_display_takes_its_screenshots_while_connected() {
         ipc.send(&Request::Screenshot { path: path.to_string_lossy().into_owned(), output: Some(rd::OUTPUT.into()), window, border: true, pointer: false, format: ImageFormat::Rgba, as_shown: false })
             .unwrap();
     }
-    // Both requests have reached the server by the pong. Let a frame
-    // complete, then disconnect so even a stranded request gets a reply.
-    ipc.send(&Request::Ping).unwrap();
-    let mut replies = Vec::new();
-    loop {
-        match ipc.read().unwrap() {
-            Reply::Pong { .. } => break,
-            reply => replies.push(reply),
-        }
-    }
+    let replies = [ipc.read().unwrap(), ipc.read().unwrap()];
     let signal = server.display_picture(rd::OUTPUT);
-    drop(peer);
-    while replies.len() < 2 {
-        replies.push(ipc.read().unwrap());
-    }
     assert!(replies.contains(&Reply::Ok), "{replies:?}");
     assert!(replies.contains(&Reply::Error { message: "the screen is locked".into() }), "{replies:?}");
     assert!(!private.exists());
     assert!(std::fs::read(screen).unwrap() == signal);
+    assert!(share(&server, rd::OUTPUT, Share::Screen).0.as_raw() == &signal[8..]);
+    assert!(share(&server, rd::OUTPUT, Share::Cursor).0.pixels().any(|p| p[3] != 0));
+    assert!(server.record(rd::OUTPUT).as_raw() == &signal[8..]);
+    drop(peer);
 }
 
 #[test]

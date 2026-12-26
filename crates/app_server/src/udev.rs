@@ -1539,6 +1539,9 @@ impl CaptureFences {
     pub(crate) fn after_dispatch<B: Backend + 'static>(&mut self, state: &mut AnvilState<B>) {
         use smithay::reexports::calloop::{Interest, Mode, PostAction, generic::Generic};
 
+        if !state.captures.drawn_changed && !self.needs_check() {
+            return;
+        }
         for (frame, sync) in state.captures.gpu_frames() {
             if self.watches.iter().any(|w| w.frame == *frame) {
                 continue;
@@ -1558,6 +1561,7 @@ impl CaptureFences {
         if self.needs_check() {
             state.captures.finish();
         }
+        state.captures.drawn_changed = false;
         // A client can cancel its frame before the fence signals. A
         // different display's draw can also have finished it already.
         self.watches.retain(|watch| {
@@ -3731,7 +3735,7 @@ impl AnvilState<UdevData> {
         let output_geo = self.space.output_geometry(&output).unwrap_or_default();
         let output_size = output_geo.size;
         // The windows whose shares this frame draws (only while one waits).
-        let here = if self.captures.pending() { self.capture_windows_on(&output, self.lock.locked()) } else { Vec::new() };
+        let here = if self.captures.pending() && (!mirroring || self.backend_data.outputs_off.contains(&output.name())) { self.capture_windows_on(&output, self.lock.locked()) } else { Vec::new() };
         let desk = if self.captures.workspace_pending() { self.capture_desk(&output) } else { Default::default() };
         // What this frame shows of the windows programs watch (nothing
         // while none does; a mirror's frames don't count).
@@ -3798,25 +3802,23 @@ impl AnvilState<UdevData> {
         crate::render::let_go_of_kept_target();
         // Frames programs asked for (screen sharing).
         self.captures.finish();
-        let on_output = |id| here.contains(&id);
-        if self.captures.pending() && self.captures.wanted(&output, &on_output) {
+        if self.captures.pending() || self.captures.has_cursors() {
             let pointer = (self.pointer.current_location(), crate::saver::shown_cursor(&self.saver, &self.cursor_status));
             let now = self.clock.now().into();
             let (space, overview, lock) = (&self.space, self.overview.as_ref(), &self.lock);
-            let parked = self.parked.0.borrow();
-            self.captures.take(&mut renderer, &output, now, on_output, |renderer, what, cursor| {
-                // (Locked, a workspace's picture is the display's: the lock.)
-                let overlays = if locked && !matches!(what, crate::capture::Target::Window(_)) { crate::lock::elements(lock, renderer, &output) } else { Vec::new() };
-                crate::capture::picture(renderer, &output, space, &parked, &desk, what, locked, || (overlays, overview, desktop_color, cursor.then_some((pointer.0, &pointer.1))))
-            });
-        }
-        // The cursor, apart, for those following it.
-        if self.captures.has_cursors()
-            && let Some(area) = self.space.output_geometry(&output)
-        {
-            let status = crate::saver::shown_cursor(&self.saver, &self.cursor_status);
-            let now = self.clock.now().into();
-            self.captures.cursors(&mut renderer, &output, area.to_f64(), now, self.pointer.current_location(), &status);
+            for target in capture_outputs(&surface.output, &output, &self.backend_data.outputs_off) {
+                let on_output = |id| *target == output && here.contains(&id);
+                if self.captures.wanted(target, on_output) {
+                    let parked = self.parked.0.borrow();
+                    self.captures.take(&mut renderer, target, now, on_output, |renderer, what, cursor| {
+                        let overlays = if locked && !matches!(what, crate::capture::Target::Window(_)) { crate::lock::elements(lock, renderer, &output) } else { Vec::new() };
+                        crate::capture::picture(renderer, target, space, &parked, &desk, what, locked, || (overlays, overview, desktop_color, cursor.then_some((pointer.0, &pointer.1))))
+                    });
+                }
+                if self.captures.has_cursors() {
+                    self.captures.cursors(&mut renderer, target, output_geo.to_f64(), now, pointer.0, &pointer.1);
+                }
+            }
         }
         let overlays: Vec<CustomRenderElements<_>> = if locked {
             // (Never the veil over the lock screen, nor after it.)
@@ -4215,6 +4217,7 @@ fn render_surface<'a>(
                 surface.drm_output.reset_buffers();
             }
             let hdr = surface.hdr.as_mut().expect("made above");
+            hdr.set_scale(scale.x);
             // The pointer isn't composed: it goes to the display with the
             // encoded frame, onto its cursor plane (its pixels encoded into
             // the signal as they're copied there: `cursor_pixels`), so
@@ -4319,7 +4322,7 @@ fn retire_display<B: Backend + 'static>(state: &mut AnvilState<B>, output: &Outp
 }
 
 fn unmap_display<B: Backend + 'static>(state: &mut AnvilState<B>, output: &Output) {
-    state.ipc.refuse_shots_for(&output.name());
+    state.end_display_captures(output);
     state.space.unmap_output(output);
     state.mirrors.retain(|m| m != output);
     state.displays_off.retain(|o| o != output);
@@ -4327,6 +4330,13 @@ fn unmap_display<B: Backend + 'static>(state: &mut AnvilState<B>, output: &Outpu
     state.remote_desktop.forget(output);
     crate::render::set_mirror_source(output, None);
     state.space.refresh();
+}
+
+/// A mirror serves its own captures. At zero brightness the source panel
+/// still owns the desktop, but only the mirror can serve its requests.
+fn capture_outputs<'a>(screen: &'a Output, scene: &'a Output, outputs_off: &std::collections::HashSet<String>) -> impl Iterator<Item = &'a Output> {
+    let dark_source = (scene != screen && outputs_off.contains(&scene.name())).then_some(scene);
+    std::iter::once(screen).chain(dark_source)
 }
 
 /// A mirror takes shots at its own size and rotation. Its source
@@ -4341,11 +4351,8 @@ fn display_shots(
     if ipc.pending_screenshots.is_empty() {
         return 0;
     }
-    // A panel at zero brightness still owns its desktop, but only the
-    // mirror draws. Take the panel's shots at the panel's own size.
-    let dark_source = (scene != screen && outputs_off.contains(&scene.name())).then_some(scene);
     let mut count = 0;
-    for target in std::iter::once(screen).chain(dark_source) {
+    for target in capture_outputs(screen, scene, outputs_off) {
         for shot in ipc.shots_for(target) {
             take(ipc, shot, target, scene);
             count += 1;
@@ -4406,6 +4413,8 @@ mod tests {
                 rig.state.request_screenshot(shot).unwrap();
             }
             let scene = crate::render::mirror_source(mirror).unwrap();
+            assert!(super::capture_outputs(mirror, &scene, &rig.state.backend_data.off).eq([mirror]));
+            assert!(super::capture_outputs(source, source, &rig.state.backend_data.off).eq([source]));
             let count = super::display_shots(&mut rig.state.ipc, mirror, &scene, &rig.state.backend_data.off, |_, shot, target, scene| {
                 assert_eq!(shot.output, Some(mirror.name()));
                 assert_eq!(crate::capture::size(target), Some((800, 1280).into()), "the screenshot uses the rotated mirror's mode");
@@ -4446,6 +4455,7 @@ mod tests {
             // Brightness zero keeps the desktop on the panel.
             assert!(rig.state.set_output_on(source, false));
             assert!(rig.state.backend_data.off.contains(&source.name()));
+            assert!(super::capture_outputs(mirror, source, &rig.state.backend_data.off).eq([mirror, source]));
             assert!(rig.state.displays_off.is_empty());
             for (output, window) in [(Some(source.name()), None), (Some(mirror.name()), None), (None, None), (None, Some(window.id()))] {
                 let mut shot = crate::screenshot::Shot::screen(std::env::temp_dir().join("screen.png"));

@@ -666,7 +666,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.backend_data.set_displays_on(false);
         }
         let output = match self.remote_desktop.output.clone() {
-            Some(output) => self.remote_set_size(&output, size).map(|()| output),
+            Some(output) => {
+                // A second device can take over without a Leave. Only
+                // Resize keeps the first device's recording and cursor.
+                self.end_display_captures(&output);
+                self.remote_set_size(&output, size).map(|()| output)
+            }
             None => self.remote_add_output(size),
         };
         let output = match output {

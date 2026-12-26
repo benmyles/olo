@@ -1023,11 +1023,8 @@ where
     R::Error: std::fmt::Display,
 {
     let size = crate::capture::size(output).ok_or("output has no mode")?;
-    // The mirror fits elements measured at the source's scale into its
-    // own buffer. The offscreen tracker needs that same scale.
-    let scale = mirror_source(output).as_ref().unwrap_or(output).current_scale().fractional_scale();
     // (A screenshot is the screen as it is: never a recording's zoom.)
-    let (elements, clear_color) = capture_elements(renderer, output, space, overlays, overview, clear_color, locked, None, false);
+    let (elements, clear_color, scale) = capture_elements(renderer, output, space, overlays, overview, clear_color, locked, None, false);
     offscreen_start(renderer, size, scale, &elements, clear_color)
 }
 
@@ -1088,7 +1085,7 @@ pub fn capture_elements<R>(
     locked: bool,
     pointer: Option<(Point<f64, Logical>, &smithay::input::pointer::CursorImageStatus)>,
     zoomable: bool,
-) -> (Vec<FrameElements<R, WindowRenderElement<R>>>, Color32F)
+) -> (Vec<FrameElements<R, WindowRenderElement<R>>>, Color32F, f64)
 where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: smithay::backend::renderer::Texture + Clone + Send + 'static,
@@ -1097,6 +1094,9 @@ where
     let source = mirror_source(output);
     let fit = source.as_ref().map(|s| fit_outputs(output, s, space));
     let from = source.as_ref().unwrap_or(output);
+    // The tracker measures the source elements at this scale even when
+    // the frame fits them into a mirror's buffer.
+    let scale = from.current_scale().fractional_scale();
     // A recording's zoom (`zoom`; not a mirror's): drawn magnified, the
     // shortcut's key cap apart, in its place over it.
     let geo = space.output_geometry(from).unwrap_or_default();
@@ -1119,15 +1119,14 @@ where
         let (elements, clear_color) = output_elements::<R>(from, space, overlays, renderer, overview, clear_color, locked);
         let mut framed = frame(elements, fit);
         framed.splice(0..0, caption(renderer));
-        return (framed, clear_color);
+        return (framed, clear_color, scale);
     };
     let ((elements, clear_color), chord) = crate::showing::apart(renderer, from, geo.size, |renderer| output_elements::<R>(from, space, overlays, renderer, overview, clear_color, locked));
-    let scale = from.current_scale().fractional_scale();
     let offset = Point::<f64, Logical>::from((-corner.x * k, -corner.y * k)).to_physical(scale).to_i32_round();
     let mut framed = frame(elements, Some(Fit { factor: k, offset }));
     framed.splice(0..0, chord.into_iter().map(|e| FrameElements::Normal(OutputRenderElements::Custom(CustomRenderElements::Overlay(e)))));
     framed.splice(0..0, caption(renderer));
-    (framed, clear_color)
+    (framed, clear_color, scale)
 }
 
 /// A picture of window `id` alone, for a screen share of it: only what
@@ -1172,13 +1171,15 @@ where
 /// where it is, `at`, and drawn from what it showed last, parked) over
 /// the layer surfaces under windows, over the wallpaper. With a
 /// recording's caption, as a capture of the display has.
-pub fn workspace_picture<R>(renderer: &mut R, output: &Output, space: &Space<WindowElement>, windows: &[(WindowElement, Point<i32, Logical>)]) -> Vec<FrameElements<R, WindowRenderElement<R>>>
+pub fn workspace_picture<R>(renderer: &mut R, target: &Output, space: &Space<WindowElement>, windows: &[(WindowElement, Point<i32, Logical>)]) -> (Vec<FrameElements<R, WindowRenderElement<R>>>, f64)
 where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: smithay::backend::renderer::Texture + Clone + Send + 'static,
 {
+    let source = mirror_source(target);
+    let output = source.as_ref().unwrap_or(target);
     let scale = output.current_scale().fractional_scale();
-    let Some(region) = space.output_geometry(output) else { return Vec::new() };
+    let Some(region) = space.output_geometry(output) else { return (Vec::new(), scale) };
     let layers: Vec<(LayerSurface, Point<f64, Logical>)> = {
         let map = layer_map_for_output(output);
         map.layers().rev().filter(|l| !olo_protocol::recording::only_on_the_screen(l.namespace())).filter_map(|l| crate::shell::layer_frame(output, &map, l).map(|g| (l.clone(), g.rect.loc))).collect()
@@ -1198,9 +1199,11 @@ where
     }
     surfaces(renderer, &mut out, &[Layer::Bottom, Layer::Background]);
     out.extend(crate::wallpaper::element(renderer, output).into_iter().map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
-    let size = crate::capture::size(output).unwrap_or_default();
-    let caption = crate::showing::caption_elements(renderer, size, scale).into_iter().map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e)));
-    caption.chain(out).map(FrameElements::Normal).collect()
+    let size = crate::capture::size(target).unwrap_or_default();
+    let mut picture = frame(out, source.as_ref().map(|s| fit_outputs(target, s, space)));
+    let caption = crate::showing::caption_elements(renderer, size, target.current_scale().fractional_scale());
+    picture.splice(0..0, caption.into_iter().map(|e| FrameElements::Normal(OutputRenderElements::Custom(CustomRenderElements::Overlay(e)))));
+    (picture, scale)
 }
 
 /// The pointer as a capture of `output` draws it, if it is over it.
@@ -1324,7 +1327,9 @@ where
     let err = |e: R::Error| e.to_string();
     let mut target = kept_target(renderer, buffer_size).map_err(err)?;
     let mapping = {
-        let mut fb = renderer.bind(&mut target).map_err(err)?;
+        // GL can return a texture without storage. Retry with a new one
+        // even if the next picture has exactly the same size.
+        let mut fb = renderer.bind(&mut target).inspect_err(|_| TARGET.set(None)).map_err(err)?;
         let mut damage_tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
         damage_tracker.render_output(renderer, &mut fb, 0, elements, clear_color).map_err(|e| format!("{e:?}"))?;
         renderer.copy_framebuffer(&fb, Rectangle::from_size(buffer_size), Fourcc::Abgr8888).map_err(err)?
