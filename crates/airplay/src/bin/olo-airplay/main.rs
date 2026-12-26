@@ -567,15 +567,6 @@ fn tell_plays(args: &[String], signal: i32) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// An older AirPlay is said to be one, and not that it can be paired
-    /// with.
-    #[test]
-    fn what_a_receiver_takes() {
-        let tv = Receiver::of_a_test("A television nobody has", "127.0.0.1:7000".parse().unwrap());
-        assert_eq!(takes(&tv), "video, screens, sound; pairs first");
-        assert_eq!(takes(&Receiver { older: true, ..tv }), "video, screens, sound; an older AirPlay, which Olo can't send to");
-    }
-
     #[test]
     fn a_play_in_a_line() {
         let mut p = Playing {

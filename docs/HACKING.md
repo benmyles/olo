@@ -24969,7 +24969,9 @@ pairings) and `PULSE_SERVER` (`olo-fakesound`'s, whose monitor is a
 environment to the whole session, so a session started with them has
 its Deskbar, its window menus and what they start keep to the test's
 receivers and folders; `tsession run` gives a program only what's
-said on its line. No
+said on its line. In `OLO_AIRPLAY_RECEIVERS` the features a receiver
+announces can follow its address: `Den=127.0.0.1:7001 0x5A7FFFF7,0xE`
+is an older AirPlay. No
 test asks the network it happens to be on, and nothing is ever sent to a real receiver by a test:
 pairing with one and playing to one are the person's to do, at the
 receiver. **So neither the pairing, the play nor the showing has yet

@@ -10,24 +10,45 @@ use std::{
 
 use olo_airplay::{pairing::fake, play};
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+/// A folder of the test's own, removed as it ends. Its name is UTF-8,
+/// wherever TMPDIR is: olo-airplay can't take another film's path, or
+/// say that it plays.
+fn own_dir() -> tempfile::TempDir {
+    let dir = test_dir::new("olo-airplay-cli-");
+    if dir.path().to_str().is_some() { dir } else { test_dir::create("/var/tmp".as_ref(), "olo-airplay-cli-", 6) }
+}
+
 /// The command, with its pairings and its plays said in folders of the
-/// test's own (never the person's: a film of theirs may be playing).
-fn run(state: &std::path::Path, args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_olo-airplay"))
-        .args(args)
+/// test's own (never the person's: a film of theirs may be playing), and
+/// these receivers and no others (`olo_airplay::RECEIVERS_ENV`).
+fn command(state: &std::path::Path, receivers: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_olo-airplay"));
+    command
         .env("XDG_STATE_HOME", state)
         .env("XDG_RUNTIME_DIR", state.join("run"))
+        .env(olo_airplay::RECEIVERS_ENV, receivers)
+        .env_remove("OLO_AIRPLAY_DIR")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("OLO_SOCKET")
-        .output()
-        .expect("olo-airplay runs");
+        .env_remove("OLO_SOCKET");
+    command
+}
+
+fn run(state: &std::path::Path, args: &[&str]) -> (bool, String) {
+    run_among(state, "", args)
+}
+
+fn run_among(state: &std::path::Path, receivers: &str, args: &[&str]) -> (bool, String) {
+    let out = command(state, receivers).args(args).output().expect("olo-airplay runs");
     (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
 }
 
 #[test]
 fn paired_checked_listed_and_forgotten() {
-    let state = std::path::PathBuf::from(format!("/var/tmp/olo-airplay-cli-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
+    let dir = own_dir();
+    let state = dir.path().to_owned();
     let tv = Arc::new(Mutex::new(fake::Receiver::new("4321")));
     let at = |tv: &Arc<Mutex<fake::Receiver>>| fake::serve(tv.clone()).to_string();
 
@@ -71,7 +92,28 @@ fn paired_checked_listed_and_forgotten() {
     let (ok, said) = run(&state, &["pair", "Gone", "--code", "1", "--at", "127.0.0.1:9"]);
     assert!(!ok && said.contains("couldn't be reached"), "{said}");
     assert!(!run(&state, &["pair"]).0);
-    let _ = std::fs::remove_dir_all(&state);
+}
+
+/// A receiver from before AirPlay 2, by the features one announces, is
+/// listed as that, and `pair` says so without asking it: it never
+/// answers.
+#[test]
+fn an_older_airplay_is_listed_as_one_and_not_asked_to_pair() {
+    let dir = own_dir();
+    let state = dir.path().to_owned();
+    let old = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let receivers = format!("Front Room=127.0.0.1:9 0x4A7FDFD5,0x3C177FDE;Projector={} 0x5A7FFFF7, 0xE", old.local_addr().unwrap());
+
+    let (ok, said) = run_among(&state, &receivers, &["list"]);
+    let ends = said.lines().map(|l| l.rsplit("; ").next().unwrap()).collect::<Vec<_>>();
+    assert!(ok && ends == ["pairs first", "an older AirPlay, which Olo can't send to"], "{said}");
+    let listed: serde_json::Value = serde_json::from_str(&run_among(&state, &receivers, &["list", "--json"]).1).unwrap();
+    assert_eq!((&listed[0]["older"], &listed[1]["older"]), (&false.into(), &true.into()));
+
+    let (ok, said) = run_among(&state, &receivers, &["pair", "Projector", "--code", "1234"]);
+    assert!(!ok && said.contains("Projector only has an older AirPlay"), "{said}");
+    old.set_nonblocking(true).unwrap();
+    assert_eq!(old.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock, "it was asked");
 }
 
 /// A film played from the command line: paired with, asked, fetched by
@@ -80,9 +122,8 @@ fn paired_checked_listed_and_forgotten() {
 #[test]
 fn a_film_played_and_one_stopped() {
     use std::io::{BufRead as _, BufReader};
-    let state = std::path::PathBuf::from(format!("/var/tmp/olo-airplay-cli-play-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).unwrap();
+    let dir = own_dir();
+    let state = dir.path().to_owned();
     let mut bytes = b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41".to_vec();
     bytes.extend((0..30_000u32).map(|i| (i % 249) as u8));
     let film = state.join("A film.mp4");
@@ -119,7 +160,7 @@ fn a_film_played_and_one_stopped() {
     std::fs::write(state.join("film.mkv"), [0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]).unwrap();
     let (ok, said) = run(&state, &["play", "Front Room", state.join("film.mkv").to_str().unwrap(), "--at", "127.0.0.1:9"]);
     assert!(!ok && said.contains("Matroska"), "{said}");
-    let (ok, said) = run(&state, &["play", "Front Room", "/var/tmp/olo-airplay-no-such-film.mp4", "--at", "127.0.0.1:9"]);
+    let (ok, said) = run(&state, &["play", "Front Room", state.join("no such film.mp4").to_str().unwrap(), "--at", "127.0.0.1:9"]);
     assert!(!ok && said.contains("No such file"), "{said}");
     assert!(!run(&state, &["play", "Front Room"]).0);
     assert!(!run(&state, &["play", "Front Room", film, "--from", "later", "--at", "127.0.0.1:9"]).0);
@@ -133,15 +174,7 @@ fn a_film_played_and_one_stopped() {
     // another command, and stopped by one.
     tv.lock().unwrap().film = std::time::Duration::from_secs(120);
     tv.lock().unwrap().asked.clear();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_olo-airplay"))
-        .args(["play", "Front Room", film, "--from", "2:00", "--at", &at(&tv)])
-        .env("XDG_STATE_HOME", &state)
-        .env("XDG_RUNTIME_DIR", state.join("run"))
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("OLO_SOCKET")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("olo-airplay runs");
+    let mut child = command(&state, "").args(["play", "Front Room", film, "--from", "2:00", "--at", &at(&tv)]).stdout(std::process::Stdio::piped()).spawn().expect("olo-airplay runs");
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut said = String::new();
     // (Read on until it has said this, this many times.)
@@ -172,7 +205,6 @@ fn a_film_played_and_one_stopped() {
     assert!(rest.ends_with("Stopped.\n"), "{rest}");
     assert_eq!(tv.lock().unwrap().asked.last().map(String::as_str), Some("TEARDOWN"));
     assert_eq!(run(&state, &["playing"]).1, "Nothing is playing.\n");
-    let _ = std::fs::remove_dir_all(&state);
 }
 
 /// As an app asks for it: the receivers a test's own in place of the
@@ -181,27 +213,15 @@ fn a_film_played_and_one_stopped() {
 /// has spaces.
 #[test]
 fn asked_as_an_apps_menu_asks() {
-    let state = std::path::PathBuf::from(format!("/var/tmp/olo-airplay-cli-menu-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).unwrap();
+    let dir = own_dir();
+    let state = dir.path().to_owned();
     let mut bytes = b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41".to_vec();
     bytes.extend((0..20_000u32).map(|i| (i % 241) as u8));
     let film = state.join("A film of ours.mp4");
     std::fs::write(&film, &bytes).unwrap();
     let tv = Arc::new(Mutex::new(play::fake::Tv::new(Arc::new(Mutex::new(fake::Receiver::new("4321"))))));
     let receivers = format!("Front Room={};Den=127.0.0.1:9", play::fake::serve_many(tv.clone()));
-    let run = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_olo-airplay"))
-            .args(args)
-            .env("XDG_STATE_HOME", &state)
-            .env("XDG_RUNTIME_DIR", state.join("run"))
-            .env("OLO_AIRPLAY_RECEIVERS", &receivers)
-            .env_remove("WAYLAND_DISPLAY")
-            .env_remove("OLO_SOCKET")
-            .output()
-            .expect("olo-airplay runs");
-        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
-    };
+    let run = |args: &[&str]| run_among(&state, &receivers, args);
 
     // Found without the network; paired, checked and listed as paired.
     let (ok, said) = run(&["list"]);
@@ -223,5 +243,4 @@ fn asked_as_an_apps_menu_asks() {
     let (ok, said) = run(&["play", "--on", "02:00:00:00:00:99", film.to_str().unwrap()]);
     assert!(!ok && said.contains("didn't answer"), "{said}");
     assert!(!run(&["play", "--on", &id]).0);
-    let _ = std::fs::remove_dir_all(&state);
 }

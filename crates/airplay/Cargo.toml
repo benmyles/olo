@@ -49,6 +49,9 @@ fast_image_resize = { version = "5", optional = true }
 # The TV's own output, made in process (its sound only there).
 pipewire = { version = "0.10", features = ["v0_3_49"], optional = true }
 
+[dev-dependencies]
+tempfile = "3"
+
 [[example]]
 name = "fake-receiver"
 required-features = ["show"]
