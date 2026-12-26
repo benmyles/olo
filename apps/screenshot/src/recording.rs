@@ -105,7 +105,7 @@
 //! out: the video goes straight from the moment before to the moment
 //! after (`--seconds` counts what's recorded).
 //!
-//! `--record` records until `--stop` (or SIGINT/SIGTERM), N seconds, or
+//! `--record` records until `--stop` (or SIGINT/SIGTERM/SIGHUP), N seconds, or
 //! the window closing, then prints what it made as JSON (`path`,
 //! `seconds`, `frames`, `width`, `height`, `encoder`). It encodes on the
 //! most powerful encoder there is unless told (`--encoder`): NVIDIA's
@@ -140,7 +140,9 @@ use olo_capture::{Capture, Source};
 use olo_system::process::{Held, Id};
 use serde::{Deserialize, Serialize};
 
-/// Asked to stop (SIGINT, SIGTERM: `--stop`).
+use crate::args;
+
+/// Asked to stop (SIGINT, SIGTERM: `--stop`; SIGHUP: its terminal closed).
 static STOP: AtomicBool = AtomicBool::new(false);
 
 /// Paused (SIGUSR1: `--pause`) till SIGUSR2 (`--resume`).
@@ -163,6 +165,50 @@ fn wake() {
 extern "C" fn on_stop(_: libc::c_int) {
     STOP.store(true, Ordering::SeqCst);
     wake();
+}
+
+/// Has SIGINT, SIGTERM and SIGHUP set [`STOP`]: a recording is then finished
+/// and saved, and any other making of a file ends with nothing left of it. A
+/// program told to outlive its terminal (`nohup`: SIGHUP ignored) does.
+fn stop_on_signals() {
+    let stop = on_stop as *const () as libc::sighandler_t;
+    // SAFETY: a zeroed `sigaction` is a valid one to be filled in, and the
+    // handler only sets a flag and calls write(2).
+    unsafe {
+        let mut hang_up: libc::sigaction = std::mem::zeroed();
+        libc::sigaction(libc::SIGHUP, std::ptr::null(), &mut hang_up);
+        if hang_up.sa_sigaction != libc::SIG_IGN {
+            libc::signal(libc::SIGHUP, stop);
+        }
+        libc::signal(libc::SIGINT, stop);
+        libc::signal(libc::SIGTERM, stop);
+    }
+}
+
+/// The handlers' pipe ([`WAKE`]) while this is held: it can be read once a
+/// signal has come, by what waits for something else too.
+struct Woken {
+    read: std::os::fd::OwnedFd,
+    _write: std::os::fd::OwnedFd,
+}
+
+impl Woken {
+    fn new() -> Result<Woken, String> {
+        let mut ends = [-1; 2];
+        // SAFETY: pipe2 fills `ends`; each end is owned below.
+        if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
+            return Err(format!("a pipe: {}", std::io::Error::last_os_error()));
+        }
+        WAKE.store(ends[1], Ordering::SeqCst);
+        // SAFETY: both ends are new and ours.
+        Ok(unsafe { Woken { read: std::os::fd::OwnedFd::from_raw_fd(ends[0]), _write: std::os::fd::OwnedFd::from_raw_fd(ends[1]) } })
+    }
+}
+
+impl Drop for Woken {
+    fn drop(&mut self) {
+        WAKE.store(-1, Ordering::SeqCst);
+    }
 }
 
 extern "C" fn on_pause(_: libc::c_int) {
@@ -208,19 +254,15 @@ fn take_marks() -> Vec<String> {
 
 /// `--mark TITLE`: this moment of the recording on this display marked,
 /// a chapter of the video (`chpl`) and in what it prints (`marks`).
-pub fn mark(args: &[String]) -> i32 {
-    let (g, recorder) = match one_going() {
-        Ok(one) => one,
-        Err(e) => return failed(&e),
-    };
-    let title = option(args, "--mark").unwrap_or("").replace(['\n', '\r'], " ").trim().to_owned();
+/// (`of`: [`one_going`].)
+pub fn mark(title: &str, of: Option<Id>) -> Did {
+    let (g, recorder) = one_going(of)?;
+    let title = title.replace(['\n', '\r'], " ").trim().to_owned();
     let line = format!("{title}\n");
     let written = std::fs::OpenOptions::new().create(true).append(true).open(marks_path()).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
-    if let Err(e) = written.map_err(|e| e.to_string()).and_then(|()| tell(&recorder, mark_signal())) {
-        return failed(&e);
-    }
-    println!("{}", serde_json::json!({ "path": g.path, "mark": title }));
-    0
+    written.map_err(|e| e.to_string())?;
+    tell(&recorder, mark_signal())?;
+    Ok(serde_json::json!({ "path": g.path, "mark": title }))
 }
 
 use olo_protocol::recording::{Going, going};
@@ -235,13 +277,57 @@ fn discard_path() -> PathBuf {
 
 const NOTHING: &str = "nothing is being recorded on this display";
 
-fn failed(why: &str) -> i32 {
-    eprintln!("olo-screenshot: {why}");
-    1
+/// What was done to the recording that is going, as JSON, or why it wasn't.
+pub type Did = Result<serde_json::Value, Failed>;
+
+pub struct Failed {
+    why: String,
+    /// The recorder was asked to end all the same: it will, or has.
+    pub ending: bool,
+}
+
+impl Failed {
+    fn ending(why: String) -> Failed {
+        Failed { why, ending: true }
+    }
+}
+
+/// (The recorder hasn't been asked to end.)
+impl From<String> for Failed {
+    fn from(why: String) -> Failed {
+        Failed { why, ending: false }
+    }
+}
+
+/// Prints what was done, or why not; what the command ends with.
+pub fn say(did: Did) -> i32 {
+    match did {
+        Ok(what) => {
+            tell_out(what);
+            0
+        }
+        Err(e) => {
+            warn(e.why);
+            1
+        }
+    }
+}
+
+/// Prints what was done. It is done though nobody reads it (`| head`), and
+/// what is still to be done goes on: `println!` would end the program.
+fn tell_out(what: impl std::fmt::Display) {
+    let _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{what}\n"));
+}
+
+/// Says what is amiss with a recording. It goes on though nobody can be
+/// told: the terminal, or the program that read its standard error, may be
+/// gone, and `eprintln!` would end the recorder for that.
+fn warn(why: impl std::fmt::Display) {
+    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("olo-screenshot: {why}\n"));
 }
 
 /// Which process records `g`.
-fn recorder_of(g: &Going) -> Id {
+pub fn recorder_of(g: &Going) -> Id {
     Id { pid: i32::try_from(g.pid).unwrap_or(0), start: Some(g.start).filter(|start| *start > 0) }
 }
 
@@ -278,9 +364,12 @@ fn current() -> Result<Option<(Going, Held)>, String> {
     Ok(Some((g, recorder)))
 }
 
-/// [`current`], for what needs one.
-fn one_going() -> Result<(Going, Held), String> {
-    current()?.ok_or_else(|| NOTHING.into())
+/// [`current`], for what needs one. With `of`, only if it is that
+/// recorder's: the controls act on their own recording, and by the time
+/// they do, it may have ended and another begun.
+fn one_going(of: Option<Id>) -> Result<(Going, Held), String> {
+    let one = current()?.filter(|(g, _)| of.is_none_or(|of| recorder_of(g) == of));
+    one.ok_or_else(|| if of.is_some() { "the recording that these controls are of has ended".into() } else { NOTHING.into() })
 }
 
 fn cant_reach(e: std::io::Error) -> String {
@@ -344,7 +433,7 @@ fn say_outcome(recorder: Id, outcome: Outcome) {
     said.drain(..(said.len() + 1).saturating_sub(RECEIPTS));
     said.push(Receipt { recorder, outcome });
     if let Err(e) = write_json(&receipts_path(), &said) {
-        eprintln!("olo-screenshot: what became of the recording can't be said to --stop: {e}");
+        warn(format!("what became of the recording can't be said to --stop: {e}"));
     }
 }
 
@@ -427,10 +516,6 @@ fn recorder_lock_at(path: &Path, recording: impl Fn() -> bool, finishing: Durati
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-}
-
-fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
 /// Where a recording goes unless told: the Videos folder, named for when.
@@ -548,18 +633,13 @@ struct Place {
 
 impl Place {
     fn new(path: &Path, replace: bool) -> Result<Place, String> {
-        use std::os::unix::{ffi::OsStrExt as _, fs::OpenOptionsExt as _};
-        // (Split as it's spelled: a `Path` says that "clips/" is "clips".)
-        let bytes = path.as_os_str().as_bytes();
-        let (folder, name) = bytes.split_at(bytes.iter().rposition(|b| *b == b'/').map_or(0, |at| at + 1));
-        if matches!(name, b"" | b"." | b"..") {
-            return Err(format!("{} is a folder", path.display()));
-        }
-        let folder = PathBuf::from(OsStr::from_bytes(folder));
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let (folder, name) = split(path)?;
+        let folder = folder.to_owned();
         // (Held, not read: it may be one that can't be listed.)
         let held = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC).open(or_here(&folder));
         let dir = Arc::new(held.map_err(|e| format!("{}: {e}", path.display()))?);
-        let mut place = Place { folder, dir, name: OsStr::from_bytes(name).to_owned(), replace, mode: None };
+        let mut place = Place { folder, dir, name: name.to_owned(), replace, mode: None };
         place.mode = place.mode_now()?;
         Ok(place)
     }
@@ -653,7 +733,7 @@ impl Place {
         {
             // (A file system that has none to set: no reason to lose what
             // was recorded.)
-            eprintln!("olo-screenshot: {}: its permissions can't be kept: {e}", self.asked().display());
+            warn(format!("{}: its permissions can't be kept: {e}", self.asked().display()));
         }
         let id = part.file.metadata().ok().filter(|m| m.is_file()).and_then(|_| FileId::of_file(&part.file));
         let to = if self.replace {
@@ -807,26 +887,23 @@ pub struct GifMade {
 /// `--trim VIDEO --start S --end E`: a recording cut to that stretch,
 /// copied (nothing encoded again: `olo_video::trim`), beside it as
 /// "NAME (trimmed).mp4" unless `--to`; what was made printed.
+/// Stopped by a signal, it leaves nothing.
 pub fn trim(args: &[String]) -> i32 {
     let run = || -> Result<serde_json::Value, String> {
-        let src = PathBuf::from(option(args, "--trim").ok_or("--trim takes the video to trim")?);
-        let secs = |flag: &str| option(args, flag).map(str::parse::<f64>).transpose().map_err(|_| format!("{flag} takes seconds"));
-        let start = secs("--start")?.unwrap_or(0.0);
-        let end = secs("--end")?.ok_or("--end takes where it ends (seconds)")?;
-        let dst = option(args, "--to").map_or_else(
-            || {
-                let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                src.with_file_name(format!("{stem} (trimmed).mp4"))
-            },
-            PathBuf::from,
-        );
+        let src = PathBuf::from(args::value(args, "--trim").unwrap_or_default());
+        let start: f64 = args::number(args, "--start")?.unwrap_or(0.0);
+        let end: f64 = args::number(args, "--end")?.ok_or("--end takes where it ends (seconds)")?;
+        let to = args::value(args, "--to");
+        let dst = to.map_or_else(|| beside(&src, "trimmed", "mp4"), PathBuf::from);
+        stop_on_signals();
         // (Into a name of its own, made exclusively, never another's;
         // then beside its video at the first free name, over a file only at
         // a name the person gave.)
-        let place = Place::new(&dst, option(args, "--to").is_some())?;
-        let (mut part, _) = place.part()?;
-        let t = olo_video::trim::trim(&src, &part.path(), start, end)?;
-        let (to, _) = place.publish(&mut part)?;
+        let (_video, held) = opened(&src)?;
+        let place = Place::new(&dst, to.is_some())?;
+        let (mut part, out) = place.part()?;
+        let (t, _) = olo_video::trim::trim_into(&held, out, start, end, &STOP)?;
+        let to = put(&place, &mut part, &STOP)?;
         Ok(serde_json::json!({ "path": to, "seconds": t.seconds, "frames": t.frames, "sound": t.sound }))
     };
     match run() {
@@ -839,6 +916,36 @@ pub fn trim(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// The video `src`, opened once, and a path that leads to that very file
+/// while it is open, whatever has its name by then. One that isn't a regular
+/// file is refused, not waited for: a pipe that nobody writes to never opens,
+/// and no signal ends that.
+fn opened(src: &Path) -> Result<(std::fs::File, PathBuf), String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let said = |e: std::io::Error| format!("{}: {e}", src.display());
+    let video = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(src).map_err(said)?;
+    if !video.metadata().map_err(said)?.is_file() {
+        return Err(format!("{}: not a file", src.display()));
+    }
+    let held = PathBuf::from(format!("/proc/self/fd/{}", video.as_raw_fd()));
+    Ok((video, held))
+}
+
+/// A copy, `part`, put in its `place`, unless `stop` is set by now: its
+/// making looks between two pictures, not while it writes the last.
+fn put(place: &Place, part: &mut Unfinished, stop: &AtomicBool) -> Result<PathBuf, String> {
+    if stop.load(Ordering::SeqCst) {
+        return Err("cancelled".into());
+    }
+    place.publish(part).map(|(to, _)| to)
+}
+
+/// "NAME (WHAT).EXTENSION" beside the video `src`, for a copy of it.
+fn beside(src: &Path, what: &str, extension: &str) -> PathBuf {
+    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    src.with_file_name(format!("{stem} ({what}).{extension}"))
 }
 
 /// `A-B` (seconds) stretches, comma separated ("0-12.5,20-31").
@@ -863,53 +970,70 @@ fn kept_less(keep: Vec<(f64, f64)>, cut: &[(f64, f64)], seconds: f64) -> Vec<(f6
 /// Export…): what's kept (stretches in seconds; `--cut` takes stretches
 /// out), each picture cropped (its pixels) and made `--width` wide, at
 /// most `--fps` pictures a second, as finely as `--quality`, its sound
-/// left out with `--mute`. `--progress` prints `{"progress": 0.42}` lines
-/// as it goes; SIGINT or SIGTERM stops it (nothing left). Prints what it
-/// made.
+/// left out with `--mute`. With no `--to` it goes beside its video, as "NAME
+/// (edited).mp4" or the next free name. `--progress` prints `{"progress":
+/// 0.42}` lines as it goes. A signal stops it, and so does nobody reading
+/// those lines any more: nothing is left then. Prints what it made.
 pub fn export(args: &[String]) -> i32 {
+    let option = |name| args::value(args, name);
+    // Why its progress can't be told, once it can't.
+    let untold = std::cell::OnceCell::new();
     let run = || -> Result<serde_json::Value, String> {
-        let src = PathBuf::from(option(args, "--export").ok_or("--export takes the video to export")?);
-        let format = option(args, "--format").map_or(Ok(olo_video::export::Format::Mp4), |f| olo_video::export::Format::parse(f).ok_or("--format is mp4 or gif"))?;
-        let number = |flag: &str| option(args, flag).map(str::parse::<u32>).transpose().map_err(|_| format!("{flag} takes a number"));
-        let seconds = olo_video::read::Video::open(&src)?.seconds();
-        let keep = option(args, "--keep").map(|v| stretches(v).ok_or("--keep takes A-B stretches in seconds")).transpose()?.unwrap_or_default();
-        let cut = option(args, "--cut").map(|v| stretches(v).ok_or("--cut takes A-B stretches in seconds")).transpose()?.unwrap_or_default();
-        let crop = option(args, "--crop").map(|v| {
+        let src = PathBuf::from(option("--export").unwrap_or_default());
+        let format = option("--format").map_or(Ok(olo_video::export::Format::Mp4), |f| olo_video::export::Format::parse(f).ok_or("--format is mp4 or gif"))?;
+        let number = |flag: &str| args::number::<u32>(args, flag);
+        let (_video, held) = opened(&src)?;
+        let seconds = olo_video::read::Video::open(&held)?.seconds();
+        let keep = option("--keep").map(|v| stretches(v).ok_or("--keep takes A-B stretches in seconds")).transpose()?.unwrap_or_default();
+        let cut = option("--cut").map(|v| stretches(v).ok_or("--cut takes A-B stretches in seconds")).transpose()?.unwrap_or_default();
+        let crop = option("--crop").map(|v| {
             let n: Vec<u32> = v.split(',').filter_map(|p| p.trim().parse().ok()).collect();
             <[u32; 4]>::try_from(n).map_err(|_| "--crop takes X,Y,W,H (the video's pixels)")
         });
-        let edit = olo_video::export::Edit { keep: kept_less(keep, &cut, seconds), crop: crop.transpose()?, mute: args.iter().any(|a| a == "--mute"), marks: None };
+        let edit = olo_video::export::Edit { keep: kept_less(keep, &cut, seconds), crop: crop.transpose()?, mute: args::has(args, "--mute"), marks: None };
         let opts = olo_video::export::Options {
             format,
             width: number("--width")?.unwrap_or(0),
             fps: number("--fps")?.unwrap_or(0),
-            quality: option(args, "--quality").map_or(Ok(olo_video::Quality::High), |q| olo_video::Quality::parse(q).ok_or("--quality is high, medium or low"))?,
-            encoder: option(args, "--encoder").map_or(Ok(olo_video::Choice::Auto), |e| olo_video::Choice::parse(e).ok_or("--encoder is auto, cpu, nvidia or vaapi"))?,
-            codec: option(args, "--codec").map_or(Ok(olo_video::Codec::H264), |c| olo_video::Codec::parse(c).ok_or("--codec is h264, hevc or av1"))?,
+            quality: option("--quality").map_or(Ok(olo_video::Quality::High), |q| olo_video::Quality::parse(q).ok_or("--quality is high, medium or low"))?,
+            encoder: option("--encoder").map_or(Ok(olo_video::Choice::Auto), |e| olo_video::Choice::parse(e).ok_or("--encoder is auto, cpu, nvidia or vaapi"))?,
+            codec: option("--codec").map_or(Ok(olo_video::Codec::H264), |c| olo_video::Codec::parse(c).ok_or("--codec is h264, hevc or av1"))?,
         };
-        let dst = option(args, "--to").map_or_else(
-            || {
-                let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                src.with_file_name(format!("{stem} (edited).{}", format.extension()))
-            },
-            PathBuf::from,
-        );
-        // SAFETY: handlers that only set a flag and write to a pipe.
-        unsafe {
-            libc::signal(libc::SIGINT, on_stop as *const () as libc::sighandler_t);
-            libc::signal(libc::SIGTERM, on_stop as *const () as libc::sighandler_t);
-        }
-        let tell = args.iter().any(|a| a == "--progress");
+        let woken = Woken::new()?;
+        stop_on_signals();
+        let tell = args::has(args, "--progress");
         let last = std::cell::Cell::new(-1i32);
         let progress = |p: f32| {
             // (A line each percent.)
             let pc = (p * 100.0) as i32;
             if tell && pc != last.get() {
                 last.set(pc);
-                println!("{}", serde_json::json!({ "progress": (f64::from(p) * 100.0).round() / 100.0 }));
+                let line = serde_json::json!({ "progress": (f64::from(p) * 100.0).round() / 100.0 });
+                if let Err(e) = tell_unless_stopped(&line, &woken) {
+                    let _ = untold.set(e);
+                    STOP.store(true, Ordering::SeqCst);
+                }
             }
         };
-        let made = olo_video::export::export(&src, &dst, &edit, &opts, &STOP, &progress)?;
+        let (dst, made) = match option("--to").map(PathBuf::from) {
+            Some(to) => {
+                // (A recording from before Olo marked its own is told by its
+                // name, so that one is opened by it again.)
+                let by_name = !olo_video::made_by_olo(&held) && src.file_name().is_some_and(|n| n.to_string_lossy().starts_with("Screen Recording"));
+                let made = olo_video::export::export(if by_name { &src } else { &held }, &to, &edit, &opts, &STOP, &progress)?;
+                (to, made)
+            }
+            None => {
+                let dst = beside(&src, "edited", format.extension());
+                let place = Place::new(&dst, false)?;
+                let (mut part, out) = place.part()?;
+                let mut made = olo_video::export::export_into(&held, &src, out, &dst, &edit, &opts, &STOP, &progress)?;
+                let to = put(&place, &mut part, &STOP)?;
+                made.bytes = part.file.metadata().map_or(made.bytes, |m| m.len());
+                progress(1.0);
+                (to, made)
+            }
+        };
         Ok(serde_json::json!({
             "path": dst, "seconds": made.seconds, "frames": made.frames, "width": made.width, "height": made.height,
             "bytes": made.bytes, "sound": made.sound, "encoder": made.encoder, "kept": edit.keep,
@@ -920,34 +1044,54 @@ pub fn export(args: &[String]) -> i32 {
             println!("{v}");
             0
         }
+        // (Its reader is gone, `| head`: the end a shell expects then, as
+        // `olo_crash` has it.)
+        Err(_) if untold.get().is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) => 141,
         Err(e) => {
+            let e = untold.get().map_or(e, |untold| format!("its progress can't be told: {untold}"));
             eprintln!("olo-screenshot: the export failed: {e}");
             1
         }
     }
 }
 
-/// `--gif VIDEO`: a recording made a GIF; what was made printed.
+/// `line` on standard output once there is room for it, unless a signal
+/// comes first: whoever reads it may have stopped reading, and a write that
+/// waits for that goes on waiting after a signal.
+fn tell_unless_stopped(line: &serde_json::Value, woken: &Woken) -> std::io::Result<()> {
+    let waits = |fd, events| libc::pollfd { fd, events, revents: 0 };
+    let mut fds = [waits(1, libc::POLLOUT), waits(woken.read.as_raw_fd(), libc::POLLIN)];
+    // SAFETY: `fds` is two pollfds, alive for the call.
+    while unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(e);
+        }
+    }
+    if STOP.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{line}\n"))
+}
+
+/// `--gif VIDEO`: a recording made a GIF; what was made printed. Stopped by a
+/// signal, it leaves nothing.
 pub fn gif(args: &[String]) -> i32 {
-    let Some(src) = option(args, "--gif").map(PathBuf::from) else {
-        eprintln!("olo-screenshot: --gif takes the video to make a GIF of");
-        return 2;
-    };
-    let dst = option(args, "--to").map_or_else(|| src.with_extension("gif"), PathBuf::from);
-    let mut opts = olo_video::gif::Options::default();
-    if let Some(fps) = option(args, "--fps").and_then(|v| v.parse().ok()) {
-        opts.fps = fps;
-    }
-    if let Some(w) = option(args, "--width").and_then(|v| v.parse().ok()) {
-        opts.width = w;
-    }
     // (Over a file only at a name the person gave: beside its video, the
     // next free name.)
     let run = || {
-        let place = Place::new(&dst, option(args, "--to").is_some())?;
+        let src = PathBuf::from(args::value(args, "--gif").unwrap_or_default());
+        let to = args::value(args, "--to");
+        let dst = to.map_or_else(|| src.with_extension("gif"), PathBuf::from);
+        let mut opts = olo_video::gif::Options::default();
+        opts.fps = args::number(args, "--fps")?.unwrap_or(opts.fps);
+        opts.width = args::number(args, "--width")?.unwrap_or(opts.width);
+        stop_on_signals();
+        let (_video, held) = opened(&src)?;
+        let place = Place::new(&dst, to.is_some())?;
         let (mut part, out) = place.part()?;
-        let g = make_gif(&src, out, &opts)?;
-        let (to, _) = place.publish(&mut part)?;
+        let g = make_gif(&held, out, &opts)?;
+        let to = put(&place, &mut part, &STOP)?;
         Ok::<_, String>((g, to))
     };
     match run() {
@@ -962,8 +1106,7 @@ pub fn gif(args: &[String]) -> i32 {
     }
 }
 
-/// `src` made a GIF, written into `out`; stopped by SIGINT/SIGTERM as a
-/// recording is.
+/// `src` made a GIF, written into `out`, till [`STOP`].
 fn make_gif(src: &Path, out: std::fs::File, opts: &olo_video::gif::Options) -> Result<GifMade, String> {
     let (made, _) = olo_video::gif::from_mp4_into(src, out, opts, &STOP, &|_| {})?;
     Ok(GifMade { frames: made.frames, width: made.width, height: made.height, bytes: made.bytes })
@@ -972,14 +1115,21 @@ fn make_gif(src: &Path, out: std::fs::File, opts: &olo_video::gif::Options) -> R
 /// `--record`: record until told to stop; what it made printed. Exit 0
 /// on a finished file (or a region picked: none, cancelled).
 pub fn run(args: &[String]) -> i32 {
-    match record(args) {
+    let asked = match Asked::read(args) {
+        Ok(asked) => asked,
+        Err(e) => {
+            warn(e);
+            return 2;
+        }
+    };
+    match record(args, asked, false) {
         Ok(Some(made)) => {
-            println!("{}", serde_json::to_string_pretty(&made).unwrap_or_default());
+            tell_out(serde_json::to_string_pretty(&made).unwrap_or_default());
             0
         }
         Ok(None) => 0,
         Err(e) => {
-            eprintln!("olo-screenshot: the recording failed: {e}");
+            warn(format!("the recording failed: {e}"));
             1
         }
     }
@@ -1049,8 +1199,89 @@ fn crop_within(crop: Option<[u32; 4]>, w: u32, h: u32) -> [u32; 4] {
 /// How much a recording that follows clicks zooms in.
 const ZOOM: f64 = 2.0;
 
-/// A recording, or None: a region was to be picked, and none was.
-fn record(args: &[String]) -> Result<Option<Made>, String> {
+/// The longest a recording can be told to go on: a year.
+const LONGEST: f64 = 31_536_000.0;
+
+/// What a recording is asked for with. All of it is read before anything is
+/// done: `--toggle-record` ends a recording that is going, and a line that
+/// can't be meant ends none. What isn't given is as the Record menu has it.
+#[derive(Default)]
+struct Asked {
+    window: Option<olo_protocol::WindowId>,
+    /// `--region`, and which, unless it is to be dragged out.
+    region: Option<Option<[f64; 4]>>,
+    to: Option<PathBuf>,
+    fps: Option<u32>,
+    countdown: Option<u32>,
+    seconds: Option<f64>,
+    pointer_size: Option<f64>,
+    sound: Option<olo_video::sound::Which>,
+    encoder: Option<olo_video::Choice>,
+    codec: Option<olo_video::Codec>,
+}
+
+const SOUND: &str = "--sound is computer, microphone, both or none";
+const ENCODER: &str = "--encoder is auto, cpu, nvidia or vaapi";
+
+impl Asked {
+    fn read(args: &[String]) -> Result<Asked, String> {
+        /// What the option `name` is given, if it is on the line, read by
+        /// `read`; else `why`.
+        fn given<T>(args: &[String], name: &str, why: &str, read: impl Fn(&str) -> Option<T>) -> Result<Option<T>, String> {
+            args::value(args, name).map(|v| read(v).ok_or_else(|| why.to_owned())).transpose()
+        }
+        if !matches!(args::command(args)?, Some("--record" | "--toggle-record")) {
+            return Err("neither --record nor --toggle-record is on the line".into());
+        }
+        let asked = Asked {
+            window: given(args, "--window", "--window takes a window's id", |v| v.parse().ok())?,
+            region: match args::find(args, "--region") {
+                Some(_) => Some(given(args, "--region", "--region takes X,Y,W,H (points from the display's top left), or nothing to drag one out", rect)?),
+                None => None,
+            },
+            to: args::value(args, "--to").map(PathBuf::from),
+            fps: args::number(args, "--fps")?,
+            countdown: args::number(args, "--countdown")?,
+            seconds: given(args, "--seconds", &format!("--seconds takes how long to record: more than 0, at most {LONGEST} (a year)"), |v| v.parse().ok().filter(|s: &f64| *s > 0.0 && *s <= LONGEST))?,
+            pointer_size: given(args, "--pointer-size", "--pointer-size takes 1 to 4 (times the pointer's size)", |v| v.parse().ok().filter(|k: &f64| (1.0..=4.0).contains(k)))?,
+            sound: given(args, "--sound", SOUND, olo_video::sound::Which::parse)?,
+            encoder: given(args, "--encoder", ENCODER, olo_video::Choice::parse)?,
+            codec: given(args, "--codec", "--codec is h264, hevc or av1", olo_video::Codec::parse)?,
+        };
+        // (Only a screenshot takes the active window: a recording would be
+        // of the whole screen.)
+        if asked.window.is_none() && args::has(args, "--window") {
+            return Err("--window needs a window's id to record".into());
+        }
+        if asked.window.is_some() && asked.region.is_some() {
+            return Err("--region is part of a display, not of a window".into());
+        }
+        // (As it is spelled: made whole below, "old.gif/." is "old.gif".)
+        if let Some(to) = &asked.to {
+            split(to)?;
+        }
+        Ok(asked)
+    }
+}
+
+/// `path` split into its folder and the file's name there, as it's spelled
+/// (a `Path` says that "clips/" and "clips/." are "clips"): an error where it
+/// names no file.
+fn split(path: &Path) -> Result<(&Path, &OsStr), String> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let bytes = path.as_os_str().as_bytes();
+    let (folder, name) = bytes.split_at(bytes.iter().rposition(|b| *b == b'/').map_or(0, |at| at + 1));
+    if matches!(name, b"" | b"." | b"..") {
+        return Err(format!("{} is a folder", path.display()));
+    }
+    Ok((Path::new(OsStr::from_bytes(folder)), OsStr::from_bytes(name)))
+}
+
+/// A recording, or None: a region was to be picked, and none was. `asked` is
+/// what `args` say. With its controls on the screen (`controls.rs`), if
+/// `controls`.
+fn record(args: &[String], asked: Asked, controls: bool) -> Result<Option<Made>, String> {
+    let has = |name| args::has(args, name);
     // (The notification of the picture or the recording before goes from
     // the screen first: saved.rs. Before the look at whether one is
     // going, not between that and the start.)
@@ -1062,8 +1293,8 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
     if let Some((g, _)) = current()? {
         return Err(format!("this display is being recorded already (into {}; olo-screenshot --stop)", g.path.display()));
     }
-    let mut source = match option(args, "--window") {
-        Some(id) => Source::Window { id: id.parse().map_err(|_| "--window takes a window's id")?, app_id: String::new(), title: String::new() },
+    let mut source = match asked.window {
+        Some(id) => Source::Window { id, app_id: String::new(), title: String::new() },
         // The display named, else the one the pointer is on: where the
         // person is, where the countdown shows and a screenshot is
         // taken. (None named meant the first there is, the laptop's own
@@ -1071,41 +1302,29 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
         // "it showed the recording bar on my main screen where i
         // launched it from but then it recorded my laptop's built in
         // display instead".)
-        None => Source::Output(option(args, "--display").map(str::to_owned).or_else(pointer_display)),
+        None => Source::Output(args::value(args, "--display").map(str::to_owned).or_else(pointer_display)),
     };
     // Part of a display: given (points), else dragged out now (pixels of
     // the display it was dragged on).
-    let mut region: Option<[f64; 4]> = None;
+    let region = asked.region.flatten();
     let mut crop: Option<[u32; 4]> = None;
     // A region dragged out: kept for Restart (on which display).
     let mut picked: Option<Option<String>> = None;
-    if let Some(i) = args.iter().position(|a| a == "--region") {
-        if matches!(source, Source::Window { .. }) {
-            return Err("--region is part of a display, not of a window".into());
-        }
-        match args.get(i + 1).filter(|v| !v.starts_with("--")) {
-            Some(v) => region = Some(rect(v).ok_or("--region takes X,Y,W,H (points from the display's top left), or nothing to drag one out")?),
-            None => {
-                let Some((output, r)) = crate::region::pick_region() else { return Ok(None) };
-                picked = Some(output.clone());
-                source = Source::Output(output);
-                crop = Some(r);
-            }
-        }
+    if asked.region == Some(None) {
+        let Some((output, r)) = crate::region::pick_region() else { return Ok(None) };
+        picked = Some(output.clone());
+        source = Source::Output(output);
+        crop = Some(r);
     }
-    let fps: u32 = option(args, "--fps").map_or(Ok(30), str::parse).map_err(|_| "--fps takes a number")?;
-    let fps = fps.clamp(1, 60);
+    let fps = asked.fps.unwrap_or(30).clamp(1, 60);
     let all = olo_protocol::Client::connect().ok().and_then(|mut c| match c.request(&olo_protocol::Request::GetSettings).ok()? {
         olo_protocol::Reply::Settings { settings } => Some(settings),
         _ => None,
     });
     let settings = all.as_ref().map(|s| s.screen_recording.clone());
-    // As asked, else as the Record menu has it, else the most
-    // powerful there is.
-    let chosen = option(args, "--encoder").map(str::to_owned).or_else(|| settings.as_ref().map(|s| s.encoder.clone()));
     // A window on a background: what it's made of.
     let backdrop = match &source {
-        Source::Window { id, .. } if args.iter().any(|a| a == "--background") || settings.as_ref().is_some_and(|s| s.background) => Some(crate::backdrop::Look {
+        Source::Window { id, .. } if has("--background") || settings.as_ref().is_some_and(|s| s.background) => Some(crate::backdrop::Look {
             wallpaper: all.as_ref().and_then(|s| s.wallpaper.clone()),
             dark: all.as_ref().is_some_and(|s| s.appearance.effective_theme == olo_kit::palette::ThemeMode::Dark),
             colour: all.as_ref().and_then(|s| s.workspace_colors.first().copied()).unwrap_or([51, 102, 152]),
@@ -1113,34 +1332,34 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
         }),
         _ => None,
     };
-    let as_gif = args.iter().any(|a| a == "--as-gif") || settings.as_ref().is_some_and(|s| s.gif);
-    let show_clicks = args.iter().any(|a| a == "--show-clicks") || settings.as_ref().is_some_and(|s| s.show_clicks);
-    let show_keys = args.iter().any(|a| a == "--show-keys") || settings.as_ref().is_some_and(|s| s.show_keys);
-    let pointer_size: f64 = match option(args, "--pointer-size") {
-        Some(v) => v.parse().ok().filter(|k: &f64| (1.0..=4.0).contains(k)).ok_or("--pointer-size takes 1 to 4 (times the pointer's size)")?,
-        None => settings.as_ref().map_or(1.0, |s| s.pointer_size.clamp(1.0, 4.0)),
-    };
-    let smooth_pointer = args.iter().any(|a| a == "--smooth-pointer") || settings.as_ref().is_some_and(|s| s.smooth_pointer);
+    let as_gif = has("--as-gif") || settings.as_ref().is_some_and(|s| s.gif);
+    let show_clicks = has("--show-clicks") || settings.as_ref().is_some_and(|s| s.show_clicks);
+    let show_keys = has("--show-keys") || settings.as_ref().is_some_and(|s| s.show_keys);
+    let pointer_size = asked.pointer_size.unwrap_or_else(|| settings.as_ref().map_or(1.0, |s| s.pointer_size.clamp(1.0, 4.0)));
+    let smooth_pointer = has("--smooth-pointer") || settings.as_ref().is_some_and(|s| s.smooth_pointer);
     // Zoom following clicks: the whole display only (a region's part and a
     // window are as they are).
-    let zoom_follow = args.iter().any(|a| a == "--zoom-follow") || settings.as_ref().is_some_and(|s| s.zoom_follow);
-    let countdown: u32 = option(args, "--countdown").map_or(Ok(0), str::parse).map_err(|_| "--countdown takes seconds")?;
-    let sound = match option(args, "--sound").map(str::to_owned).or_else(|| settings.as_ref().map(|s| s.sound.clone())) {
-        Some(s) => olo_video::sound::Which::parse(&s).ok_or("--sound is computer, microphone, both or none")?,
-        None => olo_video::sound::Which::Computer,
+    let zoom_follow = has("--zoom-follow") || settings.as_ref().is_some_and(|s| s.zoom_follow);
+    let sound = match (asked.sound, &settings) {
+        (Some(sound), _) => sound,
+        (None, Some(s)) => olo_video::sound::Which::parse(&s.sound).ok_or(SOUND)?,
+        (None, None) => olo_video::sound::Which::Computer,
     };
     // (A GIF has no sound: none recorded.)
     let sound = if as_gif { olo_video::sound::Which::Nothing } else { sound };
-    let choice = match chosen.as_deref() {
-        Some(e) => olo_video::Choice::parse(e).ok_or("--encoder is auto, cpu, nvidia or vaapi")?,
-        None => olo_video::Choice::Auto,
+    // As asked, else as the Record menu has it, else the most
+    // powerful there is.
+    let choice = match (asked.encoder, &settings) {
+        (Some(choice), _) => choice,
+        (None, Some(s)) => olo_video::Choice::parse(&s.encoder).ok_or(ENCODER)?,
+        (None, None) => olo_video::Choice::Auto,
     };
     // H.264, HEVC or AV1: as asked, else as the Record menu has it (on
     // the processor, H.264 whatever it says: the processor makes only that;
     // through VA-API, H.264 where the driver makes it, else AV1, the only
     // one Fedora's own drivers make).
-    let codec = match option(args, "--codec") {
-        Some(c) => olo_video::Codec::parse(c).ok_or("--codec is h264, hevc or av1")?,
+    let codec = match asked.codec {
+        Some(c) => c,
         None if choice == olo_video::Choice::Vaapi => match settings.as_ref().and_then(|s| olo_video::Codec::parse(&s.codec)) {
             Some(olo_video::Codec::H264) if olo_video::vaapi::h264::node().is_some() => olo_video::Codec::H264,
             _ => olo_video::Codec::Av1,
@@ -1151,42 +1370,31 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
             None => olo_video::Codec::H264,
         },
     };
-    let seconds: Option<f64> = option(args, "--seconds").map(str::parse).transpose().map_err(|_| "--seconds takes a number")?;
     // (Whole, wherever `--to` is said from: `--stop` and `--restart` are
     // run in other folders.)
-    let path = std::path::absolute(option(args, "--to").map_or_else(default_path, PathBuf::from)).map_err(|e| format!("where it's to go: {e}"))?;
+    let named = asked.to.is_some();
+    let path = std::path::absolute(asked.to.unwrap_or_else(default_path)).map_err(|e| format!("where it's to go: {e}"))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     // At a name the person gave, over what's there; else at the first free
     // one, over nothing (two recorders a second apart don't take one name).
+    let mut place = Place::new(&path, named)?;
     // A GIF has the video's name but for its end (`.gif`), and is put over
     // another only if the person gave that very name.
-    let place = if as_gif {
+    if as_gif {
         let gif = path.with_extension("gif");
-        let named = gif == path;
-        Place::new(&gif, named)?
-    } else {
-        Place::new(&path, option(args, "--to").is_some())?
-    };
-    let pointer = !args.iter().any(|a| a == "--no-pointer");
+        place = Place::new(&gif, gif == path)?;
+    }
+    let pointer = !has("--no-pointer");
     let mut capture = Capture::new(&source, pointer)?;
     if let Some(r) = region {
         crop = Some(in_pixels(r, scale_of(capture.name())));
     }
-    // The handlers' pipe (`WAKE`), then them: they set a flag and write.
-    let mut ends = [-1; 2];
-    // SAFETY: pipe2 fills `ends`; each end is owned below.
-    if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
-        return Err(format!("a pipe: {}", std::io::Error::last_os_error()));
-    }
-    // SAFETY: both ends are new and ours.
-    let (woken, waker) = unsafe { (std::os::fd::OwnedFd::from_raw_fd(ends[0]), std::os::fd::OwnedFd::from_raw_fd(ends[1])) };
-    WAKE.store(waker.as_raw_fd(), Ordering::SeqCst);
+    let woken = Woken::new()?;
+    stop_on_signals();
     // SAFETY: handlers that only set a flag and write(2).
     unsafe {
-        libc::signal(libc::SIGINT, on_stop as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, on_stop as *const () as libc::sighandler_t);
         libc::signal(libc::SIGUSR1, on_pause as *const () as libc::sighandler_t);
         libc::signal(libc::SIGUSR2, on_resume as *const () as libc::sighandler_t);
         libc::signal(mark_signal(), on_mark as *const () as libc::sighandler_t);
@@ -1216,16 +1424,22 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
     // one it was for was killed. Nobody knows of this recording yet: it's
     // for an earlier one. A flag that names another is left to that one.)
     discarded(me);
+    // Written into a file of its own, made exclusively (two recorders
+    // choosing one second's name never share one). A folder that nothing can
+    // be written in is found out here, before anything says that it records.
+    let written = place.part()?;
     // (Not said, there'd be a recording nobody could find: no controls,
     // no Stop, banners in it. Said before any of it is.)
     write_going(&g).map_err(|e| format!("can't say that a recording is going ({}: {e})", going_path().display()))?;
     // The status says it goes until what it makes is in its place (or
     // nothing is kept, when discarded), however this ends.
     let _status = Status;
-    // Written into a file of its own, made exclusively (two recorders
-    // choosing one second's name never share one), removed however the
-    // recording ends but in its place, before the status goes.
-    let (video, out) = place.part()?;
+    // (Moved to below the status: what was written is removed, however the
+    // recording ends but in its place, before the status goes.)
+    let (video, out) = written;
+    if controls {
+        show_controls(me);
+    }
     // Clicks and keys shown while it records, the pointer as asked, and
     // as before after.
     let zoom = if zoom_follow && matches!(source, Source::Output(_)) && crop.is_none() { ZOOM } else { 0.0 };
@@ -1240,8 +1454,8 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
     }
     // The camera in its bubble, on the screen from before the countdown
     // till the end (a window's recording is only the window: not there).
-    let camera_wanted: Option<String> = match args.iter().position(|a| a == "--camera") {
-        Some(i) => Some(args.get(i + 1).filter(|v| !v.starts_with("--")).cloned().unwrap_or_else(|| "auto".into())),
+    let camera_wanted: Option<String> = match args::find(args, "--camera") {
+        Some(given) => Some(given.value.unwrap_or("auto").to_owned()),
         None => settings.as_ref().map(|s| s.camera.clone()).filter(|c| !c.is_empty()),
     };
     // A window on a background has the camera drawn on its background's
@@ -1260,7 +1474,7 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
                     (None, Some(name), None)
                 }
                 Err(e) => {
-                    eprintln!("olo-screenshot: recording without the camera: {e}");
+                    warn(format!("recording without the camera: {e}"));
                     (None, None, Some(e))
                 }
             }
@@ -1271,18 +1485,17 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
         Some(id) => match CameraBubble::start(&id, g.output.as_deref()) {
             Ok((b, name)) => (Some(b), Some(name), None),
             Err(e) => {
-                eprintln!("olo-screenshot: recording without the camera: {e}");
+                warn(format!("recording without the camera: {e}"));
                 (None, None, Some(e))
             }
         },
     };
-    let result = record_into(&mut capture, out, fps, seconds, (choice, codec), crop, backdrop, inset, sound, countdown.min(10), &g, woken.as_raw_fd());
+    let result = record_into(&mut capture, out, fps, asked.seconds, (choice, codec), crop, backdrop, inset, sound, asked.countdown.unwrap_or(0).min(10), &g, woken.read.as_raw_fd());
     if showing {
         set_showing(false, false, 1.0, false, 0.0);
     }
     drop(bubble);
-    WAKE.store(-1, Ordering::SeqCst);
-    drop(waker);
+    drop(woken);
     // A stop from now on stops the making of a GIF.
     STOP.store(false, Ordering::SeqCst);
     // Discarded (`--discard`: the controls' Discard or Restart): nothing is
@@ -1344,6 +1557,21 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
     }
 }
 
+/// The recording's controls put on the screen (never in the recording),
+/// for as long as it goes. Its status is there by now: they are of this
+/// recording, `me`'s, and one that is refused, or whose region isn't picked,
+/// has none.
+fn show_controls(me: Id) {
+    let bar =
+        std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(["--controls", &me.to_string()]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn());
+    match bar {
+        // (Waited for when they go, so they aren't left a zombie while the
+        // saved notification waits.)
+        Ok(mut bar) => drop(std::thread::spawn(move || bar.wait())),
+        Err(e) => warn(format!("recording without the controls: {e}")),
+    }
+}
+
 /// The recording's status file, removed when this goes: `--stop` and the
 /// controls know the recording finished by its going (inotify).
 struct Status;
@@ -1354,12 +1582,14 @@ impl Drop for Status {
     }
 }
 
+/// How long another recorder's end, or its start, is waited for.
+const FINISHING: Duration = Duration::from_secs(30);
+
 /// Waits (half a minute at most) for the recording `g` to finish: its
 /// status gone (what it made is in its place) or its process ended, whichever
 /// comes first; a recorder started by the desktop's shortcut lives on a
 /// while after, to say where its file went. False: it hasn't finished.
 fn wait_finished(g: &Going, recorder: Held) -> bool {
-    const FINISHING: Duration = Duration::from_secs(30);
     let (tx, rx) = std::sync::mpsc::channel();
     let watched = tx.clone();
     let _watch = olo_kit::watch::watch([going_path()], move |_| {
@@ -1457,15 +1687,15 @@ fn record_into(
     // Said where Deskbar and agents look: recording from now.
     let going = &Going { recording: true, recorded_ms: 0, as_of: now_ms(), ..going.clone() };
     if let Err(e) = write_going(going) {
-        eprintln!("olo-screenshot: the recording's status not said as it began: {e}");
+        warn(format!("the recording's status not said as it began: {e}"));
     }
     // The sound from now, if any asked for and there's a way.
     let (sound, sound_note) = match which {
         olo_video::sound::Which::Nothing => (None, None),
-        w => match olo_video::sound::Sound::start(w, "Recording the screen", start, &PAUSED, |e| eprintln!("olo-screenshot: sound: {e}")) {
+        w => match olo_video::sound::Sound::start(w, "Recording the screen", start, &PAUSED, |e| warn(format!("sound: {e}"))) {
             Ok(s) => (Some(s), None),
             Err(e) => {
-                eprintln!("olo-screenshot: recording without sound: {e}");
+                warn(format!("recording without sound: {e}"));
                 (None, Some(e))
             }
         },
@@ -1508,7 +1738,7 @@ fn record_into(
                 }
                 let g = Going { paused, recorded_ms: recorded(paused_for, paused_at).as_millis() as u64, as_of: now_ms(), ..going.clone() };
                 if let Err(e) = write_going(&g) {
-                    eprintln!("olo-screenshot: the recording's status not said: {e}");
+                    warn(format!("the recording's status not said: {e}"));
                 }
             }
             if paused {
@@ -1750,7 +1980,7 @@ fn encode(
                 Ok(Coded { bits, key, fresh: false, note: None })
             }
             Some(Err(e)) => {
-                eprintln!("olo-screenshot: the encoder took no frame from the GPU ({e}): copying them");
+                warn(format!("the encoder took no frame from the GPU ({e}): copying them"));
                 copy_only.store(true, Ordering::SeqCst);
                 continue;
             }
@@ -1778,7 +2008,7 @@ fn encode(
     }
     if let Some(why) = &stopped {
         // (The recorder stops too: nothing more would be kept.)
-        eprintln!("olo-screenshot: recording stopped early: {why}");
+        warn(format!("recording stopped early: {why}"));
         on_stop(0);
     }
     let Some((enc, mut mp4, _)) = video else { return Err(stopped.unwrap_or_else(|| "nothing was shown to record".into())) };
@@ -1857,7 +2087,7 @@ fn encode_copied(
         Err(e) => e,
     };
     let (was, others, codec) = (enc.name(), enc.others(), enc.codec());
-    eprintln!("olo-screenshot: {was} failed ({e}); opening it again");
+    warn(format!("{was} failed ({e}); opening it again"));
     let mut why = e;
     match olo_video::Encoder::new(vw, vh, fps, enc.choice(), codec) {
         Ok(again) => {
@@ -1880,7 +2110,7 @@ fn encode_copied(
         match next {
             Ok((other, (bits, key))) => {
                 let note = format!("{was} failed ({why}); went on with {}", other.name());
-                eprintln!("olo-screenshot: {note}");
+                warn(&note);
                 *enc = other;
                 return Ok(Coded { bits, key, fresh: true, note: Some(note) });
             }
@@ -1962,32 +2192,39 @@ fn fit(w: &Waiting, canvas: &mut [u8], vw: u32, vh: u32) {
     }
 }
 
+/// Among the arguments of a recording that `--restart` starts: it is only
+/// ever started. `--toggle-record` stops a recording that is going, and by
+/// then another may have begun.
+const ONLY_START: &str = "--only-start";
+
 /// `--toggle-record` (the desktop's shortcut): a recording of the screen
-/// started, told of when saved, or the one going finished.
+/// started, told of when saved, or the one going finished. (A line that
+/// can't be meant does neither.)
 pub fn toggle(args: &[String]) -> i32 {
-    match current() {
-        Ok(None) => {}
-        Ok(Some(_)) => return stop(),
-        Err(e) => return failed(&e),
+    let mut asked = match Asked::read(args) {
+        Ok(asked) => asked,
+        Err(e) => {
+            warn(e);
+            return 2;
+        }
+    };
+    if !args::has(args, ONLY_START) {
+        match current() {
+            Ok(None) => {}
+            Ok(Some((g, recorder))) => return say(finish(&g, recorder)),
+            Err(e) => return say(Err(e.into())),
+        }
     }
     // A person's start: counted down, as the settings say (unless given).
     let mut args = args.to_vec();
-    if option(&args, "--countdown").is_none() {
+    if asked.countdown.is_none() {
         let n = olo_kit::settings::current().map_or(3, |s| s.screen_recording.countdown);
         args.extend(["--countdown".to_owned(), n.to_string()]);
+        asked.countdown = Some(n);
     }
-    // The controls on the screen (never in the recording), for as long
-    // as it goes (`controls.rs`).
-    // (Waited for when they go, so they aren't left a zombie while the
-    // saved notification waits.)
-    if let Ok(mut controls) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--controls").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn()) {
-        std::thread::spawn(move || {
-            let _ = controls.wait();
-        });
-    }
-    match record(&args) {
+    match record(&args, asked, true) {
         Ok(Some(made)) => {
-            println!("{}", serde_json::to_string_pretty(&made).unwrap_or_default());
+            tell_out(serde_json::to_string_pretty(&made).unwrap_or_default());
             // What it made, in a notification (saved.rs): its picture, a
             // moment in, its video dragged out of it, what can be done
             // with it, and what went wrong on the way, if anything did.
@@ -2004,50 +2241,46 @@ pub fn toggle(args: &[String]) -> i32 {
         }
         Ok(None) => 0,
         Err(e) => {
-            eprintln!("olo-screenshot: the recording failed: {e}");
+            warn(format!("the recording failed: {e}"));
             1
         }
     }
 }
 
 /// `--stop`: the recording on this display asked to finish; waits for it
-/// (its file whole), then says where it went.
-pub fn stop() -> i32 {
-    let (g, recorder) = match one_going() {
-        Ok(one) => one,
-        Err(e) => return failed(&e),
-    };
+/// (its file whole), then says where it went. (`of`: [`one_going`].)
+pub fn stop(of: Option<Id>) -> Did {
+    let (g, recorder) = one_going(of)?;
+    finish(&g, recorder)
+}
+
+/// The recording `g`, and no other that began since, finished.
+fn finish(g: &Going, recorder: Held) -> Did {
     // Its end waited for (nothing polled), half a minute at most:
     // finishing writes the file's index (and a GIF from it, if asked).
     // (One that ended by itself just now has said where its file went too.)
-    if let Err(e) = recorder.signal(libc::SIGTERM) {
-        return failed(&cant_reach(e));
+    recorder.signal(libc::SIGTERM).map_err(cant_reach)?;
+    if !wait_finished(g, recorder) {
+        return Err(Failed::ending(format!("the recording is still being finished after half a minute ({})", g.path.display())));
     }
-    if !wait_finished(&g, recorder) {
-        return failed(&format!("the recording is still being finished after half a minute ({})", g.path.display()));
-    }
-    let path = match outcome_of(recorder_of(&g)) {
+    let path = match outcome_of(recorder_of(g)) {
         Some(Outcome::Saved(path)) => Some(path),
-        Some(Outcome::Discarded) => return failed(&format!("the recording was discarded ({})", g.path.display())),
+        Some(Outcome::Discarded) => return Err(Failed::ending(format!("the recording was discarded ({})", g.path.display()))),
         // (One from before an upgrade doesn't say: looked for by its name.)
         None => [g.path.clone(), g.path.with_extension("gif")].into_iter().find(|p| g.start == 0 && p.exists()),
     };
     match path {
-        Some(path) => {
-            println!("{}", serde_json::json!({ "path": path }));
-            0
-        }
-        None => failed(&format!("the recorder ended without saying that it saved the recording ({})", g.path.display())),
+        Some(path) => Ok(serde_json::json!({ "path": path })),
+        None => Err(Failed::ending(format!("the recorder ended without saying that it saved the recording ({})", g.path.display()))),
     }
 }
 
 /// `--discard`: the recording on this display stopped and nothing kept
-/// (the controls' Discard; Restart, then started again).
-pub fn discard() -> i32 {
-    match one_going().and_then(|(g, recorder)| keep_nothing(&g, recorder)) {
-        Ok(()) => 0,
-        Err(e) => failed(&e),
-    }
+/// (the controls' Discard; Restart, then started again). (`of`:
+/// [`one_going`].)
+pub fn discard(of: Option<Id>) -> Did {
+    let (g, recorder) = one_going(of)?;
+    keep_nothing(&g, recorder)
 }
 
 /// The recording `g` ended with nothing kept, and that said. Its recorder
@@ -2060,44 +2293,42 @@ pub fn discard() -> i32 {
 /// what's there, and then deletes it: where there is a file it's asked for
 /// nothing. It looks for the flag once, takes it away then, and says no
 /// more: while it makes a GIF it doesn't look, and leaves the video.
-fn keep_nothing(g: &Going, recorder: Held) -> Result<(), String> {
+fn keep_nothing(g: &Going, recorder: Held) -> Did {
     let id = recorder_of(g);
     let older = g.start == 0;
     let free = || std::fs::symlink_metadata(&g.path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-    if older && option(&g.args, "--to").is_some() && !free() {
-        return Err(format!(
+    if older && args::has(&g.args, "--to") && !free() {
+        let why = format!(
             "{} is there, and this recording's recorder, from before Olo was upgraded, would replace or delete it. Nothing was done: move that file away first, then end the recording (--stop, --discard or --restart)",
             g.path.display()
-        ));
+        );
+        return Err(why.into());
     }
     let flag = discard_path();
     write_whole(&flag, id.to_string().as_bytes()).map_err(|e| format!("{}: {e}", flag.display()))?;
     if let Err(e) = recorder.signal(libc::SIGTERM) {
         discarded(id);
-        return Err(cant_reach(e));
+        return Err(cant_reach(e).into());
     }
     if !wait_finished(g, recorder) {
         // (The flag stays: the recorder looks for it when it comes to that.)
-        return Err(format!("the recording is still being finished after half a minute, and it isn't known whether it will be discarded ({})", g.path.display()));
+        return Err(Failed::ending(format!("the recording is still being finished after half a minute, and it isn't known whether it will be discarded ({})", g.path.display())));
     }
     // (One that had ended by itself hasn't looked for the flag.)
     let looked = !flag.exists();
     discarded(id);
     match outcome_of(id) {
-        Some(Outcome::Saved(kept)) => return Err(format!("the recording had finished already: it is {}", kept.display())),
-        Some(Outcome::Discarded) => {}
-        None if older && looked => {}
-        None => return Err(format!("the recorder ended without saying that it discarded the recording, which may still be there ({})", g.path.display())),
+        Some(Outcome::Saved(kept)) => Err(Failed::ending(format!("the recording had finished already: it is {}", kept.display()))),
+        None if !(older && looked) => Err(Failed::ending(format!("the recorder ended without saying that it discarded the recording, which may still be there ({})", g.path.display()))),
+        Some(Outcome::Discarded) | None => Ok(serde_json::json!({ "discarded": g.path })),
     }
-    println!("{}", serde_json::json!({ "discarded": g.path }));
-    Ok(())
 }
 
 /// `args` with `--to`, where they have it, given as `to`.
 fn with_to(mut args: Vec<String>, to: &Path) -> Vec<String> {
-    let at = args.iter().position(|a| a == "--to");
-    if let Some(given) = at.and_then(|at| args.get_mut(at + 1)) {
-        *given = to.to_string_lossy().into_owned();
+    let at = args::find(&args, "--to").filter(|given| given.value.is_some()).map(|given| given.at + 1);
+    if let Some(at) = at {
+        args[at] = to.to_string_lossy().into_owned();
     }
     args
 }
@@ -2108,13 +2339,13 @@ fn with_to(mut args: Vec<String>, to: &Path) -> Vec<String> {
 fn again(args: &[String], picked: Option<Option<String>>, crop: Option<[u32; 4]>, scale: f64) -> Vec<String> {
     let mut out = args.to_vec();
     let (Some(display), Some([x, y, w, h])) = (picked, crop) else { return out };
-    let Some(i) = out.iter().position(|a| a == "--region") else { return out };
+    let Some(i) = args::find(args, "--region").map(|given| given.at) else { return out };
     let points = |v: u32| {
         let p = f64::from(v) / scale;
         if p.fract() == 0.0 { format!("{p}") } else { format!("{p:.2}") }
     };
     out.insert(i + 1, [x, y, w, h].map(points).join(","));
-    if let Some(d) = display.filter(|_| option(args, "--display").is_none()) {
+    if let Some(d) = display.filter(|_| !args::has(args, "--display")) {
         out.extend(["--display".to_owned(), d]);
     }
     out
@@ -2122,26 +2353,65 @@ fn again(args: &[String], picked: Option<Option<String>>, crop: Option<[u32; 4]>
 
 /// `--restart` (the controls' Restart): the recording on this display
 /// discarded and the same one started again, with its own arguments (the
-/// region dragged out kept), its controls with it if it had them.
-pub fn restart() -> i32 {
-    let (g, recorder) = match one_going() {
-        Ok(one) => one,
-        Err(e) => return failed(&e),
-    };
-    if let Err(e) = keep_nothing(&g, recorder) {
-        return failed(&e);
+/// region dragged out kept), its controls with it if it had them. (`of`:
+/// [`one_going`].)
+pub fn restart(of: Option<Id>) -> Did {
+    let (g, recorder) = one_going(of)?;
+    // (Looked at first: what can't be started again isn't discarded. A
+    // status from long ago may not say what it was started with.)
+    Asked::read(&g.args).map_err(|e| format!("the recording can't be started again as it was, so it goes on: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
+    let discarded = keep_nothing(&g, recorder)?;
+    say(Ok(discarded));
+    let mut args = g.args.clone();
+    if !args::has(&args, ONLY_START) {
+        args.insert(0, ONLY_START.to_owned());
     }
-    let exe = match std::env::current_exe() {
-        Ok(exe) => PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)")),
-        Err(e) => return failed(&e.to_string()),
-    };
-    match std::process::Command::new(exe).args(&g.args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn() {
-        Ok(child) => {
-            println!("{}", serde_json::json!({ "restarted": g.path, "pid": child.id() }));
-            0
+    let failed = |why: String| Failed::ending(format!("the recording was discarded, and {why}"));
+    // (Its standard error isn't ours: a program that reads ours to its end
+    // would wait for the new recording's. What it says goes to the journal,
+    // `olo_crash::install`.)
+    let null = std::process::Stdio::null;
+    let recorder = std::process::Command::new(exe).args(&args).stdin(null()).stdout(null()).stderr(null()).spawn();
+    let recorder = recorder.map_err(|e| failed(format!("the new one can't be started: {e}")))?;
+    let pid = recorder.id();
+    match begun(recorder) {
+        Some(true) => Ok(serde_json::json!({ "restarted": g.path, "pid": pid })),
+        Some(false) => Err(failed("the new one didn't start (olo-logs has why)".into())),
+        None => Err(failed("the new one hasn't started after half a minute".into())),
+    }
+}
+
+/// Waits (half a minute at most, then None) for the new `recorder` to
+/// record: its status is there, or its receipt, if it is done by then.
+/// False: it ended with neither.
+fn begun(mut recorder: std::process::Child) -> Option<bool> {
+    let id = Id::now(recorder.id() as i32);
+    let has = || going().is_some_and(|g| recorder_of(&g) == id) || outcome_of(id).is_some();
+    // (Whether it has ended; else its status changed.)
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ended = tx.clone();
+    let watch = olo_kit::watch::watch([going_path()], move |_| {
+        let _ = tx.send(false);
+    });
+    std::thread::spawn(move || {
+        let _ = recorder.wait();
+        let _ = ended.send(true);
+    });
+    let deadline = Instant::now() + FINISHING;
+    // (Where nothing more can be watched, it is looked for now and then.)
+    let look = if watch.is_some() { FINISHING } else { Duration::from_millis(200) };
+    while !has() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if rx.recv_timeout(left.min(look)).unwrap_or(false) {
+            return Some(has());
         }
-        Err(e) => failed(&e.to_string()),
+        if left.is_zero() {
+            return None;
+        }
     }
+    Some(true)
 }
 
 /// Milliseconds since the epoch.
@@ -2151,18 +2421,11 @@ fn now_ms() -> u64 {
 
 /// `--pause` (`on`) or `--resume`: the recording on this display paused
 /// or going on again; says so once it has (its status file says it).
-pub fn pause(on: bool) -> i32 {
-    let asked = one_going().and_then(|(g, recorder)| {
-        tell(&recorder, if on { libc::SIGUSR1 } else { libc::SIGUSR2 })?;
-        Ok(g)
-    });
-    match asked {
-        Ok(g) => {
-            println!("{}", serde_json::json!({ "path": g.path, "paused": on }));
-            0
-        }
-        Err(e) => failed(&e),
-    }
+/// (`of`: [`one_going`].)
+pub fn pause(on: bool, of: Option<Id>) -> Did {
+    let (g, recorder) = one_going(of)?;
+    tell(&recorder, if on { libc::SIGUSR1 } else { libc::SIGUSR2 })?;
+    Ok(serde_json::json!({ "path": g.path, "paused": on }))
 }
 
 /// `--caption TEXT [--seconds N]`: a caption in what's recorded (and
@@ -2170,14 +2433,8 @@ pub fn pause(on: bool) -> i32 {
 /// else till the next; an empty TEXT takes it down (app_server's
 /// `Request::Caption`).
 pub fn caption(args: &[String]) -> i32 {
-    let text = option(args, "--caption").map(str::to_owned);
-    let seconds = match option(args, "--seconds").map(str::parse::<f64>).transpose() {
-        Ok(s) => s,
-        Err(_) => {
-            eprintln!("olo-screenshot: --seconds takes a number");
-            return 2;
-        }
-    };
+    let text = args::value(args, "--caption").map(str::to_owned);
+    let seconds: Option<f64> = args::value(args, "--seconds").and_then(|s| s.parse().ok());
     match olo_protocol::Client::connect().map_err(|e| e.to_string()).and_then(|mut c| c.request(&olo_protocol::Request::Caption { text: text.clone(), seconds }).map_err(|e| e.to_string())) {
         Ok(olo_protocol::Reply::Error { message }) => {
             eprintln!("olo-screenshot: {message}");
@@ -2199,7 +2456,7 @@ pub fn caption(args: &[String]) -> i32 {
 /// windows' frames are given), gliding there and held, or back out
 /// (app_server's `Request::ZoomTo`).
 pub fn zoom_to(args: &[String]) -> i32 {
-    let rect = match option(args, "--zoom-to") {
+    let rect = match args::value(args, "--zoom-to") {
         Some("out") => None,
         Some(v) => match rect(v) {
             Some(r) if r[2] > 0.0 && r[3] > 0.0 => Some(r),
@@ -2213,7 +2470,7 @@ pub fn zoom_to(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let display = option(args, "--display").map(str::to_owned);
+    let display = args::value(args, "--display").map(str::to_owned);
     match olo_protocol::Client::connect().map_err(|e| e.to_string()).and_then(|mut c| c.request(&olo_protocol::Request::ZoomTo { rect, display }).map_err(|e| e.to_string())) {
         Ok(olo_protocol::Reply::Error { message }) => {
             eprintln!("olo-screenshot: {message}");
@@ -2251,6 +2508,22 @@ mod tests {
         assert_eq!(stretches("x"), None);
         assert_eq!(kept_less(vec![], &[(2.0, 3.0), (5.0, 6.0)], 8.0), vec![(0.0, 2.0), (3.0, 5.0), (6.0, 8.0)]);
         assert_eq!(kept_less(vec![(1.0, 7.0)], &[(0.0, 2.0)], 8.0), vec![(2.0, 7.0)]);
+    }
+
+    /// A stop that comes while the last of a copy is written, when nothing
+    /// looks for one any more, still puts nothing in place.
+    #[test]
+    fn a_copy_stopped_at_the_last_replaces_nothing() {
+        let folder = crate::test_dir::new("olo-copy-stopped-test-");
+        let to = folder.path().join("old.gif");
+        std::fs::write(&to, "an earlier one").unwrap();
+        let place = Place::new(&to, true).unwrap();
+        let (mut part, mut out) = place.part().unwrap();
+        std::io::Write::write_all(&mut out, b"whole").unwrap();
+        assert!(put(&place, &mut part, &AtomicBool::new(true)).is_err());
+        assert_eq!(std::fs::read(&to).unwrap(), b"an earlier one");
+        assert_eq!(put(&place, &mut part, &AtomicBool::new(false)), Ok(to.clone()));
+        assert_eq!(std::fs::read(&to).unwrap(), b"whole");
     }
 
     /// Two recorders writing beside one name never share a file (each its own, made exclusively); the one

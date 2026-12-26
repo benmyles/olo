@@ -21534,8 +21534,10 @@ Screens' Export Video uses too).
   comes out, 440 then 880). A GIF is made of the edited video
   (`gif::from_mp4_into`), read back through the descriptor that wrote
   it, never by its name. On the caller's worker, `progress` told 0 to 1,
-  `cancel` checked between any two pictures (SIGINT or SIGTERM for the
-  command), written as a hidden part of its own and put in place when
+  `cancel` checked between any two pictures (for the command: SIGINT,
+  SIGTERM or SIGHUP, also while it waits for somebody to read its
+  `--progress` lines, or nobody having them open any more, where it exits
+  with 141), written as a hidden part of its own and put in place when
   whole, only while its name still holds the file written: another
   file put there meanwhile fails the export, and stays. The part's
   folder is held open (`O_PATH`, so one that can be written but not
@@ -21565,7 +21567,9 @@ Screens' Export Video uses too).
   it through that descriptor, so another file renamed over it
   meanwhile gives the export none of its pictures, sound or marks. A
   cancel that comes once the making is done (the last picture told,
-  the file syncing, a GIF's last step) still puts nothing in place. A
+  the file syncing, a GIF's last step) still puts nothing in place.
+  With no `--to`, `--export` writes "NAME (edited).mp4" beside its video,
+  or "NAME (edited) (2).mp4" if there is one, so an earlier edit stays. A
   3 s 1280 × 800 recording cut, cropped and made 320 wide: 2.6 s, most
   of it NVENC waking.
 - **Trimming** (`olo_video::trim`; the Viewer's Edit ▸ Trim…, ⌘T;
@@ -21591,7 +21595,12 @@ Screens' Export Video uses too).
   applies to both. `Draft::seal(None)` and `Entry::put_new_first` keep
   those permissions and leave existing names alone. Edit ▸ Cancel Trimming
   also works during the copy. If the trim fails or stops, Viewer removes
-  the hidden name only if it still refers to the draft.
+  the hidden name only if it still refers to the draft. `olo-screenshot
+  --trim` and `--gif` remove theirs when SIGINT, SIGTERM or SIGHUP stops
+  them, and one that comes after the last picture still puts nothing in
+  place. They and `--export` open their video once, without waiting, and
+  refuse what is no regular file before they make anything: a pipe that
+  nobody wrote to held them through all three signals.
 - **GIFs** (`olo_video::gif`): `--as-gif` (or the settings' `gif`,
   Record… ▸ Save as GIF, which dims the sound ticks) makes the recording
   a GIF when it's done. The MP4 is kept only if the GIF can't be made or
@@ -21749,10 +21758,12 @@ Screens' Export Video uses too).
   in its place, a GIF from it too, by inotify, or for the recorder to end,
   whichever comes first: one started by the shortcut lives on a while
   after to say where its file went, and `--stop` used to wait 30 s for
-  it; now 0.13 s; then it prints the path), `--seconds N`, SIGINT, or the
-  window closing. It is written as `.olo-recording-PID-N.part` in the
-  folder it goes to. Once whole it is put in the Videos folder as "Screen
-  Recording 2026-11-04 at 18.30.05.mp4", or as "… (2).mp4" if another file
+  it; now 0.13 s; then it prints the path), `--seconds N` (more than 0, at
+  most a year), SIGINT, SIGHUP (its terminal closed; under `nohup` it goes
+  on), or the window closing. It is written as `.olo-recording-PID-N.part`
+  in the folder it goes to. Once whole it is put in the Videos folder as
+  "Screen Recording 2026-11-04 at 18.30.05.mp4", or as "… (2).mp4" if
+  another file
   has that name by then. With `--to PATH` it goes to PATH. If a file is
   there, the video replaces it and takes its permissions, and until then
   only its owner can read the part. A relative PATH is made absolute when
@@ -21804,6 +21815,22 @@ Screens' Export Video uses too).
   deletes it. So `--discard` and `--restart` refuse to end that recorder
   while a file is there, and they fail if it ended without taking the
   flag away: it may have kept the recording.
+- **What a command line asks for** (`args.rs`): every option is read once,
+  from the left, with what it is given, so a word that one option is given
+  is never taken for another option. `--caption` and `--mark` take the next
+  word whatever it says. They, `--region`, `--window`, `--camera` and
+  `--controls` can go without one (a recording needs the ID of its window).
+  Every other option that needs a value is refused without it, and a word
+  that begins with `--` is not a value (a file of that name is `./--name`).
+  A line asks for one thing: two commands on it are refused, except
+  `--region` beside `--record`, `--toggle-record` or `--silent`. Everything
+  that a recording is asked for with (`Asked` in `recording.rs`: its window
+  or region, length, encoder, codec, sound, pointer and file) is read before
+  `--toggle-record` looks for a recording to end. All of these refusals exit
+  with 2 before anything is done: `--gif --stop`, `--mark TITLE
+  --toggle-record` and `--toggle-record --window bogus` used to stop the
+  recording that was going. `--to` names a folder if it ends in `/`, `/.`
+  or `/..`, as it is spelled, and is refused.
 - **A region's shape and size** (`region.rs`, the screenshot's region
   picker too): a bar at the top of each screen while it's picked, as
   CleanShot X's: Free, 16:9, 4:3, 1:1 (keys 1 to 4; ⇧ makes a free drag
@@ -21836,8 +21863,11 @@ Screens' Export Video uses too).
   notification ("Screen recording saved", its name, length and size)
   with Show in Tracker, the file selected in its folder.
 - **The controls on the screen** (`controls.rs`, `olo-screenshot
-  --controls`, which `--toggle-record` starts beside the recorder, and
-  reaps): a bar at the top of the screen, as CleanShot X's, with the
+  --controls PID@START`, which the recorder that `--toggle-record` became
+  starts once its status is written, naming itself, and reaps: a second
+  press of the shortcut that is refused, or a region still being dragged
+  out, has none, and controls that come up after that recorder has ended
+  show nothing): a bar at the top of the screen, as CleanShot X's, with the
   record light, how long it has recorded (pauses left out: the
   recording's file carries its clock, `recorded_ms` as of `as_of`), and
   Pause (Resume), Mark, Restart, Discard and Stop; while one is being
@@ -21849,16 +21879,33 @@ Screens' Export Video uses too).
   screen, never in the video. A floating bar with room round it for its
   shadow (so its parts sit tool-bar tight in it); never takes the
   keyboard. It follows the recording's file (watched; its clock ticks on
-  the second while it records, not at all while paused) and goes when
-  the recording does. Discard (`olo-screenshot --discard`: a flag beside
-  the recording's file that names the recorder, then SIGTERM; the recorder
+  the second while it records, not at all while paused), reading it again
+  once the watch is on, and goes when that recording does; the next one has
+  controls of its own. Each action is told which recorder it is for
+  (`one_going`) and does nothing to another: a Restart clicked as a
+  recording ended used to discard one that had begun since. An action that
+  fails before the recorder was asked to end gives the buttons back. After
+  that they stay away however long the recorder takes, since a second Stop
+  would cancel the GIF it is making. Why an action failed goes to the
+  recorder's standard error. Discard (`olo-screenshot --discard`: a flag
+  beside the recording's file that names the recorder, then SIGTERM; the
+  recorder
   looks for it before it puts the video in its place, so a file that
   `--to` was to replace stays, and it says nothing; the flag is written
   whole or not at all, since an empty one, from an older `--discard`, is
   for any recorder, and the next one clears it) and Restart (`--restart`: discarded, then the
   recorder's own arguments started again, kept in the recording's file
   as `args`, a region that was dragged out given as `--region X,Y,W,H
-  --display NAME` so it isn't asked for again). Checked headless at 1×,
+  --display NAME` so it isn't asked for again, and `--only-start` first: a
+  `--toggle-record` with that never stops a recording, so one that began
+  meanwhile goes on and `--restart` fails). A recording whose `args` don't
+  say how to start it again is left to go on. `--restart` prints `restarted`
+  once the new recording's status is there, or its receipt if it is done by
+  then, and fails if the new recorder ended with neither. The new recorder's
+  standard error is the journal, so a program that reads `--restart` through
+  a pipe isn't kept waiting. The controls' Restart runs in their own
+  process, which
+  stays until it is done. Checked headless at 1×,
   1.5× and 2×, light and dark (`tsession review --all`: nothing found);
   each button clicked; a frame of the video decoded where the bar was
   shows the wallpaper.
