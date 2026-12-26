@@ -37085,7 +37085,7 @@ A cor de destaque de “{}” não foi alterada: {}
 {} em {}, {}
 
 {} only has an older AirPlay, which Olo can't send to.
-{} só tem um AirPlay antigo, para o qual o Olo não consegue enviar.
+{} só tem um AirPlay antigo, para o qual o Olo não consegue enviar nada.
 
 {} changed the accent colour of the project “{}” to {}
 {} mudou a cor de destaque do projeto “{}” para {}
