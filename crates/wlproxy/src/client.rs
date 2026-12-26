@@ -265,8 +265,8 @@ pub struct Client {
     /// The highest id the program has used.
     max_id: u32,
     /// The highest client id sent on the current upstream connection (for
-    /// `split::gate` and filling id gaps left by sides on the main
-    /// connection: libwayland rejects any new id more than one past this).
+    /// `split::gate` and filling id gaps on the main connection:
+    /// libwayland rejects any new id more than one past this).
     highest_up: u32,
     /// The program has split off a window. Ids used only on the side can
     /// leave gaps on main even after the side closes and main reconnects.
@@ -1031,9 +1031,10 @@ impl Client {
             }
         }
         // A window's connection: the program's own ids become this
-        // app_server's. On the main connection (raw program ids), once any
-        // window has split onto a side, fill any gap left by ids allocated
-        // only on a side so libwayland never rejects `n > highest_up + 1`.
+        // app_server's. On the main connection (raw program ids), fill any
+        // gap left by ids allocated only on a side, or by a frame callback
+        // waiting with a new window's first picture, so libwayland never
+        // rejects `n > highest_up + 1`.
         if let Some(x) = self.xlate.as_mut() {
             if !x.outgoing(&mut msg) {
                 return;
@@ -1043,7 +1044,7 @@ impl Client {
             && n > 1
             && n < SERVER_START
         {
-            if self.split_used {
+            if self.split_used || self.outbox.is_some() {
                 while self.highest_up + 1 < n {
                     let gap = self.highest_up + 1;
                     self.highest_up = gap;
