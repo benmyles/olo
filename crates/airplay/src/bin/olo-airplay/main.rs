@@ -206,6 +206,7 @@ fn takes(r: &Receiver) -> String {
     }
     let pairing = match (kept::of(&r.device_id, &r.name).is_some(), r.asks_to_pair) {
         (true, _) => "; paired",
+        (false, _) if r.older => "; an older AirPlay, which Olo can't send to",
         (false, true) => "; pairs first",
         (false, false) => "",
     };
@@ -221,6 +222,8 @@ struct Found {
     /// for one given by --at: it says in its answers).
     features: u64,
     version: String,
+    /// It can't be paired with (`Receiver::older`).
+    older: bool,
 }
 
 /// The receiver a command is for: where it is, its id and its name. By
@@ -230,7 +233,7 @@ fn find(name: &str, args: &[String]) -> Result<Found, String> {
     if let Some(at) = option(args, "--at") {
         let addr = at.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or_else(|| format!("{at} isn't an address (HOST:PORT)"))?;
         let id = kept::all().into_iter().find(|k| k.name.eq_ignore_ascii_case(name)).map(|k| k.device_id).unwrap_or_default();
-        return Ok(Found { at: addr, device_id: id, name: name.to_owned(), features: 0, version: String::new() });
+        return Ok(Found { at: addr, device_id: id, name: name.to_owned(), features: 0, version: String::new(), older: false });
     }
     let found = olo_airplay::receivers(Duration::from_secs(2)).map_err(|e| format!("the network couldn't be asked: {e}"))?;
     let wanted = name.to_lowercase();
@@ -246,7 +249,7 @@ fn find(name: &str, args: &[String]) -> Result<Found, String> {
         _ => return Err(format!("more than one receiver is called {name}: say more of its name")),
     };
     let at = r.at().ok_or_else(|| format!("{} didn't say where it is", r.name))?;
-    Ok(Found { at, device_id: r.device_id.clone(), name: r.name.clone(), features: r.features, version: r.version.clone() })
+    Ok(Found { at, device_id: r.device_id.clone(), name: r.name.clone(), features: r.features, version: r.version.clone(), older: r.older })
 }
 
 fn said(e: Error) -> String {
@@ -255,7 +258,10 @@ fn said(e: Error) -> String {
 
 fn pair(args: &[String]) -> Result<(), String> {
     let name = name_in(args).ok_or(USAGE)?;
-    let Found { at, device_id, name, .. } = find(&name, args)?;
+    let Found { at, device_id, name, older, .. } = find(&name, args)?;
+    if older {
+        return Err(format!("{name} only has an older AirPlay, which Olo can't send to"));
+    }
     let pairing = Pairing::begin(at, &device_id, &name, WAIT).map_err(said)?;
     let code = match option(args, "--code") {
         Some(code) => code.to_owned(),
@@ -560,6 +566,15 @@ fn tell_plays(args: &[String], signal: i32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An older AirPlay is said to be one, and not that it can be paired
+    /// with.
+    #[test]
+    fn what_a_receiver_takes() {
+        let tv = Receiver::of_a_test("A television nobody has", "127.0.0.1:7000".parse().unwrap());
+        assert_eq!(takes(&tv), "video, screens, sound; pairs first");
+        assert_eq!(takes(&Receiver { older: true, ..tv }), "video, screens, sound; an older AirPlay, which Olo can't send to");
+    }
 
     #[test]
     fn a_play_in_a_line() {

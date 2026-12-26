@@ -24411,10 +24411,20 @@ display or a window, not yet a workspace).
   kind (an Apple TV, a Mac, a speaker, a television, by its model),
   where it is, AirPlay's feature bits and status flags, and what they
   mean here (`plays_video`, `shows_screens`, `plays_sound`,
-  `asks_to_pair`).
+  `asks_to_pair`, `older`).
+- **An older AirPlay** (`Receiver::older`): a receiver that announces
+  none of AirPlay 2's features (an Apple TV of the third generation, an
+  app that says it is one) pairs another way, and never answers the
+  pairing here. AirScreen on a phone is one: it shows a code once it's
+  asked with a session id, and HomeKit's first message gets no answer
+  from it with or without one. So it's listed and called that, and
+  neither `olo-airplay pair` nor Preferences asks it. pyatv pairs with
+  these its "legacy" way; a live screen on one would still want
+  FairPlay.
 - `olo-airplay list [--json] [--wait SECONDS]` prints them, for people
-  and agents, with "paired" beside the ones paired with and "pairs
-  first" beside the ones that ask. It prints and ends: no window.
+  and agents, with "paired" beside the ones paired with, "pairs first"
+  beside the ones that ask, and an older AirPlay said to be one. It
+  prints and ends: no window.
 - **Pairing** (`pairing`) is AirPlay 2's, which is HomeKit's. Once,
   with the code the receiver shows on its screen (`Setup::begin` asks
   it to show one, `finish(code, name)` proves the code both ways by
@@ -24430,7 +24440,7 @@ display or a window, not yet a workspace).
   it without a socket. The messages are TLV8 (`tlv8`). What an error
   is says what to tell the person (`Error`: the wrong code, asked to
   wait, refused, *not the receiver that was paired with*, forgotten by
-  it, not reached).
+  it, not reached, reached and silent).
 - **What's kept** (`kept`): `airplay/pairings.json` in Olo's state
   folder, mode 0600 in a folder of mode 0700, written whole or not at
   all: each receiver's id, its name when paired with and its

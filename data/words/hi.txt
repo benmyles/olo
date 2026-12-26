@@ -12757,6 +12757,9 @@ Offline (Everything Lost)
 Offset
 ऑफ़सेट
 
+Older AirPlay
+पुराना AirPlay
+
 Older Versions…
 पुराने संस्करण…
 
@@ -36999,6 +37002,9 @@ The accent colour of “{}” wasn’t changed: {}
 
 {} on {}, {}
 {} ({}), {}
+
+{} only has an older AirPlay, which Olo can't send to.
+{} में केवल पुराना AirPlay है, जिस पर Olo कुछ नहीं भेज सकता।
 
 {} changed the accent colour of the project “{}” to {}
 {} ने “{}” प्रोजेक्ट का प्रमुख रंग बदलकर {} किया

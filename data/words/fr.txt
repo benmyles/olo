@@ -12757,6 +12757,9 @@ Hors ligne (tout perdu)
 Offset
 Décalage
 
+Older AirPlay
+Ancien AirPlay
+
 Older Versions…
 Versions antérieures…
 
@@ -37002,6 +37005,9 @@ La couleur d’accent de « {} » n’a pas été changée : {}
 
 {} on {}, {}
 {} sur {}, {}
+
+{} only has an older AirPlay, which Olo can't send to.
+{} n’a qu’un ancien AirPlay, auquel Olo ne peut rien envoyer.
 
 {} changed the accent colour of the project “{}” to {}
 {} a changé la couleur d’accent du projet « {} » en {}

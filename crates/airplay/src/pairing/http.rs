@@ -2,7 +2,7 @@
 //! connection kept, enciphered from pair-verify on ([`Http::encipher`]).
 
 use std::{
-    io::{Read as _, Write as _},
+    io::{ErrorKind, Read as _, Write as _},
     net::{SocketAddr, TcpStream},
     time::Duration,
 };
@@ -74,7 +74,11 @@ impl Http {
                 return Ok(answer);
             }
             let mut buf = [0u8; 4096];
-            let n = self.stream.read(&mut buf).map_err(io)?;
+            let n = self.stream.read(&mut buf).map_err(|e| match e.kind() {
+                // (What a socket says once its time to wait is up.)
+                ErrorKind::WouldBlock | ErrorKind::TimedOut => Error::Silent,
+                _ => io(e),
+            })?;
             if n == 0 {
                 return Err(Error::Io("it closed the connection".into()));
             }
