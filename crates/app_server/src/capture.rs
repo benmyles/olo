@@ -686,6 +686,12 @@ impl Captures {
         self.pending.retain(|(s, _)| !gone(s));
     }
 
+    /// Only frames submitted to the GPU have a fence to watch. A request
+    /// waiting for damage can stay pending indefinitely.
+    pub(crate) fn gpu_frames(&self) -> impl Iterator<Item = (&FrameRef, &SyncPoint)> {
+        self.drawn.iter().map(|d| (&*d.frame, &d.sync))
+    }
+
     /// Tell the frames whose drawing the GPU has finished.
     pub fn finish(&mut self) {
         let (done, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.drawn).into_iter().partition(|d| d.sync.is_reached());
@@ -1086,7 +1092,7 @@ mod tests {
         assert!(super::Desk::default().windows(0).is_empty());
     }
 
-    /// The client's side of `a_frame_taken_back_from_the_gpu_is_drawn_whole`.
+    /// A client that asks for a frame and records when it arrives.
     #[cfg(feature = "udev")]
     mod viewer {
         use wayland_client::{
@@ -1098,7 +1104,8 @@ mod tests {
                 ext_image_capture_source_v1::ExtImageCaptureSourceV1 as Source, ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1 as Sources,
             },
             image_copy_capture::v1::client::{
-                ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1 as Frame, ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1 as Copier,
+                ext_image_copy_capture_frame_v1::{Event, ExtImageCopyCaptureFrameV1 as Frame},
+                ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1 as Copier,
                 ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1 as Session,
             },
         };
@@ -1110,6 +1117,7 @@ mod tests {
             pub sources: Option<Sources>,
             pub copier: Option<Copier>,
             pub synced: usize,
+            pub ready: usize,
         }
 
         impl Dispatch<wl_registry::WlRegistry, ()> for Viewer {
@@ -1137,7 +1145,13 @@ mod tests {
         delegate_noop!(Viewer: ignore Source);
         delegate_noop!(Viewer: ignore Copier);
         delegate_noop!(Viewer: ignore Session);
-        delegate_noop!(Viewer: ignore Frame);
+        impl Dispatch<Frame, ()> for Viewer {
+            fn event(v: &mut Self, _: &Frame, event: Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if matches!(event, Event::Ready) {
+                    v.ready += 1;
+                }
+            }
+        }
     }
 
     /// A client may destroy a frame that the GPU still draws. The buffer
@@ -1148,34 +1162,53 @@ mod tests {
     #[cfg(feature = "udev")]
     #[test]
     fn a_frame_taken_back_from_the_gpu_is_drawn_whole() {
+        gpu_frame("capture::tests::a_frame_taken_back_from_the_gpu_is_drawn_whole", true, true);
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_resting_display_delivers_the_last_frame_on_its_fence() {
+        gpu_frame("capture::tests::a_resting_display_delivers_the_last_frame_on_its_fence", true, false);
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_resting_display_rechecks_only_a_draw_without_a_fence_fd() {
+        gpu_frame("capture::tests::a_resting_display_rechecks_only_a_draw_without_a_fence_fd", false, false);
+    }
+
+    #[cfg(feature = "udev")]
+    fn gpu_frame(case: &str, export: bool, cancel: bool) {
         use super::{Drawn, OutputDamageTracker, SyncPoint, Transform};
         use crate::test_panels::{HEIGHT, Rig, WIDTH, isolated, ready};
         use smithay::backend::renderer::sync::{Fence, Interrupted};
+        use std::io::Write;
         use std::os::{
             fd::{AsFd, AsRawFd, OwnedFd},
             unix::net::UnixStream,
         };
+        use std::time::Duration;
         use wayland_client::{Connection, protocol::wl_shm::Format};
         use wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::Options;
 
         #[derive(Debug)]
-        struct Never;
-        impl Fence for Never {
+        struct TestFence(UnixStream, bool);
+        impl Fence for TestFence {
             fn is_signaled(&self) -> bool {
-                false
+                ready(self.0.as_raw_fd(), 0)
             }
             fn wait(&self) -> Result<(), Interrupted> {
-                Err(Interrupted)
+                panic!("a capture must not block the event loop")
             }
             fn is_exportable(&self) -> bool {
-                false
+                self.1
             }
             fn export(&self) -> Option<OwnedFd> {
-                None
+                self.1.then(|| self.0.try_clone().unwrap().into())
             }
         }
 
-        isolated("capture::tests::a_frame_taken_back_from_the_gpu_is_drawn_whole", || {
+        isolated(case, || {
             let mut rig = Rig::start();
             let (server, peer) = UnixStream::pair().unwrap();
             rig.state.display_handle.insert_client(server, std::sync::Arc::new(crate::state::ClientState::default())).unwrap();
@@ -1211,18 +1244,52 @@ mod tests {
             asked.capture();
             sync(&mut rig, &mut viewer);
 
+            let mut fences = crate::udev::CaptureFences::default();
+            let idle = crate::render::IDLE_SAFETY;
+            fences.after_dispatch(&mut rig.state);
+            assert_eq!(fences.timeout(idle), idle, "a request waiting for damage cannot wake the loop");
             let captures = &mut rig.state.captures;
             let (session, frame) = captures.pending.pop().expect("the frame asked for");
             let size = (WIDTH, HEIGHT).into();
             captures.casts[0].seen.targets.drawn_into = Some((frame.buffer(), OutputDamageTracker::new(size, 1.0, Transform::Normal), size, 1.0));
-            captures.drawn.push(Drawn { session, frame, sync: SyncPoint::from(Never), damage: Vec::new(), presented: Default::default() });
-            captures.finish();
-            assert_eq!(captures.drawn.len(), 1, "told ready before the GPU was done");
-            asked.destroy();
-            sync(&mut rig, &mut viewer);
-            let captures = &rig.state.captures;
-            assert!(captures.drawn.is_empty());
-            assert!(captures.casts[0].seen.targets.drawn_into.is_none(), "the next frame could reuse a buffer the GPU is still at");
+            let (fd, mut signal) = UnixStream::pair().unwrap();
+            captures.drawn.push(Drawn { session, frame, sync: SyncPoint::from(TestFence(fd, export)), damage: Vec::new(), presented: Default::default() });
+            fences.after_dispatch(&mut rig.state);
+            assert_eq!(rig.state.captures.drawn.len(), 1, "told ready before the GPU was done");
+            if export {
+                assert_eq!(fences.timeout(idle), idle, "a pollable fence needs no timer");
+            } else {
+                assert!(fences.timeout(idle) <= Duration::from_millis(16));
+                assert_eq!(fences.timeout(Duration::from_millis(1)), Duration::from_millis(1));
+            }
+            if cancel {
+                asked.destroy();
+                sync(&mut rig, &mut viewer);
+                fences.after_dispatch(&mut rig.state);
+                assert!(rig.state.captures.casts[0].seen.targets.drawn_into.is_none(), "the next frame could reuse a buffer the GPU is still at");
+                assert_eq!(viewer.ready, 0);
+            } else {
+                share.destroy();
+                sync(&mut rig, &mut viewer);
+                assert_eq!(viewer.ready, 0);
+                signal.write_all(&[1]).unwrap();
+                if export {
+                    // The fd is readable, but calloop has not reported it.
+                    // A check on every unrelated event would finish it here.
+                    fences.after_dispatch(&mut rig.state);
+                    assert_eq!(rig.state.captures.drawn.len(), 1);
+                }
+                rig.step();
+                fences.after_dispatch(&mut rig.state);
+                assert!(rig.state.captures.ended(), "a share waiting for its last frame was left alive");
+                rig.state.forget_ended_captures();
+                assert!(rig.state.captures.casts.is_empty());
+                sync(&mut rig, &mut viewer);
+                assert_eq!(viewer.ready, 1);
+            }
+            assert!(rig.state.captures.drawn.is_empty());
+            assert_eq!(fences.timeout(idle), idle);
+            assert!(ready(signal.as_raw_fd(), 0), "the fence watch survived the frame");
         });
     }
 }
