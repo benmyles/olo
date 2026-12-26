@@ -61,7 +61,8 @@ impl ThreadSchedulerTrait for ThreadScheduler {
         if reset_on_fork {
             raw_policy |= libc::SCHED_RESET_ON_FORK;
         }
-        let param = libc::sched_param { sched_priority: prio };
+        let mut param: libc::sched_param = unsafe { std::mem::zeroed() };
+        param.sched_priority = prio;
         // SAFETY: sched_setscheduler with valid sched_param.
         if unsafe { libc::sched_setscheduler(tid.0 as libc::pid_t, raw_policy, &param) } == 0 {
             Ok(())
@@ -77,7 +78,7 @@ impl ThreadSchedulerTrait for ThreadScheduler {
             return Err(last_os_err());
         }
         let base = raw & !libc::SCHED_RESET_ON_FORK;
-        let mut param = libc::sched_param { sched_priority: 0 };
+        let mut param: libc::sched_param = unsafe { std::mem::zeroed() };
         // SAFETY: sched_getparam initializes param.
         let _ = unsafe { libc::sched_getparam(tid.0 as libc::pid_t, &mut param) };
         let prio = param.sched_priority.max(0) as u32;
@@ -129,7 +130,12 @@ impl ThreadSchedulerTrait for ThreadScheduler {
     }
 }
 
-fn rlimit_resource(kind: ResourceKind) -> libc::__rlimit_resource_t {
+#[cfg(target_env = "gnu")]
+type RlimitResource = libc::__rlimit_resource_t;
+#[cfg(not(target_env = "gnu"))]
+type RlimitResource = libc::c_int;
+
+fn rlimit_resource(kind: ResourceKind) -> RlimitResource {
     match kind {
         ResourceKind::OpenFiles => libc::RLIMIT_NOFILE,
         ResourceKind::CoreSize => libc::RLIMIT_CORE,

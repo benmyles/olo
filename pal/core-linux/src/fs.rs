@@ -453,11 +453,12 @@ impl AtomicFsOpsTrait for AtomicFsOps {
     }
 
     fn set_permissions_nofollow(path: &Path, mode: u32) -> PalResult<()> {
+        const SYS_FCHMODAT2: libc::c_long = 452;
         let c = path_to_cstring(path)?;
         // SAFETY: fchmodat2 (Linux >= 6.6) with AT_SYMLINK_NOFOLLOW; fallback to O_PATH if ENOSYS.
         let rc = unsafe {
             libc::syscall(
-                libc::SYS_fchmodat2,
+                SYS_FCHMODAT2,
                 libc::AT_FDCWD,
                 c.as_ptr(),
                 mode as libc::mode_t,
