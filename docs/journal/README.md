@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-27
 
+### Viewer: your own fonts for slides
+
+*07:43* — Options ▸ Title Font and Text Font choose the fonts for slides once. Every document that names no font uses them, in a talk and in the PDF. One that names a font keeps its own. Issue #235.
+
+![Viewer: your own fonts for slides](2026-12-27/074325-viewer-your-own-fonts-for-slides.png)
+
 ### Viewer: Present in a Window, for a video call
 
 *07:30* — View ▸ Present in a Window shows the slides and the presenter view as ordinary windows, so a call can share the slides' window and stay in sight on the same display. Options ▸ Slides in a Window changes it during the talk. The bottom row fits a narrow window in every language: the time of day gives way first, then Reset, which is in Options too.

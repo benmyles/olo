@@ -82,6 +82,10 @@ impl Settings {
         s
     }
 
+    pub fn names_fonts(&self) -> bool {
+        self.title_font.is_some() || self.body_font.is_some()
+    }
+
     /// Finds the fonts it names among `there` (every family there is), in
     /// whatever case they are written. Those that aren't there are left
     /// to Olo's, and returned.

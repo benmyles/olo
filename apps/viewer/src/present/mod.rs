@@ -14,8 +14,10 @@
 //!
 //! What a talk is given with has one order ([`Chosen`]): what is chosen
 //! in its menus, for that talk, over what the file says, over Olo's own.
+//! Fonts have the speaker's own between the last two ([`fonts::Own`]).
 
 mod export;
+mod fonts;
 mod pages;
 mod places;
 mod receiver;
@@ -29,9 +31,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, theme, widgets::open_alert};
+use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, families, theme, widgets::open_alert};
 use olo_preview::{
-    kit::slides::{Page, find_fonts, lay_out},
+    kit::slides::{Page, lay_out},
     slides::{self, Deck, Look},
 };
 use olo_sync::Mutex;
@@ -156,7 +158,9 @@ pub enum Slides {
     Markdown {
         deck: Deck,
         pages: Vec<Page>,
-        /// The fonts it names that this computer hasn't.
+        /// It names its fonts, so that the speaker's own don't count.
+        names_fonts: bool,
+        /// The fonts it is to have that this computer hasn't.
         missing: Vec<String>,
     },
     Pages(Pages),
@@ -183,6 +187,9 @@ pub struct Show {
     pub screens: Vec<(String, String, bool)>,
     /// They are in a window, not on all of a display.
     pub windowed: bool,
+    /// The font families there are, as Title Font's and Text Font's
+    /// submenus: empty until they have been read.
+    pub families: [Vec<Menu>; 2],
     /// The receiver they are on.
     pub receiver: Option<String>,
     /// A display showing the same picture as the speaker's.
@@ -265,7 +272,7 @@ impl Show {
         Some(Duration::from_secs(u64::from(minutes) * 60))
     }
 
-    /// The fonts the document names that this computer hasn't.
+    /// The fonts the slides are to have that this computer hasn't.
     pub fn missing_fonts(&self) -> &[String] {
         match &self.slides {
             Slides::Markdown { missing, .. } => missing,
@@ -302,9 +309,10 @@ fn open(path: &Path, level: Option<u8>, tell: olo_kit::Messenger<DocMsg>, talk: 
         if deck.slides.is_empty() {
             return Err(olo_kit::words::tr("This document has nothing in it to show.").into());
         }
-        let missing = find_fonts(&mut deck.settings);
+        let names_fonts = deck.settings.names_fonts();
+        let missing = fonts::settle(&mut deck.settings);
         let pages = deck.slides.iter().map(|s| lay_out(s, &deck.settings)).collect();
-        return Ok(Slides::Markdown { deck, pages, missing });
+        return Ok(Slides::Markdown { deck, pages, names_fonts, missing });
     }
     pages::open(path, move |of, told| {
         tell.send(DocMsg::Talk(talk, Word::Page(of, told)));
@@ -317,9 +325,10 @@ pub enum Word {
     /// The document read, the displays there are and which the document's
     /// window is on.
     Ready(Result<Slides, String>, Displays, Box<Start>),
-    /// The document read again, because it changed on disk or a level was
-    /// chosen: that level, and the line shown then, which still is.
-    Again(Result<Slides, String>, Option<u8>, Option<usize>),
+    /// The document read again ([`Talk::read`]), this many times now.
+    Again(Result<Slides, String>, u64),
+    /// Every font family there is, for the menus.
+    Families(Vec<String>),
     /// Of the pages opened with this number.
     Page(u64, Told),
     /// The displays there are now, one having come, gone or changed.
@@ -356,6 +365,10 @@ pub struct Talk {
     /// upgrade (`WindowOptions::restore_key`). A number of its own: by
     /// title they could be put where those of an earlier talk were.
     key: u64,
+    /// How many times the document was read again, and the line whose slide
+    /// shows once the last of them is there. (None: the slide's number.)
+    read: u64,
+    line: Option<usize>,
     receiver: Option<Receiver>,
 }
 
@@ -629,13 +642,19 @@ impl Doc {
             Word::Ready(Ok(slides), displays, start) => self.begin_talk(id, slides, displays, *start, cx),
             // (A save that can't be read, half written say: what was read
             // before stays up.)
-            Word::Again(Err(why), ..) => tracing::warn!("the slides stay as they were: {why}"),
-            Word::Again(Ok(slides), level, line) => {
-                // (Not those of a level chosen before the one it has now.)
-                let Some(talk) = self.talk.as_ref().filter(|t| t.show.borrow().chosen.level == level) else { return };
+            Word::Again(Err(why), read) => {
+                tracing::warn!("the slides stay as they were: {why}");
+                if let Some(talk) = self.talk.as_mut().filter(|t| t.read == read) {
+                    talk.line = None;
+                }
+            }
+            Word::Again(Ok(slides), read) => {
+                // (Only the last asked for: an earlier one is of a level or
+                // a font chosen before.)
+                let Some(talk) = self.talk.as_mut().filter(|t| t.read == read) else { return };
                 {
                     let mut show = talk.show.borrow_mut();
-                    if let Some(line) = line {
+                    if let Some(line) = talk.line.take() {
                         show.at = slides.at(At::Line(line));
                     }
                     let before = std::mem::replace(&mut show.slides, slides);
@@ -645,6 +664,11 @@ impl Doc {
                     show.at = show.at.min(show.count().saturating_sub(1));
                 }
                 talk.changed(cx);
+            }
+            Word::Families(families) => {
+                let Some(talk) = &self.talk else { return };
+                talk.show.borrow_mut().families = [TITLE_FONT, TEXT_FONT].map(|command| families::menus(&families, command));
+                cx.invalidate();
             }
             Word::Page(of, told) => {
                 let Some(talk) = &self.talk else { return };
@@ -724,6 +748,7 @@ impl Doc {
             keys: false,
             screens: Vec::new(),
             windowed: false,
+            families: Default::default(),
             receiver: None,
             mirrored: None,
             alone: true,
@@ -748,11 +773,31 @@ impl Doc {
         }
         let Some(slides) = olo_kit::open_window_here(cx, options, move |cx| SlidesView::new(shown, of, cx)) else { return };
         under_way(id, &name, cx.messenger(), back.mirror);
-        self.talk = Some(Talk { id, show, slides, presenter: None, had: displays.shown.clone(), displays, on, swapped: back.swapped, flipped: back.flipped, windowed, key, receiver: None });
+        let markdown = show.borrow().deck().is_some();
+        self.talk = Some(Talk {
+            id,
+            show,
+            slides,
+            presenter: None,
+            had: displays.shown.clone(),
+            displays,
+            on,
+            swapped: back.swapped,
+            flipped: back.flipped,
+            windowed,
+            key,
+            read: 0,
+            line: None,
+            receiver: None,
+        });
         if places.presenter.is_some() || back.flipped || windowed {
             self.open_presenter(places.presenter.or(places.slides), cx);
         }
         self.say_places(cx);
+        if markdown {
+            let text = olo_kit::text_system();
+            cx.work(move || Word::Families(families::installed(&text)), move |word| DocMsg::Talk(id, word));
+        }
     }
 
     /// Brings the presenter view forward, on all of the display `on`
@@ -1023,6 +1068,11 @@ impl Doc {
                     self.go_to_slide(n - 1, cx);
                 }
             }
+            c if c.starts_with(TITLE_FONT) || c.starts_with(TEXT_FONT) => {
+                if matches!(show.borrow().slides, Slides::Markdown { names_fonts: false, .. }) {
+                    self.choose_font(c, cx);
+                }
+            }
             c if let Some(n) = c.strip_prefix("new-slide-at:") => {
                 if show.borrow().deck().is_some() {
                     self.start_slides_at(level(n), cx);
@@ -1078,10 +1128,26 @@ impl Doc {
         self.read_again(line, cx);
     }
 
+    /// The slides of documents that name no font are set in this one from
+    /// now on: `font` is a menu's command.
+    fn choose_font(&mut self, font: &str, cx: &mut Cx<Self>) {
+        let family = |command| font.strip_prefix(command).map(|f| Some(f.to_owned()).filter(|f| !f.is_empty()));
+        fonts::choose(|own| {
+            if let Some(title) = family(TITLE_FONT) {
+                own.title_font = title;
+            } else if let Some(text) = family(TEXT_FONT) {
+                own.body_font = text;
+            }
+        });
+        self.read_again(None, cx);
+    }
+
     fn read_again(&mut self, line: Option<usize>, cx: &mut Cx<Self>) {
-        let Some(talk) = &self.talk else { return };
-        let (id, level, path, tell) = (talk.id, talk.show.borrow().chosen.level, self.path.clone(), cx.messenger());
-        cx.work(move || Word::Again(open(&path, level, tell, id), level, line), move |word| DocMsg::Talk(id, word));
+        let Some(talk) = &mut self.talk else { return };
+        talk.read += 1;
+        talk.line = line.or(talk.line);
+        let (id, read, level, path, tell) = (talk.id, talk.read, talk.show.borrow().chosen.level, self.path.clone(), cx.messenger());
+        cx.work(move || Word::Again(open(&path, level, tell, id), read), move |word| DocMsg::Talk(id, word));
     }
 
     /// Writes the document's slides to `to`, as a PDF: with each where the
@@ -1226,6 +1292,27 @@ fn length_menu(show: &Show) -> Menu {
 
 const AS_THE_FILE_SAYS: &str = "As the File Says";
 
+/// The commands that choose the speaker's own fonts, before a family's
+/// name (none: back to no choice).
+const TITLE_FONT: &str = "title-font:";
+const TEXT_FONT: &str = "text-font:";
+
+/// The speaker's own fonts, off where the document names its own.
+fn font_menus(menu: Menu, show: &Show, names_fonts: bool) -> Menu {
+    let own = fonts::own();
+    let [titles, text] = &show.families;
+    let all = [("Title Font", "Same as Text", TITLE_FONT, own.title_font, titles), ("Text Font", "System Font", TEXT_FONT, own.body_font, text)];
+    all.into_iter().fold(menu, |menu, (title, none, command, own, groups)| {
+        let mut fonts = Menu::new(title).note("For every document that names no font").item(none, command).checked(own.is_none());
+        // (Seen without opening its group, and where it isn't installed.)
+        if let Some(family) = &own {
+            fonts = fonts.item(family.clone(), format!("{command}{family}")).checked(true);
+        }
+        let menu = menu.submenu(families::checking(fonts.separator(), groups, own.as_deref())).enabled(!names_fonts);
+        if names_fonts { menu.detail(olo_kit::words::tr(AS_THE_FILE_SAYS)) } else { menu }
+    })
+}
+
 /// The talk's items, added to `menu`: the presenter view's Options, and
 /// View in the menu bar.
 pub fn options(menu: Menu, show: &Show) -> Menu {
@@ -1234,6 +1321,9 @@ pub fn options(menu: Menu, show: &Show) -> Menu {
     if markdown {
         let look = show.look();
         menu = menu.item("Light Slides", "light-slides").checked(look == Look::Light).item("Dark Slides", "dark-slides").checked(look == Look::Dark).separator();
+    }
+    if let Slides::Markdown { names_fonts, .. } = &show.slides {
+        menu = font_menus(menu, show, *names_fonts).separator();
     }
     menu = menu
         .item(if show.screens.len() > 1 && !show.windowed { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")

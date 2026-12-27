@@ -7000,6 +7000,9 @@ For a Day
 For ever
 계속
 
+For every document that names no font
+글꼴을 지정하지 않은 모든 문서에 사용
+
 For finding out why
 원인을 알아보기 위해
 
@@ -9046,6 +9049,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 태블릿 모드에서 자동으로 회전
 
+Same as Text
+본문과 같게
+
 Saving which Chrome to start…
 실행할 Chrome 선택을 저장하는 중…
 
@@ -9150,6 +9156,9 @@ Talk Length
 
 Tapped alone:
 단독으로 누르면:
+
+Text Font
+본문 글꼴
 
 That camera isn’t connected.
 그 카메라는 연결되어 있지 않습니다.
@@ -9276,6 +9285,9 @@ Timer
 
 Timer:
 타이머:
+
+Title Font
+제목 글꼴
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 항상 “{}”에서 슬라이드를 시작하려면 문서의 프런트 매터에 “slide-level: {}”을(를) 넣으세요.

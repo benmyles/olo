@@ -7046,6 +7046,9 @@ For a Day
 For ever
 हमेशा
 
+For every document that names no font
+हर उस दस्तावेज़ के लिए जिसमें फ़ॉन्ट नहीं बताया गया
+
 For finding out why
 कारण जानने के लिए
 
@@ -9098,6 +9101,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 टैबलेट मोड में अपने-आप घुमाएँ
 
+Same as Text
+टेक्स्ट जैसा
+
 Saving which Chrome to start…
 Chrome का चुनाव सहेजा जा रहा है…
 
@@ -9205,6 +9211,9 @@ Talk Length
 
 Tapped alone:
 सिर्फ़ दबाने पर:
+
+Text Font
+टेक्स्ट का फ़ॉन्ट
 
 That camera isn’t connected.
 वह कैमरा जुड़ा नहीं है।
@@ -9331,6 +9340,9 @@ Timer
 
 Timer:
 टाइमर:
+
+Title Font
+शीर्षक का फ़ॉन्ट
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 हमेशा “{}” से स्लाइड शुरू करने के लिए दस्तावेज़ के फ़्रंट मैटर में “slide-level: {}” लिखें।

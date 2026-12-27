@@ -7000,6 +7000,9 @@ For a Day
 For ever
 永久
 
+For every document that names no font
+用于所有未指定字体的文稿
+
 For finding out why
 用于查找原因
 
@@ -9046,6 +9049,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 在平板模式下自动旋转
 
+Same as Text
+与正文相同
+
 Saving which Chrome to start…
 正在保存要启动的 Chrome 版本…
 
@@ -9150,6 +9156,9 @@ Talk Length
 
 Tapped alone:
 单按时：
+
+Text Font
+正文字体
 
 That camera isn’t connected.
 那台相机没有连接。
@@ -9276,6 +9285,9 @@ Timer
 
 Timer:
 定时器：
+
+Title Font
+标题字体
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 要始终从“{}”开始新幻灯片，请在文稿开头的设置中写入“slide-level: {}”。

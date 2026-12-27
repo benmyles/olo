@@ -18,6 +18,7 @@ the windows are read back:
 - a talk reloaded in place goes on at its slide, on its displays;
 - the room's display taken away leaves the slides alone on what is left,
   and coming back it takes them again, however short it was away;
+- a font chosen in a talk is remembered for documents that name none;
 - a second document presented ends the first talk;
 - a talk in windows, for a call, stays in them where they were put, when
   it is reloaded and when a display comes or goes, and can fill the
@@ -46,13 +47,14 @@ spec.loader.exec_module(ts)
 
 NAME = f"present-check-{os.getpid()}"
 DIR = f"/var/tmp/olo-present-check-{os.getpid()}"
-HOME, TALK, OTHER, UNSPLIT = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md"
+HOME, TALK, OTHER, UNSPLIT, NAMED = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md", DIR + "/Named.md"
 # The speaker's display (the one Viewer's window opens on: neither is a
 # laptop's own) and the room's.
 HERE_IS, ROOM = "HEADLESS-1", "HEADLESS-2"
 KEYS = {"escape": 1, "enter": 28, "x": 45, ".": 52, "f5": 63, "pageup": 104, "pagedown": 109, "3": 4}
 ONE_SLIDE = "# One\n\nBy someone\n\n## Two\n\n- a\n\n## Three\n\n- b\n"
 WORDS = "---\nslide-level: 2\n---\n# One\n\n<!-- Say hello -->\n\n## Two\n\n- a\n\n## Three\n\n- b\n\n## Four\n\n- c\n"
+OWN_FONT = "---\nbody-font: Noto Sans\n---\n" + ONE_SLIDE
 failed = []
 
 
@@ -154,6 +156,14 @@ def present(*args):
     run("run", NAME, "olo-viewer", "--present", *args)
 
 
+def fonts(path):
+    """The title's and the text's font in the slides of `path`, as an agent reads them."""
+    viewer = os.path.join(ts.TARGET, ts.PROFILE, "olo-viewer")
+    said = subprocess.run([viewer, "--slides", path], env={**os.environ, **{k: str(v) for k, v in ts.client_env(NAME).items()}}, capture_output=True, text=True).stdout
+    deck = json.loads(said or "{}")
+    return deck.get("title_font"), deck.get("body_font")
+
+
 def check(what, now, wanted, seconds=8.0):
     """Whether `now()` comes to be `wanted`."""
     until = time.time() + seconds
@@ -167,7 +177,7 @@ def check(what, now, wanted, seconds=8.0):
 def main():
     global HERE_IS, ROOM
     os.makedirs(HOME)
-    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE)):
+    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE), (NAMED, OWN_FONT)):
         with open(path, "w") as f:
             f.write(words)
     started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
@@ -210,6 +220,11 @@ def main():
     # there is nothing to wait for: this lets the change go by.)
     time.sleep(1)
     check("gone and back at once, as a cable does: both full screen", places, (ROOM, HERE_IS))
+
+    ask_viewer({"invoke": "title-font:Noto Sans Mono"})
+    check("a font chosen in the talk is for every document that names none", lambda: fonts(OTHER), ("Noto Sans Mono", None))
+    check("and not for one that does", lambda: fonts(NAMED), (None, "Noto Sans"))
+    check("the talk stays at its slide", slide, "Slide 3 of 5")
 
     present(OTHER)
     check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))

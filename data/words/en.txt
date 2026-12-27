@@ -2331,6 +2331,7 @@ For 5 Minutes
 For Every Link
 For a Day
 For ever
+For every document that names no font
 For finding out why
 For headphones that sense when you wear them. Music plays again when you put them back on.
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
@@ -3013,6 +3014,7 @@ Right ⌃ Control
 Right ⌘ Command
 Right ⌥ Option
 Rotate automatically in tablet mode
+Same as Text
 Saving which Chrome to start…
 Scroll the notes
 Scrollback on This Host
@@ -3048,6 +3050,7 @@ Swap the slides and the presenter view
 Take Photo
 Talk Length
 Tapped alone:
+Text Font
 That camera isn’t connected.
 The Hyper key (✦) includes Shift
 The Hyper key (✦) includes ⇧ Shift
@@ -3090,6 +3093,7 @@ This slide has animations. All of it shows at once.
 This slide has no notes.
 Timer
 Timer:
+Title Font
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 To comment on a pin, choose Comment… from the pin’s menu.
 Type the keys. Esc cancels.

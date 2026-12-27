@@ -212,7 +212,7 @@ pub fn palette(look: Look) -> Palette {
 /// Finds the fonts a deck names (on a worker: it reads the system's), and
 /// returns those this computer hasn't ([`Settings::find_fonts`]).
 pub fn find_fonts(of: &mut Settings) -> Vec<String> {
-    if of.title_font.is_none() && of.body_font.is_none() {
+    if !of.names_fonts() {
         return Vec::new();
     }
     of.find_fonts(&thread_text_system().all_font_names())

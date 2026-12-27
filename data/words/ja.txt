@@ -7000,6 +7000,9 @@ For a Day
 For ever
 無期限
 
+For every document that names no font
+フォントの指定がないすべての文書に使います
+
 For finding out why
 原因を調べるため
 
@@ -9046,6 +9049,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 タブレットモードで自動的に回転
 
+Same as Text
+本文と同じ
+
 Saving which Chrome to start…
 起動するChromeの選択を保存しています…
 
@@ -9150,6 +9156,9 @@ Talk Length
 
 Tapped alone:
 単独で押したとき:
+
+Text Font
+本文のフォント
 
 That camera isn’t connected.
 そのカメラは接続されていません。
@@ -9276,6 +9285,9 @@ Timer
 
 Timer:
 タイマー:
+
+Title Font
+タイトルのフォント
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 常に「{}」でスライドを始めるには、文書のフロントマターに「slide-level: {}」と書きます。

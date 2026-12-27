@@ -7138,6 +7138,9 @@ For a Day
 For ever
 Бессрочно
 
+For every document that names no font
+Для всех документов, где шрифт не указан
+
 For finding out why
 Для выяснения причины
 
@@ -9202,6 +9205,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 Автоматически поворачивать в режиме планшета
 
+Same as Text
+Как у текста
+
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…
 
@@ -9315,6 +9321,9 @@ Talk Length
 
 Tapped alone:
 Одиночное нажатие:
+
+Text Font
+Шрифт текста
 
 That camera isn’t connected.
 Эта камера не подключена.
@@ -9441,6 +9450,9 @@ Timer
 
 Timer:
 Таймер:
+
+Title Font
+Шрифт заголовков
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Чтобы слайд всегда начинался с «{}», укажите «slide-level: {}» в начале документа.

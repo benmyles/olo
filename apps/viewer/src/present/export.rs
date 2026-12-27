@@ -7,7 +7,7 @@ use std::{collections::HashMap, path::Path, path::PathBuf, sync::Arc};
 
 use olo_preview::{
     doc,
-    kit::slides::{Draw, Ink, Page, find_fonts, lay_out, lay_out_notes, palette},
+    kit::slides::{Draw, Ink, Page, lay_out, lay_out_notes, palette},
     pptx,
     slides::{self, Deck, Look},
 };
@@ -122,7 +122,7 @@ impl Set<'_> {
 /// of the paper people use here with its notes under it, going on to more
 /// sheets where they are long.
 pub fn pdf(mut deck: Deck, notes: bool) -> Result<Vec<u8>, String> {
-    find_fonts(&mut deck.settings);
+    super::fonts::settle(&mut deck.settings);
     let colours = palette(deck.settings.look.unwrap_or(Look::Light));
     let paper_colours = Palette::light();
     let paper = olo_print::local_paper();
@@ -167,7 +167,7 @@ pub fn pdf(mut deck: Deck, notes: bool) -> Result<Vec<u8>, String> {
 pub fn json(path: &Path, level: Option<u8>) -> Result<serde_json::Value, String> {
     if slides::presents(path) {
         let mut deck = slides::read(path, level)?;
-        let missing = find_fonts(&mut deck.settings);
+        let missing = super::fonts::settle(&mut deck.settings);
         let shown: Vec<_> = deck
             .slides
             .iter()
@@ -179,7 +179,7 @@ pub fn json(path: &Path, level: Option<u8>) -> Result<serde_json::Value, String>
             .collect();
         let look = deck.settings.look.map(|l| if l == Look::Dark { "dark" } else { "light" });
         return Ok(serde_json::json!({ "title": deck.settings.title, "aspect": format!("{}:{}", deck.settings.aspect.0, deck.settings.aspect.1), "look": look, "minutes": deck.settings.minutes, "slide_level": deck.level, "sections": deck.sections,
-            "missing_fonts": missing, "slides": shown }));
+            "title_font": deck.settings.title_font, "body_font": deck.settings.body_font, "missing_fonts": missing, "slides": shown }));
     }
     let shown: Vec<_> = if crate::is_pdf(path) {
         super::pages::pdf_words(path)?.into_iter().enumerate().map(|(i, words)| serde_json::json!({ "slide": i + 1, "title": words.lines().next(), "words": words, "fits": true })).collect()

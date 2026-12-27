@@ -7046,6 +7046,9 @@ Een dag
 For ever
 Onbeperkt
 
+For every document that names no font
+Voor elk document dat geen lettertype noemt
+
 For finding out why
 Om de oorzaak te achterhalen
 
@@ -9098,6 +9101,9 @@ Rechter ⌥ Option
 Rotate automatically in tablet mode
 Automatisch draaien in tabletmodus
 
+Same as Text
+Zelfde als tekst
+
 Saving which Chrome to start…
 Chrome-keuze opslaan…
 
@@ -9205,6 +9211,9 @@ Duur van de presentatie
 
 Tapped alone:
 Alleen aangetikt:
+
+Text Font
+Tekstlettertype
 
 That camera isn’t connected.
 Die camera is niet aangesloten.
@@ -9331,6 +9340,9 @@ Zelfontspanner
 
 Timer:
 Zelfontspanner:
+
+Title Font
+Titellettertype
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Zet ‘slide-level: {1}’ in de front matter van het document om bij ‘{0}’ altijd een nieuwe dia te beginnen.

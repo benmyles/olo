@@ -7046,6 +7046,9 @@ Per un giorno
 For ever
 Per sempre
 
+For every document that names no font
+Per ogni documento che non indica un carattere
+
 For finding out why
 Per individuare la causa
 
@@ -9098,6 +9101,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 Ruota automaticamente in modalità tablet
 
+Same as Text
+Come il testo
+
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
 
@@ -9205,6 +9211,9 @@ Durata della presentazione
 
 Tapped alone:
 Premuto da solo:
+
+Text Font
+Carattere del testo
 
 That camera isn’t connected.
 Quella fotocamera non è collegata.
@@ -9331,6 +9340,9 @@ Autoscatto
 
 Timer:
 Autoscatto:
+
+Title Font
+Carattere dei titoli
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Per iniziarne sempre una a «{}», metti «slide-level: {}» nell’intestazione del documento.

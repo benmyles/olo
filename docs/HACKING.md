@@ -3833,7 +3833,8 @@ neither.
 Menus are real `xdg_popup`s drawn by the kit. A submenu with nothing
 enabled in it is drawn disabled and doesn't open, as a BMenu disabled
 whole; its shortcuts and agents' `invoke` do nothing. Split very long
-lists into submenus (StyledEdit's font families). app_server hands the
+lists into submenus (`olo_kit::families` does it for the font
+families, in StyledEdit and in Viewer's Present). app_server hands the
 keyboard back to the window as soon as its last popup is destroyed
 (ending Smithay's popup grab first, which ignores a focus change until
 the popup's surface has gone too; and, the popup gone, its window found
@@ -23677,7 +23678,12 @@ offer).
     chosen in the presenter view's Options (or with the options above)
     counts for that talk and wins over the file (`present::Chosen`), and
     the file wins over Olo's defaults. Nothing chosen in a talk is
-    written to the file. Lines such as `duration:: 20` at the very top,
+    written to the file. Options ▸ Title Font and Text Font last longer
+    than the talk: they are the speaker's own, kept in
+    `~/.config/olo/slides.json` (`present/fonts.rs`) and used for every
+    document that names neither font, in a talk, a PDF and `--slides`.
+    A document that names one is set as it says, and the two menus are
+    off. Lines such as `duration:: 20` at the very top,
     as Logseq writes a page's properties, are settings too, with or
     without `---` around them. Only slides read them so: Viewer's
     reading view shows them as text. A font this computer lacks is replaced by
@@ -23714,7 +23720,7 @@ offer).
     their words, the notes are text, and every control is a command in
     the menus (Go ▸ Go to Slide). `olo-viewer --slides FILE
     [--slide-level N]` prints the deck as JSON: each slide's words and
-    whether it fits, the fonts that are missing, and `sections` where
+    whether it fits, its fonts and those that are missing, and `sections` where
     Present would ask. File ▸ Export writes a PDF of the slides, or of the
     slides and notes.
   `tools/dev/present-check` gives a talk on two displays in a session of

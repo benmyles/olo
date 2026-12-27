@@ -7046,6 +7046,9 @@ Pendant une journée
 For ever
 Pour toujours
 
+For every document that names no font
+Pour tout document qui n’indique pas de police
+
 For finding out why
 Pour comprendre pourquoi
 
@@ -9098,6 +9101,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 Faire pivoter automatiquement en mode tablette
 
+Same as Text
+Comme le texte
+
 Saving which Chrome to start…
 Enregistrement du choix de Chrome…
 
@@ -9205,6 +9211,9 @@ Durée de la présentation
 
 Tapped alone:
 Touchée seule :
+
+Text Font
+Police du texte
 
 That camera isn’t connected.
 Cette caméra n’est pas branchée.
@@ -9331,6 +9340,9 @@ Retardateur
 
 Timer:
 Retardateur :
+
+Title Font
+Police des titres
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Pour toujours en commencer une à « {} », mettez « slide-level: {} » dans l’en-tête du document.

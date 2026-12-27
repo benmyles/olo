@@ -7046,6 +7046,9 @@ Durante un día
 For ever
 Para siempre
 
+For every document that names no font
+Para todo documento que no indique un tipo de letra
+
 For finding out why
 Para averiguar por qué
 
@@ -9098,6 +9101,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 Girar automáticamente en modo tableta
 
+Same as Text
+Igual que el texto
+
 Saving which Chrome to start…
 Guardando la elección de Chrome…
 
@@ -9205,6 +9211,9 @@ Duración de la charla
 
 Tapped alone:
 Al tocarla sola:
+
+Text Font
+Tipo de letra del texto
 
 That camera isn’t connected.
 Esa cámara no está conectada.
@@ -9331,6 +9340,9 @@ Temporizador
 
 Timer:
 Temporizador:
+
+Title Font
+Tipo de letra de los títulos
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Para empezar siempre una en «{}», ponga «slide-level: {}» en el encabezado del documento.

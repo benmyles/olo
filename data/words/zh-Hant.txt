@@ -7000,6 +7000,9 @@ For a Day
 For ever
 永久
 
+For every document that names no font
+用於所有未指定字型的文件
+
 For finding out why
 用於尋找原因
 
@@ -9046,6 +9049,9 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 在平板模式下自動旋轉
 
+Same as Text
+與內文相同
+
 Saving which Chrome to start…
 正在儲存要啟動的 Chrome 版本…
 
@@ -9150,6 +9156,9 @@ Talk Length
 
 Tapped alone:
 單按時：
+
+Text Font
+內文字型
 
 That camera isn’t connected.
 那台相機沒有連接。
@@ -9276,6 +9285,9 @@ Timer
 
 Timer:
 計時器：
+
+Title Font
+標題字型
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 若要一律從「{}」開始新投影片，請在文件開頭的設定中寫入「slide-level: {}」。

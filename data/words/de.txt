@@ -7046,6 +7046,9 @@ Für einen Tag
 For ever
 Für immer
 
+For every document that names no font
+Für jedes Dokument, das keine Schrift nennt
+
 For finding out why
 Um herauszufinden, warum
 
@@ -9098,6 +9101,9 @@ Rechte ⌥ Wahltaste
 Rotate automatically in tablet mode
 Im Tablet-Modus automatisch drehen
 
+Same as Text
+Wie der Text
+
 Saving which Chrome to start…
 Chrome-Auswahl wird gespeichert…
 
@@ -9205,6 +9211,9 @@ Vortragsdauer
 
 Tapped alone:
 Allein angetippt:
+
+Text Font
+Textschrift
 
 That camera isn’t connected.
 Diese Kamera ist nicht angeschlossen.
@@ -9331,6 +9340,9 @@ Selbstauslöser
 
 Timer:
 Selbstauslöser:
+
+Title Font
+Titelschrift
 
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 Damit „{}“ immer eine neue Folie beginnt, setzen Sie „slide-level: {}“ in die Front Matter des Dokuments.
