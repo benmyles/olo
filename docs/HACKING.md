@@ -36339,11 +36339,13 @@ installed and ready to use").
   of its own. Nothing of it is special to a host but where it draws:
   app_server takes Mesa's software device by itself where there is no
   render node (above). So what a host needs is Olo itself.
-- **Olo on a host** is the release, put under the account and nowhere
-  else, in a prefix of its own: `~/.local/share/olo/desktop` (`bin`,
-  `share/olo`). Not `~/.local`: a host isn't an Olo desktop, its
-  `~/.local/bin` is the account's, and the desktop commands' `olo-screen`
-  there must go on meaning what it means. The helper puts it
+- **Olo on a host** can already be there. Armada and the helper use
+  `olo-screen-runtime` to look for Olo Desktop under `~/.local` when the
+  default host bundle is absent. Both check that `olo-screen` supports
+  per-agent state. A separate bundle always takes precedence, including
+  one that needs repair. Only the desktop updater owns the desktop files.
+  The host installer manages `~/.local/share/olo/desktop` (`bin`,
+  `share/olo`). The helper puts it
   (`olo-rex-link screen install`, feature `screens`, in the helper built
   with zig): `olo_release::install`, which is `olo-release install`'s own
   code moved into the library (the release found on GitHub, each file

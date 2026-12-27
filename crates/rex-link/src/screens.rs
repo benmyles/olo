@@ -198,10 +198,33 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
-/// Where Olo is on a host, for its screens (`OLO_HOST_DESKTOP`: another
-/// place, for Olo's own tests).
+/// Only this bundle belongs to the host installer.
+fn managed_prefix() -> PathBuf {
+    std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| olo_screen_runtime::managed_prefix(&home()))
+}
+
+/// A caller can pass back the prefix from `screen status`. Never treat
+/// the account's whole .local directory as a removable host bundle.
+fn desktop_prefix(path: &Path) -> bool {
+    let local = home().join(".local");
+    path == local || matches!((local.metadata(), path.metadata()), (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino())
+}
+
+fn install_target() -> PathBuf {
+    let target = managed_prefix();
+    if desktop_prefix(&target) {
+        fail("Olo Desktop manages this folder. Choose a separate folder for the host bundle.");
+    }
+    target
+}
+
+/// The helper must see the same screens as Armada, including on a desktop
+/// where nobody has had to run the host installer.
 pub fn prefix() -> PathBuf {
-    std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(".local/share/olo/desktop"))
+    let managed = managed_prefix();
+    olo_screen_runtime::desktop(&home(), &managed)
+        .filter(|local| program_contains_markers(&local.join("bin/olo-screen"), &[b"OLO_SCREENS_STATE"], "screens-state", None).unwrap_or(false))
+        .unwrap_or(managed)
 }
 
 /// Where this host's default is kept: one word, `host` or `desktop`.
@@ -3619,7 +3642,7 @@ fn releases_repo(given: Option<String>, prefix: &Path) -> Option<String> {
 }
 
 fn install(args: &[String]) -> ! {
-    let prefix = prefix();
+    let prefix = install_target();
     if olo_release::arch() != "x86_64" && option(args, "--from").is_none() {
         fail(format_args!("Olo's releases are for x86_64; this host is {}", olo_release::arch()));
     }
@@ -3939,9 +3962,13 @@ fn running_screens() -> Result<Vec<String>, String> {
 }
 
 fn remove() -> ! {
-    let prefix = prefix();
+    let prefix = install_target();
     if !prefix.join("bin/olo-screen").is_file() {
-        println!("Olo isn't on this host: nothing to take off");
+        if self::prefix() != prefix {
+            println!("Agent Screens uses Olo Desktop. There is no separate host bundle to remove.");
+        } else {
+            println!("Olo isn't on this host: nothing to take off");
+        }
         std::process::exit(0);
     }
     // (Never under a screen that runs: its programs are these files. Nor
@@ -4000,8 +4027,16 @@ fn host_readiness_in(prefix_dir: &Path, installed: Option<&str>, dirs: &[PathBuf
     let mut older: BTreeMap<String, BTreeSet<String>> = Default::default();
     let mut defined: std::collections::HashMap<String, Option<Vec<String>>> = Default::default();
     let mut programs = 0;
-    for entry in std::fs::read_dir(prefix_dir.join("bin")).into_iter().flatten().flatten() {
-        let Some(program) = Linked::open(&entry.path()) else { continue };
+    // A user's bin directory can contain unrelated programs. Check only
+    // what a screen needs there.
+    let bin = prefix_dir.join("bin");
+    let binaries: Vec<_> = if desktop_prefix(prefix_dir) {
+        olo_screen_runtime::PROGRAMS.iter().map(|name| bin.join(name)).collect()
+    } else {
+        std::fs::read_dir(bin).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
+    };
+    for path in binaries {
+        let Some(program) = Linked::open(&path) else { continue };
         programs += 1;
         for library in program.needed() {
             if !has(&library) && !missing.contains(&library) {
@@ -4114,7 +4149,7 @@ fn status() -> serde_json::Value {
         // (All of it: Olo, the Chrome it runs and the font put with it.
         // Olo's alone, 1.8 GB, stood beside "2.3 GB on the host" in the
         // window that had both.)
-        "bytes": if installed.is_some() { bytes_under(&prefix) + bytes_under(&home().join(".local/share/olo/chrome")) + bytes_under(&screens_fonts()) } else { 0 },
+        "bytes": if installed.is_some() && !desktop_prefix(&prefix) { bytes_under(&prefix) + bytes_under(&home().join(".local/share/olo/chrome")) + bytes_under(&screens_fonts()) } else { 0 },
         "chrome": chrome,
         "missing": readiness.missing,
         "older": readiness.older,

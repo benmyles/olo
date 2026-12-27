@@ -903,7 +903,9 @@ impl HostSync {
         // (The same tag from another repository is another release: the daemon's own
         // repository publishes the release it asks for.)
         let screens_current = problem.is_none() && release_matches_from(sc_tag.as_deref(), sc_ver.as_deref(), sc_repo.as_deref(), target_tag, target_ver, release.repo.as_deref());
-        let screens_behind = screens_installed && !screens_is_newer && (!screens_isolate || (release.is_release && !screens_current));
+        // Olo Desktop updates its own programs. Using them must never trigger
+        // a second download or a reload of the user's desktop sessions.
+        let screens_behind = screens_installed && !engine.screens.uses_desktop() && !screens_is_newer && (!screens_isolate || (release.is_release && !screens_current));
         let screens_sync = if !screens_installed {
             PieceSyncState::NotInstalled
         } else if !screens_isolate {
@@ -1473,6 +1475,23 @@ fn run_command_bounded(cmd: &mut std::process::Command, limit: Duration) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn using_the_desktop_never_schedules_a_host_bundle_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        crate::screens::tests::desktop_olo(&home);
+        let engine = ArmadaEngine::open_in(dir.path().join("state"), dir.path().join("armada.sock"), home, "dana".into(), dir.path().join("run")).unwrap();
+        let sync = HostSync::new(&engine.home_dir, &engine.state_dir);
+        let mut release = sync.release();
+        release.is_release = true;
+        release.tag = Some("v2026.12.27".into());
+        release.version = Some("2026.12.27-test".into());
+        let info = sync.inspect_release(&engine, &release, None);
+        assert!(info.status.screens.installed);
+        assert!(!info.screens_behind);
+        assert!(!engine.screens.prefix().exists());
+    }
 
     #[test]
     fn issue209_worker_spawn_failure_drops_the_confirmation() {

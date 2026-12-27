@@ -1207,10 +1207,11 @@ oa agy status --json
 oa agy login                                               # Prints Google OAuth URL, prompts for authorization code
 # (Or from the desktop app: Providers tab -> per-harness Token Manager toggles & Switch… buttons, or Armada → Sign In / Change Antigravity Account…)
 
-# Agent Screens on the host: real, headless Olo desktops (Olo's Agent Screens), each a session of
-# its own drawn in software, with Chrome. The person sets them up once from the app's Agent Screens
-# tab, watches a screen live there and can take it over (your actions are then refused until they
-# hand it back: wait with `olo-screen wait NAME --free`).
+# Try starting your own screen first. Armada can use the screen tools already on Olo Desktop.
+# For a host without them, Set Up Agent Screens is in Armada's Agent Screens tab.
+# To watch, open the project's Agent Screens tab, select the screen and choose Live.
+# If the person takes control, wait with `olo-screen wait NAME --free`.
+# The standalone Agent Screens app lists account screens. Leave those alone.
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its run
 oa screen list --json                                      # each screen you may act on, with its screen_id
