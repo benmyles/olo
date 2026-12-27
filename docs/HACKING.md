@@ -23677,7 +23677,10 @@ offer).
     chosen in the presenter view's Options (or with the options above)
     counts for that talk and wins over the file (`present::Chosen`), and
     the file wins over Olo's defaults. Nothing chosen in a talk is
-    written to the file. A font this computer lacks is replaced by
+    written to the file. Lines such as `duration:: 20` at the very top,
+    as Logseq writes a page's properties, are settings too, with or
+    without `---` around them. Only slides read them so: Viewer's
+    reading view shows them as text. A font this computer lacks is replaced by
     Olo's, and the presenter view says which.
   - *Which display* (`places.rs`): the notes stay on the computer's own
     display and the slides go on the other. With no built-in display the

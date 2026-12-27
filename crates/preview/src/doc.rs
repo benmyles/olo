@@ -149,8 +149,8 @@ pub struct Markdown {
 /// Where YAML front matter ends in `text`, if it starts with some: `---`
 /// alone on the first line, settings, then `---` or `...`. A first line
 /// that isn't a setting (a heading under a deck's opening rule) makes it
-/// none: the lines are the document's.
-fn front_matter(text: &str) -> Option<(&str, usize)> {
+/// none: the lines are the document's. `setting` reads a line.
+fn front_matter(text: &str, setting: fn(&str) -> Option<(&str, &str)>) -> Option<(&str, usize)> {
     let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
     let mut lines = text[start..].split_inclusive('\n');
     let first = lines.next()?;
@@ -182,7 +182,28 @@ fn front_matter(text: &str) -> Option<(&str, usize)> {
 /// A front matter line's `key: value`, its quotes taken off; None for one
 /// that is part of the value above it.
 fn setting(line: &str) -> Option<(&str, &str)> {
-    let (key, value) = line.split_once(':')?;
+    keyed(line, ":")
+}
+
+/// A page property as Logseq writes it, `key:: value`.
+fn property(line: &str) -> Option<(&str, &str)> {
+    keyed(line, "::")
+}
+
+fn either(line: &str) -> Option<(&str, &str)> {
+    setting(line).or_else(|| property(line))
+}
+
+/// The properties a page of Logseq's opens with, no `---` around them, and
+/// where they end.
+fn properties(text: &str) -> Option<(&str, usize)> {
+    let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let end = start + text[start..].split_inclusive('\n').take_while(|line| property(line.trim_end()).is_some()).map(str::len).sum::<usize>();
+    (end > start).then(|| (&text[start..end], end))
+}
+
+fn keyed<'a>(line: &'a str, colons: &str) -> Option<(&'a str, &'a str)> {
+    let (key, value) = line.split_once(colons)?;
     let word = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.');
     if key.is_empty() || !key.chars().all(word) || !(value.is_empty() || value.starts_with([' ', '\t'])) {
         return None;
@@ -449,6 +470,8 @@ pub fn parse_markdown_in(text: &str, dir: Option<&Path>) -> Vec<Block> {
 
 /// `parse_markdown_in` for slides: what the reading view leaves out too
 /// (front matter, comments, each block's line), and pictures as files.
+/// `key:: value` is a setting here. The reading view shows such lines, as
+/// text they may be.
 pub fn read_slides(text: &str, dir: Option<&Path>) -> Markdown {
     read(text, dir, true)
 }
@@ -457,8 +480,9 @@ fn read(text: &str, dir: Option<&Path>, files: bool) -> Markdown {
     use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
     // (Read here, not by the parser: it takes `---` and settings anywhere
     // in a document for front matter, a slide of a deck among them.)
-    let (front, body) = front_matter(text).unwrap_or(("", 0));
-    let front = front.lines().filter_map(setting).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+    let found = if files { front_matter(text, either).or_else(|| properties(text)) } else { front_matter(text, setting) };
+    let (front, body) = found.unwrap_or(("", 0));
+    let front = front.lines().filter_map(either).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
     let mut md = Md { dir, files, ..Default::default() };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_SMART_PUNCTUATION | Options::ENABLE_GFM;
     for (ev, range) in Parser::new_ext(&text[body..], options).into_offset_iter() {

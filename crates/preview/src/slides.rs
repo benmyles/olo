@@ -12,6 +12,9 @@
 //! `notes: paragraphs` in the front matter makes each paragraph a note
 //! too. A comment that only sets something for another program (Marp's
 //! `<!-- _class: lead -->`) is not a note.
+//!
+//! What a page of Logseq's opens with (`notes:: paragraphs`) is read as
+//! front matter.
 
 use std::path::Path;
 
@@ -493,6 +496,12 @@ mod tests {
         assert_eq!(titles(&deck), ["One", "Two"]);
         assert_eq!(notes(&deck), ["Spoken first.\nThen this.\nAnd last.", ""]);
         assert_eq!(words(&deck.slides[0].blocks), "One\n• shown\nUnder one\nQuoted, shown");
+        // As Logseq writes a page's properties, with `---` and without.
+        let page = text.replacen(": ", ":: ", 2);
+        for page in [format!("---\n{page}"), page.replacen("---\n", "", 1)] {
+            let page = parse(&page, None, None);
+            assert_eq!((titles(&page), notes(&page)), (titles(&deck), notes(&deck)));
+        }
     }
 
     #[test]
