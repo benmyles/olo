@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-27
 
+### Viewer: Present in a Window, for a video call
+
+*07:30* — View ▸ Present in a Window shows the slides and the presenter view as ordinary windows, so a call can share the slides' window and stay in sight on the same display. Options ▸ Slides in a Window changes it during the talk. The bottom row fits a narrow window in every language: the time of day gives way first, then Reset, which is in Options too.
+
+![Viewer: Present in a Window, for a video call](2026-12-27/073037-viewer-present-in-a-window-for-a-video-call.png)
+
 ### Viewer: Present says what comes after the next slide
 
 *07:18* — Under the next slide are the titles after it, each a click away, and the ones that don't fit their slide are marked. Light or dark, the displays, where slides start and the talk's length are in Options, and Keys lists the keys. Text on slides is a fifth larger. Issue #235.

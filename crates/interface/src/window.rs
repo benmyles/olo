@@ -2758,6 +2758,13 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| window.fill_display(name.as_deref()));
     }
 
+    /// Asks for the window at its own size again, whether or not it is
+    /// full screen yet: asked for a moment ago, it isn't
+    /// ([`Self::toggle_fullscreen`] would ask for it once more).
+    pub fn leave_full_screen(&self) {
+        self.on_display(|window| window.leave_full_screen());
+    }
+
     /// Keeps the screen from dimming, locking or sleeping while the
     /// window shows (a playing video), until called with `false` or the
     /// window closes.

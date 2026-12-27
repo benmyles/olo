@@ -8984,6 +8984,9 @@ Present
 Present from Current Slide
 मौजूदा स्लाइड से प्रस्तुत करें
 
+Present in a Window
+विंडो में प्रस्तुत करें
+
 Presenter View: {}
 प्रस्तुतकर्ता दृश्य: {}
 
@@ -9043,6 +9046,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 बताई गई बातचीत · {}
+
+Reset Timer
+टाइमर रीसेट करें
 
 Reset the timer
 टाइमर रीसेट करें
@@ -9163,6 +9169,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 स्लाइड PDF के रूप में…
+
+Slides in a Window
+स्लाइड विंडो में
 
 Slides: {}
 स्लाइड: {}

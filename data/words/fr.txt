@@ -8984,6 +8984,9 @@ Présenter
 Present from Current Slide
 Présenter à partir de cette diapositive
 
+Present in a Window
+Présenter dans une fenêtre
+
 Presenter View: {}
 Vue du présentateur : {}
 
@@ -9043,6 +9046,9 @@ Réponse retenue par le fournisseur
 
 Reported Conversation · {}
 Conversation signalée · {}
+
+Reset Timer
+Remettre le minuteur à zéro
 
 Reset the timer
 Remettre le minuteur à zéro
@@ -9163,6 +9169,9 @@ Diapositives et notes en PDF…
 
 Slides as PDF…
 Diapositives en PDF…
+
+Slides in a Window
+Diapositives dans une fenêtre
 
 Slides: {}
 Diapositives : {}

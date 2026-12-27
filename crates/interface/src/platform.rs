@@ -414,6 +414,7 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// window is; for None, or a display that isn't there, on the one the
     /// compositor chooses.
     fn fill_display(&self, _name: Option<&str>) {}
+    fn leave_full_screen(&self) {}
     fn is_fullscreen(&self) -> bool;
     /// The callback draws a frame if anything changed, and says if it did.
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions) -> bool>);

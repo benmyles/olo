@@ -51,12 +51,9 @@ impl Doc {
                 }
             })
         };
+        talk.windowed = false;
         talk.receiver = Some(Receiver { key: key.clone(), screen: None, _watch: watch });
-        talk.slides.with(cx, |cx| {
-            if cx.is_fullscreen() {
-                cx.toggle_fullscreen();
-            }
-        });
+        talk.slides.with(cx, |cx| cx.leave_full_screen());
         self.place_talk(cx);
         cx.work(
             move || {

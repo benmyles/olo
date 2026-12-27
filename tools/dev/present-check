@@ -19,6 +19,9 @@ the windows are read back:
 - the room's display taken away leaves the slides alone on what is left,
   and coming back it takes them again, however short it was away;
 - a second document presented ends the first talk;
+- a talk in windows, for a call, stays in them where they were put, when
+  it is reloaded and when a display comes or goes, and can fill the
+  displays and leave them again;
 - a document whose sections would all be on one slide asks first, and
   where slides start can be chosen again during the talk;
 - a mirrored display asks first. Used as a separate display it mirrors
@@ -118,6 +121,12 @@ def places(of="Talk.md"):
     return on("Slides", of), on("Presenter View", of)
 
 
+def framed(of="Talk.md"):
+    """Where the talk's windows are that don't fill a display."""
+    found = [windows().get(f"{what}: {of}") for what in ("Slides", "Presenter View")]
+    return [w["frame"] for w in found if w and not w.get("fullscreen")]
+
+
 def mirrored():
     return next((o.get("mirror_of") for o in ipc({"type": "outputs"}).get("outputs", []) if o["name"] == ROOM), None)
 
@@ -206,6 +215,26 @@ def main():
     check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))
     key("escape")
     check("Escape ends the talk", lambda: (places("Other.md"), presenting(), awake()), ((None, None), None, 0))
+
+    present(TALK, "--window")
+    check("in windows: both, and neither fills a display", lambda: (len(framed()), places()), (2, (None, None)))
+    key("pagedown")
+    # (Moved, so that where they opened isn't where they are found again.)
+    for of, x in (("Slides", 300), ("Presenter View", 80)):
+        w = windows()[f"{of}: Talk.md"]
+        ipc({"type": "place", "id": w["id"], "frame": {**w["frame"], "x": x, "y": 160}})
+    put = framed()
+    run("reload", NAME)
+    check("reloaded, they are where they were put", lambda: (slide(), framed()), ("Slide 2 of 5", put), 30)
+    configure(enabled=False)
+    check("a display gone: still two windows, nothing asked", lambda: (len(framed()), "Present" in windows()), (2, False))
+    configure(enabled=True)
+    ask_viewer({"invoke": "slides-in-window"})
+    check("chosen off, they fill the displays", places, (ROOM, HERE_IS))
+    ask_viewer({"invoke": "slides-in-window"})
+    check("and are windows again", lambda: (len(framed()), places()), (2, (None, None)))
+    key("escape")
+    check("Escape ends that talk too", lambda: (framed(), presenting()), ([], None))
 
     present(UNSPLIT)
     check("sections on one slide: asked first", lambda: "Present" in windows() and places("Unsplit.md") == (None, None), True)

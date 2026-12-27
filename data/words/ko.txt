@@ -8932,6 +8932,9 @@ Present
 Present from Current Slide
 현재 슬라이드부터 발표
 
+Present in a Window
+창에서 발표
+
 Presenter View: {}
 발표자 보기: {}
 
@@ -8991,6 +8994,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 보고된 대화 · {}
+
+Reset Timer
+타이머 재설정
 
 Reset the timer
 타이머 재설정
@@ -9108,6 +9114,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 슬라이드를 PDF로…
+
+Slides in a Window
+슬라이드를 창에 표시
 
 Slides: {}
 슬라이드: {}

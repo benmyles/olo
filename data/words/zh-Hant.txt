@@ -8932,6 +8932,9 @@ Present
 Present from Current Slide
 從目前的投影片開始放映
 
+Present in a Window
+在視窗中放映
+
 Presenter View: {}
 簡報者檢視：{}
 
@@ -8991,6 +8994,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 已回報的對話 · {}
+
+Reset Timer
+重設計時器
 
 Reset the timer
 重設計時器
@@ -9108,6 +9114,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 投影片（PDF）…
+
+Slides in a Window
+在視窗中顯示投影片
 
 Slides: {}
 投影片：{}

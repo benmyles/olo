@@ -8984,6 +8984,9 @@ Presenteren
 Present from Current Slide
 Presenteren vanaf huidige dia
 
+Present in a Window
+Presenteren in een venster
+
 Presenter View: {}
 Presentatorweergave: {}
 
@@ -9043,6 +9046,9 @@ Antwoord tegengehouden door de aanbieder
 
 Reported Conversation · {}
 Gemeld gesprek · {}
+
+Reset Timer
+Timer op nul
 
 Reset the timer
 De timer op nul zetten
@@ -9163,6 +9169,9 @@ Dia’s en notities als pdf…
 
 Slides as PDF…
 Dia’s als pdf…
+
+Slides in a Window
+Dia’s in een venster
 
 Slides: {}
 Dia’s: {}

@@ -2669,6 +2669,12 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn leave_full_screen(&self) {
+        if let Some(toplevel) = &self.borrow().toplevel {
+            toplevel.unset_fullscreen();
+        }
+    }
+
     fn is_fullscreen(&self) -> bool {
         self.borrow().fullscreen
     }

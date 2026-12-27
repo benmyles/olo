@@ -9088,6 +9088,9 @@ Present
 Present from Current Slide
 Начать показ с текущего слайда
 
+Present in a Window
+Начать показ в окне
+
 Presenter View: {}
 Режим докладчика: {}
 
@@ -9147,6 +9150,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 Указанная беседа · {}
+
+Reset Timer
+Сбросить таймер
 
 Reset the timer
 Сбросить таймер
@@ -9273,6 +9279,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 Слайды в PDF…
+
+Slides in a Window
+Слайды в окне
 
 Slides: {}
 Слайды: {}

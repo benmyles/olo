@@ -202,8 +202,10 @@ impl SlidesView {
         SlidesView { show, doc, focus: FocusHandle::new(), awake: false, last: RefCell::default() }
     }
 
-    fn paint(&self, g: &mut Painter, b: Bounds<Pixels>) {
-        g.set_cursor_style(CursorStyle::None, b);
+    fn paint(&self, g: &mut Painter, b: Bounds<Pixels>, full: bool) {
+        if full {
+            g.set_cursor_style(CursorStyle::None, b);
+        }
         let show = &mut *self.show.borrow_mut();
         let i = show.at;
         if let Some(blank) = show.blank {
@@ -267,6 +269,17 @@ impl View for SlidesView {
             let show = self.show.borrow();
             (show.turn, show.keys && show.alone)
         };
+        // (In a window a click may only be to bring it forward, or on its
+        // way past: the room would see the slide turn.)
+        let full = cx.is_fullscreen();
+        let click = |command: &'static str| {
+            cx.listener(move |v: &mut Self, _: &MouseDownEvent, cx| {
+                if full {
+                    ask(&v.doc, command.into(), cx);
+                }
+            })
+        };
+        let (next, previous) = (click("next-slide"), click("previous-slide"));
         div()
             .relative()
             .size_full()
@@ -278,10 +291,10 @@ impl View for SlidesView {
                     cx.stop_propagation();
                 }
             }))
-            .on_mouse_down(MouseButton::Left, cx.listener(|v: &mut Self, _: &MouseDownEvent, cx| ask(&v.doc, "next-slide".into(), cx)))
-            .on_mouse_down(MouseButton::Right, cx.listener(|v: &mut Self, _: &MouseDownEvent, cx| ask(&v.doc, "previous-slide".into(), cx)))
+            .on_mouse_down(MouseButton::Left, next)
+            .on_mouse_down(MouseButton::Right, previous)
             .child(div().h(px(0.0)).overflow_hidden().child(bar))
-            .child(cx.canvas(|v, g, b| v.paint(g, b)).paint_key(turn).absolute().inset_0())
+            .child(cx.canvas(move |v, g, b| v.paint(g, b, full)).paint_key(key_of((turn, full))).absolute().inset_0())
             .children(keys.then(|| keys_card(None)))
             .into_any_element()
     }
@@ -441,16 +454,18 @@ impl Ink {
 /// A line of the speaker's view, as wide as its words.
 fn line(text: impl Into<olo_kit::SharedString>, font_size: f32, weight: FontWeight, ink: Ink) -> Element {
     let text = text.into();
-    let w = f32::from(style::text_width(text.clone(), font_size, style::ui_font(weight))).ceil() + 1.0;
-    line_in(w, text, font_size, weight, ink)
+    line_in(line_width(text.clone(), font_size, weight), text, font_size, weight, ink)
 }
 
-/// A time that counts, in the room its widest digits need: what is beside
-/// it stays where it is.
-fn counting(text: String, weight: FontWeight, ink: Ink) -> Element {
+fn line_width(text: impl Into<olo_kit::SharedString>, font_size: f32, weight: FontWeight) -> f32 {
+    f32::from(style::text_width(text, font_size, style::ui_font(weight))).ceil() + 1.0
+}
+
+/// The width of a time that counts, with room for its widest digits: what
+/// is beside it stays where it is.
+fn counting_width(text: &str, weight: FontWeight) -> f32 {
     let widest: String = text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
-    let w = f32::from(style::text_width(widest, 20.0, style::ui_font(weight))).ceil() + 1.0;
-    line_in(w, text.into(), 20.0, weight, ink)
+    line_width(widest, 20.0, weight)
 }
 
 fn line_in(w: f32, text: olo_kit::SharedString, font_size: f32, weight: FontWeight, ink: Ink) -> Element {
@@ -532,7 +547,7 @@ impl View for PresenterView {
         let show = self.show.borrow();
         let (turn, place, typed, keys) = (show.turn, show.place(), show.typed.clone(), show.keys);
         // (The one display shows one of the two: this is the way back.)
-        let back = show.screens.len() < 2 && show.receiver.is_none();
+        let back = show.screens.len() < 2 && show.receiver.is_none() && !show.windowed;
         let (time, paused, fits, animated, length) = (show.timer.spent(), show.timer.paused(), show.fits(show.at), show.animated(show.at), show.length());
         let (mirrored, of) = (show.mirrored.clone(), show.size(show.at));
         let at = show.at;
@@ -630,36 +645,62 @@ impl View for PresenterView {
             let now = olo_kit::clock::now();
             when::civil_time(now.hour as u32, now.minute as u32, None, when::twenty_four_hour())
         };
-        let mut foot = div().flex().items_center().gap(px(m::SPACING)).h(px(FOOT)).flex_none().child(line(place, 20.0, FontWeight::BOLD, Ink::Plain));
-        if !typed.is_empty() {
-            foot = foot.child(line(olo_kit::tr!("Go to {}", typed), 20.0, FontWeight::NORMAL, Ink::Quiet));
-        }
-        foot = foot
-            .child(div().w(px(m::SPACING)))
-            .child(counting(counted(time.as_secs()), FontWeight::BOLD, if paused { Ink::Quiet } else { Ink::Plain }));
-        if let Some(length) = length {
+        // (The number typed stands where the slide's own does: the row has
+        // no room for both in a narrow window.)
+        let (place, place_ink, place_weight) = if typed.is_empty() { (place, Ink::Plain, FontWeight::BOLD) } else { (olo_kit::tr!("Go to {}", typed), Ink::Quiet, FontWeight::NORMAL) };
+        let spent = counted(time.as_secs());
+        let to_go = length.map(|length| {
             let (spent, length) = (time.as_secs(), length.as_secs());
-            foot = foot.child(if spent <= length {
-                counting(olo_kit::tr!("{} left", counted(length - spent)), FontWeight::NORMAL, Ink::Quiet)
-            } else {
-                counting(olo_kit::tr!("{} over", counted(spent - length)), FontWeight::NORMAL, Ink::Warning)
-            });
-        }
-        foot = foot
-            .child(Button::new(if paused { "Resume" } else { "Pause" }).id("pause-timer").on_click(press("pause-timer")))
-            .child(Button::new("Reset").on_click(press("reset-timer")))
-            .child(div().flex_1());
-        if back {
-            foot = foot.child(Button::new("Back to Slides").on_click(press("swap-displays")));
-        }
-        foot = foot
-            .child(Button::new("Options").menu().on_click(cx.listener(|v: &mut Self, _: &olo_kit::ClickEvent, cx| {
-                let (menu, at, doc) = (super::options(olo_kit::Menu::new("Options"), &v.show.borrow()), cx.listener_bounds(), v.doc);
-                olo_kit::menu::popup(cx, menu, at, olo_kit::Corner::BottomLeft, move |command, cx| ask_there(doc, command.to_owned(), cx));
-            })))
-            .child(Button::new("Keys").on_click(press("talk-keys")))
+            if spent <= length { (olo_kit::tr!("{} left", counted(length - spent)), Ink::Quiet) } else { (olo_kit::tr!("{} over", counted(spent - length)), Ink::Warning) }
+        });
+        let pause = Button::new(if paused { "Resume" } else { "Pause" }).id("pause-timer").on_click(press("pause-timer"));
+        let reset = Button::new("Reset").on_click(press("reset-timer"));
+        let back = back.then(|| Button::new("Back to Slides").on_click(press("swap-displays")));
+        let options = Button::new("Options").menu().on_click(cx.listener(|v: &mut Self, _: &olo_kit::ClickEvent, cx| {
+            let (menu, at, doc) = (super::options(olo_kit::Menu::new("Options"), &v.show.borrow()), cx.listener_bounds(), v.doc);
+            olo_kit::menu::popup(cx, menu, at, olo_kit::Corner::BottomLeft, move |command, cx| ask_there(doc, command.to_owned(), cx));
+        }));
+        let list_keys = Button::new("Keys").on_click(press("talk-keys"));
+
+        // What the row holds whatever its width, each with the gap before
+        // it; then the time of day and Reset, while there is room for them.
+        // (Deskbar shows the time too, and Reset is in Options.)
+        let always = [
+            line_width(place.clone(), 20.0, place_weight),
+            m::SPACING,
+            counting_width(&spent, FontWeight::BOLD),
+            to_go.as_ref().map_or(-m::SPACING, |(words, _)| counting_width(words, FontWeight::NORMAL)),
+            pause.natural_width(),
+            back.as_ref().map_or(-m::SPACING, Button::natural_width),
+            options.natural_width(),
+            list_keys.natural_width(),
+        ];
+        let mut room = w - always.iter().map(|w| w + m::SPACING).sum::<f32>();
+        let mut fits = |width: f32| {
+            let fits = width <= room;
+            room -= if fits { width } else { 0.0 };
+            fits
+        };
+        let reset = Some(reset).filter(|b| fits(b.natural_width() + m::SPACING));
+        let clock = Some(clock).filter(|c| fits(line_width(c.clone(), 20.0, FontWeight::NORMAL) + 2.0 * m::SPACING));
+
+        let foot = div()
+            .flex()
+            .items_center()
+            .gap(px(m::SPACING))
+            .h(px(FOOT))
+            .flex_none()
+            .child(line(place, 20.0, place_weight, place_ink))
             .child(div().w(px(m::SPACING)))
-            .child(line(clock, 20.0, FontWeight::NORMAL, Ink::Plain));
+            .child(line_in(counting_width(&spent, FontWeight::BOLD), spent.into(), 20.0, FontWeight::BOLD, if paused { Ink::Quiet } else { Ink::Plain }))
+            .children(to_go.map(|(words, ink)| line_in(counting_width(&words, FontWeight::NORMAL), words.into(), 20.0, FontWeight::NORMAL, ink)))
+            .child(pause)
+            .children(reset)
+            .child(div().flex_1())
+            .children(back)
+            .child(options)
+            .child(list_keys)
+            .children(clock.map(|clock| div().pl(px(m::SPACING)).child(line(clock, 20.0, FontWeight::NORMAL, Ink::Plain))));
 
         let notes = self.notes_view(w);
         let current = Bounds::new(point(px(m::WINDOW_INSET), px(m::WINDOW_INSET + LABEL + m::TIGHT)), size(px(big), px(tall(big))));

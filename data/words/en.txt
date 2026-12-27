@@ -2975,6 +2975,7 @@ Opens in your browser
 Photo
 Present
 Present from Current Slide
+Present in a Window
 Presenter View: {}
 Previous Slide
 Previous slide
@@ -2995,6 +2996,7 @@ Reopen Pin
 Reply withheld
 Reply withheld by the provider
 Reported Conversation · {}
+Reset Timer
 Reset the timer
 Resolve
 Resolve Pin
@@ -3034,6 +3036,7 @@ Slide {} doesn’t fit
 Slide {} of {}
 Slides and Notes as PDF…
 Slides as PDF…
+Slides in a Window
 Slides: {}
 Smaller Notes
 Start Recording

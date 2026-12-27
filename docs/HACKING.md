@@ -2528,8 +2528,9 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   (app_server folds it into the first configure), for something that takes the whole of the person's
   attention and is done from the keyboard (the palm trainer).
   `.fullscreen_on(display)` opens it on the display with that connector
-  name (`olo_kit::display_names`), and `WindowCx::fill_display` moves an
-  open window to another one. Viewer's Present uses both.
+  name (`olo_kit::display_names`), `WindowCx::fill_display` moves an
+  open window to another one, and `leave_full_screen` gives it its own
+  size again. Viewer's Present uses all three.
 * **Fixed-size windows**: `WindowOptions::new(..).min_size(w, h)` with
   `fixed` (preference panels, alerts); `max_size(w, h)` fixes a side
   where it's no larger than the smallest (a Find panel's height), and
@@ -23649,9 +23650,9 @@ offer).
   display, and on the other the presenter view with the current slide,
   the next one, the titles after it, the notes, a timer and the clock.
   View ▸ Present is ⌥⌘P and F5, Present from Current Slide ⇧F5.
-  `olo-viewer --present FILE [--slide N] [--on DISPLAY]
-  [--slide-level N] [--minutes N] [--light | --dark]` starts one too, and StyledEdit's File ▸
-  Present saves the document and starts at the caret's slide
+  `olo-viewer --present FILE [--slide N] [--on DISPLAY | --window]
+  [--slide-level N] [--minutes N] [--light | --dark]` starts one too,
+  and StyledEdit's File ▸ Present saves the document and starts at the caret's slide
   (`--at-line`). There is one talk at a time (`UnderWay`): presenting a
   second document ends the first.
   - *Slides out of Markdown* (`olo_preview::slides`): Pandoc's rule. A
@@ -23690,6 +23691,15 @@ offer).
   - *A mirrored display* shows the room the notes, so Present asks
     first. Use Separate Displays takes it out of mirroring, and it
     mirrors again when the talk ends, however it ends.
+  - *In windows* (`Talk::windowed`; View ▸ Present in a Window, or
+    Options ▸ Slides in a Window during a talk), for a call given from
+    one display: the slides are a window to share, and the call and the
+    presenter view stay in sight. The slides' window is up to 1920
+    pixels wide and has their shape. A click in it only brings it
+    forward, and keys turn the slides while either window has the
+    keyboard. X brings the other one to the front. Both stay where they
+    are put when a display comes or goes. An upgrade puts them back
+    there too, by a key of the talk's own (`Talk::key`).
   - *On AirPlay* (`receiver.rs`) the slides are a window of the
     receiver's own size, shown there with `olo-airplay show`. The size
     is `Playing::screen`.

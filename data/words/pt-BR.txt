@@ -8984,6 +8984,9 @@ Apresentar
 Present from Current Slide
 Apresentar a partir do slide atual
 
+Present in a Window
+Apresentar em uma janela
+
 Presenter View: {}
 Modo do apresentador: {}
 
@@ -9043,6 +9046,9 @@ Resposta retida pelo provedor
 
 Reported Conversation · {}
 Conversa informada · {}
+
+Reset Timer
+Zerar cronômetro
 
 Reset the timer
 Zerar o cronômetro
@@ -9163,6 +9169,9 @@ Slides e anotações como PDF…
 
 Slides as PDF…
 Slides como PDF…
+
+Slides in a Window
+Slides em uma janela
 
 Slides: {}
 Slides: {}

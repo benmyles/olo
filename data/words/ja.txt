@@ -8932,6 +8932,9 @@ Present
 Present from Current Slide
 現在のスライドから発表
 
+Present in a Window
+ウィンドウで発表
+
 Presenter View: {}
 発表者ビュー：{}
 
@@ -8991,6 +8994,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 報告された会話 · {}
+
+Reset Timer
+タイマーをリセット
 
 Reset the timer
 タイマーをリセット
@@ -9108,6 +9114,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 スライドをPDFで…
+
+Slides in a Window
+スライドをウィンドウに表示
 
 Slides: {}
 スライド：{}

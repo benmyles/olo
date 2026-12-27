@@ -8984,6 +8984,9 @@ Vorführen
 Present from Current Slide
 Ab aktueller Folie vorführen
 
+Present in a Window
+In einem Fenster vorführen
+
 Presenter View: {}
 Referentenansicht: {}
 
@@ -9043,6 +9046,9 @@ Antwort vom Anbieter zurückgehalten
 
 Reported Conversation · {}
 Gemeldete Unterhaltung · {}
+
+Reset Timer
+Zeit zurücksetzen
 
 Reset the timer
 Die Zeit zurücksetzen
@@ -9163,6 +9169,9 @@ Folien und Notizen als PDF…
 
 Slides as PDF…
 Folien als PDF…
+
+Slides in a Window
+Folien in einem Fenster
 
 Slides: {}
 Folien: {}

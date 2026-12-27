@@ -8,7 +8,8 @@
 //! slides and the presenter view are two windows on its looper that share
 //! what is shown ([`Show`]). Each keeps to its own job for the whole
 //! talk, so a window a call or a receiver is showing never turns into the
-//! notes; Swap Displays moves them. Every key and menu item of either
+//! notes; Swap Displays moves them. For a call given from one display both
+//! can be ordinary windows ([`Talk::windowed`]): the slides' is shared. Every key and menu item of either
 //! becomes a command the document's window runs ([`Doc::talk_command`]).
 //!
 //! What a talk is given with has one order ([`Chosen`]): what is chosen
@@ -25,7 +26,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, theme, widgets::open_alert};
@@ -83,6 +84,8 @@ pub struct Start {
     pub chosen: Chosen,
     /// The display the slides go on, by its connector or its name.
     pub on: Option<String>,
+    /// In windows, not full screen ([`Talk::windowed`]).
+    pub windowed: bool,
     /// The talk an upgrade in place interrupted.
     pub back: Option<Saved>,
 }
@@ -102,6 +105,11 @@ pub struct Saved {
     pub here: Option<String>,
     pub swapped: bool,
     pub flipped: bool,
+    #[serde(default)]
+    pub windowed: bool,
+    /// [`Talk::key`].
+    #[serde(default)]
+    pub key: u64,
     /// The display switched out of mirroring for the talk, and what it
     /// mirrored.
     pub mirror: Option<(String, String)>,
@@ -173,6 +181,8 @@ pub struct Show {
     /// Where the slides can be shown: each display's name in a command,
     /// what people call it, and whether they are on it.
     pub screens: Vec<(String, String, bool)>,
+    /// They are in a window, not on all of a display.
+    pub windowed: bool,
     /// The receiver they are on.
     pub receiver: Option<String>,
     /// A display showing the same picture as the speaker's.
@@ -338,7 +348,39 @@ pub struct Talk {
     swapped: bool,
     /// On one display: the presenter view is in front.
     flipped: bool,
+    /// The slides and the presenter view are windows like any other: a
+    /// call shares the slides' while the call itself stays in sight. They
+    /// stay where they are put, whatever displays come and go.
+    windowed: bool,
+    /// What app_server knows its windows by when they come back after an
+    /// upgrade (`WindowOptions::restore_key`). A number of its own: by
+    /// title they could be put where those of an earlier talk were.
+    key: u64,
     receiver: Option<Receiver>,
+}
+
+/// The presenter view's size in a window, and the least it can be.
+const PRESENTER: (f32, f32) = (1100.0, 700.0);
+const PRESENTER_LEAST: (f32, f32) = (880.0, 500.0);
+
+/// The most a talk's windows take of the display `cx`'s window is on: a
+/// call has to stay in sight beside them.
+fn window_room(cx: &WindowCx) -> (f32, f32) {
+    const PART: f32 = 0.7;
+    cx.display_bounds().map_or((1280.0 * PART, 800.0 * PART), |b| (f32::from(b.size.width) * PART, f32::from(b.size.height) * PART))
+}
+
+/// How large slides of the shape `of` are in a window: 1920 pixels wide
+/// where there is room, about as many as a call sends on.
+fn slides_size(of: (f32, f32), cx: &WindowCx) -> (f32, f32) {
+    let (most, shape) = (window_room(cx), of.0.max(1.0) / of.1.max(1.0));
+    let width = (1920.0 / cx.scale_factor()).min(most.0).min(most.1 * shape).floor();
+    (width, (width / shape).round())
+}
+
+fn presenter_size(cx: &WindowCx) -> (f32, f32) {
+    let most = window_room(cx);
+    (most.0.clamp(PRESENTER_LEAST.0, PRESENTER.0).floor(), most.1.clamp(PRESENTER_LEAST.1, PRESENTER.1).floor())
 }
 
 /// The talk under way. There is one at a time, whichever window gives it:
@@ -424,14 +466,16 @@ impl Talk {
             here: self.displays.here.clone(),
             swapped: self.swapped,
             flipped: self.flipped,
+            windowed: self.windowed,
+            key: self.key,
             mirror: mirrored_before(self.id),
         }
     }
 }
 
 /// The files a command line names, and the talk it asks for from them:
-/// `--present [--slide N | --at-line N] [--on DISPLAY] [--slide-level N]
-/// [--minutes N] [--light | --dark]`.
+/// `--present [--slide N | --at-line N] [--on DISPLAY | --window]
+/// [--slide-level N] [--minutes N] [--light | --dark]`.
 pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
     let (mut files, mut start, mut present) = (Vec::new(), Start::default(), false);
     let mut args = args.iter();
@@ -441,6 +485,7 @@ pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
             "--slide" => start.at = args.next().and_then(|n| n.parse::<usize>().ok()).map_or(start.at, |n| At::Slide(n.saturating_sub(1))),
             "--at-line" => start.at = args.next().and_then(|n| n.parse().ok()).map_or(start.at, At::Line),
             "--on" => start.on = args.next().cloned(),
+            "--window" => start.windowed = true,
             "--slide-level" => start.chosen.level = args.next().and_then(|n| level(n)),
             "--minutes" => start.chosen.minutes = args.next().and_then(|n| n.parse().ok()),
             "--light" => start.chosen.dark = Some(false),
@@ -511,7 +556,7 @@ impl Doc {
         }
         match &self.talk {
             Some(talk) => view_items(menu.item("Stop Presenting", "end-talk").separator(), &talk.show.borrow()),
-            None => menu.item("Present", "present").enabled(self.presents(cx)).item("Present from Current Slide", "present-here").enabled(self.presents(cx)),
+            None => menu.item("Present", "present").enabled(self.presents(cx)).item("Present from Current Slide", "present-here").enabled(self.presents(cx)).item("Present in a Window", "present-in-window").enabled(self.presents(cx)),
         }
     }
 
@@ -541,8 +586,9 @@ impl Doc {
     pub fn present(&mut self, start: Start, cx: &mut Cx<Self>) {
         if let Some(talk) = &mut self.talk {
             if start.on.is_some() {
-                talk.on = start.on;
+                (talk.on, talk.windowed) = (start.on, false);
             }
+            talk.windowed |= start.windowed;
             // (Present again, a clicker's F5 say: it goes on where it is.)
             if start.at != At::First {
                 let at = talk.show.borrow().slides.at(start.at);
@@ -677,6 +723,7 @@ impl Doc {
             typed: String::new(),
             keys: false,
             screens: Vec::new(),
+            windowed: false,
             receiver: None,
             mirrored: None,
             alone: true,
@@ -692,28 +739,45 @@ impl Doc {
         let (shown, of) = (show.clone(), doc);
         // (Floating: a talk's windows are no tab beside the document's, which
         // would give them its size once they leave full screen.)
-        let options = WindowOptions::new(Talk::slides_title(&name), 960.0, 540.0).no_parent().floating().fullscreen_on(places.slides.clone());
+        let windowed = start.windowed || back.windowed;
+        let key = Some(back.key).filter(|key| *key != 0).unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64);
+        let (width, height) = { slides_size(show.borrow().size(0), cx) };
+        let mut options = WindowOptions::new(Talk::slides_title(&name), width, height).no_parent().floating().restore_key(format!("slides-{key}"));
+        if !windowed {
+            options = options.fullscreen_on(places.slides.clone());
+        }
         let Some(slides) = olo_kit::open_window_here(cx, options, move |cx| SlidesView::new(shown, of, cx)) else { return };
         under_way(id, &name, cx.messenger(), back.mirror);
-        self.talk = Some(Talk { id, show, slides, presenter: None, had: displays.shown.clone(), displays, on, swapped: back.swapped, flipped: back.flipped, receiver: None });
-        if places.presenter.is_some() || back.flipped {
+        self.talk = Some(Talk { id, show, slides, presenter: None, had: displays.shown.clone(), displays, on, swapped: back.swapped, flipped: back.flipped, windowed, key, receiver: None });
+        if places.presenter.is_some() || back.flipped || windowed {
             self.open_presenter(places.presenter.or(places.slides), cx);
         }
         self.say_places(cx);
     }
 
+    /// Brings the presenter view forward, on all of the display `on`
+    /// unless the talk is in windows.
     fn open_presenter(&mut self, on: Option<String>, cx: &mut Cx<Self>) {
         let doc = cx.view_ref();
         let Some(talk) = &mut self.talk else { return };
+        let (windowed, key) = (talk.windowed, talk.key);
         match &talk.presenter {
             Some(window) => drop(window.with(cx, |cx| {
-                cx.fill_display(on);
+                if windowed {
+                    cx.leave_full_screen();
+                } else {
+                    cx.fill_display(on);
+                }
                 cx.activate_window();
             })),
             None => {
                 let show = talk.show.clone();
                 let title = Talk::presenter_title(&show.borrow().name);
-                let options = WindowOptions::new(title, 1100.0, 700.0).min_size(800.0, 500.0).no_parent().floating().fullscreen_on(on);
+                let (width, height) = presenter_size(cx);
+                let mut options = WindowOptions::new(title, width, height).min_size(PRESENTER_LEAST.0, PRESENTER_LEAST.1).no_parent().floating().restore_key(format!("presenter-{key}"));
+                if !windowed {
+                    options = options.fullscreen_on(on);
+                }
                 talk.presenter = olo_kit::open_window_here(cx, options, move |cx| PresenterView::new(show, doc, cx));
             }
         }
@@ -724,7 +788,10 @@ impl Doc {
         let Some(talk) = &self.talk else { return };
         let places = talk.places();
         let (slides, receiver, flipped) = (talk.slides, talk.receiver.is_some(), talk.flipped);
-        if receiver {
+        if talk.windowed {
+            slides.with(cx, |cx| cx.leave_full_screen());
+            self.open_presenter(None, cx);
+        } else if receiver {
             // The slides are a window of the receiver's size, the
             // presenter view all the speaker sees.
             let on = places.presenter.or(places.slides);
@@ -751,7 +818,7 @@ impl Doc {
 
     /// The windows shown fill their displays again, whichever is in front.
     fn fill_again(&self, cx: &mut Cx<Self>) {
-        let Some(talk) = &self.talk else { return };
+        let Some(talk) = self.talk.as_ref().filter(|t| !t.windowed) else { return };
         let places = talk.places();
         let alone = places.presenter.is_none();
         if talk.receiver.is_none() && !(alone && talk.flipped) {
@@ -773,9 +840,10 @@ impl Doc {
                 .iter()
                 .map(|d| {
                     let twice = shown.iter().filter(|o| o.label == d.label).count() > 1;
-                    (d.name.clone(), if twice { format!("{} ({})", d.label, d.name) } else { d.label.clone() }, talk.receiver.is_none() && slides.as_deref() == Some(&d.name))
+                    (d.name.clone(), if twice { format!("{} ({})", d.label, d.name) } else { d.label.clone() }, talk.receiver.is_none() && !talk.windowed && slides.as_deref() == Some(&d.name))
                 })
                 .collect();
+            show.windowed = talk.windowed;
             show.receiver = talk.receiver.as_ref().map(|r| r.key.clone());
             show.mirrored = talk.displays.mirrors.first().map(|m| m.label.clone());
             show.alone = talk.presenter.is_none();
@@ -809,6 +877,9 @@ impl Doc {
         let come = talk.displays.shown.iter().find(|d| !before.shown.contains(d)).cloned();
         let new = come.as_ref().is_some_and(|d| !talk.had.contains(d));
         talk.had.extend(come.clone().filter(|_| new));
+        if talk.windowed {
+            return self.say_places(cx);
+        }
         let one = talk.displays.shown.len() < 2;
         if one {
             // Only the slides on what is left: it may be the room's.
@@ -843,7 +914,7 @@ impl Doc {
     fn show_on(&mut self, name: String, cx: &mut Cx<Self>) {
         self.stop_receiver();
         if let Some(talk) = &mut self.talk {
-            (talk.on, talk.swapped) = (Some(name), false);
+            (talk.on, talk.swapped, talk.windowed) = (Some(name), false, false);
         }
         self.place_talk(cx);
     }
@@ -893,6 +964,10 @@ impl Doc {
                 }
                 return true;
             }
+            "present-in-window" => {
+                self.present(Start { windowed: true, ..Default::default() }, cx);
+                return true;
+            }
             _ => {}
         }
         let Some(talk) = &self.talk else { return false };
@@ -909,10 +984,27 @@ impl Doc {
                 if talk.receiver.is_some() {
                     return true;
                 }
+                // (In windows: the one that isn't in front comes there.)
+                if talk.windowed {
+                    if let Some(presenter) = talk.presenter {
+                        let front = presenter.with(cx, |cx| cx.is_window_active()).unwrap_or(false);
+                        let activate = |cx: &mut WindowCx| cx.activate_window();
+                        let _ = if front { talk.slides.with(cx, activate) } else { presenter.with(cx, activate) };
+                    }
+                    return true;
+                }
                 if talk.displays.shown.len() > 1 {
                     talk.swapped = !talk.swapped
                 } else {
                     talk.flipped = !talk.flipped
+                }
+                self.place_talk(cx);
+            }
+            "slides-in-window" => {
+                let windowed = !talk.windowed;
+                self.stop_receiver();
+                if let Some(talk) = &mut self.talk {
+                    talk.windowed = windowed;
                 }
                 self.place_talk(cx);
             }
@@ -1144,15 +1236,19 @@ pub fn options(menu: Menu, show: &Show) -> Menu {
         menu = menu.item("Light Slides", "light-slides").checked(look == Look::Light).item("Dark Slides", "dark-slides").checked(look == Look::Dark).separator();
     }
     menu = menu
-        .item(if show.screens.len() > 1 { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
+        .item(if show.screens.len() > 1 && !show.windowed { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
         .keys("X")
         .enabled(show.receiver.is_none())
         .submenu(on_menu(show))
+        .item("Slides in a Window", "slides-in-window")
+        .checked(show.windowed)
         .separator();
     if markdown {
         menu = menu.submenu(level_menu(show));
     }
     menu.submenu(length_menu(show))
+        .item("Reset Timer", "reset-timer")
+        .keys("R")
         .separator()
         .item("Black Screen", "black-screen")
         .keys("B")

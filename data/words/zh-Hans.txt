@@ -8932,6 +8932,9 @@ Present
 Present from Current Slide
 从当前幻灯片开始放映
 
+Present in a Window
+在窗口中放映
+
 Presenter View: {}
 演讲者视图：{}
 
@@ -8991,6 +8994,9 @@ Reply withheld by the provider
 
 Reported Conversation · {}
 已报告的对话 · {}
+
+Reset Timer
+重置计时器
 
 Reset the timer
 重置计时器
@@ -9108,6 +9114,9 @@ Slides and Notes as PDF…
 
 Slides as PDF…
 幻灯片（PDF）…
+
+Slides in a Window
+在窗口中显示幻灯片
 
 Slides: {}
 幻灯片：{}
