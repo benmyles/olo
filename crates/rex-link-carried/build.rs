@@ -39,6 +39,8 @@ fn main() {
         "crates/rex-link/Cargo.toml",
         "crates/pqc/src",
         "crates/pqc/Cargo.toml",
+        "crates/net/src",
+        "crates/net/Cargo.toml",
         "crates/agent-screen/src",
         "crates/agent-screen/Cargo.toml",
         "crates/agent-context/src",
