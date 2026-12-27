@@ -6,6 +6,30 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-27
 
+### Viewer: slides that turn by themselves
+
+*09:44* — Options ▸ Turn Slides shows each slide for a set time, and Start Over After the Last Slide repeats the talk. The presenter view counts down to the next slide. View ▸ Present Unattended… asks how long each slide shows and on which display, then runs the slides alone, as on a sign in a hall. The document and its pictures show anew when they change. Issue #235.
+
+![Viewer: slides that turn by themselves](2026-12-27/094447-viewer-slides-that-turn-by-themselves.png)
+
+### Viewer: your own fonts for slides
+
+*07:43* — Options ▸ Title Font and Text Font choose the fonts for slides once. Every document that names no font uses them, in a talk and in the PDF. One that names a font keeps its own. Issue #235.
+
+![Viewer: your own fonts for slides](2026-12-27/074325-viewer-your-own-fonts-for-slides.png)
+
+### Viewer: Present in a Window, for a video call
+
+*07:30* — View ▸ Present in a Window shows the slides and the presenter view as ordinary windows, so a call can share the slides' window and stay in sight on the same display. Options ▸ Slides in a Window changes it during the talk. The bottom row fits a narrow window in every language: the time of day gives way first, then Reset, which is in Options too.
+
+![Viewer: Present in a Window, for a video call](2026-12-27/073037-viewer-present-in-a-window-for-a-video-call.png)
+
+### Viewer: Present says what comes after the next slide
+
+*07:18* — Under the next slide are the titles after it, each a click away, and the ones that don't fit their slide are marked. Light or dark, the displays, where slides start and the talk's length are in Options, and Keys lists the keys. Text on slides is a fifth larger. Issue #235.
+
+![Viewer: Present says what comes after the next slide](2026-12-27/071822-viewer-present-says-what-comes-after-the-next-sl.png)
+
 ### Window text with the kit’s stroke weight and contrast
 
 *03:33* — At the same 4× magnification, the display dimensions and the tab title now have the stroke weight and edge contrast of the kit’s own small text. In StyledEdit’s menu, LCD rendering now thickens upright strokes and crossbars equally.
@@ -25,6 +49,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 ![Screen Saver: the password lock counts from its start](2026-12-27/012524-screen-saver-the-password-lock-counts-from-its-s.png)
 
 ## 2026-12-26
+
+### Viewer: a PowerPoint deck in fonts this computer lacks
+
+*23:18* — Text in Calibri or Aptos was left out of the slides on Fedora, because the fallback was a font that isn't installed. It is drawn in Noto Sans now. Here with Present, which also reads the deck's notes.
+
+![Viewer: a PowerPoint deck in fonts this computer lacks](2026-12-26/231817-viewer-a-powerpoint-deck-in-fonts-this-computer-.png)
+
+### Viewer: Present gives a talk from a Markdown document
+
+*23:18* — View ▸ Present (⌥⌘P) makes slides of a Markdown document, a PDF or a PowerPoint deck. They fill the room's display, and the speaker's own shows the next slide, the notes, a timer and the clock. Issue #235.
+
+![Viewer: Present gives a talk from a Markdown document](2026-12-26/231816-viewer-present-gives-a-talk-from-a-markdown-docu.png)
 
 ### AirPlay & Chromecast: a Chromecast in the same menus
 

@@ -101,6 +101,7 @@ fn test_shared() -> Shared {
         rate: 1.0,
         as_of: 0,
         started: 0,
+        screen: None,
         live: true,
     }];
     Shared { found: Some(vec![front, tv, old, kitchen]), paired, plays, ..Default::default() }
