@@ -23647,29 +23647,43 @@ offer).
   **Present gives a talk** (`src/present`, issue #235) from a Markdown
   document, a PDF or a PowerPoint deck: the slides full screen on one
   display, and on the other the presenter view with the current slide,
-  the next one, the notes, a timer and the clock. View ▸ Present is ⌥⌘P
-  and F5, Present from Current Slide ⇧F5. `olo-viewer --present FILE
-  [--slide N] [--on DISPLAY]` starts one too, and StyledEdit's File ▸
+  the next one, the titles after it, the notes, a timer and the clock.
+  View ▸ Present is ⌥⌘P and F5, Present from Current Slide ⇧F5.
+  `olo-viewer --present FILE [--slide N] [--on DISPLAY]
+  [--slide-level N] [--minutes N] [--light | --dark]` starts one too, and StyledEdit's File ▸
   Present saves the document and starts at the caret's slide
   (`--at-line`). There is one talk at a time (`UnderWay`): presenting a
   second document ends the first.
   - *Slides out of Markdown* (`olo_preview::slides`): Pandoc's rule. A
     horizontal rule starts a slide, and so does a heading at the slide
     level, which is the highest level with text right under it.
-    A deck whose title has a line of text under it therefore needs
-    `slide-level: 2` in its front matter. Front matter also takes
-    `look: light` or `dark`, an `aspect` such as `4:3`, and
-    `notes: paragraphs`. HTML comments are the notes, except one that
-    only sets something for another program (Marp's directives). `kit::slides` lays a slide out
-    1080 units high and makes its text smaller, to 70% at least, until
-    it fits. What still doesn't fit is cut off at the foot, and the
-    presenter view and the slide's description say so.
+    A title with a line of text under it therefore keeps every section
+    on its own slide (`Deck::sections`), so Present and Export ask
+    whether to start one at each section, before anyone sees it.
+    `slide-level: 2` in the front matter settles it. HTML comments are
+    the notes, except one that only sets something for another program
+    (Marp's directives).
+  - *How a slide is laid out* (`kit::slides`): 1080 units high, nine
+    short points at full size. Fuller ones get smaller together, to
+    `LEAST`, until they fit. What still doesn't fit is cut off at the
+    foot. The presenter view names those slides before the first one is
+    left and marks each where it comes up. A heading above the slide
+    level is a title, with a line or two under it at the most
+    (`Slide::part`).
+  - *Settings* come from the front matter: `slide-level`, `duration`
+    (minutes), `look: light` or `dark`, an `aspect` such as `4:3`,
+    `title-font` and `body-font`, and `notes: paragraphs`. What is
+    chosen in the presenter view's Options (or with the options above)
+    counts for that talk and wins over the file (`present::Chosen`), and
+    the file wins over Olo's defaults. Nothing chosen in a talk is
+    written to the file. A font this computer lacks is replaced by
+    Olo's, and the presenter view says which.
   - *Which display* (`places.rs`): the notes stay on the computer's own
     display and the slides go on the other. With no built-in display the
     notes go where the document's window is, and a window that opened
     just now is on no display until its first frame, so the talk waits
-    for that. X swaps them. View ▸ Show Slides On chooses a display or
-    an AirPlay receiver. When a display goes, only the slides stay,
+    for that. X swaps them. Options ▸ Show Slides On chooses a display
+    or an AirPlay receiver. When a display goes, only the slides stay,
     since what is left may be the room's.
     A new display is asked about, and one the talk had before gets its
     window back.
@@ -23685,8 +23699,10 @@ offer).
     `present::Saved`, so a talk goes on after an upgrade in place.
   - *For agents* the slides are pictures named "Slide 4 of 18" with
     their words, the notes are text, and every control is a command in
-    the menus (Go ▸ Go to Slide). `olo-viewer --slides FILE` prints the
-    deck as JSON. File ▸ Export writes a PDF of the slides, or of the
+    the menus (Go ▸ Go to Slide). `olo-viewer --slides FILE
+    [--slide-level N]` prints the deck as JSON: each slide's words and
+    whether it fits, the fonts that are missing, and `sections` where
+    Present would ask. File ▸ Export writes a PDF of the slides, or of the
     slides and notes.
   `tools/dev/present-check` gives a talk on two displays in a session of
   its own and reads back where its windows are. Run it after changing

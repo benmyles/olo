@@ -19,6 +19,8 @@ the windows are read back:
 - the room's display taken away leaves the slides alone on what is left,
   and coming back it takes them again, however short it was away;
 - a second document presented ends the first talk;
+- a document whose sections would all be on one slide asks first, and
+  where slides start can be chosen again during the talk;
 - a mirrored display asks first. Used as a separate display it mirrors
   again when the talk ends, by Escape or by the document's window closing,
   and Cancel starts nothing.
@@ -41,11 +43,12 @@ spec.loader.exec_module(ts)
 
 NAME = f"present-check-{os.getpid()}"
 DIR = f"/var/tmp/olo-present-check-{os.getpid()}"
-HOME, TALK, OTHER = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md"
+HOME, TALK, OTHER, UNSPLIT = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md"
 # The speaker's display (the one Viewer's window opens on: neither is a
 # laptop's own) and the room's.
 HERE_IS, ROOM = "HEADLESS-1", "HEADLESS-2"
 KEYS = {"escape": 1, "enter": 28, "x": 45, ".": 52, "f5": 63, "pageup": 104, "pagedown": 109, "3": 4}
+ONE_SLIDE = "# One\n\nBy someone\n\n## Two\n\n- a\n\n## Three\n\n- b\n"
 WORDS = "---\nslide-level: 2\n---\n# One\n\n<!-- Say hello -->\n\n## Two\n\n- a\n\n## Three\n\n- b\n\n## Four\n\n- c\n"
 failed = []
 
@@ -155,9 +158,9 @@ def check(what, now, wanted, seconds=8.0):
 def main():
     global HERE_IS, ROOM
     os.makedirs(HOME)
-    for path in (TALK, OTHER):
+    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE)):
         with open(path, "w") as f:
-            f.write(WORDS)
+            f.write(words)
     started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
     if started.returncode:
         sys.exit(started.stdout + started.stderr)
@@ -203,6 +206,15 @@ def main():
     check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))
     key("escape")
     check("Escape ends the talk", lambda: (places("Other.md"), presenting(), awake()), ((None, None), None, 0))
+
+    present(UNSPLIT)
+    check("sections on one slide: asked first", lambda: "Present" in windows() and places("Unsplit.md") == (None, None), True)
+    key("enter")
+    check("a slide at each", lambda: (slide(), places("Unsplit.md")), ("Slide 1 of 3", (ROOM, HERE_IS)))
+    key("pagedown", "pagedown")
+    ask_viewer({"invoke": "new-slide-at:1"})
+    check("all on one again, chosen in the talk", slide, "Slide 1 of 1")
+    key("escape")
 
     configure(mirror=HERE_IS)
     check("the displays mirror", mirrored, HERE_IS)

@@ -19,12 +19,13 @@ use olo_theme::{Hue, Palette, Rgba, mix, readable};
 
 use crate::{
     doc::{Align, Block, Callout, Row, Span},
-    slides::{HEIGHT, Look, Slide},
+    slides::{HEIGHT, Look, Settings, Slide},
     text::Tok,
 };
 
-/// The least part of its size a slide's type shrinks to.
-const LEAST: f32 = 0.7;
+/// The least part of its size a slide's type shrinks to: text then is as
+/// large as 15 points on a PowerPoint slide.
+const LEAST: f32 = 0.575;
 const STEP: f32 = 0.05;
 /// Room at a slide's sides, and at its top and foot.
 const SIDE: f32 = 96.0;
@@ -32,23 +33,24 @@ const EDGE: f32 = 80.0;
 /// Nothing is drawn lower than this from the foot, fitting or not.
 const FOOT: f32 = 40.0;
 
-/// Type: size and line.
+/// Type: size and line. Text is 26.5 points on a PowerPoint slide, whose
+/// own template has 28; nine short points under a heading keep that size.
 const TITLE: (f32, f32) = (112.0, 128.0);
-const HEADING: (f32, f32) = (72.0, 86.0);
-const SECOND: (f32, f32) = (52.0, 64.0);
-const BODY: (f32, f32) = (44.0, 58.0);
-const DEEPER: (f32, f32) = (38.0, 50.0);
-const CODE: (f32, f32) = (34.0, 46.0);
+const HEADING: (f32, f32) = (80.0, 96.0);
+const SECOND: (f32, f32) = (62.0, 76.0);
+const BODY: (f32, f32) = (53.0, 70.0);
+const DEEPER: (f32, f32) = (45.0, 60.0);
+const CODE: (f32, f32) = (41.0, 55.0);
 
 /// Between blocks, a list's items, and what a heading is over.
-const GAP: f32 = 30.0;
-const ITEM_GAP: f32 = 14.0;
-const UNDER_HEADING: f32 = 40.0;
-const INDENT: f32 = 60.0;
-const QUOTE: f32 = 44.0;
-const BAR: f32 = 8.0;
-const CODE_PAD: (f32, f32) = (32.0, 24.0);
-const CELL_PAD: (f32, f32) = (24.0, 14.0);
+const GAP: f32 = 36.0;
+const ITEM_GAP: f32 = 17.0;
+const UNDER_HEADING: f32 = 48.0;
+const INDENT: f32 = 72.0;
+const QUOTE: f32 = 53.0;
+const BAR: f32 = 10.0;
+const CODE_PAD: (f32, f32) = (38.0, 29.0);
+const CELL_PAD: (f32, f32) = (29.0, 17.0);
 /// Between a slide's two halves, and between pictures side by side.
 const GUTTER: f32 = 64.0;
 const BETWEEN: f32 = 32.0;
@@ -114,6 +116,8 @@ pub struct Run {
     pub italic: bool,
     pub strike: bool,
     pub ink: Ink,
+    /// The font the deck names for it; Olo's for None.
+    pub family: Option<SharedString>,
 }
 
 impl Run {
@@ -122,6 +126,9 @@ impl Run {
         let mut font = if self.mono { style::mono_font(weight) } else { style::ui_font(weight) };
         if self.italic && !self.mono {
             font.style = FontStyle::Italic;
+        }
+        if let Some(family) = &self.family {
+            font.family = family.clone();
         }
         font
     }
@@ -202,20 +209,31 @@ pub fn palette(look: Look) -> Palette {
     }
 }
 
-/// The slide laid out `width` units wide. `first`: it opens the deck, so
-/// a line or two under its heading are its title's.
-pub fn lay_out(slide: &Slide, width: f32, first: bool) -> Page {
-    let mut k = 1.0;
+/// Finds the fonts a deck names (on a worker: it reads the system's), and
+/// returns those this computer hasn't ([`Settings::find_fonts`]).
+pub fn find_fonts(of: &mut Settings) -> Vec<String> {
+    if of.title_font.is_none() && of.body_font.is_none() {
+        return Vec::new();
+    }
+    of.find_fonts(&thread_text_system().all_font_names())
+}
+
+/// The slide of a deck with these settings laid out, as wide as they say
+/// and in their fonts.
+pub fn lay_out(slide: &Slide, of: &Settings) -> Page {
+    let body = of.body_font.as_ref().map(SharedString::from);
+    let fonts = Fonts { title: of.title_font.as_ref().map(SharedString::from).or_else(|| body.clone()), body };
+    let mut k = 1.0f32;
     loop {
-        let mut page = at_size(slide, width, first, k);
+        let mut page = at_size(slide, of.width(), &fonts, k);
         if page.fits {
             return page;
         }
-        k -= STEP;
-        if k < LEAST - 0.001 {
+        if k <= LEAST {
             page.draws.retain_mut(|d| within(d, HEIGHT - FOOT));
             return page;
         }
+        k = (k - STEP).max(LEAST);
     }
 }
 
@@ -240,16 +258,23 @@ fn within(d: &mut Draw, foot: f32) -> bool {
     }
 }
 
+/// The fonts a deck names.
+#[derive(Clone, Default)]
+struct Fonts {
+    title: Option<SharedString>,
+    body: Option<SharedString>,
+}
+
 struct Pic {
     path: Arc<PathBuf>,
     size: (f32, f32),
 }
 
-fn at_size(slide: &Slide, w: f32, first: bool, k: f32) -> Page {
-    let mut set = Setter { k, ..Default::default() };
+fn at_size(slide: &Slide, w: f32, fonts: &Fonts, k: f32) -> Page {
+    let mut set = Setter { k, fonts: fonts.clone(), ..Default::default() };
     let done = |set: Setter, bottom: f32, layout| Page { w, h: HEIGHT, fits: !set.cut && bottom <= HEIGHT - EDGE + 0.5, layout, draws: set.draws };
     let blocks = &slide.blocks[..];
-    if is_title(blocks, first) {
+    if is_title(blocks, slide.part) {
         let bottom = set.title(blocks, w);
         return done(set, bottom, "title");
     }
@@ -280,7 +305,7 @@ fn at_size(slide: &Slide, w: f32, first: bool, k: f32) -> Page {
     let mut headed = false;
     let mut body = &rest[..];
     if let Some((Block::Heading(_, spans), below)) = rest.split_first() {
-        y = set.text(spans, HEADING, true, Ink::Text, (SIDE, y), column, Align::Left);
+        y = set.heading(spans, HEADING, true, Ink::Text, (SIDE, y), column, Align::Left);
         (headed, body) = (true, below);
         // What is under it: a second heading close, anything else with
         // room.
@@ -319,16 +344,16 @@ fn lower(d: &mut Draw, by: f32) {
     }
 }
 
-/// Headings alone; or, opening the deck, a heading with a line or two
-/// under it (who gives the talk, and when).
-fn is_title(blocks: &[Block], first: bool) -> bool {
+/// Headings alone; or, opening the deck or a part of it, a heading with a
+/// line or two under it ([`Slide::part`]).
+fn is_title(blocks: &[Block], part: bool) -> bool {
     let mut lines = 0;
     matches!(blocks.first(), Some(Block::Heading(..)))
         && blocks.iter().all(|b| match b {
             Block::Heading(..) => true,
             Block::Para(spans) => {
                 lines += 1;
-                first && lines <= 2 && spans.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 100
+                part && lines <= 2 && spans.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 100
             }
             _ => false,
         })
@@ -352,6 +377,7 @@ struct Set {
 struct Setter {
     /// How large its type is, 1 as designed.
     k: f32,
+    fonts: Fonts,
     draws: Vec<Draw>,
     /// Something was cut at its side: code's long lines.
     cut: bool,
@@ -374,12 +400,12 @@ impl Job {
         }
     }
 
-    fn of(spans: &[Span], bold: bool, ink: Ink) -> Job {
+    fn of(spans: &[Span], bold: bool, ink: Ink, font: &Option<SharedString>) -> Job {
         let mut job = Job::default();
         for s in spans {
             let start = job.text.len();
             let ink = if s.link { Ink::Link } else { ink };
-            job.push(&s.text, Run { len: 0, mono: s.code, bold: bold || s.bold, italic: s.italic, strike: s.strike, ink });
+            job.push(&s.text, Run { len: 0, mono: s.code, bold: bold || s.bold, italic: s.italic, strike: s.strike, ink, family: font.clone().filter(|_| !s.code) });
             if s.code {
                 job.code.push(start..job.text.len());
             }
@@ -445,7 +471,13 @@ impl Setter {
     /// the side `align` says; where it ends.
     #[allow(clippy::too_many_arguments)]
     fn text(&mut self, spans: &[Span], kind: (f32, f32), bold: bool, ink: Ink, at: (f32, f32), width: f32, align: Align) -> f32 {
-        self.job(&Job::of(spans, bold, ink), kind, at, width, align)
+        self.job(&Job::of(spans, bold, ink, &self.fonts.body), kind, at, width, align)
+    }
+
+    /// [`Self::text`] of a heading.
+    #[allow(clippy::too_many_arguments)]
+    fn heading(&mut self, spans: &[Span], kind: (f32, f32), bold: bool, ink: Ink, at: (f32, f32), width: f32, align: Align) -> f32 {
+        self.job(&Job::of(spans, bold, ink, &self.fonts.title), kind, at, width, align)
     }
 
     fn job(&mut self, job: &Job, (size, leading): (f32, f32), at: (f32, f32), width: f32, align: Align) -> f32 {
@@ -492,7 +524,8 @@ impl Setter {
                 Block::Para(spans) => (spans, BODY, false, Ink::Dim, UNDER_HEADING),
                 _ => continue,
             };
-            y = self.text(spans, kind, bold, ink, (x, y + gap * self.k), width, Align::Center);
+            let at = (x, y + gap * self.k);
+            y = if matches!(block, Block::Para(_)) { self.text(spans, kind, bold, ink, at, width, Align::Center) } else { self.heading(spans, kind, bold, ink, at, width, Align::Center) };
         }
         let down = ((HEIGHT - y) / 2.0).max(EDGE).floor();
         self.draws.iter_mut().for_each(|d| lower(d, down));
@@ -532,7 +565,7 @@ impl Setter {
             match block {
                 Block::Heading(level, spans) => {
                     let kind = if *level <= 3 { SECOND } else { BODY };
-                    y = self.text(spans, kind, true, ink, (x, y), w, Align::Left);
+                    y = self.heading(spans, kind, true, ink, (x, y), w, Align::Left);
                 }
                 Block::Para(spans) => y = self.text(spans, BODY, false, ink, (x, y), w, Align::Left),
                 Block::Item(depth, mark, spans) => {
@@ -592,7 +625,7 @@ impl Setter {
                 self.draws.push(Draw::Check { at: (text_x - size * 0.36 - side / 2.0, middle), side, done: mark == "☑" });
             }
             number => {
-                let job = Job::of(&[Span { text: number.to_owned(), ..Default::default() }], false, ink);
+                let job = Job::of(&[Span { text: number.to_owned(), ..Default::default() }], false, ink, &self.fonts.body);
                 let gap = size * 0.36;
                 for line in job.lines(size, None) {
                     self.line(&job, &line, size, base, text_x - gap - 200.0, 200.0, Align::Right);
@@ -647,7 +680,8 @@ impl Setter {
         }
         let (size, leading) = (CODE.0 * self.k, CODE.1 * self.k);
         let pad = (CELL_PAD.0 * self.k, CELL_PAD.1 * self.k);
-        let jobs: Vec<Vec<Job>> = rows.iter().enumerate().map(|(n, row)| (0..cols).map(|c| Job::of(row.get(c).map_or(&[][..], Vec::as_slice), n == 0, Ink::Text)).collect()).collect();
+        let jobs: Vec<Vec<Job>> =
+            rows.iter().enumerate().map(|(n, row)| (0..cols).map(|c| Job::of(row.get(c).map_or(&[][..], Vec::as_slice), n == 0, Ink::Text, &self.fonts.body)).collect()).collect();
         let natural: Vec<f32> = (0..cols).map(|c| jobs.iter().flat_map(|row| row[c].lines(size, None)).map(|l| l.width).fold(0.0, f32::max).ceil() + 2.0 * pad.0 + 1.0).collect();
         let widths = shared(&natural, width);
         let mut xs = vec![at.0];
@@ -703,7 +737,7 @@ fn shared(natural: &[f32], room: f32) -> Vec<f32> {
 
 fn coloured_code(line: &str, tokens: &[(u32, u32, Tok)]) -> Job {
     let mut job = Job::default();
-    let plain = |ink| Run { len: 0, mono: true, bold: false, italic: false, strike: false, ink };
+    let plain = |ink| Run { len: 0, mono: true, bold: false, italic: false, strike: false, ink, family: None };
     let mut at = 0;
     for &(a, b, tok) in tokens {
         let (a, b) = (a as usize, (b as usize).min(line.len()));

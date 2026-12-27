@@ -1104,6 +1104,9 @@ Naar Mac OS 9: zwarte contouren en lila grijstinten.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 Naar Aqua van Mac OS X: meer glans en blauw, met zachte contouren.
 
+After That
+Daarna
+
 After a minute
 Na een minuut
 
@@ -2073,6 +2076,9 @@ Als root, met sudo
 
 As set now
 Zoals nu ingesteld
+
+As the File Says
+Zoals in het bestand
 
 As the Mode
 Volgens de modus
@@ -5585,6 +5591,9 @@ Staat dit nummer op ‘{}’?
 Does “{}” show {}?
 Toont ‘{}’ {}?
 
+Doesn’t fit
+Past niet
+
 Doing
 Bezig
 
@@ -7976,6 +7985,9 @@ Minder terugrolbuffer bewaren op deze computer?
 Keep less scrollback on {}?
 Minder terugrolbuffer bewaren op {}?
 
+Keep on One Slide
+Houd op één dia
+
 Keep {n} Lines
 one: {n} regel bewaren
 other: {n} regels bewaren
@@ -8819,6 +8831,9 @@ Voorvertoning spiegelen
 Moving the Vault
 Kluis wordt verplaatst
 
+New Slide At
+Nieuwe dia bij
+
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
@@ -9115,6 +9130,9 @@ Reacties tonen
 Show Fewer
 Minder tonen
 
+Show Keys
+Toon toetsen
+
 Show Pins
 Pins tonen
 
@@ -9134,6 +9152,9 @@ Show {n} More
 one: Nog {n} tonen
 other: Nog {n} tonen
 
+Slide {} doesn’t fit
+Dia {} past niet
+
 Slide {} of {}
 Dia {} van {}
 
@@ -9152,6 +9173,9 @@ Kleinere notities
 Start Recording
 Opname starten
 
+Start a Slide at Each “{}”
+Begin een dia bij elke ‘{}’
+
 Stop Presenting
 Stop met presenteren
 
@@ -9166,6 +9190,9 @@ De dia’s en de presentatorweergave verwisselen
 
 Take Photo
 Foto maken
+
+Talk Length
+Duur van de presentatie
 
 Tapped alone:
 Alleen aangetikt:
@@ -9187,6 +9214,9 @@ De agent is er niet meer.
 
 The camera stopped as the video started.
 De camera stopte toen de video begon.
+
+The font “{}” isn’t installed.
+Het lettertype ‘{}’ is niet geïnstalleerd.
 
 The host answered something else.
 De host antwoordde iets anders.
@@ -9254,6 +9284,9 @@ De video kon niet worden gestart: {}
 The workspace pager appears when Deskbar is in a corner.
 Het werkbladoverzicht verschijnt als Deskbar in een hoek staat.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+De ‘{}’-delen van ‘{}’ staan allemaal op één dia, omdat alleen ‘{}’ een nieuwe dia begint.
+
 There isn’t enough USB bandwidth for {}.
 Er is niet genoeg USB-bandbreedte voor {}.
 
@@ -9289,6 +9322,9 @@ Zelfontspanner
 
 Timer:
 Zelfontspanner:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+Zet ‘slide-level: {1}’ in de front matter van het document om bij ‘{0}’ altijd een nieuwe dia te beginnen.
 
 To comment on a pin, choose Comment… from the pin’s menu.
 Kies Reageren… in het menu van de pin om op een pin te reageren.
@@ -10258,6 +10294,9 @@ other: {n} indelingen. Zoeken vindt ook zeldzame.
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} is gereserveerd voor ‘Toetsenbord vrijgeven’. Kies andere toetsen.
+
+{} over
+{} te lang
 
 {} releases it
 {} geeft het vrij

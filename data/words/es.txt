@@ -1104,6 +1104,9 @@ Inspirado en Mac OS 9: contornos negros, grises lila.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 Inspirado en Aqua de Mac OS X: más brillante y más azul, con contornos suaves.
 
+After That
+Después
+
 After a minute
 Al cabo de un minuto
 
@@ -2073,6 +2076,9 @@ Como root, con sudo
 
 As set now
 Como está ahora
+
+As the File Says
+Como dice el archivo
 
 As the Mode
 Como el modo
@@ -5585,6 +5591,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 ¿Muestra «{}» el número {}?
 
+Doesn’t fit
+No cabe
+
 Doing
 En curso
 
@@ -7976,6 +7985,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 ¿Guardar menos historial de desplazamiento en {}?
 
+Keep on One Slide
+Dejar en una diapositiva
+
 Keep {n} Lines
 one: Guardar {n} línea
 other: Guardar {n} líneas
@@ -8819,6 +8831,9 @@ Reflejar la vista previa
 Moving the Vault
 Trasladando la bóveda
 
+New Slide At
+Nueva diapositiva en
+
 New items are shared with this project’s agents.
 Los elementos nuevos se comparten con los agentes del proyecto.
 
@@ -9115,6 +9130,9 @@ Mostrar comentarios
 Show Fewer
 Mostrar menos
 
+Show Keys
+Mostrar teclas
+
 Show Pins
 Mostrar pines
 
@@ -9134,6 +9152,9 @@ Show {n} More
 one: Mostrar {n} más
 other: Mostrar {n} más
 
+Slide {} doesn’t fit
+La diapositiva {} no cabe
+
 Slide {} of {}
 Diapositiva {} de {}
 
@@ -9152,6 +9173,9 @@ Notas más pequeñas
 Start Recording
 Empezar a grabar
 
+Start a Slide at Each “{}”
+Empezar una diapositiva en cada «{}»
+
 Stop Presenting
 Dejar de presentar
 
@@ -9166,6 +9190,9 @@ Intercambiar las diapositivas y la vista del presentador
 
 Take Photo
 Hacer foto
+
+Talk Length
+Duración de la charla
 
 Tapped alone:
 Al tocarla sola:
@@ -9187,6 +9214,9 @@ El agente ya no está disponible.
 
 The camera stopped as the video started.
 La cámara se detuvo cuando empezaba el vídeo.
+
+The font “{}” isn’t installed.
+El tipo de letra «{}» no está instalado.
 
 The host answered something else.
 El host respondió otra cosa.
@@ -9254,6 +9284,9 @@ No se ha podido empezar el vídeo: {}
 The workspace pager appears when Deskbar is in a corner.
 El selector de espacios de trabajo aparece cuando Deskbar está en una esquina.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+Las secciones «{}» de «{}» están todas en una diapositiva, porque solo «{}» empieza una nueva.
+
 There isn’t enough USB bandwidth for {}.
 No hay suficiente ancho de banda USB para {}.
 
@@ -9289,6 +9322,9 @@ Temporizador
 
 Timer:
 Temporizador:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+Para empezar siempre una en «{}», ponga «slide-level: {}» en el encabezado del documento.
 
 To comment on a pin, choose Comment… from the pin’s menu.
 Para comentar un pin, elige Comentar… en el menú del pin.
@@ -10258,6 +10294,9 @@ other: {n} disposiciones. La búsqueda también encuentra las poco comunes.
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} está reservado para «Liberar el teclado». Elige otras teclas.
+
+{} over
+{} de más
 
 {} releases it
 {} lo libera

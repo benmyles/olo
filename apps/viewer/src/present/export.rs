@@ -7,9 +7,9 @@ use std::{collections::HashMap, path::Path, path::PathBuf, sync::Arc};
 
 use olo_preview::{
     doc,
-    kit::slides::{Draw, Ink, Page, lay_out, lay_out_notes, palette},
+    kit::slides::{Draw, Ink, Page, find_fonts, lay_out, lay_out_notes, palette},
     pptx,
-    slides::{self, Look},
+    slides::{self, Deck, Look},
 };
 use olo_print::{Font, Item, Page as Sheet, Rgb};
 use olo_theme::Palette;
@@ -101,7 +101,7 @@ impl Set<'_> {
         page.words(|word| {
             if shown(word.baseline) {
                 let (x, y) = self.on(word.x, word.baseline);
-                let font = Font { bold: word.run.bold, italic: word.run.italic, mono: word.run.mono, ..Default::default() };
+                let font = Font { bold: word.run.bold, italic: word.run.italic, mono: word.run.mono, family: word.run.family.as_ref().map(ToString::to_string).unwrap_or_default() };
                 items.push(Item::Text {
                     x,
                     y,
@@ -118,19 +118,18 @@ impl Set<'_> {
     }
 }
 
-/// The slides of the document at `path` as a PDF. With `notes`, each is
-/// at the top of a sheet of the paper people use here with its notes under
-/// it, going on to more sheets where they are long.
-pub fn pdf(path: &Path, notes: bool) -> Result<Vec<u8>, String> {
-    let deck = slides::read(path)?;
-    let width = deck.settings.width();
+/// The deck's slides as a PDF. With `notes`, each is at the top of a sheet
+/// of the paper people use here with its notes under it, going on to more
+/// sheets where they are long.
+pub fn pdf(mut deck: Deck, notes: bool) -> Result<Vec<u8>, String> {
+    find_fonts(&mut deck.settings);
     let colours = palette(deck.settings.look.unwrap_or(Look::Light));
     let paper_colours = Palette::light();
     let paper = olo_print::local_paper();
     let mut pictures = HashMap::new();
     let mut sheets = Vec::new();
-    for (i, slide) in deck.slides.iter().enumerate() {
-        let page = lay_out(slide, width, i == 0);
+    for slide in &deck.slides {
+        let page = lay_out(slide, &deck.settings);
         let (k, at) = if notes { ((paper.width - 2.0 * MARGIN) / page.w, (MARGIN, MARGIN)) } else { (POINTS, (0.0, 0.0)) };
         let mut set = Set { at, k, colours: &colours, pictures: &mut pictures };
         let whole = olo_preview::kit::slides::Rect { x: 0.0, y: 0.0, w: page.w, h: page.h };
@@ -162,21 +161,25 @@ pub fn pdf(path: &Path, notes: bool) -> Result<Vec<u8>, String> {
 }
 
 /// The deck at `path` as JSON: what `olo-viewer --slides FILE` prints.
-pub fn json(path: &Path) -> Result<serde_json::Value, String> {
+/// `slide_level` is the heading level that starts a slide, and `sections`
+/// one that would part a document whose sections are all on one slide
+/// (`--slide-level N`, `level` here, or `slide-level: N` in the file).
+pub fn json(path: &Path, level: Option<u8>) -> Result<serde_json::Value, String> {
     if slides::presents(path) {
-        let deck = slides::read(path)?;
-        let width = deck.settings.width();
+        let mut deck = slides::read(path, level)?;
+        let missing = find_fonts(&mut deck.settings);
         let shown: Vec<_> = deck
             .slides
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let page = lay_out(s, width, i == 0);
+                let page = lay_out(s, &deck.settings);
                 serde_json::json!({ "slide": i + 1, "line": s.line, "title": s.title, "words": slides::words(&s.blocks), "notes": slides::words(&s.notes), "layout": page.layout, "fits": page.fits })
             })
             .collect();
         let look = deck.settings.look.map(|l| if l == Look::Dark { "dark" } else { "light" });
-        return Ok(serde_json::json!({ "title": deck.settings.title, "aspect": format!("{}:{}", deck.settings.aspect.0, deck.settings.aspect.1), "look": look, "slides": shown }));
+        return Ok(serde_json::json!({ "title": deck.settings.title, "aspect": format!("{}:{}", deck.settings.aspect.0, deck.settings.aspect.1), "look": look, "minutes": deck.settings.minutes, "slide_level": deck.level, "sections": deck.sections,
+            "missing_fonts": missing, "slides": shown }));
     }
     let shown: Vec<_> = if crate::is_pdf(path) {
         super::pages::pdf_words(path)?.into_iter().enumerate().map(|(i, words)| serde_json::json!({ "slide": i + 1, "title": words.lines().next(), "words": words, "fits": true })).collect()

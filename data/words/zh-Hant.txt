@@ -1099,6 +1099,9 @@ After Mac OS 9: black outlines, lilac greys.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 沿用 Mac OS X 的 Aqua 風格，藍色更鮮亮，輪廓更柔和。
 
+After That
+接著
+
 After a minute
 一分鐘後
 
@@ -2064,6 +2067,9 @@ As root, with sudo
 
 As set now
 按目前設定
+
+As the File Says
+依檔案設定
 
 As the Mode
 跟隨模式
@@ -5548,6 +5554,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 「{}」上顯示的是 {} 嗎？
 
+Doesn’t fit
+放不下
+
 Doing
 進行中
 
@@ -7930,6 +7939,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 要減少 {} 上的回溯緩衝區嗎？
 
+Keep on One Slide
+保留在一張投影片上
+
 Keep {n} Lines
 other: 保留 {n} 行
 
@@ -8767,6 +8779,9 @@ Mirror Preview
 Moving the Vault
 正在搬移保險庫
 
+New Slide At
+新投影片始於
+
 New items are shared with this project’s agents.
 新項目會與專案代理共享。
 
@@ -9061,6 +9076,9 @@ Show Comments
 Show Fewer
 收合
 
+Show Keys
+顯示按鍵
+
 Show Pins
 顯示釘選
 
@@ -9078,6 +9096,9 @@ Show the pin
 
 Show {n} More
 other: 顯示另外 {n} 項
+
+Slide {} doesn’t fit
+第 {} 張投影片放不下
 
 Slide {} of {}
 第 {} 張，共 {} 張
@@ -9097,6 +9118,9 @@ Smaller Notes
 Start Recording
 開始錄製
 
+Start a Slide at Each “{}”
+在每個「{}」處開始投影片
+
 Stop Presenting
 停止放映
 
@@ -9111,6 +9135,9 @@ Swap the slides and the presenter view
 
 Take Photo
 拍照
+
+Talk Length
+演講時間
 
 Tapped alone:
 單按時：
@@ -9132,6 +9159,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 影片開始時相機停止了。
+
+The font “{}” isn’t installed.
+未安裝字型「{}」。
 
 The host answered something else.
 主機回答了別的內容。
@@ -9199,6 +9229,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 將桌面列放在螢幕角落時，會顯示工作區總覽。
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+「{1}」中的「{0}」部分都在同一張投影片上，因為只有「{2}」會開始新的一張。
+
 There isn’t enough USB bandwidth for {}.
 USB 頻寬不足，無法使用 {}。
 
@@ -9234,6 +9267,9 @@ Timer
 
 Timer:
 計時器：
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+若要一律從「{}」開始新投影片，請在文件開頭的設定中寫入「slide-level: {}」。
 
 To comment on a pin, choose Comment… from the pin’s menu.
 若要在釘選上留言，請從釘選的選單中選擇「留言…」。
@@ -10188,6 +10224,9 @@ other: {n} 種配置。搜尋也能找到罕見配置。
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}保留給「釋放鍵盤」。請選擇其他按鍵。
+
+{} over
+超時 {}
 
 {} releases it
 按{}釋放

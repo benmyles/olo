@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-27
 
+### Viewer: Present says what comes after the next slide
+
+*07:18* — Under the next slide are the titles after it, each a click away, and the ones that don't fit their slide are marked. Light or dark, the displays, where slides start and the talk's length are in Options, and Keys lists the keys. Text on slides is a fifth larger. Issue #235.
+
+![Viewer: Present says what comes after the next slide](2026-12-27/071822-viewer-present-says-what-comes-after-the-next-sl.png)
+
 ### Window text with the kit’s stroke weight and contrast
 
 *03:33* — At the same 4× magnification, the display dimensions and the tab title now have the stroke weight and edge contrast of the kit’s own small text. In StyledEdit’s menu, LCD rendering now thickens upright strokes and crossbars equally.

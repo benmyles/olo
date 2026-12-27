@@ -36,13 +36,20 @@ pub struct Settings {
     /// Width to height.
     pub aspect: (u32, u32),
     pub slide_level: Option<u8>,
+    /// How long the talk is to take.
+    pub minutes: Option<u32>,
     /// Paragraphs are notes too.
     pub paragraphs: bool,
+    /// The font of its headings, and of everything else but code; Olo's
+    /// when none is named. A deck that names one for its text alone has
+    /// its headings in it too.
+    pub title_font: Option<String>,
+    pub body_font: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { title: None, look: None, aspect: (16, 9), slide_level: None, paragraphs: false }
+        Settings { title: None, look: None, aspect: (16, 9), slide_level: None, minutes: None, paragraphs: false, title_font: None, body_font: None }
     }
 }
 
@@ -62,6 +69,9 @@ impl Settings {
                 }
                 "aspect" => s.aspect = aspect(&word).unwrap_or(s.aspect),
                 "slide-level" => s.slide_level = word.parse().ok().filter(|l| (1..=6).contains(l)),
+                "title-font" if !value.is_empty() => s.title_font = Some(value.clone()),
+                "body-font" if !value.is_empty() => s.body_font = Some(value.clone()),
+                "duration" => s.minutes = minutes(&word),
                 "notes" => s.paragraphs = word == "paragraphs",
                 _ => {}
             }
@@ -69,10 +79,33 @@ impl Settings {
         s
     }
 
+    /// Finds the fonts it names among `there` (every family there is), in
+    /// whatever case they are written. Those that aren't there are left
+    /// to Olo's, and returned.
+    pub fn find_fonts(&mut self, there: &[String]) -> Vec<String> {
+        let mut missing = Vec::new();
+        for font in [&mut self.title_font, &mut self.body_font] {
+            let Some(name) = font.take() else { continue };
+            *font = there.iter().find(|f| f.eq_ignore_ascii_case(&name)).cloned();
+            if font.is_none() && !missing.contains(&name) {
+                missing.push(name);
+            }
+        }
+        missing
+    }
+
     /// A slide's width in its own units.
     pub fn width(&self) -> f32 {
         (HEIGHT * self.aspect.0 as f32 / self.aspect.1 as f32).round()
     }
+}
+
+/// `20`, or `20 min` and the like: ten hours at most.
+fn minutes(value: &str) -> Option<u32> {
+    let digits = value.find(|c: char| !c.is_ascii_digit()).unwrap_or(value.len());
+    let (number, unit) = value.split_at(digits);
+    let unit = unit.trim();
+    number.parse().ok().filter(|n| (1..=600).contains(n) && (unit.is_empty() || unit.starts_with('m')))
 }
 
 /// `4:3` and the like. No wider than 4 to 1, nor taller.
@@ -90,12 +123,21 @@ pub struct Slide {
     pub notes: Vec<Block>,
     /// The line of the file it starts on, from 1.
     pub line: usize,
+    /// It opens the deck or a part of it: its heading is above the level
+    /// that starts slides, so with a line or two under it (who gives the
+    /// talk, and when) it is a title.
+    pub part: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Deck {
     pub settings: Settings,
     pub slides: Vec<Slide>,
+    /// The heading level that starts a slide.
+    pub level: u8,
+    /// Its sections are all on one slide, text being right under its only
+    /// title: the level their headings are, which would part them.
+    pub sections: Option<u8>,
     /// The line each block of the document starts on, in order, for the
     /// slide of what a reading view shows ([`Deck::at_block`]).
     blocks: Vec<usize>,
@@ -109,20 +151,24 @@ pub fn presents(path: &Path) -> bool {
     path.extension().is_some_and(|e| NAMES.iter().any(|md| e.eq_ignore_ascii_case(md)))
 }
 
-/// The slides of the Markdown document at `path`.
-pub fn read(path: &Path) -> Result<Deck, String> {
-    Ok(parse(&doc::read_text(path)?, path.parent()))
+/// The slides of the Markdown document at `path`, headings starting them
+/// at `level`; for None at the level the document says, or by Pandoc's
+/// rule.
+pub fn read(path: &Path, level: Option<u8>) -> Result<Deck, String> {
+    Ok(parse(&doc::read_text(path)?, path.parent(), level))
 }
 
 /// The slides `text` makes, its pictures found from `dir`.
-pub fn parse(text: &str, dir: Option<&Path>) -> Deck {
+pub fn parse(text: &str, dir: Option<&Path>, level: Option<u8>) -> Deck {
     let read = doc::read_slides(text, dir);
     let settings = Settings::read(&read.front);
-    let level = settings.slide_level.unwrap_or_else(|| slide_level(&read.blocks));
+    let level = level.or(settings.slide_level).unwrap_or_else(|| slide_level(&read.blocks));
     let mut slides = split(read.blocks, &read.lines, level);
-    for slide in &mut slides {
+    for (i, slide) in slides.iter_mut().enumerate() {
         slide.title = title(&slide.blocks);
+        slide.part = i == 0 || matches!(slide.blocks.first(), Some((_, Block::Heading(l, _))) if *l < level);
     }
+    let sections = if settings.slide_level.is_none() { sections(&slides, level) } else { None };
     // Each note with its line, so a slide's come in the order written.
     let mut notes: Vec<Vec<(usize, Vec<Block>)>> = vec![Vec::new(); slides.len()];
     if settings.paragraphs {
@@ -141,7 +187,13 @@ pub fn parse(text: &str, dir: Option<&Path>) -> Deck {
         notes.sort_by_key(|(line, _)| *line);
         slide.notes = notes.into_iter().flat_map(|(_, blocks)| blocks).collect();
     }
-    Deck { settings, slides: slides.into_iter().map(|s| Slide { line: s.line, title: s.title, blocks: s.blocks.into_iter().map(|(_, b)| b).collect(), notes: s.notes }).collect(), blocks: read.lines }
+    Deck {
+        settings,
+        slides: slides.into_iter().map(|s| Slide { line: s.line, title: s.title, blocks: s.blocks.into_iter().map(|(_, b)| b).collect(), notes: s.notes, part: s.part }).collect(),
+        level,
+        sections,
+        blocks: read.lines,
+    }
 }
 
 /// A slide being made: its blocks keep their lines.
@@ -151,6 +203,7 @@ struct Making {
     blocks: Vec<(usize, Block)>,
     notes: Vec<Block>,
     line: usize,
+    part: bool,
 }
 
 /// The highest heading level followed by content (not a heading, a rule
@@ -165,6 +218,32 @@ fn slide_level(blocks: &[Block]) -> u8 {
         })
         .min()
         .unwrap_or(6)
+}
+
+/// The level of the sections under the document's only heading at `level`,
+/// when two or more of them are on one slide ([`Deck::sections`]).
+fn sections(slides: &[Making], level: u8) -> Option<u8> {
+    let headings = |slide: &Making| {
+        let mut quotes = 0usize;
+        let mut levels = Vec::new();
+        for (_, block) in &slide.blocks {
+            match block {
+                Block::QuoteStart(_) => quotes += 1,
+                Block::QuoteEnd => quotes = quotes.saturating_sub(1),
+                Block::Heading(l, _) if quotes == 0 => levels.push(*l),
+                _ => {}
+            }
+        }
+        levels
+    };
+    let on: Vec<Vec<u8>> = slides.iter().map(headings).collect();
+    if on.iter().flatten().filter(|l| **l <= level).count() != 1 {
+        return None;
+    }
+    on.iter().find_map(|levels| {
+        let under = levels.iter().copied().filter(|l| *l > level).min()?;
+        (levels.iter().filter(|l| **l == under).count() > 1).then_some(under)
+    })
 }
 
 fn split(blocks: Vec<Block>, lines: &[usize], level: u8) -> Vec<Making> {
@@ -373,28 +452,34 @@ mod tests {
 
     #[test]
     fn an_ordinary_document_is_a_deck_at_its_slide_level() {
-        let deck = parse(
-            "---\ntitle: \"Olo: a talk\"\nlook: dark # the room is dark\naspect: 4:3\n---\n\n# Olo\n\n<!-- Say hello. -->\n\n## Why\n\n- fast\n- light\n\n<!--\n  Two **reasons**:\n\n  - one\n  - two\n-->\n\n### Detail\n\nMore.\n\n## How\n\nWith kits.\n\n# Part two\n\n## Last\n\nBye.\n",
+        let mut deck = parse(
+            "---\ntitle: \"Olo: a talk\"\nlook: dark # the room is dark\naspect: 4:3\nduration: 20 min\nbody-font: noto serif\ntitle-font: Gone\n---\n\n# Olo\n\n<!-- Say hello. -->\n\n## Why\n\n- fast\n- light\n\n<!--\n  Two **reasons**:\n\n  - one\n  - two\n-->\n\n### Detail\n\nMore.\n\n## How\n\nWith kits.\n\n# Part two\n\n## Last\n\nBye.\n",
+            None,
             None,
         );
         assert_eq!(titles(&deck), ["Olo", "Why", "How", "Part two", "Last"]);
         assert_eq!(notes(&deck), ["Say hello.", "Two reasons:\n• one\n• two", "", "", ""]);
         assert_eq!(words(&deck.slides[1].blocks), "Why\n• fast\n• light\nDetail\nMore.");
         assert_eq!((deck.settings.title.as_deref(), deck.settings.look, deck.settings.width()), (Some("Olo: a talk"), Some(Look::Dark), 1440.0));
+        assert_eq!((deck.settings.minutes, deck.settings.find_fonts(&["Noto Sans".into(), "Noto Serif".into()])), (Some(20), vec!["Gone".to_owned()]));
+        assert_eq!((deck.settings.title_font.as_deref(), deck.settings.body_font.as_deref()), (None, Some("Noto Serif")));
+        assert_eq!(deck.slides.iter().map(|s| s.part).collect::<Vec<_>>(), [true, false, false, true, false]);
         // The caret's line names its slide: in the front matter the
         // first, on a slide's last line that one.
-        assert_eq!([1, 7, 10, 11, 26, 28].map(|l| deck.at_line(l)), [0, 0, 0, 1, 1, 2]);
+        assert_eq!([1, 10, 13, 14, 29, 31].map(|l| deck.at_line(l)), [0, 0, 0, 1, 1, 2]);
     }
 
     #[test]
     fn decks_written_for_deckset_and_marp_split_as_they_do_there() {
         // Deckset: rules, a heading under each, a title with a subtitle.
-        let deckset = parse("# Title\n\n## With a subtitle\n\n---\n\n## First\n\ntext\n\n---\n\n## Second\n\n### And more\n\ntext\n\n---\n\n![](https://example.com/a.png)\n\nJust words\n", None);
+        let deckset =
+            parse("# Title\n\n## With a subtitle\n\n---\n\n## First\n\ntext\n\n---\n\n## Second\n\n### And more\n\ntext\n\n---\n\n![](https://example.com/a.png)\n\nJust words\n", None, None);
         assert_eq!(titles(&deckset), ["Title", "First", "Second", "Just words"]);
         // Marp: front matter, directives that are no notes, notes that
         // are, and rules with no blank line under them.
         let marp = parse(
             "---\nmarp: true\ntheme: default\n---\n<!-- _class: lead -->\n# Hello <!-- fit -->\n<!-- Smile: they can see you. -->\n\n---\n# Agenda\n- one\n\n<!--\npaginate: true\nstyle: |\n  h1 { color: red }\n-->\n\n---\n\n---\n# End\ntext\n",
+            None,
             None,
         );
         assert_eq!(titles(&marp), ["Hello", "Agenda", "End"]);
@@ -404,7 +489,7 @@ mod tests {
     #[test]
     fn the_front_matter_says_the_level_and_whose_the_paragraphs_are() {
         let text = "slide-level: 1\nnotes: paragraphs\n---\n\n# One\n\nSpoken first.\n\n- shown\n\n<!-- Then this. -->\n\nAnd last.\n\n## Under one\n\n> Quoted, shown\n\n# Two\n";
-        let deck = parse(&format!("---\n{text}"), None);
+        let deck = parse(&format!("---\n{text}"), None, None);
         assert_eq!(titles(&deck), ["One", "Two"]);
         assert_eq!(notes(&deck), ["Spoken first.\nThen this.\nAnd last.", ""]);
         assert_eq!(words(&deck.slides[0].blocks), "One\n• shown\nUnder one\nQuoted, shown");
@@ -414,9 +499,27 @@ mod tests {
     fn rules_and_headings_that_are_no_breaks() {
         // In code and in a quote nothing breaks; a deck that opens with a
         // rule has no front matter; headings alone are a slide each.
-        assert_eq!(titles(&parse("# A\n\n```\n---\n# not one\n```\n\n> # quoted\n>\n> ---\n>\n> text\n", None)), ["A"]);
-        assert_eq!(titles(&parse("---\n# A\ntext\n\n---\n# B\ntext\n", None)), ["A", "B"]);
-        assert_eq!(titles(&parse("# A\n\n## B\n\n# C\n", None)), ["A", "B", "C"]);
-        assert!(parse("", None).slides.is_empty() && parse("---\n\n---\n", None).slides.is_empty());
+        assert_eq!(titles(&parse("# A\n\n```\n---\n# not one\n```\n\n> # quoted\n>\n> ---\n>\n> text\n", None, None)), ["A"]);
+        assert_eq!(titles(&parse("---\n# A\ntext\n\n---\n# B\ntext\n", None, None)), ["A", "B"]);
+        assert_eq!(titles(&parse("# A\n\n## B\n\n# C\n", None, None)), ["A", "B", "C"]);
+        assert!(parse("", None, None).slides.is_empty() && parse("---\n\n---\n", None, None).slides.is_empty());
+    }
+    /// A title with a line under it, then sections: Pandoc's rule has all
+    /// of it on one slide, and the person is asked. A file that says its
+    /// own level isn't asked about, and what is chosen wins over it.
+    #[test]
+    fn sections_left_on_one_slide_are_said_and_can_be_parted() {
+        let text = "# Autumn update\n\nWhat the team did\n\n## Shipped\n\n- search\n\n### Detail\n\nmore\n\n## Learned\n\n- links\n";
+        let whole = parse(text, None, None);
+        assert_eq!((titles(&whole), whole.level, whole.sections), (vec!["Autumn update"], 1, Some(2)));
+        let parted = parse(text, None, whole.sections);
+        assert_eq!((titles(&parted), parted.level, parted.sections), (vec!["Autumn update", "Shipped", "Learned"], 2, None));
+        let own = format!("---\nslide-level: 1\n---\n{text}");
+        assert_eq!((parse(&own, None, None).slides.len(), parse(&own, None, None).sections), (1, None));
+        assert_eq!(parse(&own, None, Some(2)).slides.len(), 3);
+        // Parted already, by its rules or by more headings of the level:
+        // nothing to ask.
+        assert_eq!(parse("# Talk\n\nHello\n\n---\n\n## One\n\na\n\n---\n\n## Two\n\nb\n", None, None).sections, None);
+        assert_eq!(parse("# One\n\na\n\n## x\n\n## y\n\n# Two\n\nb\n", None, None).sections, None);
     }
 }

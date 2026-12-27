@@ -180,7 +180,7 @@ pub(crate) enum DocMsg {
     /// What a talk's workers say, with its number.
     Talk(u64, present::Word),
     /// The slides written as a PDF where asked, or why not.
-    SlidesWritten(PathBuf, Result<(), String>),
+    SlidesWritten(present::Written),
     /// (A drag of the file out of the window ended.)
     Dragged,
 }
@@ -1556,11 +1556,7 @@ impl Doc {
             }
             Purpose::SaveAs => self.write(self.save_as(path), after, cx),
             Purpose::Export => self.write(SaveTarget::Flatten(path), after, cx),
-            Purpose::Slides { notes } => {
-                let of = self.path.clone();
-                let to = path.clone();
-                cx.work(move || present::write_pdf(&of, &to, notes), move |written| DocMsg::SlidesWritten(path, written));
-            }
+            Purpose::Slides { notes } => self.export_slides(path, notes, cx),
         }
     }
 
@@ -3023,8 +3019,7 @@ impl View for Doc {
             DocMsg::Signatures => cx.invalidate(),
             DocMsg::Present(start) => self.present(start, cx),
             DocMsg::Talk(id, word) => self.talk_word(id, word, cx),
-            DocMsg::SlidesWritten(_, Ok(())) => {}
-            DocMsg::SlidesWritten(to, Err(why)) => self.error(olo_kit::tr!("“{}” couldn't be saved. {}", file_name(&to), why), cx),
+            DocMsg::SlidesWritten(written) => self.slides_written(written, cx),
             DocMsg::Dragged => {}
         }
     }
@@ -3376,13 +3371,20 @@ fn main() {
     let follow = look && args.iter().any(|a| a == "--follow");
     let view_only = look && args.iter().any(|a| a == "--view-only");
     let over = args.iter().find_map(|a| a.strip_prefix("--over=")).map(str::to_owned);
-    // `--slides FILE`: what a talk from it would show, as JSON, and no
-    // window.
-    if let [flag, file] = &args[..]
+    // `--slides FILE [--slide-level N]`: what a talk from it would show, as
+    // JSON, and no window.
+    if let [flag, file, rest @ ..] = &args[..]
         && flag == "--slides"
     {
+        let level = if let [flag, n] = rest
+            && flag == "--slide-level"
+        {
+            present::level(n)
+        } else {
+            None
+        };
         olo_kit::set_standalone_text();
-        match present::json(Path::new(file)) {
+        match present::json(Path::new(file), level) {
             Ok(slides) => println!("{slides:#}"),
             Err(why) => {
                 eprintln!("olo-viewer: {file}: {why}");

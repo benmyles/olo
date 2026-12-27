@@ -364,6 +364,7 @@ After BeOS: glossy, bright and friendly.
 After BeOS: glossy, bright and friendly. Sky grey by day and ocean blue by night.
 After Mac OS 9: black outlines, lilac greys.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
+After That
 After a minute
 After tap and drag:
 After the active window
@@ -686,6 +687,7 @@ As root, over SSH
 As root, with an SSH key
 As root, with sudo
 As set now
+As the File Says
 As the Mode
 As the other mice
 As wide as the widgets
@@ -1847,6 +1849,7 @@ Documents
 Does nothing
 Does “{}” show this number?
 Does “{}” show {}?
+Doesn’t fit
 Doing
 Domain:
 Don't Allow
@@ -2641,6 +2644,7 @@ Keep Mine
 Keep Mirroring
 Keep less scrollback on this computer?
 Keep less scrollback on {}?
+Keep on One Slide
 Keep {n} Lines
 Kept for {} until it runs again
 Kept for {} until they run again
@@ -2920,6 +2924,7 @@ Main display only
 Menu key
 Mirror Preview
 Moving the Vault
+New Slide At
 New items are shared with this project’s agents.
 Next Camera
 Next New Comment
@@ -3018,23 +3023,27 @@ Share For
 Share with project’s agents
 Show Comments
 Show Fewer
+Show Keys
 Show Pins
 Show Slides On
 Show Slides There
 Show or hide these keys
 Show the pin
 Show {n} More
+Slide {} doesn’t fit
 Slide {} of {}
 Slides and Notes as PDF…
 Slides as PDF…
 Slides: {}
 Smaller Notes
 Start Recording
+Start a Slide at Each “{}”
 Stop Presenting
 Swap Displays
 Swap Slides and Presenter View
 Swap the slides and the presenter view
 Take Photo
+Talk Length
 Tapped alone:
 That camera isn’t connected.
 The Hyper key (✦) includes Shift
@@ -3042,6 +3051,7 @@ The Hyper key (✦) includes ⇧ Shift
 The Vault service and its passwords and keys stay on this host.
 The agent is no longer there.
 The camera stopped as the video started.
+The font “{}” isn’t installed.
 The host answered something else.
 The link couldn’t be opened.
 The new harness receives the conversation Armada recorded for {}: {}. Reminders are kept.
@@ -3064,6 +3074,7 @@ Replace {} with {}?
 The video couldn’t be saved: {}
 The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
 There isn’t enough USB bandwidth for {}.
 These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
@@ -3076,6 +3087,7 @@ This slide has animations. All of it shows at once.
 This slide has no notes.
 Timer
 Timer:
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 To comment on a pin, choose Comment… from the pin’s menu.
 Type the keys. Esc cancels.
 Until you come back to this window
@@ -3394,6 +3406,7 @@ Olo couldn’t read this computer’s list of keyboard layouts.
 {} is kept for quitting Olo in an emergency. Choose other keys.
 {} is kept for switching to a text console. Choose other keys.
 {} is kept for “Release keyboard capture”. Choose other keys.
+{} over
 {} releases it
 {}, can’t be changed
 {}: keyboards there use {} too.

@@ -1099,6 +1099,9 @@ Mac OS 9처럼 검은 테두리와 옅은 보랏빛 회색을 씁니다.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 Mac OS X의 Aqua처럼 더 반짝이는 파란색과 부드러운 테두리를 씁니다.
 
+After That
+그다음
+
 After a minute
 1분 후
 
@@ -2064,6 +2067,9 @@ root로, sudo 사용
 
 As set now
 현재 설정대로
+
+As the File Says
+파일에 적힌 대로
 
 As the Mode
 모드 따름
@@ -5548,6 +5554,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 ‘{}’에 {}이(가) 표시되나요?
 
+Doesn’t fit
+넘침
+
 Doing
 진행 중
 
@@ -7930,6 +7939,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 {}의 스크롤 기록을 줄일까요?
 
+Keep on One Slide
+한 슬라이드에 두기
+
 Keep {n} Lines
 other: {n}줄 보관
 
@@ -8767,6 +8779,9 @@ Mirror Preview
 Moving the Vault
 금고 이동 중
 
+New Slide At
+새 슬라이드 시작 위치
+
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
 
@@ -9061,6 +9076,9 @@ Show Comments
 Show Fewer
 간략히 보기
 
+Show Keys
+키 보기
+
 Show Pins
 핀 보기
 
@@ -9078,6 +9096,9 @@ Show the pin
 
 Show {n} More
 other: {n}개 더 보기
+
+Slide {} doesn’t fit
+슬라이드 {}이(가) 넘칩니다
 
 Slide {} of {}
 슬라이드 {}/{}
@@ -9097,6 +9118,9 @@ Smaller Notes
 Start Recording
 녹화 시작
 
+Start a Slide at Each “{}”
+“{}”마다 슬라이드 시작
+
 Stop Presenting
 발표 중단
 
@@ -9111,6 +9135,9 @@ Swap the slides and the presenter view
 
 Take Photo
 사진 찍기
+
+Talk Length
+발표 시간
 
 Tapped alone:
 단독으로 누르면:
@@ -9132,6 +9159,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 비디오가 시작될 때 카메라가 멈췄습니다.
+
+The font “{}” isn’t installed.
+“{}” 글꼴이 설치되어 있지 않습니다.
 
 The host answered something else.
 호스트가 다른 것을 응답했습니다.
@@ -9199,6 +9229,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 Deskbar를 모서리에 두면 작업 공간 목록이 표시됩니다.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+“{1}”의 “{0}” 섹션이 모두 한 슬라이드에 있습니다. “{2}”에서만 새 슬라이드가 시작되기 때문입니다.
+
 There isn’t enough USB bandwidth for {}.
 {}에 필요한 USB 대역폭이 부족합니다.
 
@@ -9234,6 +9267,9 @@ Timer
 
 Timer:
 타이머:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+항상 “{}”에서 슬라이드를 시작하려면 문서의 프런트 매터에 “slide-level: {}”을(를) 넣으세요.
 
 To comment on a pin, choose Comment… from the pin’s menu.
 핀에 댓글을 달려면 핀의 메뉴에서 댓글…을 선택하십시오.
@@ -10188,6 +10224,9 @@ other: 배열 {n}개. 검색하면 드문 배열도 찾을 수 있습니다.
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}: “키보드 캡처 해제” 전용 키입니다. 다른 키를 선택하세요.
+
+{} over
+{} 초과
 
 {} releases it
 {} 키로 해제

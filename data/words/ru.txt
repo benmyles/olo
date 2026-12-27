@@ -1114,6 +1114,9 @@ After Mac OS 9: black outlines, lilac greys.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 В духе Aqua из Mac OS X: больше блеска и синевы, мягкие контуры.
 
+After That
+Далее
+
 After a minute
 Через минуту
 
@@ -2091,6 +2094,9 @@ As root, with sudo
 
 As set now
 Как настроено сейчас
+
+As the File Says
+Как указано в файле
 
 As the Mode
 По режиму
@@ -5659,6 +5665,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 На «{}» показано {}?
 
+Doesn’t fit
+Не помещается
+
 Doing
 В работе
 
@@ -8068,6 +8077,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 Хранить меньше истории прокрутки на {}?
 
+Keep on One Slide
+Оставить на одном слайде
+
 Keep {n} Lines
 one: Оставить {n} строку
 few: Оставить {n} строки
@@ -8923,6 +8935,9 @@ Mirror Preview
 Moving the Vault
 Перенос сейфа
 
+New Slide At
+Новый слайд с
+
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
 
@@ -9223,6 +9238,9 @@ Show Comments
 Show Fewer
 Показать меньше
 
+Show Keys
+Показать клавиши
+
 Show Pins
 Показать закрепы
 
@@ -9244,6 +9262,9 @@ few: Показать ещё {n}
 many: Показать ещё {n}
 other: Показать ещё {n}
 
+Slide {} doesn’t fit
+Слайд {} не помещается
+
 Slide {} of {}
 Слайд {} из {}
 
@@ -9262,6 +9283,9 @@ Smaller Notes
 Start Recording
 Начать запись
 
+Start a Slide at Each “{}”
+Начинать слайд с каждого «{}»
+
 Stop Presenting
 Завершить показ
 
@@ -9276,6 +9300,9 @@ Swap the slides and the presenter view
 
 Take Photo
 Сделать фото
+
+Talk Length
+Длительность доклада
 
 Tapped alone:
 Одиночное нажатие:
@@ -9297,6 +9324,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 Камера остановилась в начале видео.
+
+The font “{}” isn’t installed.
+Шрифт «{}» не установлен.
 
 The host answered something else.
 Хост ответил чем-то другим.
@@ -9364,6 +9394,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 Обзор рабочих пространств виден, когда Deskbar находится в углу.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+Все разделы «{}» документа «{}» оказались на одном слайде, потому что новый слайд начинает только «{}».
+
 There isn’t enough USB bandwidth for {}.
 Для {} не хватает пропускной способности USB.
 
@@ -9399,6 +9432,9 @@ Timer
 
 Timer:
 Таймер:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+Чтобы слайд всегда начинался с «{}», укажите «slide-level: {}» в начале документа.
 
 To comment on a pin, choose Comment… from the pin’s menu.
 Чтобы прокомментировать закреп, выберите «Комментировать…» в его меню.
@@ -10398,6 +10434,9 @@ other: {n} раскладки. Поиск находит и редкие.
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} — клавиши команды «Освободить клавиатуру». Выберите другие.
+
+{} over
+{} сверх времени
 
 {} releases it
 Освободить: {}

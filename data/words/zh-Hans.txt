@@ -1099,6 +1099,9 @@ After Mac OS 9: black outlines, lilac greys.
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 沿用 Mac OS X 的 Aqua 风格，蓝色更鲜亮，轮廓更柔和。
 
+After That
+随后
+
 After a minute
 一分钟后
 
@@ -2064,6 +2067,9 @@ As root, with sudo
 
 As set now
 按当前设置
+
+As the File Says
+按文件设置
 
 As the Mode
 跟随模式
@@ -5548,6 +5554,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 “{}”上显示的是 {} 吗？
 
+Doesn’t fit
+放不下
+
 Doing
 进行中
 
@@ -7930,6 +7939,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 要减少 {} 上的回滚缓冲区吗？
 
+Keep on One Slide
+保留在一张幻灯片上
+
 Keep {n} Lines
 other: 保留 {n} 行
 
@@ -8767,6 +8779,9 @@ Mirror Preview
 Moving the Vault
 正在迁移保险库
 
+New Slide At
+新幻灯片始于
+
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
@@ -9061,6 +9076,9 @@ Show Comments
 Show Fewer
 收起
 
+Show Keys
+显示按键
+
 Show Pins
 显示置顶
 
@@ -9078,6 +9096,9 @@ Show the pin
 
 Show {n} More
 other: 显示另外 {n} 项
+
+Slide {} doesn’t fit
+第 {} 张幻灯片放不下
 
 Slide {} of {}
 第 {} 张，共 {} 张
@@ -9097,6 +9118,9 @@ Smaller Notes
 Start Recording
 开始录制
 
+Start a Slide at Each “{}”
+在每个“{}”处开始幻灯片
+
 Stop Presenting
 停止放映
 
@@ -9111,6 +9135,9 @@ Swap the slides and the presenter view
 
 Take Photo
 拍照
+
+Talk Length
+演讲时长
 
 Tapped alone:
 单按时：
@@ -9132,6 +9159,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 视频开始时相机停止了。
+
+The font “{}” isn’t installed.
+未安装字体“{}”。
 
 The host answered something else.
 主机回答了别的内容。
@@ -9199,6 +9229,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 将桌面栏放在屏幕一角时，会显示工作区概览。
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+“{1}”中的“{0}”部分都在同一张幻灯片上，因为只有“{2}”会开始新的一张。
+
 There isn’t enough USB bandwidth for {}.
 USB 带宽不足，无法使用 {}。
 
@@ -9234,6 +9267,9 @@ Timer
 
 Timer:
 定时器：
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+要始终从“{}”开始新幻灯片，请在文稿开头的设置中写入“slide-level: {}”。
 
 To comment on a pin, choose Comment… from the pin’s menu.
 要评论置顶，请从置顶的菜单中选取“评论…”。
@@ -10188,6 +10224,9 @@ other: {n} 种布局。搜索还能找到罕见布局。
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}保留给“释放键盘”。请选择其他键。
+
+{} over
+超时 {}
 
 {} releases it
 按{}释放

@@ -10,6 +10,9 @@
 //! talk, so a window a call or a receiver is showing never turns into the
 //! notes; Swap Displays moves them. Every key and menu item of either
 //! becomes a command the document's window runs ([`Doc::talk_command`]).
+//!
+//! What a talk is given with has one order ([`Chosen`]): what is chosen
+//! in its menus, for that talk, over what the file says, over Olo's own.
 
 mod export;
 mod pages;
@@ -19,15 +22,15 @@ mod windows;
 
 use std::{
     cell::RefCell,
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
-use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, widgets::open_alert};
+use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, theme, widgets::open_alert};
 use olo_preview::{
-    kit::slides::{Page, lay_out},
+    kit::slides::{Page, find_fonts, lay_out},
     slides::{self, Deck, Look},
 };
 use olo_sync::Mutex;
@@ -60,10 +63,24 @@ pub enum At {
     Block(usize),
 }
 
+/// What is chosen for a talk while it is given or asked for, over what
+/// its file says. None of it is kept after the talk: what belongs to the
+/// document is in its front matter.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chosen {
+    pub dark: Option<bool>,
+    /// The heading level that starts a slide.
+    pub level: Option<u8>,
+    /// Its length in minutes, 0 for none.
+    pub minutes: Option<u32>,
+}
+
 /// How a talk is asked for.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Start {
     pub at: At,
+    pub chosen: Chosen,
     /// The display the slides go on, by its connector or its name.
     pub on: Option<String>,
     /// The talk an upgrade in place interrupted.
@@ -77,7 +94,8 @@ pub struct Saved {
     pub blank: Option<Blank>,
     pub spent_ms: u64,
     pub paused: bool,
-    pub dark: Option<bool>,
+    #[serde(default)]
+    pub chosen: Chosen,
     pub notes: f32,
     pub on: Option<String>,
     /// The display the document's window was on.
@@ -127,7 +145,12 @@ impl Timer {
 
 /// What a talk shows.
 pub enum Slides {
-    Markdown { deck: Deck, pages: Vec<Page> },
+    Markdown {
+        deck: Deck,
+        pages: Vec<Page>,
+        /// The fonts it names that this computer hasn't.
+        missing: Vec<String>,
+    },
     Pages(Pages),
 }
 
@@ -139,7 +162,7 @@ pub struct Show {
     /// The slide shown, from 0.
     pub at: usize,
     pub blank: Option<Blank>,
-    pub look: Look,
+    pub chosen: Chosen,
     /// The notes' size, in points.
     pub notes: f32,
     pub timer: Timer,
@@ -210,11 +233,33 @@ impl Show {
         }
     }
 
-    /// The document says which look its slides have.
-    pub fn look_fixed(&self) -> bool {
+    /// A Markdown document's slides: a PDF's or a PowerPoint deck's pages
+    /// have a look and an order of their own.
+    pub fn deck(&self) -> Option<&Deck> {
         match &self.slides {
-            Slides::Markdown { deck, .. } => deck.settings.look.is_some(),
-            Slides::Pages(_) => true,
+            Slides::Markdown { deck, .. } => Some(deck),
+            Slides::Pages(_) => None,
+        }
+    }
+
+    /// The look its slides have: the one chosen, the document's, or the
+    /// desktop's.
+    pub fn look(&self) -> Look {
+        let dark = |dark: bool| if dark { Look::Dark } else { Look::Light };
+        self.chosen.dark.map(dark).or(self.deck().and_then(|d| d.settings.look)).unwrap_or_else(|| dark(theme::palette().is_dark()))
+    }
+
+    /// How long the talk is to take.
+    pub fn length(&self) -> Option<Duration> {
+        let minutes = self.chosen.minutes.or(self.deck().and_then(|d| d.settings.minutes)).filter(|m| *m > 0)?;
+        Some(Duration::from_secs(u64::from(minutes) * 60))
+    }
+
+    /// The fonts the document names that this computer hasn't.
+    pub fn missing_fonts(&self) -> &[String] {
+        match &self.slides {
+            Slides::Markdown { missing, .. } => missing,
+            Slides::Pages(_) => &[],
         }
     }
 
@@ -241,15 +286,15 @@ fn say_about(cx: &mut WindowCx, show: &Rc<RefCell<Show>>) {
 
 /// The document's slides laid out, on a worker: every line broken before
 /// the first one shows.
-fn open(path: &Path, tell: olo_kit::Messenger<DocMsg>, talk: u64) -> Result<Slides, String> {
+fn open(path: &Path, level: Option<u8>, tell: olo_kit::Messenger<DocMsg>, talk: u64) -> Result<Slides, String> {
     if slides::presents(path) {
-        let deck = slides::read(path)?;
+        let mut deck = slides::read(path, level)?;
         if deck.slides.is_empty() {
             return Err(olo_kit::words::tr("This document has nothing in it to show.").into());
         }
-        let width = deck.settings.width();
-        let pages = deck.slides.iter().enumerate().map(|(i, s)| lay_out(s, width, i == 0)).collect();
-        return Ok(Slides::Markdown { deck, pages });
+        let missing = find_fonts(&mut deck.settings);
+        let pages = deck.slides.iter().map(|s| lay_out(s, &deck.settings)).collect();
+        return Ok(Slides::Markdown { deck, pages, missing });
     }
     pages::open(path, move |of, told| {
         tell.send(DocMsg::Talk(talk, Word::Page(of, told)));
@@ -262,8 +307,9 @@ pub enum Word {
     /// The document read, the displays there are and which the document's
     /// window is on.
     Ready(Result<Slides, String>, Displays, Box<Start>),
-    /// The document read again: it changed on disk.
-    Again(Result<Slides, String>),
+    /// The document read again, because it changed on disk or a level was
+    /// chosen: that level, and the line shown then, which still is.
+    Again(Result<Slides, String>, Option<u8>, Option<usize>),
     /// Of the pages opened with this number.
     Page(u64, Told),
     /// The displays there are now, one having come, gone or changed.
@@ -372,7 +418,7 @@ impl Talk {
             blank: show.blank,
             spent_ms: show.timer.spent().as_millis() as u64,
             paused: show.timer.paused(),
-            dark: (!show.look_fixed()).then_some(show.look == Look::Dark),
+            chosen: show.chosen,
             notes: show.notes,
             on: self.on.clone(),
             here: self.displays.here.clone(),
@@ -384,7 +430,8 @@ impl Talk {
 }
 
 /// The files a command line names, and the talk it asks for from them:
-/// `--present [--slide N | --at-line N] [--on DISPLAY]`.
+/// `--present [--slide N | --at-line N] [--on DISPLAY] [--slide-level N]
+/// [--minutes N] [--light | --dark]`.
 pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
     let (mut files, mut start, mut present) = (Vec::new(), Start::default(), false);
     let mut args = args.iter();
@@ -394,6 +441,10 @@ pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
             "--slide" => start.at = args.next().and_then(|n| n.parse::<usize>().ok()).map_or(start.at, |n| At::Slide(n.saturating_sub(1))),
             "--at-line" => start.at = args.next().and_then(|n| n.parse().ok()).map_or(start.at, At::Line),
             "--on" => start.on = args.next().cloned(),
+            "--slide-level" => start.chosen.level = args.next().and_then(|n| level(n)),
+            "--minutes" => start.chosen.minutes = args.next().and_then(|n| n.parse().ok()),
+            "--light" => start.chosen.dark = Some(false),
+            "--dark" => start.chosen.dark = Some(true),
             a if a.starts_with("--") => {}
             _ => files.push(arg),
         }
@@ -401,10 +452,50 @@ pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
     (files, present.then_some(start))
 }
 
+/// A heading level that can start slides.
+pub fn level(said: &str) -> Option<u8> {
+    said.parse().ok().filter(|l| (1..=6).contains(l))
+}
+
+/// A PDF of the slides written, or why not.
+pub struct Written {
+    to: PathBuf,
+    notes: bool,
+    /// Where slides start and where its sections are, with nothing
+    /// written: the person is asked first ([`ask_level`]).
+    end: Result<Option<(u8, u8)>, String>,
+}
+
 /// Writes the slides of the Markdown document at `of` to `to`, as a PDF.
-pub fn write_pdf(of: &Path, to: &Path, notes: bool) -> Result<(), String> {
-    let bytes = export::pdf(of, notes)?;
-    crate::pdfwork::write_atomic(to, &bytes).map_err(|e| e.to_string())
+fn write_pdf(of: &Path, to: PathBuf, notes: bool, level: Option<u8>) -> Written {
+    let end = slides::read(of, level).and_then(|deck| {
+        if level.is_none()
+            && let Some(sections) = deck.sections
+        {
+            return Ok(Some((deck.level, sections)));
+        }
+        crate::pdfwork::write_atomic(&to, &export::pdf(deck, notes)?).map_err(|e| e.to_string())?;
+        Ok(None)
+    });
+    Written { to, notes, end }
+}
+
+/// Asks, over `cx`'s window, where slides start in a document whose
+/// sections would all be on one ([`Deck::sections`]), before anyone else
+/// sees it. `then` gets the level chosen, unless it was cancelled.
+fn ask_level(name: &str, now: u8, sections: u8, cx: &mut WindowCx, then: impl Fn(u8, &mut WindowCx) + 'static) {
+    let mark = |level: u8| "#".repeat(level.into());
+    let message = format!(
+        "{}\n\n{}",
+        olo_kit::tr!("The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.", mark(sections), name, mark(now)),
+        olo_kit::tr!("To always start one at “{}”, put “slide-level: {}” in the document’s front matter.", mark(sections), sections)
+    );
+    let split = olo_kit::tr!("Start a Slide at Each “{}”", mark(sections));
+    open_alert(cx, "Present", "info", &message, &["Cancel", "Keep on One Slide", &split], move |choice, cx| match choice {
+        Some(1) => then(now, cx),
+        Some(2) => then(sections, cx),
+        _ => {}
+    });
 }
 
 impl Doc {
@@ -479,7 +570,8 @@ impl Doc {
             return;
         }
         let (path, tell) = (self.path.clone(), cx.messenger());
-        cx.work(move || Word::Ready(open(&path, tell, id), Displays::read(here), Box::new(start)), move |word| DocMsg::Talk(id, word));
+        let level = start.back.as_ref().map_or(start.chosen, |b| b.chosen).level;
+        cx.work(move || Word::Ready(open(&path, level, tell, id), Displays::read(here), Box::new(start)), move |word| DocMsg::Talk(id, word));
     }
 
     pub fn talk_word(&mut self, id: u64, word: Word, cx: &mut Cx<Self>) {
@@ -491,15 +583,14 @@ impl Doc {
             Word::Ready(Ok(slides), displays, start) => self.begin_talk(id, slides, displays, *start, cx),
             // (A save that can't be read, half written say: what was read
             // before stays up.)
-            Word::Again(Err(why)) => tracing::warn!("the slides stay as they were: {why}"),
-            Word::Again(Ok(slides)) => {
-                let Some(talk) = &self.talk else { return };
+            Word::Again(Err(why), ..) => tracing::warn!("the slides stay as they were: {why}"),
+            Word::Again(Ok(slides), level, line) => {
+                // (Not those of a level chosen before the one it has now.)
+                let Some(talk) = self.talk.as_ref().filter(|t| t.show.borrow().chosen.level == level) else { return };
                 {
                     let mut show = talk.show.borrow_mut();
-                    if let Slides::Markdown { deck, .. } = &slides
-                        && let Some(look) = deck.settings.look
-                    {
-                        show.look = look;
+                    if let Some(line) = line {
+                        show.at = slides.at(At::Line(line));
                     }
                     let before = std::mem::replace(&mut show.slides, slides);
                     if let (Slides::Pages(now), Slides::Pages(before)) = (&mut show.slides, before) {
@@ -527,6 +618,18 @@ impl Doc {
     }
 
     fn begin_talk(&mut self, id: u64, slides: Slides, displays: Displays, start: Start, cx: &mut Cx<Self>) {
+        if start.back.is_none()
+            && start.chosen.level.is_none()
+            && let Slides::Markdown { deck, .. } = &slides
+            && let Some(sections) = deck.sections
+        {
+            let doc = cx.view_ref();
+            return ask_level(&super::file_name(&self.path), deck.level, sections, cx, move |level, cx| {
+                let mut start = start.clone();
+                start.chosen.level = Some(level);
+                doc.update(cx, move |d, cx| d.read_slides(id, start, 0, cx));
+            });
+        }
         // Mirrored, the room would see the notes: asked first. (Not when
         // it was asked before an upgrade.)
         if start.back.is_none()
@@ -562,18 +665,13 @@ impl Doc {
             return;
         }
         let name = super::file_name(&self.path);
-        let desktop = if olo_kit::theme::palette().is_dark() { Look::Dark } else { Look::Light };
+        let chosen = start.back.as_ref().map_or(start.chosen, |b| b.chosen);
         let back = start.back.unwrap_or_default();
-        let fixed = match &slides {
-            Slides::Markdown { deck, .. } => deck.settings.look,
-            Slides::Pages(_) => None,
-        };
-        let look = fixed.or(back.dark.map(|dark| if dark { Look::Dark } else { Look::Light })).unwrap_or(desktop);
         let mut show = Show {
             name: name.clone(),
             at: 0,
             blank: back.blank,
-            look,
+            chosen,
             notes: if back.notes > 0.0 { back.notes.clamp(NOTES_SIZES.0, NOTES_SIZES.1) } else { NOTES },
             timer: Timer::from(Duration::from_millis(back.spent_ms), back.paused),
             typed: String::new(),
@@ -833,6 +931,11 @@ impl Doc {
                     self.go_to_slide(n - 1, cx);
                 }
             }
+            c if let Some(n) = c.strip_prefix("new-slide-at:") => {
+                if show.borrow().deck().is_some() {
+                    self.start_slides_at(level(n), cx);
+                }
+            }
             c if let Some(name) = c.strip_prefix("show-on:") => self.show_on(name.to_owned(), cx),
             c if let Some(command) = c.strip_prefix("talk:") => match olo_protocol::airplay::menu_command(command) {
                 Some(Some(key)) => self.show_on_receiver(key.to_owned(), cx),
@@ -850,9 +953,10 @@ impl Doc {
                         "reset-timer" => show.timer.reset(),
                         "bigger" => show.notes = (show.notes + 2.0).min(NOTES_SIZES.1),
                         "smaller" => show.notes = (show.notes - 2.0).max(NOTES_SIZES.0),
-                        "light-slides" if !show.look_fixed() => show.look = Look::Light,
-                        "dark-slides" if !show.look_fixed() => show.look = Look::Dark,
+                        "light-slides" | "dark-slides" if show.deck().is_some() => show.chosen.dark = Some(command == "dark-slides"),
                         "talk-keys" => show.keys = !show.keys,
+                        // (Anything but a number: as long as the file says.)
+                        c if let Some(minutes) = c.strip_prefix("talk-length:") => show.chosen.minutes = minutes.parse().ok(),
                         c if let Some(typed) = c.strip_prefix("type-slide:") => {
                             show.typed = typed.chars().filter(char::is_ascii_digit).take(4).collect();
                         }
@@ -867,9 +971,49 @@ impl Doc {
 
     /// The file changed on disk: its slides read again, the talk going on.
     pub fn talk_file_changed(&mut self, cx: &mut Cx<Self>) {
+        self.read_again(None, cx);
+    }
+
+    /// Headings start slides at `level` for the rest of the talk; for None
+    /// where the file says, or by Pandoc's rule. What shows still does.
+    fn start_slides_at(&mut self, level: Option<u8>, cx: &mut Cx<Self>) {
         let Some(talk) = &self.talk else { return };
-        let (id, path, tell) = (talk.id, self.path.clone(), cx.messenger());
-        cx.work(move || Word::Again(open(&path, tell, id)), move |word| DocMsg::Talk(id, word));
+        let line = {
+            let mut show = talk.show.borrow_mut();
+            show.chosen.level = level;
+            show.deck().and_then(|d| d.slides.get(show.at)).map(|s| s.line)
+        };
+        self.read_again(line, cx);
+    }
+
+    fn read_again(&mut self, line: Option<usize>, cx: &mut Cx<Self>) {
+        let Some(talk) = &self.talk else { return };
+        let (id, level, path, tell) = (talk.id, talk.show.borrow().chosen.level, self.path.clone(), cx.messenger());
+        cx.work(move || Word::Again(open(&path, level, tell, id), level, line), move |word| DocMsg::Talk(id, word));
+    }
+
+    /// Writes the document's slides to `to`, as a PDF: with each where the
+    /// talk under way has it, if there is one.
+    pub fn export_slides(&mut self, to: PathBuf, notes: bool, cx: &mut Cx<Self>) {
+        let level = self.talk.as_ref().and_then(|t| t.show.borrow().chosen.level);
+        self.write_slides(to, notes, level, cx);
+    }
+
+    fn write_slides(&mut self, to: PathBuf, notes: bool, level: Option<u8>, cx: &mut Cx<Self>) {
+        let of = self.path.clone();
+        cx.work(move || write_pdf(&of, to, notes, level), DocMsg::SlidesWritten);
+    }
+
+    pub fn slides_written(&mut self, Written { to, notes, end }: Written, cx: &mut Cx<Self>) {
+        let (doc, name) = (cx.view_ref(), super::file_name(&self.path));
+        match end {
+            Ok(None) => {}
+            Ok(Some((now, sections))) => ask_level(&name, now, sections, cx, move |level, cx| {
+                let to = to.clone();
+                doc.update(cx, move |d, cx| d.write_slides(to, notes, Some(level), cx));
+            }),
+            Err(why) => self.error(olo_kit::tr!("“{}” couldn't be saved. {}", super::file_name(&to), why), cx),
+        }
     }
 
     /// Ends the talk: both windows close, a display taken out of
@@ -956,25 +1100,69 @@ fn on_menu(show: &Show) -> Menu {
     on.separator().submenu(Menu::airplay("AirPlay", &olo_kit::airplay::paired(), "talk:"))
 }
 
-/// View's items in a talk, added to `menu`.
-pub fn view_items(menu: Menu, show: &Show) -> Menu {
-    let fixed = show.look_fixed();
-    menu.item("Black Screen", "black-screen")
+/// Where slides start: as the file or Pandoc's rule has it, or at a
+/// heading level chosen for this talk.
+fn level_menu(show: &Show) -> Menu {
+    let said = show.deck().is_some_and(|d| d.settings.slide_level.is_some());
+    let chosen = show.chosen.level;
+    let mut menu = Menu::new("New Slide At").item(if said { AS_THE_FILE_SAYS } else { "Automatic" }, "new-slide-at:auto").checked(chosen.is_none()).separator();
+    for level in 1..=3u8.max(chosen.unwrap_or(0)) {
+        menu = menu.item("#".repeat(level.into()), format!("new-slide-at:{level}")).checked(chosen == Some(level));
+    }
+    menu
+}
+
+/// How long the talk is to take.
+fn length_menu(show: &Show) -> Menu {
+    let said = show.deck().is_some_and(|d| d.settings.minutes.is_some());
+    let chosen = show.chosen.minutes;
+    let mut menu = Menu::new("Talk Length");
+    if said {
+        menu = menu.item(AS_THE_FILE_SAYS, "talk-length:auto").checked(chosen.is_none());
+    }
+    menu = menu.item("None", "talk-length:0").checked(chosen == Some(0) || (chosen.is_none() && !said)).separator();
+    let mut lengths = vec![5, 10, 15, 20, 30, 45, 60, 90];
+    if let Some(other) = chosen.filter(|m| *m > 0 && !lengths.contains(m)) {
+        lengths.push(other);
+        lengths.sort_unstable();
+    }
+    for minutes in lengths {
+        menu = menu.item(olo_kit::tr!("{} min", minutes), format!("talk-length:{minutes}")).checked(chosen == Some(minutes));
+    }
+    menu
+}
+
+const AS_THE_FILE_SAYS: &str = "As the File Says";
+
+/// The talk's items, added to `menu`: the presenter view's Options, and
+/// View in the menu bar.
+pub fn options(menu: Menu, show: &Show) -> Menu {
+    let markdown = show.deck().is_some();
+    let mut menu = menu;
+    if markdown {
+        let look = show.look();
+        menu = menu.item("Light Slides", "light-slides").checked(look == Look::Light).item("Dark Slides", "dark-slides").checked(look == Look::Dark).separator();
+    }
+    menu = menu
+        .item(if show.screens.len() > 1 { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
+        .keys("X")
+        .enabled(show.receiver.is_none())
+        .submenu(on_menu(show))
+        .separator();
+    if markdown {
+        menu = menu.submenu(level_menu(show));
+    }
+    menu.submenu(length_menu(show))
+        .separator()
+        .item("Black Screen", "black-screen")
         .keys("B")
         .checked(show.blank == Some(Blank::Black))
         .item("White Screen", "white-screen")
         .keys("W")
         .checked(show.blank == Some(Blank::White))
-        .separator()
-        .item("Light Slides", "light-slides")
-        .checked(!fixed && show.look == Look::Light)
-        .enabled(!fixed)
-        .item("Dark Slides", "dark-slides")
-        .checked(!fixed && show.look == Look::Dark)
-        .enabled(!fixed)
-        .separator()
-        .item(if show.screens.len() > 1 { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
-        .keys("X")
-        .enabled(show.receiver.is_none())
-        .submenu(on_menu(show))
+}
+
+/// View's items in a talk, added to `menu`.
+pub fn view_items(menu: Menu, show: &Show) -> Menu {
+    options(menu, show).separator().item("Show Keys", "talk-keys").keys("?").checked(show.keys)
 }

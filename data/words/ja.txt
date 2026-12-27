@@ -1099,6 +1099,9 @@ Mac OS 9を手本にした、黒い輪郭と淡い紫がかったグレー。
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 Mac OS XのAquaを手本に、青と光沢を強調した柔らかな輪郭。
 
+After That
+その後
+
 After a minute
 1分後
 
@@ -2064,6 +2067,9 @@ rootとして（sudoで）
 
 As set now
 現在の設定
+
+As the File Says
+ファイルの指定どおり
 
 As the Mode
 モードに従う
@@ -5548,6 +5554,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 「{}」に{}と表示されていますか？
 
+Doesn’t fit
+収まりません
+
 Doing
 進行中
 
@@ -7930,6 +7939,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 {} のスクロール履歴を減らしますか？
 
+Keep on One Slide
+1枚のスライドのままにする
+
 Keep {n} Lines
 other: {n} 行を残す
 
@@ -8767,6 +8779,9 @@ Mirror Preview
 Moving the Vault
 保管庫を移行中
 
+New Slide At
+新しいスライドの開始位置
+
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
@@ -9061,6 +9076,9 @@ Show Comments
 Show Fewer
 表示を減らす
 
+Show Keys
+キーを表示
+
 Show Pins
 ピンを表示
 
@@ -9078,6 +9096,9 @@ Show the pin
 
 Show {n} More
 other: ほか {n} 件を表示
+
+Slide {} doesn’t fit
+スライド{}は収まりません
 
 Slide {} of {}
 スライド{}／{}
@@ -9097,6 +9118,9 @@ Smaller Notes
 Start Recording
 録画を開始
 
+Start a Slide at Each “{}”
+「{}」ごとにスライドを始める
+
 Stop Presenting
 発表を終了
 
@@ -9111,6 +9135,9 @@ Swap the slides and the presenter view
 
 Take Photo
 写真を撮る
+
+Talk Length
+発表時間
 
 Tapped alone:
 単独で押したとき:
@@ -9132,6 +9159,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 ビデオの開始時にカメラが止まりました。
+
+The font “{}” isn’t installed.
+フォント「{}」はインストールされていません。
 
 The host answered something else.
 ホストは別のものを返しました。
@@ -9199,6 +9229,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 デスクバーを画面の隅に置くと、ワークスペース一覧が表示されます。
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+「{1}」の「{0}」セクションはすべて1枚のスライドに入ります。新しいスライドを始めるのは「{2}」だけだからです。
+
 There isn’t enough USB bandwidth for {}.
 {}に必要なUSB帯域幅が足りません。
 
@@ -9234,6 +9267,9 @@ Timer
 
 Timer:
 タイマー:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+常に「{}」でスライドを始めるには、文書のフロントマターに「slide-level: {}」と書きます。
 
 To comment on a pin, choose Comment… from the pin’s menu.
 ピンにコメントするには、ピンのメニューから「コメント…」を選びます。
@@ -10188,6 +10224,9 @@ other: {n}件の配列。検索ではまれな配列も見つかります。
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}は「キーボードのキャプチャを解除」専用です。別のキーを選んでください。
+
+{} over
+{}超過
 
 {} releases it
 {}で解除

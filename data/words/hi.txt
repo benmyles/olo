@@ -1104,6 +1104,9 @@ Mac OS 9 की तरह काली बाहरी रेखाएँ और
 After Mac OS X's Aqua: shinier and bluer, with soft outlines.
 Mac OS X के Aqua की तरह ज़्यादा चमकदार नीला रंग और मुलायम किनारे।
 
+After That
+इसके बाद
+
 After a minute
 एक मिनट बाद
 
@@ -2073,6 +2076,9 @@ root के रूप में, sudo से
 
 As set now
 मौजूदा सेटिंग के अनुसार
+
+As the File Says
+जैसा फ़ाइल में है
 
 As the Mode
 मोड के अनुसार
@@ -5585,6 +5591,9 @@ Does “{}” show this number?
 Does “{}” show {}?
 क्या “{}” पर {} दिख रहा है?
 
+Doesn’t fit
+पूरी नहीं आती
+
 Doing
 जारी
 
@@ -7976,6 +7985,9 @@ Keep less scrollback on this computer?
 Keep less scrollback on {}?
 {} पर कम स्क्रॉल इतिहास रखें?
 
+Keep on One Slide
+एक ही स्लाइड पर रखें
+
 Keep {n} Lines
 one: {n} पंक्ति रखें
 other: {n} पंक्तियाँ रखें
@@ -8819,6 +8831,9 @@ Mirror Preview
 Moving the Vault
 तिजोरी स्थानांतरित हो रही है
 
+New Slide At
+नई स्लाइड यहाँ से
+
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
 
@@ -9115,6 +9130,9 @@ Show Comments
 Show Fewer
 कम दिखाएँ
 
+Show Keys
+कुंजियाँ दिखाएँ
+
 Show Pins
 पिन दिखाएँ
 
@@ -9134,6 +9152,9 @@ Show {n} More
 one: {n} और दिखाएँ
 other: {n} और दिखाएँ
 
+Slide {} doesn’t fit
+स्लाइड {} पूरी नहीं आती
+
 Slide {} of {}
 स्लाइड {}, कुल {}
 
@@ -9152,6 +9173,9 @@ Smaller Notes
 Start Recording
 रिकॉर्डिंग शुरू करें
 
+Start a Slide at Each “{}”
+हर “{}” पर स्लाइड शुरू करें
+
 Stop Presenting
 प्रस्तुत करना बंद करें
 
@@ -9166,6 +9190,9 @@ Swap the slides and the presenter view
 
 Take Photo
 फ़ोटो लें
+
+Talk Length
+प्रस्तुति की अवधि
 
 Tapped alone:
 सिर्फ़ दबाने पर:
@@ -9187,6 +9214,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 वीडियो शुरू होते ही कैमरा रुक गया।
+
+The font “{}” isn’t installed.
+फ़ॉन्ट “{}” इंस्टॉल नहीं है।
 
 The host answered something else.
 होस्ट ने कुछ और जवाब दिया।
@@ -9254,6 +9284,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 डेस्कबार को किसी कोने में रखने पर कार्यस्थान अवलोकन दिखाई देता है।
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+“{1}” के “{0}” वाले सभी भाग एक ही स्लाइड पर हैं, क्योंकि केवल “{2}” से नई स्लाइड शुरू होती है।
+
 There isn’t enough USB bandwidth for {}.
 {} के लिए USB बैंडविड्थ काफ़ी नहीं है।
 
@@ -9289,6 +9322,9 @@ Timer
 
 Timer:
 टाइमर:
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+हमेशा “{}” से स्लाइड शुरू करने के लिए दस्तावेज़ के फ़्रंट मैटर में “slide-level: {}” लिखें।
 
 To comment on a pin, choose Comment… from the pin’s menu.
 किसी पिन पर टिप्पणी करने के लिए, पिन के मेनू से टिप्पणी करें… चुनें।
@@ -10258,6 +10294,9 @@ other: {n} लेआउट। खोज में कम इस्तेमा�
 
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} “कीबोर्ड मुक्त करें” के लिए आरक्षित है। दूसरी कुंजियाँ चुनें।
+
+{} over
+{} ज़्यादा
 
 {} releases it
 {} से मुक्त करें

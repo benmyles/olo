@@ -10,15 +10,14 @@ use std::{
 
 use olo_kit::{
     Bounds, Corners, CursorStyle, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Keystroke, MenuBar, MouseButton, MouseDownEvent, Painter,
-    ParentElement as _, Pixels, ScrollHandle, Styled as _, View, ViewRef, agent, canvas, div, fill, metrics as m, point, px, size,
+    ParentElement as _, Pixels, ScrollHandle, Styled as _, View, ViewRef, WindowCx, agent, canvas, div, fill, metrics as m, point, px, size,
     style::{self, Align},
     theme, when,
-    widgets::{Button, ScrollView, SegmentedControl},
+    widgets::{Button, ScrollView, control, sidebar},
 };
 use olo_preview::{
     doc::Block,
     kit::slides::{Page, lay_out_notes, palette},
-    slides::Look,
 };
 use olo_theme::Palette;
 
@@ -88,6 +87,10 @@ fn menus(show: &Show) -> Vec<olo_kit::Menu> {
 }
 
 fn ask<V: View>(doc: &ViewRef<Doc>, command: String, cx: &mut Cx<V>) {
+    ask_there(*doc, command, cx);
+}
+
+fn ask_there(doc: ViewRef<Doc>, command: String, cx: &mut WindowCx) {
     doc.update(cx, move |d, cx| {
         d.talk_command(&command, cx);
     });
@@ -212,7 +215,7 @@ impl SlidesView {
             agent::record(g, agent::Node::label(olo_kit::words::tr(name), b));
             return;
         }
-        let colours = palette(show.look);
+        let colours = palette(show.look());
         let last = &self.last;
         // The bands, where the display is another shape: the slide's own
         // colour goes on into them.
@@ -284,9 +287,8 @@ impl View for SlidesView {
     }
 }
 
-/// The time spent, as a clock counts it: 4:07, 1:04:07.
-fn spent(time: Duration) -> String {
-    let s = time.as_secs();
+/// Seconds as a clock counts them: 4:07, 1:04:07.
+fn counted(s: u64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
@@ -384,7 +386,7 @@ impl PresenterView {
     /// The slide as the room sees it, or the mark of a blank screen.
     fn current(&self, g: &mut Painter, b: Bounds<Pixels>) {
         let show = &mut *self.show.borrow_mut();
-        let (i, colours) = (show.at, palette(show.look));
+        let (i, colours) = (show.at, palette(show.look()));
         let inner = b.inset(px(1.0));
         let at = paint_slide(g, inner, show, i, &colours, None);
         if let Some(blank) = show.blank {
@@ -411,7 +413,7 @@ impl PresenterView {
             agent::record(g, agent::Node::label(said, at));
             return;
         }
-        let colours = palette(show.look);
+        let colours = palette(show.look());
         let at = paint_slide(g, b.inset(px(1.0)), show, i, &colours, None);
         style::frame_rect(g, Bounds::from_corners(point(at.left() - px(1.0), at.top() - px(1.0)), point(at.right() + px(1.0), at.bottom() + px(1.0))), style::c(p.panel_text));
         say_slide(g, at, show, i, olo_kit::tr!("Next, slide {}", i + 1));
@@ -426,25 +428,74 @@ enum Ink {
     Warning,
 }
 
+impl Ink {
+    fn colour(self, p: &Palette) -> olo_kit::Hsla {
+        match self {
+            Ink::Plain => style::c(p.panel_text),
+            Ink::Quiet => style::secondary_text(p),
+            Ink::Warning => style::c(p.warning),
+        }
+    }
+}
+
 /// A line of the speaker's view, as wide as its words.
 fn line(text: impl Into<olo_kit::SharedString>, font_size: f32, weight: FontWeight, ink: Ink) -> Element {
     let text = text.into();
     let w = f32::from(style::text_width(text.clone(), font_size, style::ui_font(weight))).ceil() + 1.0;
+    line_in(w, text, font_size, weight, ink)
+}
+
+/// A time that counts, in the room its widest digits need: what is beside
+/// it stays where it is.
+fn counting(text: String, weight: FontWeight, ink: Ink) -> Element {
+    let widest: String = text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    let w = f32::from(style::text_width(widest, 20.0, style::ui_font(weight))).ceil() + 1.0;
+    line_in(w, text.into(), 20.0, weight, ink)
+}
+
+fn line_in(w: f32, text: olo_kit::SharedString, font_size: f32, weight: FontWeight, ink: Ink) -> Element {
     let key = key_of((&*text, font_size.to_bits(), ink));
     canvas(move |g, b| {
-        let p = theme::palette();
-        let ink = match ink {
-            Ink::Plain => style::c(p.panel_text),
-            Ink::Quiet => style::secondary_text(&p),
-            Ink::Warning => style::c(p.warning),
-        };
-        let at = style::label_fit(g, b.left(), b.center().y, Align::Left, text.clone(), font_size, style::ui_font(weight), ink, b.size.width);
+        let at = style::label_fit(g, b.left(), b.center().y, Align::Left, text.clone(), font_size, style::ui_font(weight), ink.colour(&theme::palette()), b.size.width);
         agent::record(g, agent::Node::label(text.clone(), at));
     })
     .paint_key(key)
     .w(px(w))
     .h(px((font_size * 1.5).ceil()))
     .flex_none()
+    .into_any_element()
+}
+
+/// How many of the slides that don't fit are named before the talk.
+const MOST_WRONG: usize = 3;
+
+/// How tall a slide's line in the speaker's view is ([`slide_line`]).
+const LINE: f32 = 22.0;
+
+/// A slide on a line of its own, which goes there when it is pressed:
+/// `words`, and what is wrong with it at the right.
+fn slide_line(i: usize, width: f32, words: String, ink: Ink, wrong: Option<&'static str>, doc: ViewRef<Doc>) -> Element {
+    let look = (words.clone(), ink, wrong, width.to_bits());
+    let name = words.clone();
+    control(format!("slide {i}"), width + 2.0 * m::TIGHT, LINE, move |g, b, state| {
+        let p = theme::palette();
+        if let Some(band) = sidebar::row_ground(&p, false, true, state.hovered || state.pressed) {
+            style::fill_rect(g, b, band);
+        }
+        let font = style::ui_font(FontWeight::NORMAL);
+        let (left, mut right, y) = (b.left() + px(m::TIGHT), b.right() - px(m::TIGHT), b.center().y);
+        if let Some(wrong) = wrong {
+            let at = style::label(g, right, y, Align::Right, wrong, style::PLAIN_SIZE, font.clone(), Ink::Warning.colour(&p));
+            right = at.left() - px(m::SPACING);
+        }
+        style::label_fit(g, left, y, Align::Left, words.clone(), style::PLAIN_SIZE, font, ink.colour(&p), right - left);
+    })
+    .look(look)
+    .agent_value("Link", name, wrong.unwrap_or_default())
+    .agent_inset(m::TIGHT, m::TIGHT)
+    .on_click(move |_, cx| ask_there(doc, format!("go-to-slide:{}", i + 1), cx))
+    .into_element()
+    .ml(px(-m::TIGHT))
     .into_any_element()
 }
 
@@ -479,9 +530,11 @@ impl View for PresenterView {
         }
         let bar = MenuBar::of(self, cx, |v, _| menus(&v.show.borrow()));
         let show = self.show.borrow();
-        let (turn, place, typed, keys, fixed, look, alone_display) = (show.turn, show.place(), show.typed.clone(), show.keys, show.look_fixed(), show.look, show.screens.len() < 2);
-        let (time, paused, fits, animated) = (show.timer.spent(), show.timer.paused(), show.fits(show.at), show.animated(show.at));
-        let (mirrored, receiver, of) = (show.mirrored.clone(), show.receiver.is_some(), show.size(show.at));
+        let (turn, place, typed, keys) = (show.turn, show.place(), show.typed.clone(), show.keys);
+        // (The one display shows one of the two: this is the way back.)
+        let back = show.screens.len() < 2 && show.receiver.is_none();
+        let (time, paused, fits, animated, length) = (show.timer.spent(), show.timer.paused(), show.fits(show.at), show.animated(show.at), show.length());
+        let (mirrored, of) = (show.mirrored.clone(), show.size(show.at));
         let at = show.at;
         drop(show);
         if self.of != at {
@@ -500,7 +553,8 @@ impl View for PresenterView {
         let (w, h) = (f32::from(window.width) - 2.0 * m::WINDOW_INSET, f32::from(window.height) - 2.0 * m::WINDOW_INSET);
         const FOOT: f32 = 36.0;
         const LABEL: f32 = 18.0;
-        const CONTROLS: f32 = 56.0;
+        // (Under the next slide: a heading and two lines at the least.)
+        const AFTER: f32 = LABEL + m::TIGHT + 2.0 * LINE;
         let top = ((h - FOOT - 2.0 * m::SPACING) * 0.6).floor().max(120.0);
         let shape = of.0.max(1.0) / of.1.max(1.0);
         let big = (w * 0.64).min((top - LABEL - m::TIGHT) * shape).floor();
@@ -508,40 +562,54 @@ impl View for PresenterView {
         // (A line around each, a point wide.)
         let tall = |width: f32| ((width - 2.0) / shape).round() + 2.0;
         // As wide as its column, which ends where the notes do, unless
-        // that leaves the controls under it no room.
-        let small = side.min((top - LABEL - m::TIGHT - m::SPACING - CONTROLS - 2.0) * shape).min(big).floor();
+        // that leaves what is after it no room.
+        let small = side.min((top - LABEL - m::TIGHT - m::SPACING - AFTER - 2.0) * shape).min(big).floor();
 
-        let warn = |text: olo_kit::SharedString| div().w_full().text_size(px(style::PLAIN_SIZE)).text_color(style::c(theme::palette().warning)).child(text);
         let press = |command: &'static str| cx.listener(move |v: &mut Self, _: &olo_kit::ClickEvent, cx| ask(&v.doc, command.into(), cx));
 
-        let mut controls = div().flex().flex_wrap().gap(px(m::TIGHT));
-        if !fixed {
-            controls = controls.child(
-                SegmentedControl::new("look", ["Light", "Dark"], usize::from(look == Look::Dark))
-                    .on_choose(cx.listener(|v: &mut Self, i: &usize, cx| ask(&v.doc, ["light-slides", "dark-slides"][*i].into(), cx))),
-            );
+        let doesnt_fit = olo_kit::words::tr("Doesn’t fit");
+        let show = self.show.borrow();
+        // Before the first slide is left there is time to mend the ones
+        // that don't fit, so all of them are said there; later on, each is
+        // marked where it comes up.
+        let first = at == 0;
+        let mut next = div().w_full().flex().gap(px(m::SPACING)).child(line(olo_kit::words::tr("Next Slide"), style::PLAIN_SIZE, FontWeight::BOLD, Ink::Plain));
+        if !first && !show.fits(at + 1) {
+            next = next.child(line(doesnt_fit, style::PLAIN_SIZE, FontWeight::NORMAL, Ink::Warning));
         }
-        controls = controls.child(Button::new(if alone_display { "Back to Slides" } else { "Swap Displays" }).enabled(!receiver).on_click(press("swap-displays")));
-        controls = controls.child(Button::new("Show Slides On").menu().on_click(cx.listener(|v: &mut Self, _: &olo_kit::ClickEvent, cx| {
-            let (menu, at, doc) = (super::on_menu(&v.show.borrow()), cx.listener_bounds(), v.doc);
-            olo_kit::menu::popup(cx, menu, at, olo_kit::Corner::BottomLeft, move |command, cx| {
-                let command = command.to_owned();
-                doc.update(cx, move |d, cx| {
-                    d.talk_command(&command, cx);
-                });
-            });
-        })));
-        let mut aside = div()
-            .w(px(side))
-            .flex()
-            .flex_col()
-            .gap(px(m::TIGHT))
-            .child(line(olo_kit::words::tr("Next Slide"), style::PLAIN_SIZE, FontWeight::BOLD, Ink::Plain))
-            .child(cx.canvas(|v, g, b| v.next(g, b)).paint_key(turn).w(px(small)).h(px(tall(small))).flex_none());
+        let mut aside = div().w(px(side)).flex().flex_col().gap(px(m::TIGHT)).child(next).child(cx.canvas(|v, g, b| v.next(g, b)).paint_key(turn).w(px(small)).h(px(tall(small))).flex_none());
+        let mut room = top - LABEL - m::TIGHT - tall(small) - m::SPACING;
         if let Some(name) = mirrored {
-            aside = aside.child(warn(olo_kit::tr!("“{}” shows this display’s picture, with your notes.", name).into())).child(Button::new("Use Separate Displays").on_click(press("separate-display")));
+            aside = aside
+                .child(div().w_full().text_size(px(style::PLAIN_SIZE)).text_color(style::c(theme::palette().warning)).child(olo_kit::tr!("“{}” shows this display’s picture, with your notes.", name)))
+                .child(Button::new("Use Separate Displays").on_click(press("separate-display")));
+            room -= 2.0 * LINE + m::CONTROL_HEIGHT + 2.0 * m::TIGHT;
         }
-        aside = aside.child(div().flex_1()).child(controls);
+        let mut lines = (room / LINE).max(0.0) as usize;
+        let mut wrong = Vec::new();
+        if first {
+            wrong.extend(show.missing_fonts().iter().map(|font| line_in(side, olo_kit::tr!("The font “{}” isn’t installed.", font).into(), style::PLAIN_SIZE, FontWeight::NORMAL, Ink::Warning)));
+            let mut over = (1..show.count()).filter(|i| !show.fits(*i));
+            wrong.extend(over.by_ref().take(MOST_WRONG).map(|i| slide_line(i, side, olo_kit::tr!("Slide {} doesn’t fit", i + 1), Ink::Warning, None, self.doc)));
+            let more = over.count();
+            if more > 0 {
+                wrong.push(line_in(side, olo_kit::tr!("and {} more", more).into(), style::PLAIN_SIZE, FontWeight::NORMAL, Ink::Warning));
+            }
+            wrong.truncate(lines);
+            lines -= wrong.len();
+        }
+        aside = aside.children((!wrong.is_empty()).then(|| div().w_full().flex().flex_col().children(wrong)));
+        // (The heading is a line of them.)
+        let after = at + 2..show.count().min(at + 1 + lines);
+        if !after.is_empty() {
+            let after = after.map(|i| {
+                let title = show.title(i);
+                let words = if title.is_empty() { format!("{}", i + 1) } else { format!("{}. {title}", i + 1) };
+                slide_line(i, side, words, Ink::Plain, (!first && !show.fits(i)).then_some(doesnt_fit), self.doc)
+            });
+            aside = aside.child(line(olo_kit::words::tr("After That"), style::PLAIN_SIZE, FontWeight::BOLD, Ink::Plain)).child(div().w_full().flex().flex_col().children(after));
+        }
+        drop(show);
 
         // (Beside its heading, so that it is said of this slide.)
         let mut heading = div().w_full().flex().gap(px(m::SPACING)).child(line(olo_kit::words::tr("Current Slide"), style::PLAIN_SIZE, FontWeight::BOLD, Ink::Plain));
@@ -568,10 +636,29 @@ impl View for PresenterView {
         }
         foot = foot
             .child(div().w(px(m::SPACING)))
-            .child(line(spent(time), 20.0, FontWeight::BOLD, if paused { Ink::Quiet } else { Ink::Plain }))
+            .child(counting(counted(time.as_secs()), FontWeight::BOLD, if paused { Ink::Quiet } else { Ink::Plain }));
+        if let Some(length) = length {
+            let (spent, length) = (time.as_secs(), length.as_secs());
+            foot = foot.child(if spent <= length {
+                counting(olo_kit::tr!("{} left", counted(length - spent)), FontWeight::NORMAL, Ink::Quiet)
+            } else {
+                counting(olo_kit::tr!("{} over", counted(spent - length)), FontWeight::NORMAL, Ink::Warning)
+            });
+        }
+        foot = foot
             .child(Button::new(if paused { "Resume" } else { "Pause" }).id("pause-timer").on_click(press("pause-timer")))
             .child(Button::new("Reset").on_click(press("reset-timer")))
-            .child(div().flex_1())
+            .child(div().flex_1());
+        if back {
+            foot = foot.child(Button::new("Back to Slides").on_click(press("swap-displays")));
+        }
+        foot = foot
+            .child(Button::new("Options").menu().on_click(cx.listener(|v: &mut Self, _: &olo_kit::ClickEvent, cx| {
+                let (menu, at, doc) = (super::options(olo_kit::Menu::new("Options"), &v.show.borrow()), cx.listener_bounds(), v.doc);
+                olo_kit::menu::popup(cx, menu, at, olo_kit::Corner::BottomLeft, move |command, cx| ask_there(doc, command.to_owned(), cx));
+            })))
+            .child(Button::new("Keys").on_click(press("talk-keys")))
+            .child(div().w(px(m::SPACING)))
             .child(line(clock, 20.0, FontWeight::NORMAL, Ink::Plain));
 
         let notes = self.notes_view(w);
