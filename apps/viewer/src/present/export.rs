@@ -174,12 +174,14 @@ pub fn json(path: &Path, level: Option<u8>) -> Result<serde_json::Value, String>
             .enumerate()
             .map(|(i, s)| {
                 let page = lay_out(s, &deck.settings);
-                serde_json::json!({ "slide": i + 1, "line": s.line, "title": s.title, "words": slides::words(&s.blocks), "notes": slides::words(&s.notes), "layout": page.layout, "fits": page.fits })
+                serde_json::json!({ "slide": i + 1, "line": s.line, "title": s.title, "words": slides::words(&s.blocks), "notes": slides::words(&s.notes), "layout": page.layout, "fits": page.fits, "advance": s.advance.or(deck.settings.advance) })
             })
             .collect();
         let look = deck.settings.look.map(|l| if l == Look::Dark { "dark" } else { "light" });
-        return Ok(serde_json::json!({ "title": deck.settings.title, "aspect": format!("{}:{}", deck.settings.aspect.0, deck.settings.aspect.1), "look": look, "minutes": deck.settings.minutes, "slide_level": deck.level, "sections": deck.sections,
-            "title_font": deck.settings.title_font, "body_font": deck.settings.body_font, "missing_fonts": missing, "slides": shown }));
+        return Ok(
+            serde_json::json!({ "title": deck.settings.title, "aspect": format!("{}:{}", deck.settings.aspect.0, deck.settings.aspect.1), "look": look, "minutes": deck.settings.minutes, "loop": deck.settings.repeats, "slide_level": deck.level, "sections": deck.sections,
+            "title_font": deck.settings.title_font, "body_font": deck.settings.body_font, "missing_fonts": missing, "slides": shown }),
+        );
     }
     let shown: Vec<_> = if crate::is_pdf(path) {
         super::pages::pdf_words(path)?.into_iter().enumerate().map(|(i, words)| serde_json::json!({ "slide": i + 1, "title": words.lines().next(), "words": words, "fits": true })).collect()

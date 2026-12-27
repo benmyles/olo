@@ -2914,6 +2914,9 @@ By
 By App
 アプリ別
 
+By Hand
+手動
+
 By a parent leaving
 親プロセスごとの残存数
 
@@ -5500,6 +5503,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 ディスプレイ{}：{}。クリックすると別のディスプレイに移動します。
 
+Display:
+ディスプレイ:
+
 Displays
 ディスプレイ
 
@@ -6354,6 +6360,12 @@ other: {n}週間ごと
 
 Every {n} years
 other: {n}年ごと
+
+Every {} min
+{} 分ごと
+
+Every {} s
+{} 秒ごと
 
 Everyone
 全員
@@ -8911,6 +8923,9 @@ Olo のカメラサービスが動作しています（olo-camera.service）。�
 Olo’s fan curve
 Olo のファン曲線
 
+Only the slides show. Press Escape to end the talk.
+スライドだけが表示されます。Escapeで発表を終了します。
+
 Open Page
 ページを開く
 
@@ -8931,6 +8946,12 @@ Photo
 
 Present
 発表
+
+Present Unattended
+無人で発表
+
+Present Unattended…
+無人で発表…
 
 Present from Current Slide
 現在のスライドから発表
@@ -9130,11 +9151,17 @@ Slides: {}
 Smaller Notes
 メモを小さく
 
+Start Over After the Last Slide
+最後のスライドの後は最初に戻る
+
 Start Recording
 録画を開始
 
 Start a Slide at Each “{}”
 「{}」ごとにスライドを始める
+
+Start over after the last slide
+最後のスライドの後は最初に戻る
 
 Stop Presenting
 発表を終了
@@ -9295,6 +9322,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 ピンにコメントするには、ピンのメニューから「コメント…」を選びます。
 
+Turn Slides
+スライドの切り替え
+
+Turn slides:
+スライドの切り替え:
+
 Type the keys. Esc cancels.
 キーを押してください。Escでキャンセルします。
 
@@ -9435,6 +9468,9 @@ there was no microphone
 
 Update the Service
 サービスを更新
+
+turns in {}
+{} 後に切り替え
 
 {n} Lines
 other: {n} 行

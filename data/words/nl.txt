@@ -2928,6 +2928,9 @@ Door
 By App
 Op app
 
+By Hand
+Handmatig
+
 By a parent leaving
 Per gestopt ouderproces
 
@@ -5536,6 +5539,9 @@ Schermpaneel
 Display {}: {}. Click to go to another display.
 Scherm {}: {}. Klik om naar een ander scherm te gaan.
 
+Display:
+Scherm:
+
 Displays
 Schermen
 
@@ -6397,6 +6403,12 @@ other: Elke {n} weken
 Every {n} years
 one: Elke {n} jaar
 other: Elke {n} jaar
+
+Every {} min
+Elke {} min
+
+Every {} s
+Elke {} s
 
 Everyone
 Iedereen
@@ -8963,6 +8975,9 @@ De cameradienst van Olo draait (olo-camera.service). Alleen een druk op de toets
 Olo’s fan curve
 Olo’s ventilatorcurve
 
+Only the slides show. Press Escape to end the talk.
+Alleen de dia’s zijn te zien. Druk op Escape om de presentatie te beëindigen.
+
 Open Page
 Pagina openen
 
@@ -8983,6 +8998,12 @@ Foto
 
 Present
 Presenteren
+
+Present Unattended
+Onbemand presenteren
+
+Present Unattended…
+Onbemand presenteren…
 
 Present from Current Slide
 Presenteren vanaf huidige dia
@@ -9185,11 +9206,17 @@ Dia’s: {}
 Smaller Notes
 Kleinere notities
 
+Start Over After the Last Slide
+Opnieuw beginnen na de laatste dia
+
 Start Recording
 Opname starten
 
 Start a Slide at Each “{}”
 Begin een dia bij elke ‘{}’
+
+Start over after the last slide
+Opnieuw beginnen na de laatste dia
 
 Stop Presenting
 Stop met presenteren
@@ -9350,6 +9377,12 @@ Zet ‘slide-level: {1}’ in de front matter van het document om bij ‘{0}’ 
 To comment on a pin, choose Comment… from the pin’s menu.
 Kies Reageren… in het menu van de pin om op een pin te reageren.
 
+Turn Slides
+Van dia wisselen
+
+Turn slides:
+Van dia wisselen:
+
 Type the keys. Esc cancels.
 Druk op de gewenste toetsen. Esc annuleert.
 
@@ -9491,6 +9524,9 @@ er was geen microfoon
 
 Update the Service
 Dienst bijwerken
+
+turns in {}
+wisselt over {}
 
 {n} Lines
 one: {n} regel

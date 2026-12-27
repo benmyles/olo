@@ -5,6 +5,7 @@
 //! pulldown-cmark.
 
 use std::{
+    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Read},
     path::Path,
@@ -144,7 +145,13 @@ pub struct Markdown {
     pub lines: Vec<usize>,
     /// Its HTML comments, each with the line it starts on.
     pub comments: Vec<(usize, String)>,
+    /// For slides: every picture on this computer it names, there or not,
+    /// and the size of each one that shows.
+    pub pictures: Pictures,
 }
+
+/// Pictures a deck names, by their files. No size: there is none to show.
+pub type Pictures = HashMap<std::path::PathBuf, Option<(u32, u32)>>;
 
 /// Where YAML front matter ends in `text`, if it starts with some: `---`
 /// alone on the first line, settings, then `---` or `...`. A first line
@@ -239,8 +246,10 @@ struct Md<'a> {
     /// Where the document is: its pictures are found from here.
     dir: Option<&'a Path>,
     pictures: usize,
-    /// Pictures stay files (`Block::PictureFile`).
-    files: bool,
+    /// Pictures stay files (`Block::PictureFile`), and what each was when
+    /// the document was last read.
+    files: Option<&'a Pictures>,
+    named: Pictures,
 }
 
 impl Md<'_> {
@@ -287,14 +296,19 @@ impl Md<'_> {
     /// An image ends: a picture of its own if it is beside the document
     /// and can be read, else its alt text, quietly.
     fn image(&mut self, url: &str, alt: String) {
-        if self.files {
+        if let Some(before) = self.files {
             if self.table.is_none()
                 && let Some(path) = self.dir.and_then(|d| local(d, url))
-                && let Some(size) = picture_size(&path)
             {
-                self.flush();
-                self.add(Block::PictureFile { path, size, alt });
-                return;
+                // (There but not to be read, as while another program
+                // writes it: it is as it was.)
+                let size = picture_size(&path).or_else(|| before.get(&path).copied().flatten().filter(|_| path.exists()));
+                self.named.insert(path.clone(), size);
+                if let Some(size) = size {
+                    self.flush();
+                    self.add(Block::PictureFile { path, size, alt });
+                    return;
+                }
             }
         } else if let Some(path) = self.dir.and_then(|d| local(d, url))
             && self.pictures < MAX_PICTURES
@@ -465,22 +479,23 @@ fn entities(s: &str) -> String {
 /// and alerts, and typographer's quotes and dashes) as blocks; pictures
 /// are read from `dir`, the document's folder.
 pub fn parse_markdown_in(text: &str, dir: Option<&Path>) -> Vec<Block> {
-    read(text, dir, false).blocks
+    read(text, dir, None).blocks
 }
 
 /// `parse_markdown_in` for slides: what the reading view leaves out too
 /// (front matter, comments, each block's line), and pictures as files.
 /// `key:: value` is a setting here. The reading view shows such lines, as
-/// text they may be.
-pub fn read_slides(text: &str, dir: Option<&Path>) -> Markdown {
-    read(text, dir, true)
+/// text they may be. A picture that can't be read just now is as it was
+/// `before`.
+pub fn read_slides(text: &str, dir: Option<&Path>, before: &Pictures) -> Markdown {
+    read(text, dir, Some(before))
 }
 
-fn read(text: &str, dir: Option<&Path>, files: bool) -> Markdown {
+fn read(text: &str, dir: Option<&Path>, files: Option<&Pictures>) -> Markdown {
     use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
     // (Read here, not by the parser: it takes `---` and settings anywhere
     // in a document for front matter, a slide of a deck among them.)
-    let found = if files { front_matter(text, either).or_else(|| properties(text)) } else { front_matter(text, setting) };
+    let found = if files.is_some() { front_matter(text, either).or_else(|| properties(text)) } else { front_matter(text, setting) };
     let (front, body) = found.unwrap_or(("", 0));
     let front = front.lines().filter_map(either).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
     let mut md = Md { dir, files, ..Default::default() };
@@ -626,7 +641,7 @@ fn read(text: &str, dir: Option<&Path>, files: bool) -> Markdown {
     let lines = line_of(&mut md.starts.iter().copied());
     let comment_lines = line_of(&mut md.comments.iter().map(|c| c.0));
     let comments = comment_lines.into_iter().zip(md.comments).map(|(line, (_, said))| (line, said)).collect();
-    Markdown { front, blocks: md.blocks, lines, comments }
+    Markdown { front, blocks: md.blocks, lines, comments, pictures: md.named }
 }
 
 // ---- Office documents -----------------------------------------------------

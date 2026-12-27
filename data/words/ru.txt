@@ -2956,6 +2956,9 @@ By
 By App
 По приложениям
 
+By Hand
+Вручную
+
 By a parent leaving
 После выхода родительского процесса
 
@@ -5608,6 +5611,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 Экран {}: {}. Нажмите, чтобы перейти на другой экран.
 
+Display:
+Дисплей:
+
 Displays
 Дисплеи
 
@@ -6483,6 +6489,12 @@ one: Раз в {n} год
 few: Раз в {n} года
 many: Раз в {n} лет
 other: Раз в {n} года
+
+Every {} min
+Каждые {} мин
+
+Every {} s
+Каждые {} с
 
 Everyone
 Все пользователи
@@ -9067,6 +9079,9 @@ Olo's camera service runs (olo-camera.service). Only a press of the key turns th
 Olo’s fan curve
 Кривая вентиляторов Olo
 
+Only the slides show. Press Escape to end the talk.
+Видны только слайды. Чтобы закончить показ, нажмите Escape.
+
 Open Page
 Открыть страницу
 
@@ -9087,6 +9102,12 @@ Photo
 
 Present
 Начать показ
+
+Present Unattended
+Начать показ без ведущего
+
+Present Unattended…
+Начать показ без ведущего…
 
 Present from Current Slide
 Начать показ с текущего слайда
@@ -9295,11 +9316,17 @@ Slides: {}
 Smaller Notes
 Мельче заметки
 
+Start Over After the Last Slide
+После последнего слайда начинать сначала
+
 Start Recording
 Начать запись
 
 Start a Slide at Each “{}”
 Начинать слайд с каждого «{}»
+
+Start over after the last slide
+После последнего слайда начинать сначала
 
 Stop Presenting
 Завершить показ
@@ -9460,6 +9487,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 Чтобы прокомментировать закреп, выберите «Комментировать…» в его меню.
 
+Turn Slides
+Смена слайдов
+
+Turn slides:
+Смена слайдов:
+
 Type the keys. Esc cancels.
 Нажмите клавиши. Esc отменяет ввод.
 
@@ -9603,6 +9636,9 @@ there was no microphone
 
 Update the Service
 Обновить службу
+
+turns in {}
+смена через {}
 
 {n} Lines
 one: {n} строка

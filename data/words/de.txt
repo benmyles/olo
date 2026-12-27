@@ -2928,6 +2928,9 @@ Von
 By App
 Nach App
 
+By Hand
+Von Hand
+
 By a parent leaving
 Je Elternprozess ab
 
@@ -5536,6 +5539,9 @@ Panel
 Display {}: {}. Click to go to another display.
 Bildschirm {}: {}. Klicken, um zu einem anderen Bildschirm zu wechseln.
 
+Display:
+Bildschirm:
+
 Displays
 Bildschirme
 
@@ -6397,6 +6403,12 @@ other: Alle {n} Wochen
 Every {n} years
 one: Jedes Jahr
 other: Alle {n} Jahre
+
+Every {} min
+Alle {} min
+
+Every {} s
+Alle {} s
 
 Everyone
 Alle
@@ -8963,6 +8975,9 @@ Olos Kameradienst läuft (olo-camera.service). Nur ein Druck auf die Taste schal
 Olo’s fan curve
 Olos Lüfterkurve
 
+Only the slides show. Press Escape to end the talk.
+Nur die Folien sind zu sehen. Zum Beenden Esc drücken.
+
 Open Page
 Seite öffnen
 
@@ -8983,6 +8998,12 @@ Foto
 
 Present
 Vorführen
+
+Present Unattended
+Unbeaufsichtigt vorführen
+
+Present Unattended…
+Unbeaufsichtigt vorführen…
 
 Present from Current Slide
 Ab aktueller Folie vorführen
@@ -9185,11 +9206,17 @@ Folien: {}
 Smaller Notes
 Kleinere Notizen
 
+Start Over After the Last Slide
+Nach der letzten Folie von vorn beginnen
+
 Start Recording
 Aufnahme starten
 
 Start a Slide at Each “{}”
 Bei jedem „{}“ eine Folie beginnen
+
+Start over after the last slide
+Nach der letzten Folie von vorn beginnen
 
 Stop Presenting
 Vorführung beenden
@@ -9350,6 +9377,12 @@ Damit „{}“ immer eine neue Folie beginnt, setzen Sie „slide-level: {}“ i
 To comment on a pin, choose Comment… from the pin’s menu.
 Um einen Pin zu kommentieren, wählen Sie „Kommentieren …“ im Menü des Pins.
 
+Turn Slides
+Folien wechseln
+
+Turn slides:
+Folien wechseln:
+
 Type the keys. Esc cancels.
 Drücken Sie die Tasten. Esc bricht ab.
 
@@ -9491,6 +9524,9 @@ es gab kein Mikrofon
 
 Update the Service
 Dienst aktualisieren
+
+turns in {}
+wechselt in {}
 
 {n} Lines
 one: {n} Zeile

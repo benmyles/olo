@@ -23651,8 +23651,9 @@ offer).
   display, and on the other the presenter view with the current slide,
   the next one, the titles after it, the notes, a timer and the clock.
   View ▸ Present is ⌥⌘P and F5, Present from Current Slide ⇧F5.
-  `olo-viewer --present FILE [--slide N] [--on DISPLAY | --window]
-  [--slide-level N] [--minutes N] [--light | --dark]` starts one too,
+  `olo-viewer --present FILE [--slide N] [--on DISPLAY]
+  [--window | --unattended] [--slide-level N] [--minutes N]
+  [--advance SECONDS] [--light | --dark]` starts one too,
   and StyledEdit's File ▸ Present saves the document and starts at the caret's slide
   (`--at-line`). There is one talk at a time (`UnderWay`): presenting a
   second document ends the first.
@@ -23663,8 +23664,8 @@ offer).
     on its own slide (`Deck::sections`), so Present and Export ask
     whether to start one at each section, before anyone sees it.
     `slide-level: 2` in the front matter settles it. HTML comments are
-    the notes, except one that only sets something for another program
-    (Marp's directives).
+    the notes, except one that only sets something: the slide's own time
+    (`<!-- advance: 30 -->`), or a directive of Marp's.
   - *How a slide is laid out* (`kit::slides`): 1080 units high, nine
     short points at full size. Fuller ones get smaller together, to
     `LEAST`, until they fit. What still doesn't fit is cut off at the
@@ -23673,7 +23674,8 @@ offer).
     level is a title, with a line or two under it at the most
     (`Slide::part`).
   - *Settings* come from the front matter: `slide-level`, `duration`
-    (minutes), `look: light` or `dark`, an `aspect` such as `4:3`,
+    (minutes), `advance` (how long each slide shows: `15`, or `2 min`),
+    `loop: yes`, `look: light` or `dark`, an `aspect` such as `4:3`,
     `title-font` and `body-font`, and `notes: paragraphs`. What is
     chosen in the presenter view's Options (or with the options above)
     counts for that talk and wins over the file (`present::Chosen`), and
@@ -23709,6 +23711,34 @@ offer).
     keyboard. X brings the other one to the front. Both stay where they
     are put when a display comes or goes. An upgrade puts them back
     there too, by a key of the talk's own (`Talk::key`).
+  - *By themselves* slides turn when the file says `advance`, or Options ▸
+    Turn Slides does. `loop: yes`, or Start Over After the Last Slide,
+    has the first follow the last. The presenter view counts down beside
+    Next Slide, and Pause holds the turning along with the timer. There
+    is one timer, set for the moment the slide turns
+    (`Doc::talk_changed`). A slide's time goes on when the file is saved
+    during it.
+  - *Unattended* (`Show::unattended`; View ▸ Present Unattended…, or
+    `--unattended`), as on a sign in a hall: the slides alone, 15
+    seconds each unless the file says otherwise, over and over. The menu
+    item asks first how long each slide shows, which display to use and
+    whether to start over (`present/ask.rs`). What is left as it was
+    follows the file and the best display. `--unattended` asks nothing.
+    Sections that share a slide each get their own, a mirrored display
+    stays mirrored, and the slides go to a new display, or back to the
+    one named with `--on`, by themselves. Arrow keys and clicks still
+    turn them and Escape ends the talk. The other keys of a talk do
+    nothing, except ?, which lists these for a few seconds. A document
+    that isn't there yet is waited for (`Doc::waits_for_file`). To start
+    one at sign-in, put a `.desktop` file with that command in
+    `~/.config/autostart`. The display stays awake and doesn't lock for
+    idleness. On a computer with a human presence sensor, "Lock when you
+    walk away" (Security ▸ Screen Lock, off at first) still locks it.
+  - *What changes on disk shows*: the document, and every picture the
+    slides name, whether or not it is there yet (`Deck::pictures`). A
+    picture drawn before stays until the new one can be read
+    (`pictures::fitted`, `slides::read_again`), so one written every
+    minute never leaves the slide empty.
   - *On AirPlay* (`receiver.rs`) the slides are a window of the
     receiver's own size, shown there with `olo-airplay show`. The size
     is `Playing::screen`.
@@ -23724,8 +23754,8 @@ offer).
     Present would ask. File ▸ Export writes a PDF of the slides, or of the
     slides and notes.
   `tools/dev/present-check` gives a talk on two displays in a session of
-  its own and reads back where its windows are. Run it after changing
-  any of this.
+  its own, and an unattended one in another beside it, and reads back
+  where their windows are. Run it after changing any of this.
   **A page is shown a texture pixel to a device pixel, and a picture in
   it at full quality** (Ben, 2026-11-16: a PDF of 3840 × 2160 slides
   "is showing as lower quality with visible artifacts but if i use a

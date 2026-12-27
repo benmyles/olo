@@ -9,13 +9,20 @@
 //! what is shown ([`Show`]). Each keeps to its own job for the whole
 //! talk, so a window a call or a receiver is showing never turns into the
 //! notes; Swap Displays moves them. For a call given from one display both
-//! can be ordinary windows ([`Talk::windowed`]): the slides' is shared. Every key and menu item of either
-//! becomes a command the document's window runs ([`Doc::talk_command`]).
+//! can be ordinary windows ([`Talk::windowed`]): the slides' is shared.
+//! Every key and menu item of either becomes a command the document's
+//! window runs ([`Doc::talk_command`]).
+//!
+//! Slides can turn by themselves ([`Show::advance`]) and start over after
+//! the last. An unattended talk ([`Show::unattended`]) has nobody there to
+//! give it, as on a sign in a hall: the slides alone, turning, and nothing
+//! asked once it has begun ([`ask`]).
 //!
 //! What a talk is given with has one order ([`Chosen`]): what is chosen
 //! in its menus, for that talk, over what the file says, over Olo's own.
 //! Fonts have the speaker's own between the last two ([`fonts::Own`]).
 
+mod ask;
 mod export;
 mod fonts;
 mod pages;
@@ -31,10 +38,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use olo_kit::{Cx, LocalWindow, Menu, WindowCx, WindowOptions, families, theme, widgets::open_alert};
+use olo_kit::{Cx, LocalWindow, Menu, TimerId, WindowCx, WindowOptions, families, theme, watch, widgets::open_alert};
 use olo_preview::{
     kit::slides::{Page, lay_out},
-    slides::{self, Deck, Look},
+    slides::{self, Deck, Look, Pictures},
 };
 use olo_sync::Mutex;
 use serde::{Deserialize, Serialize};
@@ -51,6 +58,14 @@ use super::{Content, Doc, DocMsg};
 /// take it.
 const NOTES: f32 = 22.0;
 const NOTES_SIZES: (f32, f32) = (14.0, 48.0);
+
+/// How many seconds an unattended talk shows a slide its file gives no
+/// time.
+const UNATTENDED_ADVANCE: u32 = 15;
+/// The times to choose from for each slide, in seconds.
+const EVERY: [u32; 8] = [5, 10, 15, 20, 30, 60, 120, 300];
+/// How long its list of keys stays up: nobody may be there to put it away.
+const UNATTENDED_KEYS: Duration = Duration::from_secs(8);
 
 /// Where a talk starts.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -77,6 +92,19 @@ pub struct Chosen {
     pub level: Option<u8>,
     /// Its length in minutes, 0 for none.
     pub minutes: Option<u32>,
+    /// How many seconds each slide shows, 0 for as long as nobody turns it.
+    pub advance: Option<u32>,
+    /// The first slide follows the last.
+    pub repeats: Option<bool>,
+}
+
+/// An unattended talk whose file isn't read yet.
+pub struct Waiting {
+    start: Start,
+    /// It is being read, and it changed meanwhile.
+    reading: bool,
+    missed: bool,
+    _watch: Option<watch::Watch>,
 }
 
 /// How a talk is asked for.
@@ -88,6 +116,10 @@ pub struct Start {
     pub on: Option<String>,
     /// In windows, not full screen ([`Talk::windowed`]).
     pub windowed: bool,
+    /// [`Show::unattended`].
+    pub unattended: bool,
+    /// Whoever chose an unattended one is asked how it is to go first.
+    pub asks: bool,
     /// The talk an upgrade in place interrupted.
     pub back: Option<Saved>,
 }
@@ -109,6 +141,8 @@ pub struct Saved {
     pub flipped: bool,
     #[serde(default)]
     pub windowed: bool,
+    #[serde(default)]
+    pub unattended: bool,
     /// [`Talk::key`].
     #[serde(default)]
     pub key: u64,
@@ -178,6 +212,11 @@ pub struct Show {
     /// The notes' size, in points.
     pub notes: f32,
     pub timer: Timer,
+    /// How long the slide has been shown.
+    pub slide: Timer,
+    /// Nobody gives it: the slides show alone and turn by themselves, keys
+    /// and clicks do no more than turn them, and nothing is ever asked.
+    pub unattended: bool,
     /// A slide's number being typed.
     pub typed: String,
     /// The list of keys is up.
@@ -253,10 +292,7 @@ impl Show {
     /// A Markdown document's slides: a PDF's or a PowerPoint deck's pages
     /// have a look and an order of their own.
     pub fn deck(&self) -> Option<&Deck> {
-        match &self.slides {
-            Slides::Markdown { deck, .. } => Some(deck),
-            Slides::Pages(_) => None,
-        }
+        self.slides.deck()
     }
 
     /// The look its slides have: the one chosen, the document's, or the
@@ -270,6 +306,35 @@ impl Show {
     pub fn length(&self) -> Option<Duration> {
         let minutes = self.chosen.minutes.or(self.deck().and_then(|d| d.settings.minutes)).filter(|m| *m > 0)?;
         Some(Duration::from_secs(u64::from(minutes) * 60))
+    }
+
+    /// How many seconds slide `i` shows before the next one does by
+    /// itself.
+    pub fn advance(&self, i: usize) -> Option<u32> {
+        let said = || self.deck().and_then(|d| d.slides.get(i).and_then(|s| s.advance).or(d.settings.advance));
+        self.chosen.advance.or_else(said).or(self.unattended.then_some(UNATTENDED_ADVANCE)).filter(|s| *s > 0)
+    }
+
+    /// Whether the first slide follows the last.
+    pub fn repeats(&self) -> bool {
+        self.chosen.repeats.or(self.deck().and_then(|d| d.settings.repeats)).unwrap_or(self.unattended)
+    }
+
+    /// The slide after the one shown.
+    pub fn next(&self) -> Option<usize> {
+        Some(self.at + 1).filter(|i| *i < self.count()).or((self.repeats() && self.count() > 1).then_some(0))
+    }
+
+    pub fn previous(&self) -> Option<usize> {
+        self.at.checked_sub(1).or((self.repeats() && self.count() > 1).then(|| self.count() - 1))
+    }
+
+    /// How long until the next slide shows by itself, if it does: not
+    /// while the timer is paused or the screen is blank.
+    pub fn turns_in(&self) -> Option<Duration> {
+        let turns = !self.timer.paused() && self.blank.is_none() && self.next().is_some();
+        let advance = self.advance(self.at).filter(|_| turns)?;
+        Some(Duration::from_secs(advance.into()).saturating_sub(self.slide.spent()))
     }
 
     /// The fonts the slides are to have that this computer hasn't.
@@ -288,6 +353,23 @@ impl Show {
         format!("Presenting “{}”, slide {} of {}{titled}, {minutes} minute{} in.", self.name, self.at + 1, self.count(), if minutes == 1 { "" } else { "s" })
     }
 
+    /// Slide `at` shows from now on. (A slide turned to is a slide seen:
+    /// the screen is blank no more.)
+    fn turn_to(&mut self, at: usize) {
+        self.at = at;
+        self.typed.clear();
+        self.blank = None;
+        self.slide = Timer::from(Duration::ZERO, self.timer.paused());
+    }
+
+    /// Counts the slide's time while it shows and the timer runs.
+    fn count_slide(&mut self) {
+        let counts = !self.timer.paused() && self.blank.is_none();
+        if counts == self.slide.paused() {
+            self.slide.toggle();
+        }
+    }
+
     /// Where the talk is, as the speaker and agents read it: “Slide 4 of 18”.
     pub fn place(&self) -> String {
         olo_kit::tr!("Slide {} of {}", self.at + 1, self.count())
@@ -302,10 +384,15 @@ fn say_about(cx: &mut WindowCx, show: &Rc<RefCell<Show>>) {
 }
 
 /// The document's slides laid out, on a worker: every line broken before
-/// the first one shows.
-fn open(path: &Path, level: Option<u8>, tell: olo_kit::Messenger<DocMsg>, talk: u64) -> Result<Slides, String> {
+/// the first one shows. Pictures were as `before` says, if it shows
+/// already.
+fn open(path: &Path, level: Option<u8>, unattended: bool, before: &Pictures, tell: olo_kit::Messenger<DocMsg>, talk: u64) -> Result<Slides, String> {
     if slides::presents(path) {
-        let mut deck = slides::read(path, level)?;
+        let mut deck = slides::read_again(path, level, before)?;
+        // (A talk asks: `ask_level`.)
+        if let Some(sections) = deck.sections.filter(|_| unattended && level.is_none()) {
+            deck = slides::read_again(path, Some(sections), before)?;
+        }
         if deck.slides.is_empty() {
             return Err(olo_kit::words::tr("This document has nothing in it to show.").into());
         }
@@ -327,6 +414,10 @@ pub enum Word {
     Ready(Result<Slides, String>, Displays, Box<Start>),
     /// The document read again ([`Talk::read`]), this many times now.
     Again(Result<Slides, String>, u64),
+    /// The file an unattended talk waits for changed.
+    File,
+    /// A picture on the slides changed.
+    Picture,
     /// Every font family there is, for the menus.
     Families(Vec<String>),
     /// Of the pages opened with this number.
@@ -369,6 +460,16 @@ pub struct Talk {
     /// shows once the last of them is there. (None: the slide's number.)
     read: u64,
     line: Option<usize>,
+    /// It is being read, and it or a picture changed meanwhile.
+    reading: bool,
+    missed: bool,
+    /// The pictures on the slides, followed. (The document's window
+    /// follows the document.)
+    pictures: Option<watch::Watch>,
+    /// When the next slide shows by itself.
+    due: Option<TimerId>,
+    /// When an unattended talk's list of keys goes.
+    keys_over: Option<TimerId>,
     receiver: Option<Receiver>,
 }
 
@@ -480,6 +581,7 @@ impl Talk {
             swapped: self.swapped,
             flipped: self.flipped,
             windowed: self.windowed,
+            unattended: show.unattended,
             key: self.key,
             mirror: mirrored_before(self.id),
         }
@@ -487,8 +589,8 @@ impl Talk {
 }
 
 /// The files a command line names, and the talk it asks for from them:
-/// `--present [--slide N | --at-line N] [--on DISPLAY | --window]
-/// [--slide-level N] [--minutes N] [--light | --dark]`.
+/// `--present [--slide N | --at-line N] [--on DISPLAY] [--window | --unattended]
+/// [--slide-level N] [--minutes N] [--advance SECONDS] [--light | --dark]`.
 pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
     let (mut files, mut start, mut present) = (Vec::new(), Start::default(), false);
     let mut args = args.iter();
@@ -499,8 +601,10 @@ pub fn asked_for(args: &[String]) -> (Vec<&String>, Option<Start>) {
             "--at-line" => start.at = args.next().and_then(|n| n.parse().ok()).map_or(start.at, At::Line),
             "--on" => start.on = args.next().cloned(),
             "--window" => start.windowed = true,
+            "--unattended" => start.unattended = true,
             "--slide-level" => start.chosen.level = args.next().and_then(|n| level(n)),
             "--minutes" => start.chosen.minutes = args.next().and_then(|n| n.parse().ok()),
+            "--advance" => start.chosen.advance = args.next().and_then(|n| slides::seconds(n)),
             "--light" => start.chosen.dark = Some(false),
             "--dark" => start.chosen.dark = Some(true),
             a if a.starts_with("--") => {}
@@ -569,7 +673,15 @@ impl Doc {
         }
         match &self.talk {
             Some(talk) => view_items(menu.item("Stop Presenting", "end-talk").separator(), &talk.show.borrow()),
-            None => menu.item("Present", "present").enabled(self.presents(cx)).item("Present from Current Slide", "present-here").enabled(self.presents(cx)).item("Present in a Window", "present-in-window").enabled(self.presents(cx)),
+            None => menu
+                .item("Present", "present")
+                .enabled(self.presents(cx))
+                .item("Present from Current Slide", "present-here")
+                .enabled(self.presents(cx))
+                .item("Present in a Window", "present-in-window")
+                .enabled(self.presents(cx))
+                .item("Present Unattended…", "present-unattended")
+                .enabled(self.presents(cx)),
         }
     }
 
@@ -597,6 +709,12 @@ impl Doc {
     /// Presents the file (from `start`), or, in a talk already, goes to
     /// the slide asked for.
     pub fn present(&mut self, start: Start, cx: &mut Cx<Self>) {
+        self.waits_for_file = None;
+        // (One with somebody there to give it and one without are started
+        // differently: it begins anew.)
+        if self.talk.as_ref().is_some_and(|t| t.show.borrow().unattended != start.unattended) {
+            self.finish_talk(cx);
+        }
         if let Some(talk) = &mut self.talk {
             if start.on.is_some() {
                 (talk.on, talk.windowed) = (start.on, false);
@@ -610,7 +728,27 @@ impl Doc {
             return self.place_talk(cx);
         }
         self.next_talk = next_talk();
+        if start.unattended && !start.asks {
+            // (Followed from before it is read, so that a file put there
+            // meanwhile is seen.)
+            let (id, tell) = (self.next_talk, cx.messenger());
+            let watch = watch::watch(vec![self.path.clone()], move |_| {
+                tell.send(DocMsg::Talk(id, Word::File));
+            });
+            self.waits_for_file = Some(Waiting { start: start.clone(), reading: true, missed: false, _watch: watch });
+        }
         self.read_slides(self.next_talk, start, 0, cx);
+    }
+
+    /// The file an unattended talk waits for may be there: read, or once
+    /// more after the reading under way.
+    fn look_for_file(&mut self, cx: &mut Cx<Self>) {
+        let Some(waiting) = &mut self.waits_for_file else { return };
+        waiting.missed = waiting.reading;
+        if !std::mem::replace(&mut waiting.reading, true) {
+            let start = waiting.start.clone();
+            self.read_slides(self.next_talk, start, 0, cx);
+        }
     }
 
     /// Reads the file and the displays for talk `id`. Which display the
@@ -630,7 +768,8 @@ impl Doc {
         }
         let (path, tell) = (self.path.clone(), cx.messenger());
         let level = start.back.as_ref().map_or(start.chosen, |b| b.chosen).level;
-        cx.work(move || Word::Ready(open(&path, level, tell, id), Displays::read(here), Box::new(start)), move |word| DocMsg::Talk(id, word));
+        let unattended = start.unattended;
+        cx.work(move || Word::Ready(open(&path, level, unattended, &Pictures::default(), tell, id), Displays::read(here), Box::new(start)), move |word| DocMsg::Talk(id, word));
     }
 
     pub fn talk_word(&mut self, id: u64, word: Word, cx: &mut Cx<Self>) {
@@ -638,14 +777,32 @@ impl Doc {
             return;
         }
         match word {
+            // (Nobody is there to be told: it shows once the file can be.)
+            Word::Ready(Err(why), _, start) if start.unattended && !start.asks => {
+                tracing::warn!("the unattended talk waits for {}: {why}", self.path.display());
+                if let Some(waiting) = &mut self.waits_for_file {
+                    waiting.reading = false;
+                    if waiting.missed {
+                        self.look_for_file(cx);
+                    }
+                }
+            }
             Word::Ready(Err(why), ..) => self.error(olo_kit::tr!("“{}” can’t be presented. {}", super::file_name(&self.path), why), cx),
-            Word::Ready(Ok(slides), displays, start) => self.begin_talk(id, slides, displays, *start, cx),
+            Word::Ready(Ok(slides), displays, start) => {
+                let missed = self.waits_for_file.take().is_some_and(|w| w.missed);
+                self.begin_talk(id, slides, displays, *start, cx);
+                if missed {
+                    self.changed_on_disk(cx);
+                }
+            }
+            Word::File => self.look_for_file(cx),
             // (A save that can't be read, half written say: what was read
             // before stays up.)
             Word::Again(Err(why), read) => {
                 tracing::warn!("the slides stay as they were: {why}");
                 if let Some(talk) = self.talk.as_mut().filter(|t| t.read == read) {
                     talk.line = None;
+                    self.was_read(cx);
                 }
             }
             Word::Again(Ok(slides), read) => {
@@ -661,10 +818,16 @@ impl Doc {
                     if let (Slides::Pages(now), Slides::Pages(before)) = (&mut show.slides, before) {
                         now.after(before);
                     }
-                    show.at = show.at.min(show.count().saturating_sub(1));
+                    let last = show.count().saturating_sub(1);
+                    if show.at > last {
+                        show.turn_to(last);
+                    }
                 }
-                talk.changed(cx);
+                self.follow_pictures(cx);
+                self.talk_changed(cx);
+                self.was_read(cx);
             }
+            Word::Picture => self.changed_on_disk(cx),
             Word::Families(families) => {
                 let Some(talk) = &self.talk else { return };
                 talk.show.borrow_mut().families = [TITLE_FONT, TEXT_FONT].map(|command| families::menus(&families, command));
@@ -677,7 +840,7 @@ impl Doc {
                     // (Of the file as it was before a change.)
                     _ => return,
                 }
-                talk.changed(cx);
+                self.talk_changed(cx);
             }
             Word::Displays(displays) => self.displays_are(displays, cx),
             Word::Receiver(Some(screen)) => self.receiver_screen(screen, cx),
@@ -688,8 +851,13 @@ impl Doc {
     }
 
     fn begin_talk(&mut self, id: u64, slides: Slides, displays: Displays, start: Start, cx: &mut Cx<Self>) {
-        if start.back.is_none()
-            && start.chosen.level.is_none()
+        if start.asks {
+            return ask::ask(cx.view_ref(), start, slides.deck(), displays, cx);
+        }
+        if start.back.is_some() || start.unattended {
+            return self.open_talk(id, slides, displays, start, cx);
+        }
+        if start.chosen.level.is_none()
             && let Slides::Markdown { deck, .. } = &slides
             && let Some(sections) = deck.sections
         {
@@ -700,11 +868,8 @@ impl Doc {
                 doc.update(cx, move |d, cx| d.read_slides(id, start, 0, cx));
             });
         }
-        // Mirrored, the room would see the notes: asked first. (Not when
-        // it was asked before an upgrade.)
-        if start.back.is_none()
-            && let Some(mirror) = displays.mirrors.first().cloned()
-        {
+        // Mirrored, the room would see the notes: asked first.
+        if let Some(mirror) = displays.mirrors.first().cloned() {
             let doc = cx.view_ref();
             let pending = RefCell::new(Some((slides, displays, start)));
             let message = format!(
@@ -744,6 +909,8 @@ impl Doc {
             chosen,
             notes: if back.notes > 0.0 { back.notes.clamp(NOTES_SIZES.0, NOTES_SIZES.1) } else { NOTES },
             timer: Timer::from(Duration::from_millis(back.spent_ms), back.paused),
+            slide: Timer::from(Duration::ZERO, back.paused),
+            unattended: start.unattended,
             typed: String::new(),
             keys: false,
             screens: Vec::new(),
@@ -764,7 +931,7 @@ impl Doc {
         let (shown, of) = (show.clone(), doc);
         // (Floating: a talk's windows are no tab beside the document's, which
         // would give them its size once they leave full screen.)
-        let windowed = start.windowed || back.windowed;
+        let windowed = (start.windowed || back.windowed) && !start.unattended;
         let key = Some(back.key).filter(|key| *key != 0).unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64);
         let (width, height) = { slides_size(show.borrow().size(0), cx) };
         let mut options = WindowOptions::new(Talk::slides_title(&name), width, height).no_parent().floating().restore_key(format!("slides-{key}"));
@@ -788,8 +955,14 @@ impl Doc {
             key,
             read: 0,
             line: None,
+            reading: false,
+            missed: false,
+            pictures: None,
+            due: None,
+            keys_over: None,
             receiver: None,
         });
+        self.follow_pictures(cx);
         if places.presenter.is_some() || back.flipped || windowed {
             self.open_presenter(places.presenter.or(places.slides), cx);
         }
@@ -801,10 +974,10 @@ impl Doc {
     }
 
     /// Brings the presenter view forward, on all of the display `on`
-    /// unless the talk is in windows.
+    /// unless the talk is in windows. (An unattended one has none.)
     fn open_presenter(&mut self, on: Option<String>, cx: &mut Cx<Self>) {
         let doc = cx.view_ref();
-        let Some(talk) = &mut self.talk else { return };
+        let Some(talk) = self.talk.as_mut().filter(|t| !t.show.borrow().unattended) else { return };
         let (windowed, key) = (talk.windowed, talk.key);
         match &talk.presenter {
             Some(window) => drop(window.with(cx, |cx| {
@@ -879,22 +1052,78 @@ impl Doc {
         let Some(talk) = &self.talk else { return };
         {
             let slides = talk.places().slides;
-            let shown = &talk.displays.shown;
+            let displays = &talk.displays;
             let mut show = talk.show.borrow_mut();
-            show.screens = shown
-                .iter()
-                .map(|d| {
-                    let twice = shown.iter().filter(|o| o.label == d.label).count() > 1;
-                    (d.name.clone(), if twice { format!("{} ({})", d.label, d.name) } else { d.label.clone() }, talk.receiver.is_none() && !talk.windowed && slides.as_deref() == Some(&d.name))
-                })
-                .collect();
+            show.screens = displays.shown.iter().map(|d| (d.name.clone(), displays.listed(d), talk.receiver.is_none() && !talk.windowed && slides.as_deref() == Some(&d.name))).collect();
             show.windowed = talk.windowed;
             show.receiver = talk.receiver.as_ref().map(|r| r.key.clone());
             show.mirrored = talk.displays.mirrors.first().map(|m| m.label.clone());
             show.alone = talk.presenter.is_none();
         }
-        talk.changed(cx);
+        self.talk_changed(cx);
         cx.invalidate();
+    }
+
+    /// What the talk shows, or how, is another: both windows draw it, and
+    /// the time until the next slide is counted from what holds now.
+    fn talk_changed(&mut self, cx: &mut Cx<Self>) {
+        let Some(talk) = &mut self.talk else { return };
+        talk.changed(cx);
+        if let Some(due) = talk.due.take() {
+            cx.cancel(due);
+        }
+        let turns_in = {
+            let mut show = talk.show.borrow_mut();
+            show.count_slide();
+            show.turns_in()
+        };
+        talk.due = turns_in.map(|left| cx.after_do(left, Self::turn_by_itself));
+    }
+
+    /// The slide's time is over.
+    fn turn_by_itself(&mut self, cx: &mut Cx<Self>) {
+        let Some(talk) = &mut self.talk else { return };
+        talk.due = None;
+        let show = talk.show.clone();
+        let (next, typed) = (show.borrow().next(), show.borrow().typed.clone());
+        if let Some(next) = next {
+            self.go_to_slide(next, cx);
+            // (A number half typed is the speaker's still.)
+            show.borrow_mut().typed = typed;
+        }
+    }
+
+    /// An unattended talk's list of keys, brought up now, goes by itself.
+    fn put_keys_away(&mut self, cx: &mut Cx<Self>) {
+        let Some(talk) = &mut self.talk else { return };
+        if let Some(over) = talk.keys_over.take() {
+            cx.cancel(over);
+        }
+        if talk.show.borrow().keys {
+            talk.keys_over = Some(cx.after_do(UNATTENDED_KEYS, |d, cx| {
+                if let Some(talk) = &mut d.talk {
+                    talk.keys_over = None;
+                    talk.show.borrow_mut().keys = false;
+                    d.talk_changed(cx);
+                }
+            }));
+        }
+    }
+
+    /// Follows the pictures the slides name now.
+    fn follow_pictures(&mut self, cx: &mut Cx<Self>) {
+        let Some(talk) = &mut self.talk else { return };
+        let named: Vec<PathBuf> = talk.show.borrow().deck().map(|d| d.pictures.keys().cloned().collect()).unwrap_or_default();
+        match &talk.pictures {
+            Some(watch) => watch.set(named),
+            None if named.is_empty() => {}
+            None => {
+                let (id, tell) = (talk.id, cx.messenger());
+                talk.pictures = watch::watch(named, move |_| {
+                    tell.send(DocMsg::Talk(id, Word::Picture));
+                });
+            }
+        }
     }
 
     fn close_presenter(&mut self, cx: &mut Cx<Self>) {
@@ -934,7 +1163,7 @@ impl Doc {
         match come {
             // The one the talk itself took out of mirroring.
             Some(_) if asked => self.place_talk(cx),
-            Some(display) if new && before.shown.len() == 1 && talk.receiver.is_none() => {
+            Some(display) if new && before.shown.len() == 1 && talk.receiver.is_none() && !talk.show.borrow().unattended => {
                 let (doc, slides, name) = (cx.view_ref(), talk.slides, display.name);
                 let message = olo_kit::tr!("“{}” is connected. Show the slides on it, with your notes on this display?", display.label);
                 let front = talk.presenter;
@@ -985,12 +1214,10 @@ impl Doc {
         let Some(talk) = &self.talk else { return };
         {
             let mut show = talk.show.borrow_mut();
-            show.at = at.min(show.count().saturating_sub(1));
-            show.typed.clear();
-            // (A slide turned to is a slide seen.)
-            show.blank = None;
+            let last = show.count().saturating_sub(1);
+            show.turn_to(at.min(last));
         }
-        talk.changed(cx);
+        self.talk_changed(cx);
         cx.invalidate();
     }
 
@@ -1013,17 +1240,26 @@ impl Doc {
                 self.present(Start { windowed: true, ..Default::default() }, cx);
                 return true;
             }
+            "present-unattended" => {
+                self.present(Start { unattended: true, asks: self.talk.is_none(), ..Default::default() }, cx);
+                return true;
+            }
             _ => {}
         }
         let Some(talk) = &self.talk else { return false };
         let show = talk.show.clone();
-        let (at, last) = (show.borrow().at, show.borrow().count().saturating_sub(1));
+        let (at, next, previous, last, unattended) = {
+            let show = show.borrow();
+            (show.at, show.next(), show.previous(), show.count().saturating_sub(1), show.unattended)
+        };
         match command {
-            "next-slide" => self.go_to_slide(at + 1, cx),
-            "previous-slide" => self.go_to_slide(at.saturating_sub(1), cx),
+            "next-slide" => self.go_to_slide(next.unwrap_or(at), cx),
+            "previous-slide" => self.go_to_slide(previous.unwrap_or(at), cx),
             "first-slide" => self.go_to_slide(0, cx),
             "last-slide" => self.go_to_slide(last, cx),
             "end-talk" => self.end_talk(cx),
+            // (There is no presenter view to swap with, or to stand beside.)
+            "swap-displays" | "slides-in-window" if unattended => {}
             "swap-displays" => {
                 let Some(talk) = &mut self.talk else { return true };
                 if talk.receiver.is_some() {
@@ -1097,15 +1333,20 @@ impl Doc {
                         "smaller" => show.notes = (show.notes - 2.0).max(NOTES_SIZES.0),
                         "light-slides" | "dark-slides" if show.deck().is_some() => show.chosen.dark = Some(command == "dark-slides"),
                         "talk-keys" => show.keys = !show.keys,
-                        // (Anything but a number: as long as the file says.)
+                        // (Anything but a number: as the file says.)
                         c if let Some(minutes) = c.strip_prefix("talk-length:") => show.chosen.minutes = minutes.parse().ok(),
+                        c if let Some(seconds) = c.strip_prefix("turn-every:") => show.chosen.advance = seconds.parse().ok(),
+                        "start-over" => show.chosen.repeats = Some(!show.repeats()),
                         c if let Some(typed) = c.strip_prefix("type-slide:") => {
                             show.typed = typed.chars().filter(char::is_ascii_digit).take(4).collect();
                         }
                         _ => return false,
                     }
                 }
-                talk.changed(cx);
+                if unattended && command == "talk-keys" {
+                    self.put_keys_away(cx);
+                }
+                self.talk_changed(cx);
             }
         }
         true
@@ -1113,7 +1354,18 @@ impl Doc {
 
     /// The file changed on disk: its slides read again, the talk going on.
     pub fn talk_file_changed(&mut self, cx: &mut Cx<Self>) {
-        self.read_again(None, cx);
+        self.look_for_file(cx);
+        self.changed_on_disk(cx);
+    }
+
+    /// The document or a picture of its is another: read again, or once
+    /// more after the reading under way. One written all the time is read
+    /// time after time, never twice at once, and each reading shows.
+    fn changed_on_disk(&mut self, cx: &mut Cx<Self>) {
+        match &mut self.talk {
+            Some(talk) if talk.reading => talk.missed = true,
+            _ => self.read_again(None, cx),
+        }
     }
 
     /// Headings start slides at `level` for the rest of the talk; for None
@@ -1146,8 +1398,23 @@ impl Doc {
         let Some(talk) = &mut self.talk else { return };
         talk.read += 1;
         talk.line = line.or(talk.line);
-        let (id, read, level, path, tell) = (talk.id, talk.read, talk.show.borrow().chosen.level, self.path.clone(), cx.messenger());
-        cx.work(move || Word::Again(open(&path, level, tell, id), read), move |word| DocMsg::Talk(id, word));
+        (talk.reading, talk.missed) = (true, false);
+        let (level, unattended, before) = {
+            let show = talk.show.borrow();
+            (show.chosen.level, show.unattended, show.deck().map(|d| d.pictures.clone()).unwrap_or_default())
+        };
+        let (id, read, path, tell) = (talk.id, talk.read, self.path.clone(), cx.messenger());
+        cx.work(move || Word::Again(open(&path, level, unattended, &before, tell, id), read), move |word| DocMsg::Talk(id, word));
+    }
+
+    /// The document was read again, and is once more if it changed
+    /// meanwhile ([`Doc::changed_on_disk`]).
+    fn was_read(&mut self, cx: &mut Cx<Self>) {
+        let Some(talk) = &mut self.talk else { return };
+        talk.reading = false;
+        if talk.missed {
+            self.read_again(None, cx);
+        }
     }
 
     /// Writes the document's slides to `to`, as a PDF: with each where the
@@ -1178,6 +1445,7 @@ impl Doc {
     /// mirroring for it mirrors again, and the document's window shows the
     /// page the talk ended on.
     pub fn end_talk(&mut self, cx: &mut Cx<Self>) {
+        self.waits_for_file = None;
         if self.talk.is_some() {
             self.finish_talk(cx);
             cx.activate_window();
@@ -1189,6 +1457,9 @@ impl Doc {
         self.stop_receiver();
         self.close_presenter(cx);
         let Some(talk) = self.talk.take() else { return };
+        for timer in [talk.due, talk.keys_over].into_iter().flatten() {
+            cx.cancel(timer);
+        }
         // (What its workers still say is of a talk that is over.)
         self.next_talk = next_talk();
         let at = talk.show.borrow().at;
@@ -1206,11 +1477,19 @@ impl Doc {
     }
 
     pub fn talk_saved(&self) -> Option<Saved> {
-        self.talk.as_ref().map(Talk::saved)
+        let waits = || self.waits_for_file.as_ref().map(|w| &w.start).map(|s| s.back.clone().unwrap_or_else(|| Saved { unattended: true, chosen: s.chosen, on: s.on.clone(), ..Default::default() }));
+        self.talk.as_ref().map(Talk::saved).or_else(waits)
     }
 }
 
 impl Slides {
+    pub fn deck(&self) -> Option<&Deck> {
+        match self {
+            Slides::Markdown { deck, .. } => Some(deck),
+            Slides::Pages(_) => None,
+        }
+    }
+
     /// The slide `at` is.
     fn at(&self, at: At) -> usize {
         match (at, self) {
@@ -1225,7 +1504,6 @@ impl Slides {
 
 /// Go's items in a talk, added to `menu`.
 pub fn go_items(menu: Menu, show: &Show) -> Menu {
-    let last = show.count().saturating_sub(1);
     let mut slides = Menu::new("Go to Slide");
     for i in 0..show.count() {
         let title = show.title(i);
@@ -1234,10 +1512,10 @@ pub fn go_items(menu: Menu, show: &Show) -> Menu {
     }
     menu.item("Next Slide", "next-slide")
         .keys("→")
-        .enabled(show.at < last)
+        .enabled(show.next().is_some())
         .item("Previous Slide", "previous-slide")
         .keys("←")
-        .enabled(show.at > 0)
+        .enabled(show.previous().is_some())
         .separator()
         .item("First Slide", "first-slide")
         .keys("↖")
@@ -1290,6 +1568,35 @@ fn length_menu(show: &Show) -> Menu {
     menu
 }
 
+/// How long each slide shows before the next one does by itself.
+fn turn_menu(show: &Show) -> Menu {
+    let said = show.deck().is_some_and(gives_times);
+    let chosen = show.chosen.advance.or((show.unattended && !said).then_some(UNATTENDED_ADVANCE));
+    let mut menu = Menu::new("Turn Slides");
+    if said {
+        menu = menu.item(AS_THE_FILE_SAYS, "turn-every:auto").checked(chosen.is_none());
+    }
+    menu = menu.item("By Hand", "turn-every:0").checked(chosen == Some(0) || (chosen.is_none() && !said)).separator();
+    let mut every = EVERY.to_vec();
+    if let Some(other) = chosen.filter(|s| *s > 0 && !every.contains(s)) {
+        every.push(other);
+        every.sort_unstable();
+    }
+    for seconds in every {
+        menu = menu.item(every_said(seconds), format!("turn-every:{seconds}")).checked(chosen == Some(seconds));
+    }
+    menu.separator().item("Start Over After the Last Slide", "start-over").checked(show.repeats())
+}
+
+/// Whether the file says how long its slides show.
+fn gives_times(deck: &Deck) -> bool {
+    deck.settings.advance.is_some() || deck.slides.iter().any(|s| s.advance.is_some())
+}
+
+fn every_said(seconds: u32) -> String {
+    if seconds % 60 == 0 { olo_kit::tr!("Every {} min", seconds / 60) } else { olo_kit::tr!("Every {} s", seconds) }
+}
+
 const AS_THE_FILE_SAYS: &str = "As the File Says";
 
 /// The commands that choose the speaker's own fonts, before a family's
@@ -1320,32 +1627,36 @@ pub fn options(menu: Menu, show: &Show) -> Menu {
     let mut menu = menu;
     if markdown {
         let look = show.look();
-        menu = menu.item("Light Slides", "light-slides").checked(look == Look::Light).item("Dark Slides", "dark-slides").checked(look == Look::Dark).separator();
+        menu = menu.item("Light Slides", "light-slides").checked(look == Look::Light).item("Dark Slides", "dark-slides").checked(look == Look::Dark);
     }
     if let Slides::Markdown { names_fonts, .. } = &show.slides {
-        menu = font_menus(menu, show, *names_fonts).separator();
+        menu = font_menus(menu, show, *names_fonts);
     }
-    menu = menu
-        .item(if show.screens.len() > 1 && !show.windowed { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
-        .keys("X")
-        .enabled(show.receiver.is_none())
-        .submenu(on_menu(show))
-        .item("Slides in a Window", "slides-in-window")
-        .checked(show.windowed)
-        .separator();
+    if markdown {
+        menu = menu.separator();
+    }
+    if show.unattended {
+        menu = menu.submenu(on_menu(show)).separator();
+    } else {
+        menu = menu
+            .item(if show.screens.len() > 1 && !show.windowed { "Swap Displays" } else { "Swap Slides and Presenter View" }, "swap-displays")
+            .keys("X")
+            .enabled(show.receiver.is_none())
+            .submenu(on_menu(show))
+            .item("Slides in a Window", "slides-in-window")
+            .checked(show.windowed)
+            .separator();
+    }
     if markdown {
         menu = menu.submenu(level_menu(show));
     }
-    menu.submenu(length_menu(show))
-        .item("Reset Timer", "reset-timer")
-        .keys("R")
-        .separator()
-        .item("Black Screen", "black-screen")
-        .keys("B")
-        .checked(show.blank == Some(Blank::Black))
-        .item("White Screen", "white-screen")
-        .keys("W")
-        .checked(show.blank == Some(Blank::White))
+    menu = menu.submenu(turn_menu(show));
+    if !show.unattended {
+        menu = menu.separator().submenu(length_menu(show)).item("Reset Timer", "reset-timer").keys("R");
+    }
+    let keys = |menu: Menu, keys: &'static str| if show.unattended { menu } else { menu.keys(keys) };
+    menu = keys(menu.separator().item("Black Screen", "black-screen"), "B").checked(show.blank == Some(Blank::Black));
+    keys(menu.item("White Screen", "white-screen"), "W").checked(show.blank == Some(Blank::White))
 }
 
 /// View's items in a talk, added to `menu`.

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-27
 
+### Viewer: slides that turn by themselves
+
+*09:44* — Options ▸ Turn Slides shows each slide for a set time, and Start Over After the Last Slide repeats the talk. The presenter view counts down to the next slide. View ▸ Present Unattended… asks how long each slide shows and on which display, then runs the slides alone, as on a sign in a hall. The document and its pictures show anew when they change. Issue #235.
+
+![Viewer: slides that turn by themselves](2026-12-27/094447-viewer-slides-that-turn-by-themselves.png)
+
 ### Viewer: your own fonts for slides
 
 *07:43* — Options ▸ Title Font and Text Font choose the fonts for slides once. Every document that names no font uses them, in a talk and in the PDF. One that names a font keeps its own. Issue #235.

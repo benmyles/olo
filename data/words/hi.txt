@@ -2928,6 +2928,9 @@ By
 By App
 ऐप के अनुसार
 
+By Hand
+हाथ से
+
 By a parent leaving
 मूल प्रक्रिया के बंद होने से
 
@@ -5536,6 +5539,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 डिस्प्ले {}: {}। दूसरे डिस्प्ले पर जाने के लिए क्लिक करें।
 
+Display:
+डिस्प्ले:
+
 Displays
 डिस्प्ले
 
@@ -6397,6 +6403,12 @@ other: हर {n} हफ़्ते
 Every {n} years
 one: हर {n} साल
 other: हर {n} साल
+
+Every {} min
+हर {} मिनट
+
+Every {} s
+हर {} सेकंड
 
 Everyone
 सभी
@@ -8963,6 +8975,9 @@ Olo की कैमरा सेवा चल रही है (olo-camera.serv
 Olo’s fan curve
 Olo का पंखा वक्र
 
+Only the slides show. Press Escape to end the talk.
+केवल स्लाइड दिखती हैं। प्रस्तुति समाप्त करने के लिए Escape दबाएँ।
+
 Open Page
 पेज खोलें
 
@@ -8983,6 +8998,12 @@ Photo
 
 Present
 प्रस्तुत करें
+
+Present Unattended
+बिना प्रस्तुतकर्ता के प्रस्तुत करें
+
+Present Unattended…
+बिना प्रस्तुतकर्ता के प्रस्तुत करें…
 
 Present from Current Slide
 मौजूदा स्लाइड से प्रस्तुत करें
@@ -9185,11 +9206,17 @@ Slides: {}
 Smaller Notes
 नोट छोटे करें
 
+Start Over After the Last Slide
+आख़िरी स्लाइड के बाद फिर से शुरू करें
+
 Start Recording
 रिकॉर्डिंग शुरू करें
 
 Start a Slide at Each “{}”
 हर “{}” पर स्लाइड शुरू करें
+
+Start over after the last slide
+आख़िरी स्लाइड के बाद फिर से शुरू करें
 
 Stop Presenting
 प्रस्तुत करना बंद करें
@@ -9350,6 +9377,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 किसी पिन पर टिप्पणी करने के लिए, पिन के मेनू से टिप्पणी करें… चुनें।
 
+Turn Slides
+स्लाइड बदलें
+
+Turn slides:
+स्लाइड बदलें:
+
 Type the keys. Esc cancels.
 कुंजियाँ दबाएँ। Esc रद्द करता है।
 
@@ -9491,6 +9524,9 @@ there was no microphone
 
 Update the Service
 सेवा अपडेट करें
+
+turns in {}
+{} में बदलेगी
 
 {n} Lines
 one: {n} पंक्ति

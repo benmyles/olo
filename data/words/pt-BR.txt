@@ -2928,6 +2928,9 @@ Por
 By App
 Por app
 
+By Hand
+Manualmente
+
 By a parent leaving
 Pelo encerramento do processo pai
 
@@ -5536,6 +5539,9 @@ Painel da tela
 Display {}: {}. Click to go to another display.
 Tela {}: {}. Clique para ir a outra tela.
 
+Display:
+Tela:
+
 Displays
 Telas
 
@@ -6397,6 +6403,12 @@ other: A cada {n} semanas
 Every {n} years
 one: A cada {n} ano
 other: A cada {n} anos
+
+Every {} min
+A cada {} min
+
+Every {} s
+A cada {} s
 
 Everyone
 Todos
@@ -8963,6 +8975,9 @@ O serviço de câmera do Olo está em execução (olo-camera.service). Só um to
 Olo’s fan curve
 Curva de ventoinha do Olo
 
+Only the slides show. Press Escape to end the talk.
+Só os slides aparecem. Pressione Escape para encerrar a apresentação.
+
 Open Page
 Abrir página
 
@@ -8983,6 +8998,12 @@ Foto
 
 Present
 Apresentar
+
+Present Unattended
+Apresentar sem operador
+
+Present Unattended…
+Apresentar sem operador…
 
 Present from Current Slide
 Apresentar a partir do slide atual
@@ -9185,11 +9206,17 @@ Slides: {}
 Smaller Notes
 Anotações menores
 
+Start Over After the Last Slide
+Recomeçar após o último slide
+
 Start Recording
 Iniciar gravação
 
 Start a Slide at Each “{}”
 Começar um slide em cada “{}”
+
+Start over after the last slide
+Recomeçar após o último slide
 
 Stop Presenting
 Parar de apresentar
@@ -9350,6 +9377,12 @@ Para sempre começar um em “{}”, coloque “slide-level: {}” no cabeçalho
 To comment on a pin, choose Comment… from the pin’s menu.
 Para comentar num pin, escolha Comentar… no menu do pin.
 
+Turn Slides
+Passar os slides
+
+Turn slides:
+Passar os slides:
+
 Type the keys. Esc cancels.
 Pressione as teclas. Esc cancela.
 
@@ -9491,6 +9524,9 @@ não havia microfone
 
 Update the Service
 Atualizar o serviço
+
+turns in {}
+muda em {}
 
 {n} Lines
 one: {n} linha

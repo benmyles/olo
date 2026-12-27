@@ -969,6 +969,7 @@ Busy at least
 Buttons
 By
 By App
+By Hand
 By a parent leaving
 By at least
 By the hour for the next 5 days (the provider’s reach):
@@ -1831,6 +1832,7 @@ Display Name
 Display Name:
 Display Panel
 Display {}: {}. Click to go to another display.
+Display:
 Displays
 Displays:
 Divider
@@ -2116,6 +2118,8 @@ Every {n} days
 Every {n} months
 Every {n} weeks
 Every {n} years
+Every {} min
+Every {} s
 Everyone
 Everyone in the rex group shares one server, run as the rex account.
 Everyone in the rex group shares this server, and every terminal on it runs as the rex account.
@@ -2968,6 +2972,7 @@ Olo saved your choice but couldn’t start the installed Chrome.
 Olo's camera key service is out of date
 Olo's camera service runs (olo-camera.service). Only a press of the key turns the camera back on.
 Olo’s fan curve
+Only the slides show. Press Escape to end the talk.
 Open Page
 Open Page…
 Open Pictures Folder
@@ -2975,6 +2980,8 @@ Open Videos Folder
 Opens in your browser
 Photo
 Present
+Present Unattended
+Present Unattended…
 Present from Current Slide
 Present in a Window
 Presenter View: {}
@@ -3041,8 +3048,10 @@ Slides as PDF…
 Slides in a Window
 Slides: {}
 Smaller Notes
+Start Over After the Last Slide
 Start Recording
 Start a Slide at Each “{}”
+Start over after the last slide
 Stop Presenting
 Swap Displays
 Swap Slides and Presenter View
@@ -3096,6 +3105,8 @@ Timer:
 Title Font
 To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 To comment on a pin, choose Comment… from the pin’s menu.
+Turn Slides
+Turn slides:
 Type the keys. Esc cancels.
 Until you come back to this window
 Update Olo on this computer to see this item’s other fields here.
@@ -3143,6 +3154,7 @@ the sound server didn't say which microphone it opened for “{}”
 the sound server stopped
 there was no microphone
 Update the Service
+turns in {}
 {n} Lines
 {n} changed
 {n} comments

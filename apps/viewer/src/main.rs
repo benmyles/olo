@@ -386,6 +386,8 @@ struct Doc {
     /// talk's workers from another's.
     talk: Option<present::Talk>,
     next_talk: u64,
+    /// The unattended talk to begin once the file is there and can be read.
+    waits_for_file: Option<present::Waiting>,
     /// The page a PDF opens on (the one it showed before an upgrade in
     /// place), for the first file this window loads.
     start_page: usize,
@@ -864,6 +866,7 @@ impl Doc {
             before_presenting: shown.before.map(|(w, h)| size(px(w), px(h))),
             talk: None,
             next_talk: 0,
+            waits_for_file: None,
             start_page: shown.page,
             load_id: 0,
             gamut: Gamut::Srgb,
@@ -886,7 +889,7 @@ impl Doc {
         doc.sized = shown.size.is_some();
         // (And the talk given from it goes on, at its slide.)
         if let Some(back) = shown.talk {
-            doc.present(present::Start { back: Some(back), ..Default::default() }, cx);
+            doc.present(present::Start { unattended: back.unattended, back: Some(back), ..Default::default() }, cx);
         }
         doc
     }

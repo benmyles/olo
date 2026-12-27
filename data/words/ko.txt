@@ -2914,6 +2914,9 @@ By
 By App
 앱별
 
+By Hand
+직접
+
 By a parent leaving
 부모 프로세스 종료로
 
@@ -5500,6 +5503,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 디스플레이 {}: {}. 클릭하면 다른 디스플레이로 이동합니다.
 
+Display:
+디스플레이:
+
 Displays
 디스플레이
 
@@ -6354,6 +6360,12 @@ other: {n}주마다
 
 Every {n} years
 other: {n}년마다
+
+Every {} min
+{}분마다
+
+Every {} s
+{}초마다
 
 Everyone
 모든 사용자
@@ -8911,6 +8923,9 @@ Olo의 카메라 서비스가 실행 중입니다(olo-camera.service). 카메라
 Olo’s fan curve
 Olo 팬 곡선
 
+Only the slides show. Press Escape to end the talk.
+슬라이드만 표시됩니다. 발표를 끝내려면 Escape를 누르세요.
+
 Open Page
 페이지 열기
 
@@ -8931,6 +8946,12 @@ Photo
 
 Present
 발표
+
+Present Unattended
+무인으로 발표
+
+Present Unattended…
+무인으로 발표…
 
 Present from Current Slide
 현재 슬라이드부터 발표
@@ -9130,11 +9151,17 @@ Slides: {}
 Smaller Notes
 메모 작게
 
+Start Over After the Last Slide
+마지막 슬라이드 다음에 처음부터 다시 시작
+
 Start Recording
 녹화 시작
 
 Start a Slide at Each “{}”
 “{}”마다 슬라이드 시작
+
+Start over after the last slide
+마지막 슬라이드 다음에 처음부터 다시 시작
 
 Stop Presenting
 발표 중단
@@ -9295,6 +9322,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 핀에 댓글을 달려면 핀의 메뉴에서 댓글…을 선택하십시오.
 
+Turn Slides
+슬라이드 넘기기
+
+Turn slides:
+슬라이드 넘기기:
+
 Type the keys. Esc cancels.
 키를 누르세요. Esc로 취소합니다.
 
@@ -9435,6 +9468,9 @@ there was no microphone
 
 Update the Service
 서비스 업데이트
+
+turns in {}
+{} 후 넘어감
 
 {n} Lines
 other: {n}줄

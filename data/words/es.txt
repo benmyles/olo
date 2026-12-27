@@ -2928,6 +2928,9 @@ Por
 By App
 Por aplicación
 
+By Hand
+A mano
+
 By a parent leaving
 Por proceso padre
 
@@ -5536,6 +5539,9 @@ Panel de pantalla
 Display {}: {}. Click to go to another display.
 Pantalla {}: {}. Haz clic para ir a otra pantalla.
 
+Display:
+Pantalla:
+
 Displays
 Pantallas
 
@@ -6397,6 +6403,12 @@ other: Cada {n} semanas
 Every {n} years
 one: Cada año
 other: Cada {n} años
+
+Every {} min
+Cada {} min
+
+Every {} s
+Cada {} s
 
 Everyone
 Todos
@@ -8963,6 +8975,9 @@ El servicio de cámara de Olo está en marcha (olo-camera.service). Solo una pul
 Olo’s fan curve
 Curva de ventilador de Olo
 
+Only the slides show. Press Escape to end the talk.
+Solo se ven las diapositivas. Pulsa Escape para terminar la presentación.
+
 Open Page
 Abrir página
 
@@ -8983,6 +8998,12 @@ Foto
 
 Present
 Presentar
+
+Present Unattended
+Presentar sin supervisión
+
+Present Unattended…
+Presentar sin supervisión…
 
 Present from Current Slide
 Presentar desde la diapositiva actual
@@ -9185,11 +9206,17 @@ Diapositivas: {}
 Smaller Notes
 Notas más pequeñas
 
+Start Over After the Last Slide
+Volver a empezar tras la última diapositiva
+
 Start Recording
 Empezar a grabar
 
 Start a Slide at Each “{}”
 Empezar una diapositiva en cada «{}»
+
+Start over after the last slide
+Volver a empezar tras la última diapositiva
 
 Stop Presenting
 Dejar de presentar
@@ -9350,6 +9377,12 @@ Para empezar siempre una en «{}», ponga «slide-level: {}» en el encabezado d
 To comment on a pin, choose Comment… from the pin’s menu.
 Para comentar un pin, elige Comentar… en el menú del pin.
 
+Turn Slides
+Pasar las diapositivas
+
+Turn slides:
+Pasar las diapositivas:
+
 Type the keys. Esc cancels.
 Pulsa las teclas. Esc cancela.
 
@@ -9491,6 +9524,9 @@ no había micrófono
 
 Update the Service
 Actualizar el servicio
+
+turns in {}
+cambia en {}
 
 {n} Lines
 one: {n} línea

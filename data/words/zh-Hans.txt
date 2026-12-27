@@ -2914,6 +2914,9 @@ By
 By App
 按应用
 
+By Hand
+手动
+
 By a parent leaving
 父进程退出
 
@@ -5500,6 +5503,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 显示器 {}：{}。点击切换到其他显示器。
 
+Display:
+显示器：
+
 Displays
 显示器
 
@@ -6354,6 +6360,12 @@ other: 每 {n} 周
 
 Every {n} years
 other: 每 {n} 年
+
+Every {} min
+每 {} 分钟
+
+Every {} s
+每 {} 秒
 
 Everyone
 所有人
@@ -8911,6 +8923,9 @@ Olo 的摄像头服务正在运行（olo-camera.service）。只有按下该键�
 Olo’s fan curve
 Olo 的风扇曲线
 
+Only the slides show. Press Escape to end the talk.
+只显示幻灯片。按 Escape 结束演讲。
+
 Open Page
 打开页面
 
@@ -8931,6 +8946,12 @@ Photo
 
 Present
 放映
+
+Present Unattended
+无人值守放映
+
+Present Unattended…
+无人值守放映…
 
 Present from Current Slide
 从当前幻灯片开始放映
@@ -9130,11 +9151,17 @@ Slides: {}
 Smaller Notes
 缩小备注
 
+Start Over After the Last Slide
+最后一张之后从头开始
+
 Start Recording
 开始录制
 
 Start a Slide at Each “{}”
 在每个“{}”处开始幻灯片
+
+Start over after the last slide
+最后一张之后从头开始
 
 Stop Presenting
 停止放映
@@ -9295,6 +9322,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 要评论置顶，请从置顶的菜单中选取“评论…”。
 
+Turn Slides
+切换幻灯片
+
+Turn slides:
+切换幻灯片：
+
 Type the keys. Esc cancels.
 请按下要使用的按键。Esc 取消。
 
@@ -9435,6 +9468,9 @@ there was no microphone
 
 Update the Service
 更新服务
+
+turns in {}
+{} 后切换
 
 {n} Lines
 other: {n} 行

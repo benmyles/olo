@@ -13,11 +13,16 @@
 //! too. A comment that only sets something for another program (Marp's
 //! `<!-- _class: lead -->`) is not a note.
 //!
+//! `advance: 15` has slides turn by themselves, each after so many
+//! seconds (`2 min` for minutes), and `loop: yes` has the first follow the
+//! last. A slide with `<!-- advance: 30 -->` on it has a time of its own.
+//!
 //! What a page of Logseq's opens with (`notes:: paragraphs`) is read as
 //! front matter.
 
 use std::path::Path;
 
+pub use crate::doc::Pictures;
 use crate::doc::{self, Block, Span};
 
 /// Slides are laid out this tall, in units of their own, whatever the
@@ -41,6 +46,10 @@ pub struct Settings {
     pub slide_level: Option<u8>,
     /// How long the talk is to take.
     pub minutes: Option<u32>,
+    /// How many seconds a slide shows before the next one does by itself.
+    pub advance: Option<u32>,
+    /// The first slide follows the last.
+    pub repeats: Option<bool>,
     /// Paragraphs are notes too.
     pub paragraphs: bool,
     /// The font of its headings, and of everything else but code; Olo's
@@ -52,7 +61,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { title: None, look: None, aspect: (16, 9), slide_level: None, minutes: None, paragraphs: false, title_font: None, body_font: None }
+        Settings { title: None, look: None, aspect: (16, 9), slide_level: None, minutes: None, advance: None, repeats: None, paragraphs: false, title_font: None, body_font: None }
     }
 }
 
@@ -75,6 +84,14 @@ impl Settings {
                 "title-font" if !value.is_empty() => s.title_font = Some(value.clone()),
                 "body-font" if !value.is_empty() => s.body_font = Some(value.clone()),
                 "duration" => s.minutes = minutes(&word),
+                "advance" => s.advance = seconds(&word),
+                "loop" => {
+                    s.repeats = match word.as_str() {
+                        "yes" | "true" | "on" => Some(true),
+                        "no" | "false" | "off" => Some(false),
+                        _ => None,
+                    }
+                }
                 "notes" => s.paragraphs = word == "paragraphs",
                 _ => {}
             }
@@ -107,12 +124,27 @@ impl Settings {
     }
 }
 
-/// `20`, or `20 min` and the like: ten hours at most.
-fn minutes(value: &str) -> Option<u32> {
+/// A number and what follows it: `20 min`.
+fn number(value: &str) -> Option<(u32, &str)> {
     let digits = value.find(|c: char| !c.is_ascii_digit()).unwrap_or(value.len());
     let (number, unit) = value.split_at(digits);
-    let unit = unit.trim();
-    number.parse().ok().filter(|n| (1..=600).contains(n) && (unit.is_empty() || unit.starts_with('m')))
+    Some((number.parse().ok()?, unit.trim()))
+}
+
+/// `20`, or `20 min` and the like: ten hours at most.
+fn minutes(value: &str) -> Option<u32> {
+    number(value).filter(|(n, unit)| (1..=600).contains(n) && (unit.is_empty() || unit.starts_with('m'))).map(|(n, _)| n)
+}
+
+/// `15`, `15 s` or `2 min`, in seconds: a day at most.
+pub fn seconds(value: &str) -> Option<u32> {
+    let (n, unit) = number(value.trim())?;
+    let each = match unit {
+        "" | "s" | "sec" | "secs" | "second" | "seconds" => 1,
+        "m" | "min" | "mins" | "minute" | "minutes" => 60,
+        _ => return None,
+    };
+    n.checked_mul(each).filter(|n| (1..=86_400).contains(n))
 }
 
 /// `4:3` and the like. No wider than 4 to 1, nor taller.
@@ -134,6 +166,8 @@ pub struct Slide {
     /// that starts slides, so with a line or two under it (who gives the
     /// talk, and when) it is a title.
     pub part: bool,
+    /// Its own `advance`, over the deck's.
+    pub advance: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -145,6 +179,8 @@ pub struct Deck {
     /// Its sections are all on one slide, text being right under its only
     /// title: the level their headings are, which would part them.
     pub sections: Option<u8>,
+    /// The pictures it names, whether or not there is one to show.
+    pub pictures: Pictures,
     /// The line each block of the document starts on, in order, for the
     /// slide of what a reading view shows ([`Deck::at_block`]).
     blocks: Vec<usize>,
@@ -162,12 +198,22 @@ pub fn presents(path: &Path) -> bool {
 /// at `level`; for None at the level the document says, or by Pandoc's
 /// rule.
 pub fn read(path: &Path, level: Option<u8>) -> Result<Deck, String> {
-    Ok(parse(&doc::read_text(path)?, path.parent(), level))
+    read_again(path, level, &Pictures::default())
+}
+
+/// [`read`] of a document that shows already. A picture that can't be
+/// read just now is as it was `before` ([`Deck::pictures`]).
+pub fn read_again(path: &Path, level: Option<u8>, before: &Pictures) -> Result<Deck, String> {
+    Ok(parse_over(&doc::read_text(path)?, path.parent(), level, before))
 }
 
 /// The slides `text` makes, its pictures found from `dir`.
 pub fn parse(text: &str, dir: Option<&Path>, level: Option<u8>) -> Deck {
-    let read = doc::read_slides(text, dir);
+    parse_over(text, dir, level, &Pictures::default())
+}
+
+fn parse_over(text: &str, dir: Option<&Path>, level: Option<u8>, before: &Pictures) -> Deck {
+    let read = doc::read_slides(text, dir, before);
     let settings = Settings::read(&read.front);
     let level = level.or(settings.slide_level).unwrap_or_else(|| slide_level(&read.blocks));
     let mut slides = split(read.blocks, &read.lines, level);
@@ -184,10 +230,14 @@ pub fn parse(text: &str, dir: Option<&Path>, level: Option<u8>) -> Deck {
         }
     }
     for (line, said) in read.comments {
-        if slides.is_empty() || setting_only(&said) {
+        if slides.is_empty() {
             continue;
         }
         let of = slides.partition_point(|s| s.line <= line).saturating_sub(1);
+        if setting_only(&said) {
+            slides[of].advance = said.lines().find_map(advance).or(slides[of].advance);
+            continue;
+        }
         notes[of].push((line, doc::parse_markdown(&unindented(&said))));
     }
     for (slide, mut notes) in slides.iter_mut().zip(notes) {
@@ -196,9 +246,10 @@ pub fn parse(text: &str, dir: Option<&Path>, level: Option<u8>) -> Deck {
     }
     Deck {
         settings,
-        slides: slides.into_iter().map(|s| Slide { line: s.line, title: s.title, blocks: s.blocks.into_iter().map(|(_, b)| b).collect(), notes: s.notes, part: s.part }).collect(),
+        slides: slides.into_iter().map(|s| Slide { line: s.line, title: s.title, blocks: s.blocks.into_iter().map(|(_, b)| b).collect(), notes: s.notes, part: s.part, advance: s.advance }).collect(),
         level,
         sections,
+        pictures: read.pictures,
         blocks: read.lines,
     }
 }
@@ -211,6 +262,7 @@ struct Making {
     notes: Vec<Block>,
     line: usize,
     part: bool,
+    advance: Option<u32>,
 }
 
 /// The highest heading level followed by content (not a heading, a rule
@@ -343,8 +395,14 @@ fn unindented(text: &str) -> String {
     out
 }
 
-/// Whether a comment only sets something for another program: Marp's
-/// directives and `fit`, and the checkers' that people keep in Markdown.
+/// What a line of a comment sets a slide's own time to.
+fn advance(line: &str) -> Option<u32> {
+    line.split_once(':').filter(|(key, _)| key.trim() == "advance").and_then(|(_, value)| seconds(value))
+}
+
+/// Whether a comment only sets something: the slide's time, or, for
+/// another program, Marp's directives and `fit`, and the checkers' that
+/// people keep in Markdown.
 fn setting_only(comment: &str) -> bool {
     const MARP: [&str; 24] = [
         "marp",
@@ -382,7 +440,7 @@ fn setting_only(comment: &str) -> bool {
         if any && line.starts_with([' ', '\t']) {
             return true;
         }
-        any = line.trim().split_once(':').is_some_and(|(key, _)| MARP.contains(&key.trim_start_matches(['_', '$'])));
+        any = advance(line).is_some() || line.trim().split_once(':').is_some_and(|(key, _)| MARP.contains(&key.trim_start_matches(['_', '$'])));
         any
     })
 }
@@ -534,5 +592,18 @@ mod tests {
         // nothing to ask.
         assert_eq!(parse("# Talk\n\nHello\n\n---\n\n## One\n\na\n\n---\n\n## Two\n\nb\n", None, None).sections, None);
         assert_eq!(parse("# One\n\na\n\n## x\n\n## y\n\n# Two\n\nb\n", None, None).sections, None);
+    }
+
+    /// A file can say how long its slides show. Words that only look
+    /// like a setting stay the speaker's note.
+    #[test]
+    fn slides_can_have_a_time() {
+        let deck = parse("---\nadvance: 2 min\nloop: yes\n---\n# One\n\n# Two\n\n<!-- advance: 5 -->\n\n<!-- Smile. -->\n\n# Three\n\n<!-- advance: the slide when they laugh -->\n", None, None);
+        assert_eq!((deck.settings.advance, deck.settings.repeats), (Some(120), Some(true)));
+        assert_eq!(deck.slides.iter().map(|s| s.advance).collect::<Vec<_>>(), [None, Some(5), None]);
+        assert_eq!(notes(&deck), ["", "Smile.", "advance: the slide when they laugh"]);
+        for (said, seconds) in [("15", Some(15)), ("15 s", Some(15)), ("90sec", Some(90)), ("0", None), ("2 hours", None), ("90000", None), ("soon", None)] {
+            assert_eq!(parse(&format!("---\nadvance: {said}\n---\n# A\n"), None, None).settings.advance, seconds, "{said}");
+        }
     }
 }

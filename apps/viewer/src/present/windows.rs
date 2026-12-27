@@ -42,6 +42,9 @@ const KEYS: [(&str, &str); 10] = [
     ("Escape", "End the talk"),
 ];
 
+/// An unattended talk's: nothing else pressed changes it.
+const UNATTENDED_KEYS: [(&str, &str); 3] = [("→  ↓  Space  Return", "Next slide"), ("←  ↑  Backspace", "Previous slide"), ("Escape", "End the talk")];
+
 /// What a key asks of the talk, as a command of it.
 fn asked_by(key: &Keystroke, show: &Show) -> Option<String> {
     let mods = key.modifiers;
@@ -52,7 +55,7 @@ fn asked_by(key: &Keystroke, show: &Show) -> Option<String> {
     let digit = |c: &str| c.len() == 1 && c.chars().all(|c| c.is_ascii_digit());
     // (A number: typed ahead of Return. Five digits is more slides than
     // any talk has.)
-    if let Some(d) = [key.key.as_str(), typed].into_iter().find(|c| digit(c)) {
+    if let Some(d) = [key.key.as_str(), typed].into_iter().find(|c| digit(c) && !show.unattended) {
         return (show.typed.len() < 4).then(|| format!("type-slide:{}{d}", show.typed));
     }
     let command = match key.key.as_str() {
@@ -77,7 +80,8 @@ fn asked_by(key: &Keystroke, show: &Show) -> Option<String> {
         _ if typed == "?" => "talk-keys",
         _ => return None,
     };
-    Some(command.to_owned())
+    let unattended = ["next-slide", "previous-slide", "first-slide", "last-slide", "talk-keys", "end-talk"];
+    (!show.unattended || unattended.contains(&command)).then(|| command.to_owned())
 }
 
 fn menus(show: &Show) -> Vec<olo_kit::Menu> {
@@ -156,7 +160,7 @@ fn key_of(parts: impl std::hash::Hash) -> u64 {
 /// The keys, on a card in the middle of `over` (the presenter view's
 /// current slide, which the room shows as well: the notes and the
 /// controls stay in sight), or of the window where that is too small.
-fn keys_card(over: Option<Bounds<Pixels>>) -> Element {
+fn keys_card(over: Option<Bounds<Pixels>>, unattended: bool) -> Element {
     canvas(move |g, b| {
         let p = theme::palette();
         const ROW: f32 = 26.0;
@@ -165,7 +169,8 @@ fn keys_card(over: Option<Bounds<Pixels>>) -> Element {
         let plain = style::ui_font(FontWeight::NORMAL);
         // (Not Home: that word is the folder in the catalogs.)
         let named = |key: &'static str| if ["Space", "Return", "Backspace"].contains(&key) { olo_kit::words::of(key).to_string() } else { key.to_owned() };
-        let said: Vec<(String, olo_kit::SharedString)> = KEYS.iter().map(|(keys, what)| (keys.split("  ").map(named).collect::<Vec<_>>().join("  "), olo_kit::words::tr(what).into())).collect();
+        let listed = if unattended { &UNATTENDED_KEYS[..] } else { &KEYS[..] };
+        let said: Vec<(String, olo_kit::SharedString)> = listed.iter().map(|(keys, what)| (keys.split("  ").map(named).collect::<Vec<_>>().join("  "), olo_kit::words::tr(what).into())).collect();
         let widest = |f: &dyn Fn(&(String, olo_kit::SharedString)) -> f32| said.iter().map(f).fold(0.0f32, f32::max).ceil();
         let left = widest(&|(keys, _)| f32::from(style::text_width(keys.clone(), style::PLAIN_SIZE, bold.clone())));
         let right = widest(&|(_, what)| f32::from(style::text_width(what.clone(), style::PLAIN_SIZE, plain.clone())));
@@ -231,10 +236,7 @@ impl SlidesView {
         // The next one, and the one before, ready to turn to.
         let s = g.scale_factor();
         let room = ((f32::from(b.size.width) * s).round() as u32, (f32::from(b.size.height) * s).round() as u32);
-        for near in [i + 1, i.wrapping_sub(1)] {
-            if near >= show.count() {
-                continue;
-            }
+        for near in [show.next(), show.previous()].into_iter().flatten() {
             let of = show.size(near);
             match &mut show.slides {
                 Slides::Markdown { pages, .. } => pages[near].ready(g, at),
@@ -265,9 +267,9 @@ impl View for SlidesView {
             cx.set_keep_awake(true);
         }
         let bar = MenuBar::of(self, cx, |v, _| menus(&v.show.borrow()));
-        let (turn, keys) = {
+        let (turn, keys, unattended) = {
             let show = self.show.borrow();
-            (show.turn, show.keys && show.alone)
+            (show.turn, show.keys && show.alone, show.unattended)
         };
         // (In a window a click may only be to bring it forward, or on its
         // way past: the room would see the slide turn.)
@@ -295,7 +297,7 @@ impl View for SlidesView {
             .on_mouse_down(MouseButton::Right, previous)
             .child(div().h(px(0.0)).overflow_hidden().child(bar))
             .child(cx.canvas(move |v, g, b| v.paint(g, b, full)).paint_key(key_of((turn, full))).absolute().inset_0())
-            .children(keys.then(|| keys_card(None)))
+            .children(keys.then(|| keys_card(None, unattended)))
             .into_any_element()
     }
 }
@@ -419,13 +421,12 @@ impl PresenterView {
     fn next(&self, g: &mut Painter, b: Bounds<Pixels>) {
         let p = theme::palette();
         let show = &mut *self.show.borrow_mut();
-        let i = show.at + 1;
-        if i >= show.count() {
+        let Some(i) = show.next() else {
             let said = olo_kit::words::tr("This is the last slide.");
             let at = style::label_fit(g, b.left(), b.top() + px(12.0), Align::Left, said, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p), b.size.width);
             agent::record(g, agent::Node::label(said, at));
             return;
-        }
+        };
         let colours = palette(show.look());
         let at = paint_slide(g, b.inset(px(1.0)), show, i, &colours, None);
         style::frame_rect(g, Bounds::from_corners(point(at.left() - px(1.0), at.top() - px(1.0)), point(at.right() + px(1.0), at.bottom() + px(1.0))), style::c(p.panel_text));
@@ -589,7 +590,10 @@ impl View for PresenterView {
         // marked where it comes up.
         let first = at == 0;
         let mut next = div().w_full().flex().gap(px(m::SPACING)).child(line(olo_kit::words::tr("Next Slide"), style::PLAIN_SIZE, FontWeight::BOLD, Ink::Plain));
-        if !first && !show.fits(at + 1) {
+        if let Some(left) = show.turns_in() {
+            next = next.child(line(olo_kit::tr!("turns in {}", counted(left.as_millis().div_ceil(1000) as u64)), style::PLAIN_SIZE, FontWeight::NORMAL, Ink::Quiet));
+        }
+        if !first && show.next().is_some_and(|i| !show.fits(i)) {
             next = next.child(line(doesnt_fit, style::PLAIN_SIZE, FontWeight::NORMAL, Ink::Warning));
         }
         let mut aside = div().w(px(side)).flex().flex_col().gap(px(m::TIGHT)).child(next).child(cx.canvas(|v, g, b| v.next(g, b)).paint_key(turn).w(px(small)).h(px(tall(small))).flex_none());
@@ -615,9 +619,11 @@ impl View for PresenterView {
         }
         aside = aside.children((!wrong.is_empty()).then(|| div().w_full().flex().flex_col().children(wrong)));
         // (The heading is a line of them.)
-        let after = at + 2..show.count().min(at + 1 + lines);
+        // (Started over, the first follow the last.)
+        let count = show.count();
+        let after = (at + 2..at + 1 + lines).map(|i| if show.repeats() && i >= count { i - count } else { i }).take_while(|i| *i < count && *i != at).collect::<Vec<_>>();
         if !after.is_empty() {
-            let after = after.map(|i| {
+            let after = after.into_iter().map(|i| {
                 let title = show.title(i);
                 let words = if title.is_empty() { format!("{}", i + 1) } else { format!("{}. {title}", i + 1) };
                 slide_line(i, side, words, Ink::Plain, (!first && !show.fits(i)).then_some(doesnt_fit), self.doc)
@@ -728,7 +734,7 @@ impl View for PresenterView {
                     .child(notes)
                     .child(foot),
             )
-            .children(keys.then(|| keys_card(Some(current))))
+            .children(keys.then(|| keys_card(Some(current), false)))
             .into_any_element()
     }
 }

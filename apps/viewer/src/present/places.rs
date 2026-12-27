@@ -79,6 +79,14 @@ impl Displays {
         Displays { shown, mirrors, here }
     }
 
+    /// What a list of them calls `display`: two of one model are told
+    /// apart by where they are plugged in. (Not in its `label`, which says
+    /// whether a display has been here before.)
+    pub fn listed(&self, display: &Display) -> String {
+        let alike = self.shown.iter().filter(|d| d.label == display.label).count() > 1;
+        if alike { format!("{} ({})", display.label, display.name) } else { display.label.clone() }
+    }
+
     /// The display called `name`: its connector, or what people call it.
     fn named(&self, name: &str) -> Option<&Display> {
         self.shown.iter().find(|d| d.name == name).or_else(|| self.shown.iter().find(|d| d.label.eq_ignore_ascii_case(name)))

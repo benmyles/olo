@@ -2914,6 +2914,9 @@ By
 By App
 依應用程式
 
+By Hand
+手動
+
 By a parent leaving
 父行程結束
 
@@ -5500,6 +5503,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 顯示器 {}：{}。點按切換到其他顯示器。
 
+Display:
+顯示器：
+
 Displays
 顯示器
 
@@ -6354,6 +6360,12 @@ other: 每 {n} 週
 
 Every {n} years
 other: 每 {n} 年
+
+Every {} min
+每 {} 分鐘
+
+Every {} s
+每 {} 秒
 
 Everyone
 所有人
@@ -8911,6 +8923,9 @@ Olo 的相機服務正在執行（olo-camera.service）。只有按下該鍵才�
 Olo’s fan curve
 Olo 的風扇曲線
 
+Only the slides show. Press Escape to end the talk.
+只顯示投影片。按 Escape 結束演講。
+
 Open Page
 開啟網頁
 
@@ -8931,6 +8946,12 @@ Photo
 
 Present
 放映
+
+Present Unattended
+無人看管放映
+
+Present Unattended…
+無人看管放映…
 
 Present from Current Slide
 從目前的投影片開始放映
@@ -9130,11 +9151,17 @@ Slides: {}
 Smaller Notes
 縮小備忘稿
 
+Start Over After the Last Slide
+最後一張之後從頭開始
+
 Start Recording
 開始錄製
 
 Start a Slide at Each “{}”
 在每個「{}」處開始投影片
+
+Start over after the last slide
+最後一張之後從頭開始
 
 Stop Presenting
 停止放映
@@ -9295,6 +9322,12 @@ To always start one at “{}”, put “slide-level: {}” in the document’s f
 To comment on a pin, choose Comment… from the pin’s menu.
 若要在釘選上留言，請從釘選的選單中選擇「留言…」。
 
+Turn Slides
+切換投影片
+
+Turn slides:
+切換投影片：
+
 Type the keys. Esc cancels.
 請按下要使用的按鍵。Esc 取消。
 
@@ -9435,6 +9468,9 @@ there was no microphone
 
 Update the Service
 更新服務
+
+turns in {}
+{} 後切換
 
 {n} Lines
 other: {n} 行
