@@ -1533,7 +1533,7 @@ fn on_menu(show: &Show) -> Menu {
     if let Some(mirrored) = &show.mirrored {
         on = on.separator().item(olo_kit::tr!("Use “{}” as a Separate Display", mirrored), "separate-display");
     }
-    on.separator().submenu(Menu::airplay("AirPlay", &olo_kit::airplay::paired(), "talk:"))
+    on.separator().submenu(Menu::airplay("AirPlay & Chromecast", &olo_kit::airplay::paired(), "talk:"))
 }
 
 /// Where slides start: as the file or Pandoc's rule has it, or at a

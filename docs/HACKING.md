@@ -23695,8 +23695,8 @@ offer).
     notes go where the document's window is, and a window that opened
     just now is on no display until its first frame, so the talk waits
     for that. X swaps them. Options ▸ Show Slides On chooses a display
-    or an AirPlay receiver. When a display goes, only the slides stay,
-    since what is left may be the room's.
+    or a receiver (AirPlay or a Chromecast). When a display goes, only
+    the slides stay, since what is left may be the room's.
     A new display is asked about, and one the talk had before gets its
     window back.
   - *A mirrored display* shows the room the notes, so Present asks
@@ -23739,9 +23739,9 @@ offer).
     picture drawn before stays until the new one can be read
     (`pictures::fitted`, `slides::read_again`), so one written every
     minute never leaves the slide empty.
-  - *On AirPlay* (`receiver.rs`) the slides are a window of the
-    receiver's own size, shown there with `olo-airplay show`. The size
-    is `Playing::screen`.
+  - *On AirPlay or a Chromecast* (`receiver.rs`) the slides are a window
+    of the receiver's own size, shown there with `olo-airplay show`. The
+    size is `Playing::screen`.
   - *During a talk* `olo_protocol::presenting` says so in the runtime
     folder, which keeps notifications quiet, and both windows keep the
     display awake. Slide, timer, displays and mirroring are in

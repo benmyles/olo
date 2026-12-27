@@ -1,7 +1,7 @@
-//! The slides on an AirPlay receiver: their window leaves full screen,
-//! takes the size of the receiver's screen in pixels, so its frames go
-//! out as they are drawn, and is shown there live (`olo-airplay show`).
-//! The speaker's view has the display to itself meanwhile.
+//! The slides on an AirPlay receiver or a Chromecast: their window leaves full
+//! screen, takes the size of the receiver's screen in pixels, so its frames go
+//! out as they are drawn, and is shown there live (`olo-airplay show`). The
+//! speaker's view has the display to itself meanwhile.
 
 use olo_kit::{Cx, px, size, watch};
 use olo_protocol::{
@@ -58,7 +58,7 @@ impl Doc {
         cx.work(
             move || {
                 let shown = window_titled(&title).ok_or_else(|| "its window isn't there".to_owned()).and_then(|id| airplay::show_on(&key, &Shown::Window { id, title }).map_err(|e| e.to_string()));
-                shown.inspect_err(|e| tracing::warn!("the slides couldn't be shown on AirPlay: {e}")).is_ok()
+                shown.inspect_err(|e| tracing::warn!("the slides couldn't be shown on the receiver: {e}")).is_ok()
             },
             move |shown| DocMsg::Talk(id, if shown { Word::Shown } else { Word::Receiver(None) }),
         );
@@ -93,7 +93,7 @@ impl Doc {
         olo_kit::store::edit(move || {
             for playing in airplay::all().into_iter().filter(|p| p.live && p.title == title) {
                 if let Err(e) = olo_xdg::spawn_detached(&format!("olo-airplay stop --pid {}", playing.pid)) {
-                    tracing::warn!("AirPlay couldn't be stopped: {e}");
+                    tracing::warn!("the slides are still shown on the receiver: {e}");
                 }
             }
         });
