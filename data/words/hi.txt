@@ -2516,6 +2516,9 @@ Back to Conversations
 Back to Its Own Size
 अपने आकार में लौटाएँ
 
+Back to Slides
+स्लाइड पर वापस जाएँ
+
 Back to its own size
 अपने आकार में वापस
 
@@ -2726,6 +2729,12 @@ Bigger text
 
 Black
 काला
+
+Black Screen
+काली स्क्रीन
+
+Black screen, white screen
+काली स्क्रीन, सफ़ेद स्क्रीन
 
 Blocked
 रुका हुआ
@@ -4847,6 +4856,9 @@ Crop…
 Crypto Wallet
 क्रिप्टो वॉलेट
 
+Current Slide
+मौजूदा स्लाइड
+
 Current hardware state
 हार्डवेयर की मौजूदा स्थिति
 
@@ -4927,6 +4939,9 @@ Danish
 
 Dark
 गहरा
+
+Dark Slides
+गहरे रंग की स्लाइड
 
 Dart
 Dart
@@ -6071,6 +6086,9 @@ End Vault Share
 End elevation for {} before elevating another run.
 दूसरे रन की अनुमति बढ़ाने से पहले {} की बढ़ी अनुमति समाप्त करें।
 
+End the talk
+प्रस्तुति समाप्त करें
+
 Ended
 समाप्त
 
@@ -6433,6 +6451,12 @@ Export Flattened PDF
 
 Export Flattened PDF…
 परतें मिलाकर PDF निर्यात करें…
+
+Export Slides and Notes as PDF
+स्लाइड और नोट PDF के रूप में निर्यात करें
+
+Export Slides as PDF
+स्लाइड PDF के रूप में निर्यात करें
 
 Export Video
 वीडियो निर्यात करें
@@ -6830,8 +6854,14 @@ Firmware curve · {}
 First Page
 पहला पेज
 
+First Slide
+पहली स्लाइड
+
 First folder
 पहला फ़ोल्डर
+
+First slide, last slide
+पहली स्लाइड, आख़िरी स्लाइड
 
 First, as the main window
 सबसे पहले, मुख्य विंडो के रूप में
@@ -7418,6 +7448,15 @@ Go to File or Folder…
 Go to Folder…
 फ़ोल्डर पर जाएँ…
 
+Go to Slide
+स्लाइड पर जाएँ
+
+Go to slide 12
+स्लाइड 12 पर जाएँ
+
+Go to {}
+{} पर जाएँ
+
 Go to:
 यहाँ जाएँ:
 
@@ -7928,6 +7967,9 @@ Its menu needs you: slow response
 Keep Mine
 मेरा रखें
 
+Keep Mirroring
+मिररिंग जारी रखें
+
 Keep less scrollback on this computer?
 इस कंप्यूटर पर कम स्क्रॉल इतिहास रखें?
 
@@ -7958,6 +8000,12 @@ Keyboard released
 
 Keys that type are kept for typing. Add {}, {} or {}.
 अक्षरों की कुंजियाँ टाइपिंग के लिए आरक्षित हैं। {}, {} या {} जोड़ें।
+
+Larger Notes
+नोट बड़े करें
+
+Last Slide
+आख़िरी स्लाइड
 
 Leftovers
 बचा हुआ
@@ -8738,6 +8786,9 @@ Let an app capture the keyboard?
 Let “{}” capture the keyboard?
 “{}” को कीबोर्ड कैप्चर करने दें?
 
+Light Slides
+हल्के रंग की स्लाइड
+
 Looking… ({})
 खोज रहे हैं… ({})
 
@@ -8779,6 +8830,15 @@ Next New Comment
 
 Next Pin That Asks
 अगला पिन जो पूछता है
+
+Next Slide
+अगली स्लाइड
+
+Next slide
+अगली स्लाइड
+
+Next, slide {}
+आगे, स्लाइड {}
 
 No Camera
 कोई कैमरा नहीं
@@ -8903,6 +8963,21 @@ Opens in your browser
 Photo
 फ़ोटो
 
+Present
+प्रस्तुत करें
+
+Present from Current Slide
+मौजूदा स्लाइड से प्रस्तुत करें
+
+Presenter View: {}
+प्रस्तुतकर्ता दृश्य: {}
+
+Previous Slide
+पिछली स्लाइड
+
+Previous slide
+पिछली स्लाइड
+
 Private Key
 निजी कुंजी
 
@@ -8954,6 +9029,9 @@ Reply withheld by the provider
 Reported Conversation · {}
 बताई गई बातचीत · {}
 
+Reset the timer
+टाइमर रीसेट करें
+
 Resolve
 हल करें
 
@@ -9002,6 +9080,9 @@ Rotate automatically in tablet mode
 Saving which Chrome to start…
 Chrome का चुनाव सहेजा जा रहा है…
 
+Scroll the notes
+नोट स्क्रोल करें
+
 Scrollback on This Host
 इस होस्ट का स्क्रॉल इतिहास
 
@@ -9037,6 +9118,15 @@ Show Fewer
 Show Pins
 पिन दिखाएँ
 
+Show Slides On
+स्लाइड यहाँ दिखाएँ
+
+Show Slides There
+वहाँ स्लाइड दिखाएँ
+
+Show or hide these keys
+ये कुंजियाँ दिखाएँ या छिपाएँ
+
 Show the pin
 पिन दिखाएँ
 
@@ -9044,8 +9134,35 @@ Show {n} More
 one: {n} और दिखाएँ
 other: {n} और दिखाएँ
 
+Slide {} of {}
+स्लाइड {}, कुल {}
+
+Slides and Notes as PDF…
+स्लाइड और नोट PDF के रूप में…
+
+Slides as PDF…
+स्लाइड PDF के रूप में…
+
+Slides: {}
+स्लाइड: {}
+
+Smaller Notes
+नोट छोटे करें
+
 Start Recording
 रिकॉर्डिंग शुरू करें
+
+Stop Presenting
+प्रस्तुत करना बंद करें
+
+Swap Displays
+डिस्प्ले बदलें
+
+Swap Slides and Presenter View
+स्लाइड और प्रस्तुतकर्ता दृश्य बदलें
+
+Swap the slides and the presenter view
+स्लाइड और प्रस्तुतकर्ता दृश्य की अदला-बदली करें
 
 Take Photo
 फ़ोटो लें
@@ -9146,6 +9263,27 @@ These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
 ये कुंजियाँ तब भी काम करती हैं, ताकि आप कीबोर्ड कभी भी वापस ले सकें:
 
+This document has nothing in it to show.
+इस दस्तावेज़ में दिखाने के लिए कुछ नहीं है।
+
+This file can’t be read.
+यह फ़ाइल पढ़ी नहीं जा सकती।
+
+This file has no slides.
+इस फ़ाइल में कोई स्लाइड नहीं है।
+
+This is the last slide.
+यह आख़िरी स्लाइड है।
+
+This slide doesn’t fit. Its last lines are left out.
+यह स्लाइड पूरी नहीं आती। इसकी आख़िरी पंक्तियाँ छोड़ दी गई हैं।
+
+This slide has animations. All of it shows at once.
+इस स्लाइड में ऐनिमेशन हैं। सब कुछ एक साथ दिखता है।
+
+This slide has no notes.
+इस स्लाइड में कोई नोट नहीं है।
+
 Timer
 टाइमर
 
@@ -9170,6 +9308,12 @@ Update Olo on {} to see this item’s other fields here.
 Use Saved
 सहेजा हुआ लगाएँ
 
+Use Separate Displays
+अलग-अलग डिस्प्ले इस्तेमाल करें
+
+Use “{}” as a Separate Display
+“{}” को अलग डिस्प्ले के रूप में इस्तेमाल करें
+
 Vault Details
 तिजोरी विवरण
 
@@ -9183,6 +9327,9 @@ other: {n} रुकी हुई डाउनलोड ने जो छोड�
 Clean pacman’s package cache?
 pacman का पैकेज कैश साफ़ करें?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer इसे इस प्रस्तुति के लिए अलग डिस्प्ले के रूप में इस्तेमाल कर सकता है और समाप्त होने पर फिर से मिरर कर सकता है।
+
 Websites
 वेबसाइटें
 
@@ -9191,6 +9338,9 @@ While its window is in front, the keys you press go to it, so Olo’s shortcuts 
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 जब तक “{}” सामने है, आपकी दबाई कुंजियाँ इसी को मिलेंगी। इसलिए Olo के शॉर्टकट न ऐप बदलेंगे, न स्क्रीन लॉक करेंगे। यह ऐप बंद करने तक चलता है।
+
+White Screen
+सफ़ेद स्क्रीन
 
 Write a comment
 टिप्पणी लिखें
@@ -10147,6 +10297,18 @@ English (US) ही रखें
 
 “Release keyboard capture” always needs keys. It still has {}.
 “कीबोर्ड मुक्त करें” के लिए कुंजियाँ हमेशा ज़रूरी हैं। इसमें अब भी {} है।
+
+“{}” can’t be presented. {}
+“{}” प्रस्तुत नहीं किया जा सकता। {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+“{}” जुड़ गया है। स्लाइड उस पर और आपके नोट इस डिस्प्ले पर दिखाएँ?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+“{}” वही चित्र दिखाता है जो यह डिस्प्ले, इसलिए दर्शक आपके नोट देख लेंगे।
+
+“{}” shows this display’s picture, with your notes.
+“{}” आपके नोट के साथ इस डिस्प्ले का चित्र दिखा रहा है।
 
 “{}” uses these keys on this layout.
 इस लेआउट में “{}” इन कुंजियों का उपयोग करता है।

@@ -2542,6 +2542,9 @@ Back to Conversations
 Back to Its Own Size
 Вернуть прежний размер
 
+Back to Slides
+Назад к слайдам
+
 Back to its own size
 Вернуть исходный размер
 
@@ -2754,6 +2757,12 @@ Bigger text
 
 Black
 Чёрный
+
+Black Screen
+Чёрный экран
+
+Black screen, white screen
+Чёрный экран, белый экран
 
 Blocked
 Заблокировано
@@ -4903,6 +4912,9 @@ Crop…
 Crypto Wallet
 Криптокошелёк
 
+Current Slide
+Текущий слайд
+
 Current hardware state
 Текущее состояние оборудования
 
@@ -4983,6 +4995,9 @@ Danish
 
 Dark
 Тёмная
+
+Dark Slides
+Тёмные слайды
 
 Dart
 Dart
@@ -6145,6 +6160,9 @@ End Vault Share
 End elevation for {} before elevating another run.
 Отзовите права у {}, прежде чем повысить права другого запуска.
 
+End the talk
+Завершить показ
+
 Ended
 Завершено
 
@@ -6519,6 +6537,12 @@ Export Flattened PDF
 
 Export Flattened PDF…
 Экспортировать PDF без слоёв…
+
+Export Slides and Notes as PDF
+Экспорт слайдов и заметок в PDF
+
+Export Slides as PDF
+Экспорт слайдов в PDF
 
 Export Video
 Экспорт видео
@@ -6922,8 +6946,14 @@ Firmware curve · {}
 First Page
 Первая страница
 
+First Slide
+Первый слайд
+
 First folder
 Первая папка
+
+First slide, last slide
+Первый слайд, последний слайд
 
 First, as the main window
 Первым, как главное окно
@@ -7510,6 +7540,15 @@ Go to File or Folder…
 Go to Folder…
 Перейти к папке…
 
+Go to Slide
+Перейти к слайду
+
+Go to slide 12
+Перейти к слайду 12
+
+Go to {}
+Перейти к {}
+
 Go to:
 Перейти к:
 
@@ -8020,6 +8059,9 @@ Its menu needs you: slow response
 Keep Mine
 Оставить моё
 
+Keep Mirroring
+Оставить дублирование
+
 Keep less scrollback on this computer?
 Хранить меньше истории прокрутки на этом компьютере?
 
@@ -8052,6 +8094,12 @@ Keyboard released
 
 Keys that type are kept for typing. Add {}, {} or {}.
 Клавиши, которые печатают, нужны для ввода текста. Добавьте {}, {} или {}.
+
+Larger Notes
+Крупнее заметки
+
+Last Slide
+Последний слайд
 
 Leftovers
 Остатки
@@ -8842,6 +8890,9 @@ Let an app capture the keyboard?
 Let “{}” capture the keyboard?
 Разрешить «{}» захват клавиатуры?
 
+Light Slides
+Светлые слайды
+
 Looking… ({})
 Поиск… ({})
 
@@ -8883,6 +8934,15 @@ Next New Comment
 
 Next Pin That Asks
 Следующий закреп с вопросом
+
+Next Slide
+Следующий слайд
+
+Next slide
+Следующий слайд
+
+Next, slide {}
+Далее, слайд {}
 
 No Camera
 Нет камеры
@@ -9007,6 +9067,21 @@ Opens in your browser
 Photo
 Фото
 
+Present
+Начать показ
+
+Present from Current Slide
+Начать показ с текущего слайда
+
+Presenter View: {}
+Режим докладчика: {}
+
+Previous Slide
+Предыдущий слайд
+
+Previous slide
+Предыдущий слайд
+
 Private Key
 Закрытый ключ
 
@@ -9058,6 +9133,9 @@ Reply withheld by the provider
 Reported Conversation · {}
 Указанная беседа · {}
 
+Reset the timer
+Сбросить таймер
+
 Resolve
 Решить
 
@@ -9106,6 +9184,9 @@ Rotate automatically in tablet mode
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…
 
+Scroll the notes
+Прокрутить заметки
+
 Scrollback on This Host
 История прокрутки на этом хосте
 
@@ -9145,6 +9226,15 @@ Show Fewer
 Show Pins
 Показать закрепы
 
+Show Slides On
+Показывать слайды на
+
+Show Slides There
+Показать слайды там
+
+Show or hide these keys
+Показать или скрыть эти клавиши
+
 Show the pin
 Показать закреп
 
@@ -9154,8 +9244,35 @@ few: Показать ещё {n}
 many: Показать ещё {n}
 other: Показать ещё {n}
 
+Slide {} of {}
+Слайд {} из {}
+
+Slides and Notes as PDF…
+Слайды и заметки в PDF…
+
+Slides as PDF…
+Слайды в PDF…
+
+Slides: {}
+Слайды: {}
+
+Smaller Notes
+Мельче заметки
+
 Start Recording
 Начать запись
+
+Stop Presenting
+Завершить показ
+
+Swap Displays
+Поменять дисплеи местами
+
+Swap Slides and Presenter View
+Поменять местами слайды и режим докладчика
+
+Swap the slides and the presenter view
+Поменять местами слайды и режим докладчика
 
 Take Photo
 Сделать фото
@@ -9256,6 +9373,27 @@ These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
 Эти клавиши работают всегда, и клавиатуру можно вернуть в любой момент:
 
+This document has nothing in it to show.
+В этом документе нечего показывать.
+
+This file can’t be read.
+Не удаётся прочитать этот файл.
+
+This file has no slides.
+В этом файле нет слайдов.
+
+This is the last slide.
+Это последний слайд.
+
+This slide doesn’t fit. Its last lines are left out.
+Слайд не помещается. Последние строки не показаны.
+
+This slide has animations. All of it shows at once.
+На слайде есть анимация. Всё показывается сразу.
+
+This slide has no notes.
+К этому слайду нет заметок.
+
 Timer
 Таймер
 
@@ -9280,6 +9418,12 @@ Update Olo on {} to see this item’s other fields here.
 Use Saved
 Взять сохранённое
 
+Use Separate Displays
+Использовать отдельные дисплеи
+
+Use “{}” as a Separate Display
+Использовать «{}» как отдельный дисплей
+
 Vault Details
 Подробности Сейфа
 
@@ -9295,6 +9439,9 @@ other: Удаляется то, что оставили прерванные з�
 Clean pacman’s package cache?
 Очистить кэш пакетов pacman?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer может использовать его как отдельный дисплей во время показа, а затем снова включить дублирование.
+
 Websites
 Сайты
 
@@ -9303,6 +9450,9 @@ While its window is in front, the keys you press go to it, so Olo’s shortcuts 
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 Пока окно «{}» впереди, нажатия клавиш идут в него. Сочетания Olo не переключают приложения и не блокируют экран. Так будет, пока вы не завершите приложение.
+
+White Screen
+Белый экран
 
 Write a comment
 Напишите комментарий
@@ -10287,6 +10437,18 @@ Keep English (US)
 
 “Release keyboard capture” always needs keys. It still has {}.
 Команде «Освободить клавиатуру» всегда нужны клавиши. Остаётся {}.
+
+“{}” can’t be presented. {}
+Не удаётся показать «{}». {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+Подключён «{}». Показать слайды на нём, а заметки на этом дисплее?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+«{}» показывает то же, что и этот дисплей, поэтому зрители увидят ваши заметки.
+
+“{}” shows this display’s picture, with your notes.
+«{}» показывает изображение этого дисплея с вашими заметками.
 
 “{}” uses these keys on this layout.
 В этой раскладке эти клавиши использует «{}».

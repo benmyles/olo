@@ -196,7 +196,7 @@ Select almost any file in **Tracker** and press ⌘Y for **Quick Look**. Without
 ![Viewer’s menu bar, File, Edit, View, Image and Go, above the top left of a blue and yellow picture of glass.](img/app-viewer-light-2x.webp)
 *Figure 2-2. Viewer’s File, Edit, View, Image and Go menus, above a picture*
 
-Double-click a picture, a PDF or a video to open it in **Viewer**. For photographs and graphics, Viewer offers crop, rotate (⌘L and ⌘R), flip and resize, plus on-device optical character recognition (OCR) so you can drag across text inside any picture and copy it. For PDFs, fill out forms, add signatures, search text, or step through slides in Full Screen (⌃⌘F) and Presentation modes. Viewer also opens `.pptx` slide decks, plays audio, and decodes video on the GPU from 0.25× to 2× speed.
+Double-click a picture, a PDF or a video to open it in **Viewer**. For photographs and graphics, Viewer offers crop, rotate (⌘L and ⌘R), flip and resize, plus on-device optical character recognition (OCR) so you can drag across text inside any picture and copy it. For PDFs, fill out forms, add signatures, search text, or step through slides in Full Screen (⌃⌘F) and Presentation modes. To give a talk, open a Markdown document, a PDF or a `.pptx` deck and choose **View ▸ Present** (⌥⌘P): the slides fill the second display, and your own shows the next slide, your notes and a timer. Press ? during the talk for its keys. Viewer also plays audio, and decodes video on the GPU from 0.25× to 2× speed.
 
 Archives need no helper app either: Tracker opens zip, tar, 7z, RAR, ISO, UDF and cpio archives right in a folder window, and makes zip, tar and 7z ones (zip and 7z with a password, if you like).
 
@@ -320,7 +320,7 @@ Olo ships 24 native apps built on the same kit, so menus, keys, scrolling and da
 
 *Page 19*
 
-**StyledEdit** handles everyday writing: styled prose, Markdown, highlighted code, tables, pictures, a ruler, Page View, spell-checking and printing. It opens Word, OpenDocument and RTF files as new documents, and **File ▸ Export** writes them back out, or as Markdown, HTML or PDF. Just like BeOS’s StyledEdit, it keeps its styles in the file’s extended attributes, so the text itself stays plain; ⌘B, ⌘I and ⌘U work as you expect.
+**StyledEdit** handles everyday writing: styled prose, Markdown, highlighted code, tables, pictures, a ruler, Page View, spell-checking and printing. **File ▸ Present** gives a talk from a Markdown document, a slide for each heading. It opens Word, OpenDocument and RTF files as new documents, and **File ▸ Export** writes them back out, or as Markdown, HTML or PDF. Just like BeOS’s StyledEdit, it keeps its styles in the file’s extended attributes, so the text itself stays plain; ⌘B, ⌘I and ⌘U work as you expect.
 
 **Calendar** brings Google, Fastmail and CalDAV calendars (Nextcloud, iCloud or any standard server) into Day, Week, Month and Agenda views backed by lossless iCalendar storage. Drag events to move them, or let its assistant draft an event that waits for your click. To reply to an invitation, set **Going** and click **Save**. For a repeating invitation, choose **Only This One** or **All of Them**. Upcoming events appear right under **Deskbar**’s clock.
 

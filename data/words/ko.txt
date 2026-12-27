@@ -2503,6 +2503,9 @@ Back to Conversations
 Back to Its Own Size
 원래 크기로
 
+Back to Slides
+슬라이드로 돌아가기
+
 Back to its own size
 원래 크기로
 
@@ -2712,6 +2715,12 @@ Bigger text
 
 Black
 검정
+
+Black Screen
+검은 화면
+
+Black screen, white screen
+검은 화면, 흰 화면
 
 Blocked
 막힘
@@ -4819,6 +4828,9 @@ Crop…
 Crypto Wallet
 암호화폐 지갑
 
+Current Slide
+현재 슬라이드
+
 Current hardware state
 현재 하드웨어 상태
 
@@ -4899,6 +4911,9 @@ Danish
 
 Dark
 어둡게
+
+Dark Slides
+어두운 슬라이드
 
 Dart
 Dart
@@ -6034,6 +6049,9 @@ End Vault Share
 End elevation for {} before elevating another run.
 다른 실행의 권한을 높이기 전에 {}의 권한 상승을 종료하세요.
 
+End the talk
+발표 끝내기
+
 Ended
 종료
 
@@ -6390,6 +6408,12 @@ Export Flattened PDF
 
 Export Flattened PDF…
 병합된 PDF 내보내기…
+
+Export Slides and Notes as PDF
+슬라이드와 메모를 PDF로 내보내기
+
+Export Slides as PDF
+슬라이드를 PDF로 내보내기
 
 Export Video
 동영상 내보내기
@@ -6784,8 +6808,14 @@ Firmware curve · {}
 First Page
 첫 페이지
 
+First Slide
+첫 슬라이드
+
 First folder
 첫 번째 폴더
+
+First slide, last slide
+첫 슬라이드, 마지막 슬라이드
 
 First, as the main window
 맨 앞에 기본 창으로
@@ -7372,6 +7402,15 @@ Go to File or Folder…
 Go to Folder…
 폴더로 이동…
 
+Go to Slide
+슬라이드로 이동
+
+Go to slide 12
+12번 슬라이드로 이동
+
+Go to {}
+{}(으)로 이동
+
 Go to:
 이동 위치:
 
@@ -7882,6 +7921,9 @@ Its menu needs you: slow response
 Keep Mine
 내 것 유지
 
+Keep Mirroring
+미러링 유지
+
 Keep less scrollback on this computer?
 이 컴퓨터의 스크롤 기록을 줄일까요?
 
@@ -7911,6 +7953,12 @@ Keyboard released
 
 Keys that type are kept for typing. Add {}, {} or {}.
 문자를 입력하는 키는 입력에만 사용합니다. {}, {}, {} 중 하나를 추가하세요.
+
+Larger Notes
+메모 크게
+
+Last Slide
+마지막 슬라이드
 
 Leftovers
 남은 파일
@@ -8686,6 +8734,9 @@ Let an app capture the keyboard?
 Let “{}” capture the keyboard?
 “{}”의 키보드 캡처를 허용할까요?
 
+Light Slides
+밝은 슬라이드
+
 Looking… ({})
 찾는 중… ({})
 
@@ -8727,6 +8778,15 @@ Next New Comment
 
 Next Pin That Asks
 다음 묻는 핀
+
+Next Slide
+다음 슬라이드
+
+Next slide
+다음 슬라이드
+
+Next, slide {}
+다음, 슬라이드 {}
 
 No Camera
 카메라 없음
@@ -8851,6 +8911,21 @@ Opens in your browser
 Photo
 사진
 
+Present
+발표
+
+Present from Current Slide
+현재 슬라이드부터 발표
+
+Presenter View: {}
+발표자 보기: {}
+
+Previous Slide
+이전 슬라이드
+
+Previous slide
+이전 슬라이드
+
 Private Key
 개인 키
 
@@ -8902,6 +8977,9 @@ Reply withheld by the provider
 Reported Conversation · {}
 보고된 대화 · {}
 
+Reset the timer
+타이머 재설정
+
 Resolve
 해결
 
@@ -8950,6 +9028,9 @@ Rotate automatically in tablet mode
 Saving which Chrome to start…
 실행할 Chrome 선택을 저장하는 중…
 
+Scroll the notes
+메모 스크롤
+
 Scrollback on This Host
 이 호스트의 스크롤 기록
 
@@ -8983,14 +9064,50 @@ Show Fewer
 Show Pins
 핀 보기
 
+Show Slides On
+슬라이드 표시 위치
+
+Show Slides There
+그곳에 슬라이드 표시
+
+Show or hide these keys
+이 키 목록 표시 또는 숨기기
+
 Show the pin
 핀 보기
 
 Show {n} More
 other: {n}개 더 보기
 
+Slide {} of {}
+슬라이드 {}/{}
+
+Slides and Notes as PDF…
+슬라이드와 메모를 PDF로…
+
+Slides as PDF…
+슬라이드를 PDF로…
+
+Slides: {}
+슬라이드: {}
+
+Smaller Notes
+메모 작게
+
 Start Recording
 녹화 시작
+
+Stop Presenting
+발표 중단
+
+Swap Displays
+디스플레이 바꾸기
+
+Swap Slides and Presenter View
+슬라이드와 발표자 보기 바꾸기
+
+Swap the slides and the presenter view
+슬라이드와 발표자 보기 바꾸기
 
 Take Photo
 사진 찍기
@@ -9091,6 +9208,27 @@ These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
 다음 키는 계속 작동하므로 언제든지 키보드를 되찾을 수 있습니다:
 
+This document has nothing in it to show.
+이 문서에는 표시할 내용이 없습니다.
+
+This file can’t be read.
+이 파일을 읽을 수 없습니다.
+
+This file has no slides.
+이 파일에는 슬라이드가 없습니다.
+
+This is the last slide.
+마지막 슬라이드입니다.
+
+This slide doesn’t fit. Its last lines are left out.
+이 슬라이드는 다 들어가지 않습니다. 마지막 줄이 빠졌습니다.
+
+This slide has animations. All of it shows at once.
+이 슬라이드에는 애니메이션이 있습니다. 모두 한 번에 표시됩니다.
+
+This slide has no notes.
+이 슬라이드에는 메모가 없습니다.
+
 Timer
 타이머
 
@@ -9115,6 +9253,12 @@ Update Olo on {} to see this item’s other fields here.
 Use Saved
 저장된 것 사용
 
+Use Separate Displays
+별도 디스플레이 사용
+
+Use “{}” as a Separate Display
+‘{}’을(를) 별도 디스플레이로 사용
+
 Vault Details
 금고 세부 사항
 
@@ -9127,6 +9271,9 @@ other: 중단된 다운로드 {n}개가 남긴 파일을 삭제합니다.
 Clean pacman’s package cache?
 pacman의 패키지 캐시를 정리할까요?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer는 발표하는 동안 이 디스플레이를 별도로 사용하고 발표가 끝나면 다시 미러링할 수 있습니다.
+
 Websites
 웹사이트
 
@@ -9135,6 +9282,9 @@ While its window is in front, the keys you press go to it, so Olo’s shortcuts 
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 “{}” 창이 맨 앞에 있는 동안 누르는 키는 모두 그 창으로 전달됩니다. Olo의 단축키로 앱을 전환하거나 화면을 잠글 수 없습니다. 앱을 종료할 때까지 계속됩니다.
+
+White Screen
+흰 화면
 
 Write a comment
 댓글 쓰기
@@ -10077,6 +10227,18 @@ Keep English (US)
 
 “Release keyboard capture” always needs keys. It still has {}.
 “키보드 캡처 해제”에는 항상 키가 필요합니다. 현재 키는 그대로 {}입니다.
+
+“{}” can’t be presented. {}
+‘{}’을(를) 발표할 수 없습니다. {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+‘{}’이(가) 연결되었습니다. 슬라이드를 그곳에, 메모를 이 디스플레이에 표시할까요?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+‘{}’에 이 디스플레이와 같은 화면이 표시되므로 청중에게 메모가 보입니다.
+
+“{}” shows this display’s picture, with your notes.
+‘{}’에 이 디스플레이의 화면이 메모와 함께 표시됩니다.
 
 “{}” uses these keys on this layout.
 이 배열에서는 “{}”에서 이 키를 사용합니다.

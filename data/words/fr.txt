@@ -2516,6 +2516,9 @@ Retour aux conversations
 Back to Its Own Size
 Revenir à sa taille
 
+Back to Slides
+Revenir aux diapositives
+
 Back to its own size
 Revenir à sa taille
 
@@ -2726,6 +2729,12 @@ Texte plus grand
 
 Black
 Noir
+
+Black Screen
+Écran noir
+
+Black screen, white screen
+Écran noir, écran blanc
 
 Blocked
 Bloqué
@@ -4847,6 +4856,9 @@ Recadrer…
 Crypto Wallet
 Portefeuille crypto
 
+Current Slide
+Diapositive actuelle
+
 Current hardware state
 État actuel du matériel
 
@@ -4927,6 +4939,9 @@ Danois
 
 Dark
 Sombre
+
+Dark Slides
+Diapositives sombres
 
 Dart
 Dart
@@ -6071,6 +6086,9 @@ Fin du partage du coffre
 End elevation for {} before elevating another run.
 Mettez fin à l’élévation de {} avant d’élever une autre exécution.
 
+End the talk
+Terminer la présentation
+
 Ended
 Terminée
 
@@ -6433,6 +6451,12 @@ Exporter un PDF aplati
 
 Export Flattened PDF…
 Exporter un PDF aplati…
+
+Export Slides and Notes as PDF
+Exporter les diapositives et les notes en PDF
+
+Export Slides as PDF
+Exporter les diapositives en PDF
 
 Export Video
 Exporter la vidéo
@@ -6830,8 +6854,14 @@ Courbe du micrologiciel · {}
 First Page
 Première page
 
+First Slide
+Première diapositive
+
 First folder
 Premier dossier
+
+First slide, last slide
+Première diapositive, dernière diapositive
 
 First, as the main window
 En premier, comme fenêtre principale
@@ -7418,6 +7448,15 @@ Aller au fichier ou au dossier…
 Go to Folder…
 Aller au dossier…
 
+Go to Slide
+Aller à la diapositive
+
+Go to slide 12
+Aller à la diapositive 12
+
+Go to {}
+Aller à {}
+
 Go to:
 Aller à :
 
@@ -7928,6 +7967,9 @@ Son menu a besoin de vous : réponse lente
 Keep Mine
 Garder ma version
 
+Keep Mirroring
+Garder la recopie
+
 Keep less scrollback on this computer?
 Garder moins d’historique de défilement sur cet ordinateur ?
 
@@ -7958,6 +8000,12 @@ Clavier libéré
 
 Keys that type are kept for typing. Add {}, {} or {}.
 Les touches de saisie sont réservées à la saisie. Ajoutez {}, {} ou {}.
+
+Larger Notes
+Agrandir les notes
+
+Last Slide
+Dernière diapositive
 
 Leftovers
 Restes
@@ -8738,6 +8786,9 @@ Autoriser une app à capturer le clavier ?
 Let “{}” capture the keyboard?
 Autoriser « {} » à capturer le clavier ?
 
+Light Slides
+Diapositives claires
+
 Looking… ({})
 Recherche… ({})
 
@@ -8779,6 +8830,15 @@ Nouveau commentaire suivant
 
 Next Pin That Asks
 Épingle suivante qui demande
+
+Next Slide
+Diapositive suivante
+
+Next slide
+Diapositive suivante
+
+Next, slide {}
+Ensuite, diapositive {}
 
 No Camera
 Aucune caméra
@@ -8903,6 +8963,21 @@ S’ouvre dans votre navigateur
 Photo
 Photo
 
+Present
+Présenter
+
+Present from Current Slide
+Présenter à partir de cette diapositive
+
+Presenter View: {}
+Vue du présentateur : {}
+
+Previous Slide
+Diapositive précédente
+
+Previous slide
+Diapositive précédente
+
 Private Key
 Clé privée
 
@@ -8954,6 +9029,9 @@ Réponse retenue par le fournisseur
 Reported Conversation · {}
 Conversation signalée · {}
 
+Reset the timer
+Remettre le minuteur à zéro
+
 Resolve
 Résoudre
 
@@ -9002,6 +9080,9 @@ Faire pivoter automatiquement en mode tablette
 Saving which Chrome to start…
 Enregistrement du choix de Chrome…
 
+Scroll the notes
+Faire défiler les notes
+
 Scrollback on This Host
 Historique de défilement de cet hôte
 
@@ -9037,6 +9118,15 @@ Afficher moins
 Show Pins
 Afficher les épingles
 
+Show Slides On
+Afficher les diapositives sur
+
+Show Slides There
+Y afficher les diapositives
+
+Show or hide these keys
+Afficher ou masquer ces touches
+
 Show the pin
 Afficher l’épingle
 
@@ -9044,8 +9134,35 @@ Show {n} More
 one: Afficher {n} de plus
 other: Afficher {n} de plus
 
+Slide {} of {}
+Diapositive {} sur {}
+
+Slides and Notes as PDF…
+Diapositives et notes en PDF…
+
+Slides as PDF…
+Diapositives en PDF…
+
+Slides: {}
+Diapositives : {}
+
+Smaller Notes
+Réduire les notes
+
 Start Recording
 Démarrer l’enregistrement
+
+Stop Presenting
+Arrêter la présentation
+
+Swap Displays
+Permuter les écrans
+
+Swap Slides and Presenter View
+Permuter diapositives et vue du présentateur
+
+Swap the slides and the presenter view
+Permuter les diapositives et la vue du présentateur
 
 Take Photo
 Prendre une photo
@@ -9146,6 +9263,27 @@ Ces touches sont fixes. Elles ouvrent Olo Rescue quels que soient vos réglages.
 These still work, so you can always get the keyboard back:
 Ces touches marchent toujours et vous permettent de reprendre le clavier à tout moment :
 
+This document has nothing in it to show.
+Ce document ne contient rien à afficher.
+
+This file can’t be read.
+Ce fichier ne peut pas être lu.
+
+This file has no slides.
+Ce fichier ne contient aucune diapositive.
+
+This is the last slide.
+C’est la dernière diapositive.
+
+This slide doesn’t fit. Its last lines are left out.
+Cette diapositive est trop longue. Ses dernières lignes manquent.
+
+This slide has animations. All of it shows at once.
+Cette diapositive a des animations. Tout s’affiche en une fois.
+
+This slide has no notes.
+Cette diapositive n’a pas de notes.
+
 Timer
 Retardateur
 
@@ -9170,6 +9308,12 @@ Mettez à jour Olo sur {} pour voir ici les autres champs de cet élément.
 Use Saved
 Utiliser la version enregistrée
 
+Use Separate Displays
+Utiliser des écrans séparés
+
+Use “{}” as a Separate Display
+Utiliser « {} » comme écran séparé
+
 Vault Details
 Détails du coffre
 
@@ -9183,6 +9327,9 @@ other: Ce qu’ont laissé {n} téléchargements interrompus est supprimé.
 Clean pacman’s package cache?
 Vider le cache des paquets de pacman ?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer peut l’utiliser comme écran séparé pour cette présentation, puis rétablir la recopie à la fin.
+
 Websites
 Sites web
 
@@ -9191,6 +9338,9 @@ Quand sa fenêtre est au premier plan, elle reçoit les touches que vous tapez�
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 Quand « {} » est au premier plan, cette fenêtre reçoit les touches que vous tapez : les raccourcis d’Olo ne changent plus d’app et ne verrouillent plus l’écran. Cela dure jusqu’à ce que vous quittiez l’app.
+
+White Screen
+Écran blanc
 
 Write a comment
 Écrire un commentaire
@@ -10147,6 +10297,18 @@ Garder Anglais (US)
 
 “Release keyboard capture” always needs keys. It still has {}.
 « Libérer le clavier » a toujours besoin de touches. Ce raccourci garde {}.
+
+“{}” can’t be presented. {}
+Impossible de présenter « {} ». {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+« {} » est connecté. Y afficher les diapositives, avec vos notes sur cet écran ?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+« {} » affiche la même image que cet écran : le public verrait donc vos notes.
+
+“{}” shows this display’s picture, with your notes.
+« {} » affiche l’image de cet écran, avec vos notes.
 
 “{}” uses these keys on this layout.
 « {} » utilise ces touches avec cette disposition.

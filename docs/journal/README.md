@@ -26,6 +26,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-26
 
+### Viewer: a PowerPoint deck in fonts this computer lacks
+
+*23:18* — Text in Calibri or Aptos was left out of the slides on Fedora, because the fallback was a font that isn't installed. It is drawn in Noto Sans now. Here with Present, which also reads the deck's notes.
+
+![Viewer: a PowerPoint deck in fonts this computer lacks](2026-12-26/231817-viewer-a-powerpoint-deck-in-fonts-this-computer-.png)
+
+### Viewer: Present gives a talk from a Markdown document
+
+*23:18* — View ▸ Present (⌥⌘P) makes slides of a Markdown document, a PDF or a PowerPoint deck. They fill the room's display, and the speaker's own shows the next slide, the notes, a timer and the clock. Issue #235.
+
+![Viewer: Present gives a talk from a Markdown document](2026-12-26/231816-viewer-present-gives-a-talk-from-a-markdown-docu.png)
+
 ### AirPlay & Chromecast: a Chromecast in the same menus
 
 *18:57* — Preferences ▸ AirPlay & Chromecast. A Chromecast is listed beside the AirPlay receivers and added without a code. A window is then shown on it from Show on TV, and a film plays on it from Play On, with Pause and Stop in Deskbar's tray. While one is chosen, Preferences says to use it only on a network you trust, because a Chromecast has no pairing to prove which device answers.

@@ -259,6 +259,8 @@ enum After {
     Nothing,
     Close,
     Revert,
+    /// Its slides given in Viewer, from the one the caret is on.
+    Present,
     /// A row of act `.0`, round `.1`, of Save All: nothing follows it
     /// here, and no close takes its place (the act closes the window).
     Row(u64, u64),
@@ -1807,6 +1809,8 @@ fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
         .separator()
         .item("Print…", "print")
         .key("p")
+        .item("Present", "present")
+        .enabled(matches!(d.mode, Mode::Markdown(_)))
         .separator()
         .item("Import…", "import")
         .submenu(
@@ -5350,6 +5354,11 @@ impl DocView {
     }
 
     fn finish(&mut self, after: After, cx: &mut Cx<Self>) {
+        // (The file is as it was last saved: a writer making another, a
+        // copy being exported, is no reason to wait.)
+        if after == After::Present && !self.writing() {
+            return self.present_now();
+        }
         // Never close or revert while a writer is running: Don't Save and a
         // confirmed Revert wait for its result, like closing does.
         if self.export_takes(after, true) || self.writer_takes(after) {
@@ -5368,6 +5377,19 @@ impl DocView {
                     self.load(p, cx);
                 }
             }
+            After::Present => self.present_now(),
+        }
+    }
+
+    /// Hands the file to Viewer to present, at the caret's line.
+    fn present_now(&self) {
+        let Some(path) = &self.path else { return };
+        let text = self.doc.text();
+        let caret = self.editor.caret().min(text.len());
+        let line = text.as_bytes()[..caret].iter().filter(|b| **b == b'\n').count() + 1;
+        let command = format!("olo-viewer --present --at-line {line} '{}'", path.to_string_lossy().replace('\'', "'\\''"));
+        if let Err(e) = olo_xdg::spawn_detached_app(&command, "olo.viewer") {
+            tracing::warn!("Viewer couldn't be started to present: {e}");
         }
     }
 
@@ -5774,9 +5796,9 @@ impl DocView {
             // (A row's write keeps its place: the act decides.)
             After::Close if matches!(follows, After::Row(..)) => {}
             After::Close => *follows = After::Close,
-            After::Revert => {
+            After::Revert | After::Present => {
                 if *follows == After::Nothing && self.path.as_ref() == Some(to) {
-                    *follows = After::Revert;
+                    *follows = after;
                 }
             }
         }
@@ -5802,6 +5824,7 @@ impl DocView {
             // none of a file yet.)
             "save" => self.work == Work::Idle && (self.doc.edited() || self.path.is_none()),
             "save-as" => self.work == Work::Idle,
+            "present" => matches!(self.mode, Mode::Markdown(_)),
             // The spelling menu's commands are about the word last
             // right-clicked, while it is still the text at its place.
             c if c.starts_with("spell:") => self.editable() && self.misspelled().is_some(),
@@ -5857,6 +5880,9 @@ impl DocView {
             }
             "margins" => self.open_margins(cx),
             "save" => self.save(None, After::Nothing, cx),
+            // (Saved first: Viewer shows the file, and follows it.)
+            "present" if self.doc.edited() || self.path.is_none() => self.save(None, After::Present, cx),
+            "present" => self.finish(After::Present, cx),
             "save-as" => self.ask_panel(Purpose::SaveAs(After::Nothing), cx),
             "close" => self.leave(After::Close, cx),
             "quit" => to_hub(ToHub::Quit),

@@ -2661,6 +2661,14 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn fill_display(&self, name: Option<&str>) {
+        let state = self.borrow();
+        let output = name.and_then(|name| state.client.output_named(name));
+        if let Some(toplevel) = &state.toplevel {
+            toplevel.set_fullscreen(output.as_ref());
+        }
+    }
+
     fn is_fullscreen(&self) -> bool {
         self.borrow().fullscreen
     }

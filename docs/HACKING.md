@@ -2527,6 +2527,9 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   screen on the display the person is at, asked before its first frame
   (app_server folds it into the first configure), for something that takes the whole of the person's
   attention and is done from the keyboard (the palm trainer).
+  `.fullscreen_on(display)` opens it on the display with that connector
+  name (`olo_kit::display_names`), and `WindowCx::fill_display` moves an
+  open window to another one. Viewer's Present uses both.
 * **Fixed-size windows**: `WindowOptions::new(..).min_size(w, h)` with
   `fixed` (preference panels, alerts); `max_size(w, h)` fixes a side
   where it's no larger than the smallest (a Find panel's height), and
@@ -18040,7 +18043,9 @@ and wakes the displays, asleep for idleness, when they come back
 (`wake_on_return`), and dims the built-in display while someone in
 front of it looks away (`dim_when_looking_away`: `attention` 0 for
 `DIM_AFTER`, 8 s, then the panel at `DIM_TO`, 30%, of its level; back as
-they look again or touch anything; `PowerStatus::dimmed` says so). Set
+they look again or touch anything; `PowerStatus::dimmed` says so). It
+doesn't dim during a talk in Viewer's Present, when the speaker looks at
+the room and back at the notes; the lock on walking away stays on. Set
 the lock delay in Security ▸ Screen Lock. Choosing Never cancels any
 pending lock. Turning automatic locking back on starts a fresh delay if
 the sensor still reports nobody present. Power shows wake and dim
@@ -23639,6 +23644,53 @@ offer).
   have it too (their menu bar gone). What a window was showing (a PDF's
   page, Presentation and the size to go back to) is kept across an
   upgrade in place (`Shown`, in `SavedDoc`).
+  **Present gives a talk** (`src/present`, issue #235) from a Markdown
+  document, a PDF or a PowerPoint deck: the slides full screen on one
+  display, and on the other the presenter view with the current slide,
+  the next one, the notes, a timer and the clock. View ▸ Present is ⌥⌘P
+  and F5, Present from Current Slide ⇧F5. `olo-viewer --present FILE
+  [--slide N] [--on DISPLAY]` starts one too, and StyledEdit's File ▸
+  Present saves the document and starts at the caret's slide
+  (`--at-line`). There is one talk at a time (`UnderWay`): presenting a
+  second document ends the first.
+  - *Slides out of Markdown* (`olo_preview::slides`): Pandoc's rule. A
+    horizontal rule starts a slide, and so does a heading at the slide
+    level, which is the highest level with text right under it.
+    A deck whose title has a line of text under it therefore needs
+    `slide-level: 2` in its front matter. Front matter also takes
+    `look: light` or `dark`, an `aspect` such as `4:3`, and
+    `notes: paragraphs`. HTML comments are the notes, except one that
+    only sets something for another program (Marp's directives). `kit::slides` lays a slide out
+    1080 units high and makes its text smaller, to 70% at least, until
+    it fits. What still doesn't fit is cut off at the foot, and the
+    presenter view and the slide's description say so.
+  - *Which display* (`places.rs`): the notes stay on the computer's own
+    display and the slides go on the other. With no built-in display the
+    notes go where the document's window is, and a window that opened
+    just now is on no display until its first frame, so the talk waits
+    for that. X swaps them. View ▸ Show Slides On chooses a display or
+    an AirPlay receiver. When a display goes, only the slides stay,
+    since what is left may be the room's.
+    A new display is asked about, and one the talk had before gets its
+    window back.
+  - *A mirrored display* shows the room the notes, so Present asks
+    first. Use Separate Displays takes it out of mirroring, and it
+    mirrors again when the talk ends, however it ends.
+  - *On AirPlay* (`receiver.rs`) the slides are a window of the
+    receiver's own size, shown there with `olo-airplay show`. The size
+    is `Playing::screen`.
+  - *During a talk* `olo_protocol::presenting` says so in the runtime
+    folder, which keeps notifications quiet, and both windows keep the
+    display awake. Slide, timer, displays and mirroring are in
+    `present::Saved`, so a talk goes on after an upgrade in place.
+  - *For agents* the slides are pictures named "Slide 4 of 18" with
+    their words, the notes are text, and every control is a command in
+    the menus (Go ▸ Go to Slide). `olo-viewer --slides FILE` prints the
+    deck as JSON. File ▸ Export writes a PDF of the slides, or of the
+    slides and notes.
+  `tools/dev/present-check` gives a talk on two displays in a session of
+  its own and reads back where its windows are. Run it after changing
+  any of this.
   **A page is shown a texture pixel to a device pixel, and a picture in
   it at full quality** (Ben, 2026-11-16: a PDF of 3840 × 2160 slides
   "is showing as lower quality with visible artifacts but if i use a
@@ -23801,7 +23853,13 @@ animations. **Bold in a family
 that has no bold face** is thickened by hand (an outline of the text's
 colour, 3.5% of its size: `Fonts::thicken`): this computer's Noto Sans
 is one variable font, whose weights resvg doesn't set, so bold came
-out regular.
+out regular. **Text in a font this computer lacks** (Calibri and Aptos,
+in most decks) is drawn in Noto Sans, or in the family fontconfig names
+where that is installed (`pptx::system_fonts`, an SVG's fonts too).
+fontdb takes for "sans-serif" the last alias it reads, installed or not
+(FreeSans on Fedora), and such text was left out of the slide.
+`Deck::notes` reads a slide's speaker notes, for Viewer's Present. Full
+Screen, Presentation and Present show a deck a slide at a time.
 
 The slides are pages (`Body::Pages` with `every`): `PreviewView` shows
 them one under another, as wide as its view, scrolled
@@ -33812,7 +33870,8 @@ or fitted whole), kept, and the windows drawn again as each comes.
   Anything shown live on an AirPlay receiver (`olo-airplay show`, a
   live play in `olo_protocol::airplay::all`, its folder watched) counts
   as a share too, as a display shown on a room's TV has the banners in
-  it; a film played there doesn't.
+  it; a film played there doesn't. A talk in Viewer's Present counts
+  too (`olo_protocol::presenting`), since the room sees that display.
   It publishes `NotificationState` (`unread`, `quiet`, and `apps`: each
   app with notes unread and in sight, by desktop entry and name, a
   website's as its browser's, with its newest's `(time, id)`) to

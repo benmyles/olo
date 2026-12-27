@@ -1,0 +1,236 @@
+#!/usr/bin/python3
+"""Viewer's Present, given in a headless session with two displays: the
+slides on one, the notes on the other, and never the notes in the room.
+
+  present-check [--keep]
+
+Dev builds (`jato build -p app_server -p olo-session -p olo-viewer`). In a
+session of its own (a new name each run, a scratch home and talk under
+/var/tmp, removed after; --keep leaves both for a look), after each step
+the windows are read back:
+
+- the slides open full screen on the other display and the presenter view
+  on Viewer's own; a clicker's keys (Page Down, Page Up, a full stop, F5)
+  turn the slides, a number and Return goes to one, X swaps the displays;
+- the display says it is presenting (notifications keep quiet) and stays
+  awake, until the talk ends;
+- the file saved again is the slides shown, at the same slide;
+- a talk reloaded in place goes on at its slide, on its displays;
+- the room's display taken away leaves the slides alone on what is left,
+  and coming back it takes them again, however short it was away;
+- a second document presented ends the first talk;
+- a mirrored display asks first. Used as a separate display it mirrors
+  again when the talk ends, by Escape or by the document's window closing,
+  and Cancel starts nothing.
+
+Exits 1 on a mismatch.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", os.path.join(HERE, "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+NAME = f"present-check-{os.getpid()}"
+DIR = f"/var/tmp/olo-present-check-{os.getpid()}"
+HOME, TALK, OTHER = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md"
+# The speaker's display (the one Viewer's window opens on: neither is a
+# laptop's own) and the room's.
+HERE_IS, ROOM = "HEADLESS-1", "HEADLESS-2"
+KEYS = {"escape": 1, "enter": 28, "x": 45, ".": 52, "f5": 63, "pageup": 104, "pagedown": 109, "3": 4}
+WORDS = "---\nslide-level: 2\n---\n# One\n\n<!-- Say hello -->\n\n## Two\n\n- a\n\n## Three\n\n- b\n\n## Four\n\n- c\n"
+failed = []
+
+
+def run(*args):
+    return subprocess.run(["/usr/bin/python3", os.path.join(HERE, "tsession"), *args], capture_output=True, text=True)
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def key(*names):
+    for name in names:
+        run("key", NAME, str(KEYS[name]))
+        time.sleep(0.15)
+
+
+def windows():
+    """The session's windows by title (none while it reloads)."""
+    try:
+        return {w["title"]: w for w in ipc({"type": "list_windows"}).get("windows", [])}
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_viewer(request):
+    """Viewer's answer on its menus' socket, as an agent asks."""
+    import socket
+    pid = next((w["pid"] for w in windows().values() if w["app_id"] == "olo.viewer"), None)
+    if pid is None:
+        return {}
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(5)
+            s.connect(f"{ts.RUNTIME}/olo-menus-{pid}.sock")
+            s.sendall((json.dumps(request) + "\n").encode())
+            return json.loads(s.makefile().readline() or "{}")
+    except (OSError, ValueError):
+        return {}
+
+
+def slide():
+    """The slide shown, as the talk's window reads it out ("Slide 2 of 4: Two")."""
+    said = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            said.append(str(o.get("name") or o.get("value") or ""))
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    walk(ask_viewer({"tree": True}))
+    return next((s.split(":")[0] for s in said if s.startswith("Slide ") and " of " in s), None)
+
+
+def on(what, of="Talk.md"):
+    """The display a full screen window of the talk is on."""
+    w = windows().get(f"{what}: {of}")
+    return w["output"] if w and w.get("fullscreen") else None
+
+
+def places(of="Talk.md"):
+    return on("Slides", of), on("Presenter View", of)
+
+
+def mirrored():
+    return next((o.get("mirror_of") for o in ipc({"type": "outputs"}).get("outputs", []) if o["name"] == ROOM), None)
+
+
+def awake():
+    return (ipc({"type": "power_status"}).get("status") or {}).get("app_inhibitors", 0)
+
+
+def presenting():
+    """What this display says is being presented."""
+    folder = os.path.join(ts.RUNTIME, "olo-state")
+    display = (run("env", NAME).stdout.split("WAYLAND_DISPLAY=")[1:] or [""])[0].split("\n")[0].strip("'\" ;")
+    try:
+        with open(os.path.join(folder, f"presenting-{display}.json")) as f:
+            return json.load(f)["title"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def configure(**config):
+    return ipc({"type": "configure_output", "name": ROOM, "config": config})
+
+
+def present(*args):
+    run("run", NAME, "olo-viewer", "--present", *args)
+
+
+def check(what, now, wanted, seconds=8.0):
+    """Whether `now()` comes to be `wanted`."""
+    until = time.time() + seconds
+    while (got := now()) != wanted and time.time() < until:
+        time.sleep(0.1)
+    if got != wanted:
+        failed.append(what)
+    print(("ok   " if got == wanted else "FAIL ") + what + ("" if got == wanted else f": {got}, not {wanted}; {sorted(windows())}"), flush=True)
+
+
+def main():
+    global HERE_IS, ROOM
+    os.makedirs(HOME)
+    for path in (TALK, OTHER):
+        with open(path, "w") as f:
+            f.write(WORDS)
+    started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
+    if started.returncode:
+        sys.exit(started.stdout + started.stderr)
+
+    present(TALK)
+    check("Viewer opens the document", lambda: "Talk.md" in windows(), True)
+    if windows()["Talk.md"]["output"] == ROOM:
+        HERE_IS, ROOM = ROOM, HERE_IS
+    check("the slides are in the room and the notes with the speaker", places, (ROOM, HERE_IS))
+    check("the display says it is presenting", presenting, "Talk.md")
+    check("it stays awake", lambda: awake() > 0, True)
+    key("pagedown", "pagedown", "pageup")
+    check("a clicker turns the slides", slide, "Slide 2 of 4")
+    key(".", ".", "f5")
+    check("its other buttons leave the talk where it is", lambda: (slide(), places()), ("Slide 2 of 4", (ROOM, HERE_IS)))
+    key("3", "enter")
+    check("a number and Return goes to that slide", slide, "Slide 3 of 4")
+    key("x")
+    check("X swaps the displays", places, (HERE_IS, ROOM))
+    key("x")
+    check("and back", places, (ROOM, HERE_IS))
+
+    with open(TALK, "a") as f:
+        f.write("\n## Five\n\n- d\n")
+    check("the file saved again is what shows, at the same slide", slide, "Slide 3 of 5")
+
+    run("reload", NAME)
+    check("a talk reloaded in place goes on", lambda: (slide(), places()), ("Slide 3 of 5", (ROOM, HERE_IS)), 30)
+
+    configure(enabled=False)
+    check("the room's display gone: the slides alone, no notes", lambda: (places(), "Presenter View: Talk.md" in windows()), ((HERE_IS, None), False))
+    configure(enabled=True)
+    check("the room's display back: the slides on it again", places, (ROOM, HERE_IS))
+
+    configure(enabled=False)
+    configure(enabled=True)
+    # (The windows are right before the desktop has said anything, so
+    # there is nothing to wait for: this lets the change go by.)
+    time.sleep(1)
+    check("gone and back at once, as a cable does: both full screen", places, (ROOM, HERE_IS))
+
+    present(OTHER)
+    check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))
+    key("escape")
+    check("Escape ends the talk", lambda: (places("Other.md"), presenting(), awake()), ((None, None), None, 0))
+
+    configure(mirror=HERE_IS)
+    check("the displays mirror", mirrored, HERE_IS)
+    present(TALK)
+    check("a mirrored display asks first", lambda: "Present" in windows() and places() == (None, None), True)
+    key("escape")
+    check("Cancel starts nothing", lambda: ("Present" in windows(), places(), mirrored()), (False, (None, None), HERE_IS))
+    present(TALK)
+    check("asked again", lambda: "Present" in windows(), True)
+    key("enter")
+    check("separate, the notes stay with the speaker", lambda: (places(), mirrored()), ((ROOM, HERE_IS), None))
+    key("escape")
+    check("it mirrors again when the talk ends", lambda: (places(), mirrored()), ((None, None), HERE_IS))
+    present(TALK)
+    check("once more", lambda: "Present" in windows(), True)
+    key("enter")
+    check("separate again", lambda: (places(), mirrored()), ((ROOM, HERE_IS), None))
+    ipc({"type": "close", "id": windows()["Talk.md"]["id"]})
+    check("the document's window closed ends the talk and mirrors again", lambda: (places(), mirrored(), presenting()), ((None, None), HERE_IS, None))
+
+
+try:
+    main()
+finally:
+    if "--keep" in sys.argv:
+        print(f"left: tsession {NAME}, {DIR}")
+    else:
+        run("stop", NAME)
+        shutil.rmtree(DIR, ignore_errors=True)
+print(f"{len(failed)} failed" if failed else "all ok")
+sys.exit(bool(failed))
