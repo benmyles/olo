@@ -25349,7 +25349,8 @@ scrolled to (`Editor::view`), through a reload.
 Everything the machine is doing, in sections down a `Sidebar` (each row
 with its figure now): Overview (cards of CPU, memory, network, disks,
 GPU and the battery or the hottest sensor, each a way into its section,
-and the busiest processes), Processes, Supervisor (what the supervisor
+and the busiest processes), Processes (a list, or a tree that View ▸
+Collapse All and Expand All close and open), Supervisor (what the supervisor
 does, below: on or off, each finding as a card with its evidence and
 Inspect, Stop Process and Ignore This Process, what it lowered, what it
 did lately), CPU (by kind of time, each core

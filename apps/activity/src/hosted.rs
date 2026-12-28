@@ -42,7 +42,7 @@ impl Route {
 
     pub(super) fn allows(self, command: &str) -> bool {
         self.can_act()
-            || matches!(command, "tree" | "smooth" | "find" | "add-graph" | "close")
+            || matches!(command, "tree" | "collapse-all" | "expand-all" | "smooth" | "find" | "add-graph" | "close")
             || matches!(command.split_once(':'), Some(("section" | "span" | "interval" | "select" | "toggle" | "remove-graph", _)))
             || command == "inspect-process"
             || self == Self::Example && command.starts_with("inspect:")
@@ -671,6 +671,40 @@ mod tests {
     }
 
     #[test]
+    fn every_process_in_the_tree_folds_and_opens_from_the_view_menu() {
+        let _lint = Lint::new();
+        let window = process_list();
+        // Map Studio started Sound Desk, which started Atlas.
+        on_processes(&window, |app, cx| {
+            let mut rows = app.processes.clone();
+            (rows[1].ppid, rows[2].ppid) = (rows[0].pid, rows[1].pid);
+            let sample = sample::Sample { processes: Some(rows), system: app.system.clone(), ..Default::default() };
+            app.message(Msg::Sample(Box::new(sample), false), cx);
+        });
+        // Whether the menu offered `cmd`, and the names of the rows after.
+        let choose = |cmd: &'static str| {
+            let offered = on_processes(&window, move |app, cx| app.otalk_command(cmd, cx));
+            let rows = lint::drawn(&window, |cx| {
+                let rows = agent::tree(cx).nodes.into_iter().filter(|n| n.role == "Row").filter_map(|n| n.name);
+                rows.map(|row| row.split("  ").next().unwrap().to_owned()).collect::<Vec<_>>()
+            });
+            (offered, rows)
+        };
+        let all = ["Map Studio", "Sound Desk", "Atlas"].map(str::to_owned).to_vec();
+        let flat = [choose("collapse-all"), choose("expand-all")];
+        let tree = choose("tree");
+        let closed = choose("collapse-all");
+        let folded = on_processes(&window, |app, _| app.collapsed.len());
+        let opened = choose("expand-all");
+        window.close();
+        assert_eq!(flat, [(false, all.clone()), (false, all.clone())], "a list has nothing to fold");
+        assert_eq!(tree, (true, all.clone()));
+        assert_eq!(closed, (true, vec!["Map Studio".to_owned()]));
+        assert_eq!(folded, 2, "the one inside is folded too");
+        assert_eq!(opened, (true, all));
+    }
+
+    #[test]
     fn inspector_commands_follow_the_current_menu() {
         let menus = [Menu::new("File").item("Close", "close").item("Inspect", "inspect-process").enabled(false)];
         for route in [Route::Live(1), Route::Example] {
@@ -682,7 +716,7 @@ mod tests {
 
     #[test]
     fn an_example_can_navigate_but_cannot_change_the_system() {
-        for cmd in ["section:graphs", "add-graph", "span:300", "tree", "find", "inspect-process"] {
+        for cmd in ["section:graphs", "add-graph", "span:300", "tree", "collapse-all", "expand-all", "find", "inspect-process"] {
             assert!(Route::Example.allows(cmd));
         }
         for cmd in ["full-access", "ask-full-access", "quit-process", "signal:4:15", "nice:4:1", "tune:value", "supervisor-preferences", "background:4:on", "open-path:file"] {
