@@ -10566,6 +10566,7 @@ dependencies = [
  "tree-sitter-proto",
  "tree-sitter-python",
  "tree-sitter-r",
+ "tree-sitter-raku",
  "tree-sitter-requirements",
  "tree-sitter-ruby",
  "tree-sitter-rust",
@@ -16622,6 +16623,16 @@ name = "tree-sitter-r"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ffc9954ec870dcad6cffdd302b405306c68cf031ed79a78cd9746f6740d9fe20"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-raku"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b16155680e1662f1830ba629d77a89cb86767c78ff1db14d4c22b05f51f14654"
 dependencies = [
  "cc",
  "tree-sitter-language",

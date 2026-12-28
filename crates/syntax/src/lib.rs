@@ -422,7 +422,7 @@ const DEVICETREE_VALUES: &str = "
 ";
 
 /// Every language Olo colours, by its id.
-pub static LANGUAGES: [Language; 82] = [
+pub static LANGUAGES: [Language; 83] = [
     lang!("alloy", "Alloy", kept::ALLOY, include_str!("../queries/alloy.scm"),
         aliases: [], ext: ["al"], files: [], run: []),
     lang!("apex", "Apex", tree_sitter_sfapex::apex::LANGUAGE, tree_sitter_sfapex::apex::HIGHLIGHTS_QUERY,
@@ -558,6 +558,8 @@ pub static LANGUAGES: [Language; 82] = [
         aliases: ["py", "python3", "py3", "gyp"], ext: ["py", "pyi", "pyw", "gyp", "gypi", "bzl", "star", "bazel", "smk"], files: ["SConstruct", "SConscript", "BUILD", "WORKSPACE", "Snakefile", "Tiltfile", ".pythonstartup", ".pythonrc"], run: ["python", "python3", "python2", "pypy", "pypy3"]),
     lang!("r", "R", tree_sitter_r::LANGUAGE, tree_sitter_r::HIGHLIGHTS_QUERY,
         aliases: ["rscript"], ext: ["r"], files: [".Rprofile"], run: ["Rscript"]),
+    lang!("raku", "Raku", tree_sitter_raku::LANGUAGE, tree_sitter_raku::HIGHLIGHTS_QUERY,
+        aliases: ["perl6", "rakudo", "nqp"], ext: ["raku", "rakumod", "rakutest", "rakudoc", "pm6", "pl6", "p6", "pod6", "t6", "nqp"], files: [], run: ["raku", "rakudo", "perl6", "nqp"]),
     lang!("requirements", "Requirements", tree_sitter_requirements::LANGUAGE, tree_sitter_requirements::HIGHLIGHTS_QUERY,
         aliases: ["pip-requirements"], ext: [], files: ["requirements.txt", "requirements.in", "constraints.txt", "requirements*.txt", "requirements*.in", "*requirements.txt", "constraints*.txt"], run: []),
     lang!("ruby", "Ruby", tree_sitter_ruby::LANGUAGE, tree_sitter_ruby::HIGHLIGHTS_QUERY,
@@ -682,6 +684,9 @@ fn shared(ext: &str, path: &Path, first: &str) -> Option<&'static str> {
         // with its declaration.
         "cls" if first.starts_with('\\') || first.starts_with('%') => "latex",
         "cls" => "apex",
+        // Raku once used Perl's extensions, and its tests still end in
+        // `.t`. Such a file is Raku's when its first line says so.
+        "t" | "pm" | "pl" | "pod" if raku_opening(first) => "raku",
         // Perl's documentation begins with a `=` command; a Podman pod's
         // unit with a section or a comment, as any unit.
         "pod" if first.starts_with('[') || first.starts_with('#') || first.starts_with(';') => "ini",
@@ -693,6 +698,22 @@ fn shared(ext: &str, path: &Path, first: &str) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// Whether a file's first line is Raku's and not Perl's: a `#!` that runs
+/// Raku, `use v6`, a `unit` declaration, a module or pragma only Raku
+/// has, or the start of a Pod block.
+fn raku_opening(first: &str) -> bool {
+    if shebang(first).is_some_and(|l| l.id == "raku") {
+        return true;
+    }
+    let mut words = first.split(|c: char| c.is_whitespace() || c == ';').filter(|w| !w.is_empty());
+    match (words.next(), words.next()) {
+        (Some("use"), Some(what)) => what.starts_with("v6") || what.starts_with("MONKEY") || matches!(what, "Test" | "nqp" | "NativeCall"),
+        (Some("unit"), Some("module" | "class" | "role" | "grammar" | "package" | "sub")) => true,
+        (Some("=begin"), Some("pod")) => true,
+        _ => false,
+    }
 }
 
 /// A file told by the folder it is in: Git's own (`.git/config`,
@@ -736,9 +757,10 @@ pub fn shebang(first: &str) -> Option<&'static Language> {
         // (`env -S python3 -u`: the first word that isn't a flag.)
         prog = words.find(|w| !w.starts_with('-') && !w.contains('='))?;
     }
-    // python3.12, ruby2.7: the name before the version.
+    // python3.12, ruby2.7: the name before the version. The whole name
+    // comes first: perl6 is Raku, not Perl's sixth version.
     let base = prog.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    LANGUAGES.iter().find(|l| l.interpreters.contains(&prog) || (!base.is_empty() && l.interpreters.contains(&base)))
+    LANGUAGES.iter().find(|l| l.interpreters.contains(&prog)).or_else(|| LANGUAGES.iter().find(|l| !base.is_empty() && l.interpreters.contains(&base)))
 }
 
 /// A change to the text, for a [`Highlighter`]: bytes `removed` became
@@ -1080,6 +1102,7 @@ mod crumpet_tests;
 mod tests {
     use super::*;
     mod ply;
+    mod raku;
 
     /// Parses `text` as `lang` at once (as a worker would).
     fn parsed(lang: &'static Language, text: &str) -> Highlighter {
@@ -1281,6 +1304,11 @@ fn render<T>(delay: int[1..20]) -> str {
             ("proto", "// c\nsyntax = \"proto3\";\noption java_package = \"x\";\nmessage M { string name = 1; }\n", &[("// c", Comment), ("\"x\"", String), ("message", Keyword), ("M", Type)]),
             ("python", "def f(x):\n    return 'a'  # c\n", &[("def", Keyword), ("'a'", String), ("f", Function), ("# c", Comment)]),
             ("r", "# c\nf <- function(x) { \"s\" }\n", &[("# c", Comment), ("\"s\"", String), ("function", Keyword)]),
+            (
+                "raku",
+                "# c\nsub hello(Int $n) { my $x = \"s\"; say 42 if $n ~~ /\\d+/; }\n",
+                &[("# c", Comment), ("sub", Keyword), ("hello", Function), ("Int", Type), ("\"s\"", String), ("42", Number), ("/", String)],
+            ),
             ("requirements", "# c\nrequests==2.31.0\n", &[("# c", Comment)]),
             ("ruby", "# c\ndef f\n  puts 'x'\nend\n", &[("def", Keyword), ("'x'", String), ("f", Function), ("# c", Comment)]),
             ("rust", "// hi\nfn main() {\n    let x = \"s\"; 42\n}\n", &[("fn", Keyword), ("main", Function), ("\"s\"", String), ("42", Number), ("// hi", Comment)]),

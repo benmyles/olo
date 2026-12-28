@@ -10291,3 +10291,32 @@ For launchers that need built binaries to survive subsequent dev
 commands, use `jato dev build --export-executables DIR -p PKG` (without
 `--message-format`) or `tools/dev/dev-build`, or follow the
 [cache guidance](HACKING.md#keeping-dev-builds-warm).
+
+## A grammar whose tokens all come from its scanner: Raku (2026-12-28)
+
+- **Raku's grammar is a crate of its own,**
+  [`tree-sitter-raku`](https://github.com/ab5tract/tree-sitter-raku). It
+  was written for Olo, because the Raku grammars on GitHub were Perl's
+  with a few changes or carried no licence. Change it there. Its
+  `test/README.md` has the checks, and its README the limits. Which files
+  are Raku's stays here, in `LANGUAGES` and `detect`.
+- **A scanner in `grammars/` can include only `tree_sitter/parser.h`.**
+  `tools/dev/grammars` deletes `alloc.h` and `array.h` after it
+  generates. `parser.h` defines a `SKIP` macro, so a scanner's own macro
+  for skipping white space needs another name.
+- **A flat grammar's tree never holds an ERROR node,** so a test that looks
+  for one proves nothing. Compare the kinds and texts of the tokens.
+- **Parsing again after an edit doesn't find state that `serialize` leaves
+  out.** Tree-sitter restores the state before every token, so a fresh
+  parse loses it too and the two trees agree. Compare a list of the tokens
+  from before the change with one from after it.
+- **Random bytes don't find slow shapes. Repeat one opener.** A second
+  reader found what the fuzzing had not: `q:to[` repeated on one line
+  took 32 s for 200 KB, and `/` then `< ` repeated took 62 s, since
+  each opener read to the end of the line for its closer. Every look
+  ahead in a scanner needs a limit of its own (200 to 400 characters on
+  a line here), and each of these shapes now takes under a second.
+  Tree-sitter also keeps a copy of the scanner's state with every token,
+  so the context stack is 12 deep, not 40. With 20 contexts open, 4 MiB
+  of `;` took 4.1 GB with the stack 40 deep and 1.9 GB with it 12 deep
+  (0.84 GB with none open). The deepest real file nests 6.
