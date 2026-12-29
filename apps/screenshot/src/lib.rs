@@ -7,7 +7,8 @@
 //! app's looper opens the window with it.
 //!
 //! `--silent [--window [ID]]` (⌘⇧3, Print Screen, Alt+Print Screen) saves one
-//! straight into the folder, as `screenshotN`, with no window; `--region`
+//! straight into the folder, named for when it was taken, with no
+//! window; `--region`
 //! (⌘⇧4) lets you drag out part of the screen first (region.rs). However
 //! it is saved, the picture goes on the clipboard with the file and its
 //! path as text, and it is told of
@@ -45,6 +46,7 @@ mod saved;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::SystemTime,
 };
 
 use capture::{Format, Settings, Shot};
@@ -276,7 +278,7 @@ struct Screenshot {
     /// Save always uses the folder shown in the menu. A worker checks
     /// whether the chosen folder is there and finds free names.
     folder: PathBuf,
-    check_folder: std::sync::mpsc::Sender<Settings>,
+    check_folder: std::sync::mpsc::Sender<(Settings, Option<SystemTime>)>,
     shot: Option<Shot>,
     /// Counts the pictures taken, so a late preview of an old one is
     /// dropped.
@@ -310,6 +312,12 @@ struct Screenshot {
 struct Saved {
     /// The picture being shown (in the runtime dir; kept across a reload).
     png: Option<PathBuf>,
+    /// When it was taken (not in what a program from before it was kept
+    /// left: the file's own time).
+    #[serde(default)]
+    taken: Option<SystemTime>,
+    /// The name typed, empty for the one proposed (proposed again, so that
+    /// the next picture isn't given this one's time).
     name: String,
 }
 
@@ -544,15 +552,15 @@ fn form_rows(top: f32) -> [(f32, f32); 8] {
 }
 
 impl Screenshot {
-    fn folder_worker(cx: &Cx<Self>) -> std::sync::mpsc::Sender<Settings> {
+    fn folder_worker(cx: &Cx<Self>) -> std::sync::mpsc::Sender<(Settings, Option<SystemTime>)> {
         let to = cx.messenger();
-        let (check, requests) = std::sync::mpsc::channel::<Settings>();
+        let (check, requests) = std::sync::mpsc::channel::<(Settings, Option<SystemTime>)>();
         std::thread::spawn(move || {
             let mut watching = None;
             let mut _watch = None;
-            while let Ok(mut settings) = requests.recv() {
+            while let Ok((mut settings, mut taken)) = requests.recv() {
                 while let Ok(new) = requests.try_recv() {
-                    settings = new;
+                    (settings, taken) = new;
                 }
                 if settings.folder != watching {
                     watching = settings.folder.clone();
@@ -571,7 +579,8 @@ impl Screenshot {
                     });
                 }
                 let folder = settings.folder();
-                let name = capture::next_name(&folder);
+                // (No picture, no name.)
+                let name = taken.map(|at| capture::next_name(&folder, at)).unwrap_or_default();
                 if !to.send(Msg::Named(settings.folder, folder, name)) {
                     break;
                 }
@@ -666,7 +675,7 @@ impl Screenshot {
     }
 
     fn propose_name(&self) {
-        let _ = self.check_folder.send(self.settings.clone());
+        let _ = self.check_folder.send((self.settings.clone(), self.shot.as_ref().map(|s| s.taken)));
     }
 
     fn record_command(&mut self, command: &str, cx: &mut Cx<Self>) {
@@ -872,7 +881,6 @@ impl View for Screenshot {
         match msg {
             Msg::Taken(r) => {
                 self.busy = None;
-                self.propose_name();
                 match r {
                     Ok(shot) => {
                         self.shot = Some(shot);
@@ -880,6 +888,7 @@ impl View for Screenshot {
                     }
                     Err(e) => self.show_error(format!("Couldn't take a screenshot.\n\n{e}"), cx),
                 }
+                self.propose_name();
             }
             Msg::Preview(taken, size, image) => {
                 // Kept where it's the one wanted now; else the next is made
@@ -981,7 +990,9 @@ impl View for Screenshot {
     }
 
     fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
-        serde_json::to_string(&Saved { png: self.shot.as_ref().map(|s| s.png.clone()), name: self.name_text(cx) }).ok()
+        let shot = self.shot.as_ref();
+        let name = Some(self.name_text(cx)).filter(|name| *name != self.proposed).unwrap_or_default();
+        serde_json::to_string(&Saved { png: shot.map(|s| s.png.clone()), taken: shot.map(|s| s.taken), name }).ok()
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -1331,8 +1342,9 @@ pub fn run() -> std::process::ExitCode {
             let settings = Settings::load();
             let (shot, name) = match restored {
                 // The picture shown before an in-place reload.
-                Some(Saved { png: Some(png), name }) if png.is_file() => {
-                    let r = image::open(&png).map_err(|e| e.to_string()).map(|img| Shot { png, image: Arc::new(img.into_rgba8()) });
+                Some(Saved { png: Some(png), taken, name }) if png.is_file() => {
+                    let taken = taken.or_else(|| png.metadata().and_then(|m| m.modified()).ok()).unwrap_or_else(SystemTime::now);
+                    let r = image::open(&png).map_err(|e| e.to_string()).map(|img| Shot { png, image: Arc::new(img.into_rgba8()), taken });
                     (r, Some(name))
                 }
                 _ => (capture::take(&settings, false), None),
@@ -1389,29 +1401,82 @@ mod tests {
         let disk = home.join("disk");
         let folder = disk.join("Pictures/Shots");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("screenshot1.png"), b"taken").unwrap();
+        let taken = SystemTime::now();
+        let free = capture::next_name(&folder, taken);
+        let beside = format!("{free} (2)");
+        std::fs::write(folder.join(format!("{free}.png")), b"taken").unwrap();
         let settings = Settings { folder: Some(folder.clone()), ..Settings::default() };
-        let shot = Shot { png: home.join("synthetic.png"), image: Arc::new(image::RgbaImage::new(64, 48)) };
+        let shot = Shot { png: home.join("synthetic.png"), image: Arc::new(image::RgbaImage::new(64, 48)), taken };
         let first = First::new(settings, Ok(shot), None);
         let window = olo_kit::open_window(WindowOptions::new("Screenshot", WIDTH, 400.0), move |cx| Screenshot::new(first, std::sync::mpsc::channel().0, cx));
-        let shown = |name: &'static str, folder: &'static str| {
+        let shown = |name: &str, folder: &'static str| {
+            let name = name.to_owned();
             until_drawn(&window, folder, move |v, cx| {
                 let tree = olo_kit::agent::tree(cx);
                 let warning = tree.nodes.iter().any(|n| n.name.as_deref() == Some("The folder “Shots” can’t be found."));
                 v.name_text(cx) == name && warning == (folder == "Home") && tree.nodes.iter().any(|n| n.role == "ComboBox" && n.value.as_deref() == Some(folder))
             });
         };
-        shown("screenshot2", "Shots");
+        shown(&beside, "Shots");
         let away = home.join("away");
         std::fs::rename(&disk, &away).unwrap();
-        shown("screenshot1", "Home");
+        shown(&free, "Home");
         std::fs::rename(away, &disk).unwrap();
-        shown("screenshot2", "Shots");
+        shown(&beside, "Shots");
         std::fs::remove_dir_all(&disk).unwrap();
-        shown("screenshot1", "Home");
+        shown(&free, "Home");
         window.update(|v, cx| v.name.update(cx, |f, cx| f.set_text("Sunrise".to_owned(), cx)));
         std::fs::create_dir_all(folder).unwrap();
         shown("Sunrise", "Shots");
+        window.close();
+    }
+
+    /// The name shown is the picture's own time, and the next picture's when there is one, after an in-place
+    /// reload too: only a name typed is kept for the next.
+    #[test]
+    fn a_proposed_name_follows_the_picture_and_a_typed_one_stays() {
+        use olo_kit::lint::{Lint, own_program_with, until_drawn};
+        let mut scratch = None;
+        if own_program_with(std::thread::current().name().unwrap(), |child| {
+            let home = scratch.insert(crate::test_dir::new("screenshot-name.")).path();
+            child.env_clear().env("HOME", home).env("TMPDIR", home).env("XDG_RUNTIME_DIR", home).env("OLO_LANGUAGE", "en");
+        })
+        .is_some()
+        {
+            return;
+        }
+        let _lint = Lint::new();
+        let at = |secs| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let shot = |taken| Shot { png: capture::home().join("synthetic.png"), image: Arc::new(image::RgbaImage::new(64, 48)), taken };
+        let name = |taken| capture::next_name(&capture::home(), taken);
+        let state = |window: &WindowHandle<Screenshot>| {
+            let (to, state) = std::sync::mpsc::channel();
+            window.update(move |v, cx| to.send(v.save_state(cx)).unwrap());
+            serde_json::from_str::<Saved>(&state.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap()).unwrap()
+        };
+        let open = |taken, name: Option<String>| {
+            let first = First::new(Settings { folder: Some(capture::home()), ..Settings::default() }, Ok(shot(taken)), name);
+            olo_kit::open_window(WindowOptions::new("Screenshot", WIDTH, 400.0), move |cx| Screenshot::new(first, std::sync::mpsc::channel().0, cx))
+        };
+        let (first, second) = (at(1_797_431_525), at(1_797_435_125));
+        let window = open(first, None);
+        let expected = name(first);
+        until_drawn(&window, "the first's time", move |v, cx| v.name_text(cx) == expected);
+        let saved = state(&window);
+        assert_eq!((saved.taken, saved.name.as_str()), (Some(first), ""));
+
+        // (The window before stays: the app ends with its last one.)
+        let before = window;
+        let window = open(first, Some(saved.name));
+        let expected = name(first);
+        until_drawn(&window, "the first's time, reloaded", move |v, cx| v.name_text(cx) == expected);
+        let next = shot(second);
+        window.update(|v, cx| v.message(Msg::Taken(Ok(next)), cx));
+        let expected = name(second);
+        until_drawn(&window, "the second's time", move |v, cx| v.name_text(cx) == expected);
+        window.update(|v, cx| v.name.update(cx, |f, cx| f.set_text("Sunrise".to_owned(), cx)));
+        assert_eq!(state(&window).name, "Sunrise");
+        before.close();
         window.close();
     }
 

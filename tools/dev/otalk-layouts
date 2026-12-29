@@ -1847,28 +1847,39 @@ class Layouts(otalk["Session"]):
     def screenshot(self, click, mode):
         from PIL import Image
 
-        path = self.scratch / "home" / "screenshot1.png"
-        if path.exists():
+        home = self.scratch / "home"
+
+        def saved():
+            return sorted(p.name for p in home.glob("Screenshot *"))
+
+        if saved():
             raise RuntimeError("Cancel should leave the screenshot folder empty.")
         window, nodes = self.settled("opening", mode, self.scale)
         click(control(nodes, "Button", self.text("New Screenshot")), window)
         self.screenshot_question(True)
 
+        def suggested(tree):
+            name = (control(tree, "TextInput", self.text("Name")) or {}).get("value") or ""
+            # When the picture was taken, by this computer's clock.
+            return name if re.fullmatch(r"Screenshot \d{4}-\d\d-\d\d at \d\d\.\d\d\.\d\d( \(2\))?", name) else None
+
         def ready(tree, name):
-            return ((control(tree, "TextInput", self.text("Name")) or {}).get("value") == name
+            return (name and suggested(tree) == name
                     and control(tree, "Button", self.text("Copy to Clipboard")) and control(tree, "Button", self.text("Save")))
 
-        window, nodes = self.wait_for("the first unsaved preview", lambda w, n: ready(n, "screenshot1"), seconds=20)
-        if path.exists():
+        window, nodes = self.wait_for("the first unsaved preview", lambda w, n: ready(n, suggested(n)), seconds=20)
+        name = suggested(nodes)
+        path = home / f"{name}.png"
+        if saved():
             raise RuntimeError("Taking a screenshot saved it before Save.")
         click(control(nodes, "Button", self.text("Copy to Clipboard")), window)
         window, nodes = self.wait_for("Copy to Clipboard", lambda w, n:
-            ready(n, "screenshot1") and any(item.get("name") == self.text("Copied to the clipboard") for item in n))
-        if path.exists():
+            ready(n, name) and any(item.get("name") == self.text("Copied to the clipboard") for item in n))
+        if saved():
             raise RuntimeError("Copy to Clipboard wrote a screenshot file.")
         self.kit("key", 28)  # Return saves the current preview.
         self.wait_for("the saved picture and clipboard", lambda w, n:
-            ready(n, "screenshot1") and any(item.get("name") == self.text("Saved and copied to the clipboard") for item in n),
+            ready(n, name) and any(item.get("name") == self.text("Saved and copied to the clipboard") for item in n),
             seconds=20)
         with Image.open(path) as image:
             if image.format != "PNG":
@@ -1878,8 +1889,8 @@ class Layouts(otalk["Session"]):
         window, nodes = self.record("screenshot", "preview", mode, self.scale, True)
         click(control(nodes, "Button", self.text("New Screenshot")), window)
         self.wait_for("the next unsaved preview", lambda w, n:
-            ready(n, "screenshot2") and any(item.get("name") == size for item in n), seconds=20)
-        if path.with_name("screenshot2.png").exists():
+            suggested(n) != name and ready(n, suggested(n)) and any(item.get("name") == size for item in n), seconds=20)
+        if saved() != [path.name]:
             raise RuntimeError("New Screenshot should wait for Save.")
 
     def screenshot_names(self, mode, capture, small):

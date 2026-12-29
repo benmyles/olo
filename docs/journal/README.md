@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-29
 
+### Screenshot names a picture for when it was taken
+
+*19:21*
+
+The suggested name has the date and time, as a screen recording's has. A second picture in the same second gets (2).
+
+![Screenshot names a picture for when it was taken](2026-12-29/192103-screenshot-names-a-picture-for-when-it-was-taken.png)
+
 ### StyledEdit warns about a change before Save All
 
 *08:58*

@@ -670,11 +670,7 @@ fn recorder_lock_at(path: &Path, recording: impl Fn() -> bool, finishing: Durati
 /// Where a recording goes unless told: the Videos folder, named for when.
 fn default_path() -> PathBuf {
     let dir = olo_xdg::user_dir("VIDEOS").unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Videos"));
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as libc::time_t;
-    // SAFETY: localtime_r fills `tm` from `t`.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&t, &mut tm) };
-    dir.join(format!("Screen Recording {:04}-{:02}-{:02} at {:02}.{:02}.{:02}.mp4", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec))
+    dir.join(crate::capture::dated("Screen Recording", std::time::SystemTime::now()) + ".mp4")
 }
 
 /// A picture waiting for the encoder: its pixels (or its dmabuf, lent

@@ -494,13 +494,15 @@ fn freeze(pick: Option<Arc<Mutex<Option<[u8; 3]>>>>) -> Result<Option<Cut>, Stri
 /// folder, or at `to` as its format (`--to`). Returns the file, as it was
 /// written, and the display it was cut from, or None if cancelled.
 pub fn run(to: Option<(&Path, capture::Format)>) -> Result<Option<(PathBuf, olo_protocol::notifications::FileId, Option<String>)>, String> {
+    // (When the screen was frozen, not when the part was let go of.)
+    let taken = std::time::SystemTime::now();
     let Some((image, [x, y, w, h], display, scale)) = freeze(None)? else { return Ok(None) };
     let settings = Settings::load();
     let crop = image::imageops::crop_imm(image.as_ref(), x, y, w, h).to_image();
     let png = capture::scratch_path();
     let file = std::fs::File::create(&png).map_err(|e| e.to_string())?;
     olo_xdg::write_screenshot_png(std::io::BufWriter::new(file), crop.dimensions(), &crop, scale).map_err(|e| e.to_string())?;
-    let shot = Shot { png: png.clone(), image: Arc::new(crop) };
+    let shot = Shot { png: png.clone(), image: Arc::new(crop), taken };
     let r = match to {
         Some((path, format)) => capture::save(&shot, path, format),
         None => capture::save_new(&shot, &settings.folder(), settings.format),

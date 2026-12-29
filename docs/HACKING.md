@@ -22255,8 +22255,12 @@ window border / Include mouse pointer / Delay, and Name / Save as (PNG,
 JPEG, BMP, TIFF, WebP) / Save in (Home, Desktop, Pictures, Choose
 folder…). New screenshot minimizes its own window first (so it isn't in
 the picture and the active window is the one behind it) and brings it
-back; Save writes `screenshotN` and quits, with the file's path on the
-clipboard; Copy to clipboard offers `image/png`. Record… pops a menu:
+back; Save writes the picture and quits, with the file's path on the
+clipboard; Copy to clipboard offers `image/png`. A picture is named for
+when it was taken, as a recording is (`capture::dated`): `Screenshot
+2026-12-16 at 14.32.05.png`, with " (2)" after a name already taken in
+any format. The window, the shortcuts, `--region` and the otalk app all
+propose or use that name (`capture::next_name`). Record… pops a menu:
 Record Screen, Record Active Window (the one behind Screenshot's), Record
 Region… (dragged out); its window steps aside (minimized, as for New
 screenshot, `capture::step_aside`), the recorder starts on its own

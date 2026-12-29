@@ -85,7 +85,7 @@ fn a_short_preview_centres_the_thumbnail_and_dimensions_side_by_side() {
     let _lint = olo_kit::lint::Lint::new();
     let w = olo_kit::open_window(olo_kit::WindowOptions::new("Preview", 298., 34.), |_| {
         let mut s = CaptureSession::empty();
-        s.picture = Some(Arc::new(Picture { image: image::RgbaImage::new(320, 200), png: vec![] }));
+        s.picture = Some(Arc::new(Picture { image: image::RgbaImage::new(320, 200), png: vec![], taken: SystemTime::now() }));
         s
     });
     olo_kit::lint::until_drawn(&w, "the fitted thumbnail", |s, _| s.preview.is_some());
@@ -115,7 +115,7 @@ fn the_preview_reports_its_own_resize_and_keeps_the_last_thumbnail() {
     assert!(!empty.busy);
     let wanted = olo_kit::lint::drawn(&w, |cx| {
         cx.update_main_view(|s: &mut CaptureSession, cx| {
-            let source = Arc::new(Picture { image: image::RgbaImage::new(640, 400), png: vec![] });
+            let source = Arc::new(Picture { image: image::RgbaImage::new(640, 400), png: vec![], taken: SystemTime::now() });
             let old = preview_of(&source.image, 480, 300).unwrap();
             let shown = (1, (480, 300));
             let size = preview_fit(s.room, cx.scale_factor(), source.image.dimensions(), "640 × 400 px").unwrap().size;
@@ -168,7 +168,7 @@ fn a_capture_replaces_the_drawing_before_the_preview_is_ready() {
             assert!(!s.failed && !s.approved);
             assert_eq!(s.preview_look(None), PreviewLook::Empty);
 
-            let source = Arc::new(Picture { image: image::RgbaImage::new(8, 4), png: vec![] });
+            let source = Arc::new(Picture { image: image::RgbaImage::new(8, 4), png: vec![], taken: SystemTime::now() });
             s.message(CaptureMessage(Event::Taken(Ok(source.clone()))), cx);
             s.room = (160., 90.);
             let key = (s.taken, (8, 4));
@@ -204,6 +204,32 @@ fn a_capture_replaces_the_drawing_before_the_preview_is_ready() {
         })
         .unwrap();
     });
+    w.close();
+}
+
+/// The suggested name is the picture's own time, whatever order the workers that look for a free one end in.
+#[test]
+fn a_suggested_name_is_the_shown_pictures() {
+    let _lint = olo_kit::lint::Lint::new();
+    let dir = crate::test_dir::new("otalk-suggest-");
+    let folder = Folder::open(dir.path().to_owned()).unwrap();
+    let path = folder.path.clone();
+    let w = olo_kit::open_window(olo_kit::WindowOptions::new("Preview", 360., 210.), |_| CaptureSession::empty());
+    let taken = |secs| {
+        let taken = SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+        (capture::next_name(&path, taken), Event::Taken(Ok(Arc::new(Picture { image: image::RgbaImage::new(8, 4), png: vec![], taken }))))
+    };
+    let ((earlier, first), (later, second)) = (taken(1_797_431_525), taken(1_797_435_125));
+    w.update(|s, cx| {
+        s.message(CaptureMessage(Event::Folder(Ok(folder))), cx);
+        assert_eq!(s.proposal, "", "no picture, no name");
+        s.message(CaptureMessage(first), cx);
+        s.message(CaptureMessage(second), cx);
+    });
+    let expected = later.clone();
+    olo_kit::lint::until_drawn(&w, "the second picture's name", move |s, _| s.proposal == expected);
+    w.update(move |s, cx| s.message(CaptureMessage(Event::Named(path.clone(), s.taken - 1, earlier)), cx));
+    olo_kit::lint::until_drawn(&w, "still the second picture's", move |s, _| s.proposal == later);
     w.close();
 }
 

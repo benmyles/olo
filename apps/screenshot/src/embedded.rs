@@ -87,7 +87,8 @@ enum Event {
     Chosen(Picked),
     Selected(Option<PathBuf>),
     Folder(Outcome<Folder>),
-    Named(PathBuf, String),
+    /// The folder, which picture (`taken`), and the name for it there.
+    Named(PathBuf, u64, String),
     Button(&'static str, Bounds<Pixels>),
     Answer(u64, bool),
     Tick(u64, u32),
@@ -424,13 +425,15 @@ impl CaptureSession {
     }
 
     fn suggest(&self, cx: &mut Cx<Self>) {
-        let Some(path) = self.folder.as_ref().map(|f| f.path.clone()) else { return };
+        // (Named for when it was taken: nothing to suggest before.)
+        let (Some(folder), Some(picture)) = (&self.folder, &self.picture) else { return };
+        let (path, serial, at) = (folder.path.clone(), self.taken, picture.taken);
         cx.work(
             move || {
-                let name = capture::next_name(&path);
+                let name = capture::next_name(&path, at);
                 (path, name)
             },
-            |(path, name)| CaptureMessage(Event::Named(path, name)),
+            move |(path, name)| CaptureMessage(Event::Named(path, serial, name)),
         );
     }
 
@@ -719,8 +722,9 @@ impl View for CaptureSession {
                 self.suggest(cx);
                 self.finish("");
             }
-            Event::Named(path, name) => {
-                if self.folder.as_ref().is_none_or(|folder| path != folder.path) || self.proposal == name {
+            Event::Named(path, serial, name) => {
+                // (The name of the picture before can come after this one's.)
+                if serial != self.taken || self.folder.as_ref().is_none_or(|folder| path != folder.path) || self.proposal == name {
                     return;
                 }
                 self.proposal = name;

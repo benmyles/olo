@@ -5,7 +5,7 @@ use std::{
     fs::{File, Permissions},
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use olo_protocol::{Client, Reply, Request, WindowInfo, notifications::FileId};
@@ -119,11 +119,13 @@ impl Format {
     }
 }
 
-/// A picture taken: the PNG app_server wrote, and its pixels.
+/// A picture taken: the PNG app_server wrote, its pixels, and when it was
+/// taken, which it is named for however long it waits to be saved.
 #[derive(Clone)]
 pub struct Shot {
     pub png: PathBuf,
     pub image: Arc<image::RgbaImage>,
+    pub taken: SystemTime,
 }
 
 /// Where app_server writes our pictures (one per process; replaced by the
@@ -194,9 +196,10 @@ pub fn take(settings: &Settings, hide: bool) -> Result<Shot, String> {
             None
         };
         let png = scratch_path();
+        let taken = SystemTime::now();
         request_image(&mut client, settings, window, &png)?;
         let image = image::open(&png).map_err(|e| e.to_string())?.into_rgba8();
-        Ok(Shot { png, image: Arc::new(image) })
+        Ok(Shot { png, image: Arc::new(image), taken })
     })();
     for &id in &mine {
         let _ = request(&mut client, &Request::Activate { id });
@@ -238,20 +241,29 @@ pub fn take_output(output: Option<String>) -> Result<image::RgbaImage, String> {
     Ok(image)
 }
 
-/// `screenshotN`, the first N not taken in `folder` in any format.
-pub fn next_name(folder: &Path) -> String {
-    next_name_from(folder, 1).1
+/// `what` and the time `at` by this computer's clock, as recordings and
+/// Camera's photos are named: "Screenshot 2026-12-16 at 14.32.05".
+pub(super) fn dated(what: &str, at: SystemTime) -> String {
+    let t = olo_kit::clock::local(at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64));
+    format!("{what} {:04}-{:02}-{:02} at {:02}.{:02}.{:02}", t.year, t.month + 1, t.day, t.hour, t.minute, t.second)
+}
+
+/// The name for a picture `taken` then: the first not in `folder` in any
+/// format, with " (2)" and on after one that is.
+pub fn next_name(folder: &Path, taken: SystemTime) -> String {
+    next_name_from(folder, taken, 1).1
 }
 
 /// The first free name from number `from` on, and its number. Taken is
 /// anything there by that name, a link to nothing too (`symlink_metadata`:
 /// `exists` said a dangling link's name was free, and its every save, a
 /// thousand tries at that one name, failed).
-fn next_name_from(folder: &Path, from: u32) -> (u32, String) {
+fn next_name_from(folder: &Path, taken: SystemTime, from: u32) -> (u32, String) {
+    let first = dated("Screenshot", taken);
     (from..)
-        .map(|n| (n, format!("screenshot{n}")))
+        .map(|n| (n, if n == 1 { first.clone() } else { format!("{first} ({n})") }))
         .find(|(_, stem)| !Format::ALL.iter().any(|f| std::fs::symlink_metadata(folder.join(format!("{stem}.{}", f.extension()))).is_ok()))
-        .unwrap_or((from, "screenshot".into()))
+        .unwrap_or((from, first.clone()))
 }
 
 /// The name with `format`'s extension (replacing any image extension).
@@ -331,17 +343,17 @@ fn save_with(shot: &Shot, path: &Path, format: Format, set: impl Fn(&File, Permi
     Ok((to, id))
 }
 
-/// Write `shot` as `format` under the first free name in `folder` (a
-/// shortcut's: "screenshot4.png"), whole or not at all, and never over a
-/// file: another save taking that name meanwhile, the next. Where it
-/// went, and the file as written.
+/// Write `shot` as `format` into `folder`, named for when it was taken
+/// ([`next_name`]), whole or not at all, and never over a file: another
+/// save taking that name meanwhile, the next. Where it went, and the
+/// file as written.
 pub fn save_new(shot: &Shot, folder: &Path, format: Format) -> Result<(PathBuf, FileId), String> {
     // (Which name, once it's written.)
     let place = Place::new(&folder.join(file_name("screenshot", format)), false)?;
     let mut part = write_part(shot, &place, format, File::set_permissions)?;
     let mut from = 1;
     for _ in 0..1000 {
-        let (n, stem) = next_name_from(folder, from);
+        let (n, stem) = next_name_from(folder, shot.taken, from);
         let name = file_name(&stem, format);
         match part.put_at(name.as_ref(), libc::RENAME_NOREPLACE) {
             Ok(id) => {
@@ -370,26 +382,28 @@ mod tests {
         let png = dir.join("taken.png");
         let image = image::RgbaImage::from_pixel(4, 3, image::Rgba([9, 8, 7, 255]));
         image.save(&png).unwrap();
-        let shot = Shot { png: png.clone(), image: Arc::new(image) };
-        std::fs::write(dir.join("screenshot1.png"), b"someone's").unwrap();
+        let shot = Shot { png: png.clone(), image: Arc::new(image), taken: SystemTime::now() };
+        let name = |end: &str| format!("{}{end}", dated("Screenshot", shot.taken));
+        let first = dir.join(name(".png"));
+        std::fs::write(&first, b"someone's").unwrap();
         let (a, ida) = save_new(&shot, dir, Format::Png).unwrap();
         let (b, idb) = save_new(&shot, dir, Format::Png).unwrap();
-        assert_eq!((a.file_name().unwrap().to_str(), b.file_name().unwrap().to_str()), (Some("screenshot2.png"), Some("screenshot3.png")));
+        assert_eq!((a.file_name().unwrap().to_str(), b.file_name().unwrap().to_str()), (Some(&*name(" (2).png")), Some(&*name(" (3).png"))));
         assert_ne!(ida, idb);
         assert_eq!((FileId::of(&a), FileId::of(&b)), (Some(ida), Some(idb)));
-        assert_eq!(std::fs::read(dir.join("screenshot1.png")).unwrap(), b"someone's");
+        assert_eq!(std::fs::read(&first).unwrap(), b"someone's");
         assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&png).unwrap());
         // A link to nothing by the next name is a taken name: passed over, the save going to the one after
         // (taken for free, a thousand tries at it failed, and the picture was lost).
-        std::os::unix::fs::symlink(dir.join("nowhere.png"), dir.join("screenshot4.png")).unwrap();
+        std::os::unix::fs::symlink(dir.join("nowhere.png"), dir.join(name(" (4).png"))).unwrap();
         let (c, _) = save_new(&shot, dir, Format::Png).unwrap();
-        assert_eq!(c.file_name().unwrap().to_str(), Some("screenshot5.png"));
-        assert!(std::fs::symlink_metadata(dir.join("screenshot4.png")).unwrap().file_type().is_symlink());
+        assert_eq!(c.file_name().unwrap().to_str(), Some(&*name(" (5).png")));
+        assert!(std::fs::symlink_metadata(dir.join(name(" (4).png"))).unwrap().file_type().is_symlink());
         // (Each wrote its own file first, and none is left.)
         assert!(!std::fs::read_dir(dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".part")));
         // An explicit Save: over the file of its name, said as written.
-        let (to, id) = save(&shot, &dir.join("screenshot1.png"), Format::Jpeg).unwrap();
-        assert_eq!((&to, FileId::of(&to)), (&dir.join("screenshot1.png"), Some(id)));
+        let (to, id) = save(&shot, &first, Format::Jpeg).unwrap();
+        assert_eq!((&to, FileId::of(&to)), (&first, Some(id)));
         assert_ne!(std::fs::read(&to).unwrap(), b"someone's");
     }
 
@@ -402,7 +416,7 @@ mod tests {
         let earlier = folder.path().join("shot.png");
         std::fs::write(&earlier, b"someone's").unwrap();
         std::fs::set_permissions(&earlier, Permissions::from_mode(0o400)).unwrap();
-        let shot = Shot { png: "/dev/null".into(), image: Arc::new(image::RgbaImage::new(4, 3)) };
+        let shot = Shot { png: "/dev/null".into(), image: Arc::new(image::RgbaImage::new(4, 3)), taken: SystemTime::now() };
         let saved = save_with(&shot, &earlier, Format::Jpeg, |_, _| Err(std::io::ErrorKind::PermissionDenied.into()));
         assert!(saved.is_err(), "{saved:?}");
         assert_eq!((std::fs::read(&earlier).unwrap(), std::fs::metadata(&earlier).unwrap().permissions().mode() & 0o777), (b"someone's".to_vec(), 0o400));
@@ -425,7 +439,7 @@ mod tests {
         let name = std::ffi::CString::new(png.as_os_str().as_bytes()).unwrap();
         // SAFETY: name lives through the call and belongs to this test.
         assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-        let shot = Shot { png: png.clone(), image: Arc::new(image::RgbaImage::new(4, 3)) };
+        let shot = Shot { png: png.clone(), image: Arc::new(image::RgbaImage::new(4, 3)), taken: SystemTime::now() };
         let to = earlier.clone();
         let worker = std::thread::spawn(move || save(&shot, &to, Format::Png));
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -475,15 +489,21 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(file_name("screenshot1", Format::Png), "screenshot1.png");
+        assert_eq!(file_name("Screenshot 2026-12-16 at 14.32.05", Format::Png), "Screenshot 2026-12-16 at 14.32.05.png");
         assert_eq!(file_name("shot.PNG", Format::Jpeg), "shot.jpg");
         assert_eq!(file_name("shot.jpeg", Format::Png), "shot.png");
         assert_eq!(file_name("my.notes", Format::Bmp), "my.notes.bmp");
         let folder = crate::test_dir::new("olo-shot-test-");
         let dir = folder.path();
-        assert_eq!(next_name(dir), "screenshot1");
-        std::fs::write(dir.join("screenshot1.jpg"), b"").unwrap();
-        assert_eq!(next_name(dir), "screenshot2");
+        // By this computer's clock, whatever its zone; another that second,
+        // in any format, has a number.
+        let taken = SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_431_525);
+        let t = olo_kit::clock::local(1_797_431_525);
+        let first = next_name(dir, taken);
+        assert_eq!(first, format!("Screenshot 2026-12-{:02} at {:02}.{:02}.{:02}", t.day, t.hour, t.minute, t.second));
+        std::fs::write(dir.join(format!("{first}.jpg")), b"").unwrap();
+        assert_eq!(next_name(dir, taken), format!("{first} (2)"));
+        assert!(!next_name(dir, taken + Duration::from_secs(1)).contains('('));
     }
 
     #[test]
@@ -494,7 +514,7 @@ mod tests {
         img.put_pixel(1, 1, image::Rgba([255, 0, 0, 128]));
         let png = dir.join("src.png");
         img.save(&png).unwrap();
-        let shot = Shot { png, image: Arc::new(img) };
+        let shot = Shot { png, image: Arc::new(img), taken: SystemTime::now() };
         for f in Format::ALL {
             let out = dir.join(file_name("out", f));
             save(&shot, &out, f).unwrap();

@@ -12,7 +12,7 @@ use std::{
     io::{Cursor, Read, Write},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     process::{Command, Stdio},
-    time::Instant,
+    time::{Instant, SystemTime},
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -87,10 +87,11 @@ fn aside<T>(surface: u32, closed: &AtomicBool, do_it: impl FnOnce(&mut Client, &
 pub(super) struct Picture {
     pub image: image::RgbaImage,
     pub png: Vec<u8>,
+    pub taken: SystemTime,
 }
 
 impl Picture {
-    fn read(path: &Path) -> Result<Self> {
+    fn read(path: &Path, taken: SystemTime) -> Result<Self> {
         let file = File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).map_err(|_| CAPTURE)?;
         let meta = file.metadata().map_err(|_| CAPTURE)?;
         if !meta.is_file() || meta.len() > 5 * MAX_PIXELS {
@@ -104,7 +105,7 @@ impl Picture {
             return Err("The screenshot is incomplete or too large.");
         }
         let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png).map_err(|_| CAPTURE)?.into_rgba8();
-        Ok(Self { image, png })
+        Ok(Self { image, png, taken })
     }
 }
 
@@ -112,12 +113,14 @@ pub(super) fn take(surface: u32, settings: Settings, closed: &AtomicBool) -> Res
     running(closed)?;
     let dir = tempfile::Builder::new().prefix("otalk-shot-").permissions(Permissions::from_mode(0o700)).tempdir_in(olo_protocol::runtime_dir()).map_err(|_| CAPTURE)?;
     let path = dir.path().join("picture.png");
-    aside(surface, closed, |client, list| {
+    let taken = aside(surface, closed, |client, list| {
         let window = if settings.window { Some(active(list)?) } else { None };
-        capture::request_image(client, &settings, window, &path).map_err(|_| CAPTURE)
+        let taken = SystemTime::now();
+        capture::request_image(client, &settings, window, &path).map_err(|_| CAPTURE)?;
+        Ok(taken)
     })?;
     running(closed)?;
-    Picture::read(&path).map(Arc::new)
+    Picture::read(&path, taken).map(Arc::new)
 }
 
 #[derive(Clone)]
@@ -356,7 +359,7 @@ mod tests {
         let path = folder.join("sample.png");
         let image = image::RgbaImage::from_pixel(8, 6, image::Rgba([30, 40, 50, 255]));
         image.save(&path).unwrap();
-        Picture::read(&path).unwrap()
+        Picture::read(&path, SystemTime::now()).unwrap()
     }
 
     #[test]
