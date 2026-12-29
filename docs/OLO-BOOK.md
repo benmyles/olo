@@ -523,7 +523,9 @@ never come.
   counts the keyboard as its own while something inside has it),
   `.default_key()` (Return's).
 - `.occlude()` keeps the pointer from what's under an element;
-  `.raised()` paints it over its siblings.
+  `.raised()` paints it over everything else in the window, cut by the
+  window alone, and gives it the pointer first. Inside something that
+  scrolls it moves with the content, past the scroller's edge too.
 - `cx.stop_propagation()` in a handler keeps what's under from hearing
   the same event.
 - A window that shows another computer asks for every key, Olo's

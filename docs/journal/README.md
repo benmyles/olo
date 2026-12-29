@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-29
 
+### A field’s suggestions show past the pane it scrolls in
+
+*20:05*
+
+A test window with a search field at the foot of a scrolled pane, before on the left and after on the right. The list of tags was not drawn once the pane had scrolled. Now it opens over what is below the pane, and a press on it chooses a tag.
+
+![A field’s suggestions show past the pane it scrolls in](2026-12-29/200530-a-field-s-suggestions-show-past-the-pane-it-scro.png)
+
 ### StyledEdit warns about a change before Save All
 
 *08:58*
