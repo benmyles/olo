@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-29
 
+### Terminal finds a font installed while it runs
+
+*19:06*
+
+Both windows have the same family chosen. On the left it isn’t installed, so Terminal uses Noto Sans Mono. On the right it was installed with Terminal still open, and chosen again.
+
+![Terminal finds a font installed while it runs](2026-12-29/190603-terminal-finds-a-font-installed-while-it-runs.png)
+
 ### StyledEdit warns about a change before Save All
 
 *08:58*

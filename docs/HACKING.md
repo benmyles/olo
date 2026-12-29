@@ -32382,7 +32382,9 @@ The text system still loads system fonts for its fallback chain.
 For an explicit choice, Terminal calls `monospaced_font_styles(family)`
 on its settings watcher thread. Preferences uses the same lookup on
 its worker. Both check printable ASCII advances at regular weight and at
-each style's actual coordinates. The text system opens files and
+each style's actual coordinates. A family that isn't known makes the
+text system read the system's fonts again, so one installed while
+Terminal runs is there when it is chosen. The text system opens files and
 prepares shapers outside the rendering lock. Ordinary font loads skip
 the list of named instances. A change of face clears the row and ASCII
 glyph caches even when the cell size stays the same. Terminal refits
