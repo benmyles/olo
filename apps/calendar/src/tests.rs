@@ -42,6 +42,49 @@ fn shared_calendars_keep_the_occurrence_selected_in_the_assistant() {
     assert_eq!(links.len(), 2);
 }
 
+/// An event with a Google Meet has a button to join it in the preview pane and in its own window, and its
+/// reminder keeps the address. One with another address has none.
+#[test]
+fn an_event_with_a_google_meet_is_joined_from_the_pane_the_window_and_the_reminder() {
+    if !own_home() {
+        return;
+    }
+    let mut kept = Kept { account: "google:ada@example.org".into(), name: "Team".into(), href: "https://example.org/team/".into(), writable: true, ..Default::default() };
+    for (at, line) in [(12, "X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij"), (14, "LOCATION:https://meet.example.org/abc-defg-hij")] {
+        let ics = format!(
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:{at}\nDTSTART:20261118T{at}0000Z\nDTEND:20261118T{at}3000Z\nSUMMARY:At {at}\n{line}\nBEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:-PT10M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n"
+        );
+        kept.items.insert(format!("https://example.org/team/{at}.ics"), Item { etag: "1".into(), ics });
+    }
+    let book = Book::new(vec![Arc::new(Cal::read(kept))], &["google:ada@example.org".into()]);
+    let now = jiff::civil::date(2026, 11, 18).at(10, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap();
+    let list = service::reminders(&book, &Choices::default(), &[], &now, &TimeZone::UTC);
+    assert_eq!(list.iter().map(|r| r.meet.as_deref()).collect::<Vec<_>>(), [Some("https://meet.google.com/abc-defg-hij"), None]);
+
+    let _lint = lint::Lint::new();
+    let view = window(None);
+    on(&view, move |v, _| {
+        v.shown = Arc::new(shown(&book, &Choices::default()));
+        v.book = Arc::new(book);
+    });
+    for (i, joins) in [(0, true), (1, false)] {
+        let said = move |cx: &mut olo_kit::WindowCx, role: &str, name: &str| olo_kit::agent::tree(cx).nodes.iter().any(|n| n.role == role && n.name.as_deref() == Some(name));
+        let (to, editor) = std::sync::mpsc::channel();
+        view.update(move |v, cx| {
+            v.selected = Some(v.shown[i].key());
+            let key = v.shown[i].key();
+            v.open_event(&key, cx);
+            let _ = to.send(v.editor.clone().unwrap());
+            cx.invalidate();
+        });
+        let editor = editor.recv_timeout(lint::DRAWN_GUARD).unwrap();
+        let title = ["At 12", "At 14"][i];
+        lint::until_drawn(&view, "the event in the preview pane", move |_, cx| said(cx, "Label", title) && said(cx, "Button", "Join with Google Meet") == joins);
+        lint::until_drawn(&editor, "the event's own window", move |_, cx| said(cx, "Button", "Save") && said(cx, "Button", "Join with Google Meet") == joins);
+    }
+    view.close();
+}
+
 // The window starts with an empty private account list. Tests supply
 // calendars in memory and hold all writes before any server is asked.
 pub(crate) fn own_home() -> bool {

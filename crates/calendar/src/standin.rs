@@ -222,7 +222,7 @@ impl Standin {
                 at(2, 15, 30),
                 "Design review",
                 &format!(
-                    "LOCATION:Room 2\nDESCRIPTION:The new month view\\, and what’s left of the week view.\nORGANIZER;CN=Kim Bakker:mailto:kim@example.org\nATTENDEE;CN=Kim Bakker;PARTSTAT=ACCEPTED:mailto:kim@example.org\n{}\nATTENDEE;CN=\"Jansen, Dana\";PARTSTAT=ACCEPTED:mailto:dana@example.org\nATTENDEE;CN=Sam de Vries;PARTSTAT=TENTATIVE:mailto:sam@example.org\nATTENDEE;CN=Lee Wong;PARTSTAT=DECLINED;ROLE=OPT-PARTICIPANT:mailto:lee@example.org\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:robin@example.org\n{}",
+                    "LOCATION:Room 2\nX-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\nDESCRIPTION:The new month view\\, and what’s left of the week view.\nORGANIZER;CN=Kim Bakker:mailto:kim@example.org\nATTENDEE;CN=Kim Bakker;PARTSTAT=ACCEPTED:mailto:kim@example.org\n{}\nATTENDEE;CN=\"Jansen, Dana\";PARTSTAT=ACCEPTED:mailto:dana@example.org\nATTENDEE;CN=Sam de Vries;PARTSTAT=TENTATIVE:mailto:sam@example.org\nATTENDEE;CN=Lee Wong;PARTSTAT=DECLINED;ROLE=OPT-PARTICIPANT:mailto:lee@example.org\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:robin@example.org\n{}",
                     me("ACCEPTED"),
                     remind("PT15M")
                 ),

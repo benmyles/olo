@@ -66,6 +66,8 @@ pub struct Reminder {
     pub ends: jiff::civil::DateTime,
     pub all_day: bool,
     pub location: String,
+    /// The address of its Google Meet (`Event::meet_link`).
+    pub meet: Option<String>,
 }
 
 /// The reminders of the calendars shown that fall due from `from` for
@@ -127,6 +129,7 @@ pub fn reminders(book: &Book, choices: &Choices, me: &[(String, String)], from: 
                         ends: o.end.datetime(),
                         all_day: o.all_day,
                         location: e.location.trim().to_owned(),
+                        meet: e.meet_link(),
                     });
                 }
             }
@@ -224,6 +227,10 @@ fn fired_path() -> std::path::PathBuf {
     olo_xdg::state_dir().join("calendar").join("reminded.json")
 }
 
+/// The arguments that open Calendar on a notification's event, and the
+/// address of its Google Meet.
+type Shown = (Vec<String>, Option<String>);
+
 /// `olo-calendar --service`.
 pub fn run() -> std::process::ExitCode {
     let alarm = match Alarm::new() {
@@ -243,13 +250,13 @@ pub fn run() -> std::process::ExitCode {
     followed.push(crate::settings_path());
     followed.extend(sync::store_dir());
     let _watch = olo_kit::watch::watch(followed, move |_| waker.wake());
-    // Which reminder each notification is of (to open Calendar on it).
-    let showing: Arc<Mutex<HashMap<NoteId, Vec<String>>>> = Arc::default();
+    // What each notification is of.
+    let showing: Arc<Mutex<HashMap<NoteId, Shown>>> = Arc::default();
     let notes = {
         let showing = showing.clone();
         Notifier::with_events("Calendar", "olo-calendar", move |e| match e {
             NoteEvent::Action { id, key, token } if key == "default" || key == "show" => {
-                let Some(which) = showing.lock().unwrap().get(&id).cloned() else { return };
+                let Some((which, _)) = showing.lock().unwrap().get(&id).cloned() else { return };
                 let Ok(exe) = olo_kit::restore::program() else { return };
                 let mut cmd = std::process::Command::new(exe);
                 cmd.args(&which).stdin(std::process::Stdio::null());
@@ -257,6 +264,11 @@ pub fn run() -> std::process::ExitCode {
                     cmd.env("XDG_ACTIVATION_TOKEN", token);
                 }
                 let _ = cmd.spawn().map(olo_xdg::reap_child);
+            }
+            NoteEvent::Action { id, key, .. } if key == "join" => {
+                if let Some((_, Some(link))) = showing.lock().unwrap().get(&id).cloned() {
+                    crate::preview::join(link);
+                }
             }
             NoteEvent::Closed { id } => {
                 showing.lock().unwrap().remove(&id);
@@ -334,9 +346,12 @@ pub fn run() -> std::process::ExitCode {
                 .action("show", olo_kit::words::tr("Show"))
                 .shows(which.clone())
                 .sticky(true);
+            if r.meet.is_some() {
+                note = note.action("join", olo_kit::words::tr_keyed("Join a Meeting", "Join"));
+            }
             note.look.subtitle = Some(r.calendar.clone());
             let id = notes.show(None, note);
-            showing.lock().unwrap().insert(id, which);
+            showing.lock().unwrap().insert(id, (which, r.meet.clone()));
         }
         // (Those long over are forgotten.)
         let all = fired.len();

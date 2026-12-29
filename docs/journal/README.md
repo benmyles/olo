@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-29
 
+### Join a Google Meet from Calendar
+
+*19:38*
+
+An event with a Google Meet has Join with Google Meet in the preview pane and its window. Its reminder has Join.
+
+![Join a Google Meet from Calendar](2026-12-29/193808-join-a-google-meet-from-calendar.png)
+
 ### StyledEdit warns about a change before Save All
 
 *08:58*

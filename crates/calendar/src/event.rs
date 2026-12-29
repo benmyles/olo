@@ -520,6 +520,19 @@ pub fn invite(c: &mut Component, organizer: &Person, guests: &[String]) {
     }
 }
 
+/// The Google Meet code (`abc-defg-hij`) or nickname (`lookup/standup`)
+/// that `path` starts with.
+fn meet_code(path: &str) -> Option<&str> {
+    let word = |s: &str| s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(s.len());
+    if let Some(name) = path.strip_prefix("lookup/") {
+        let end = word(name);
+        return (end > 0).then(|| &path[.."lookup/".len() + end]);
+    }
+    let code = &path[..word(path)];
+    let parts: Vec<&str> = code.split('-').collect();
+    (parts.iter().map(|p| p.len()).eq([3, 4, 3]) && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_alphabetic()))).then_some(code)
+}
+
 /// An event as a calendar shows and changes it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
@@ -528,6 +541,9 @@ pub struct Event {
     pub description: String,
     pub location: String,
     pub url: String,
+    /// Google's address for its meeting (`X-GOOGLE-CONFERENCE`), read
+    /// only: a change leaves the line as the server wrote it.
+    pub conference: String,
     pub start: When,
     /// Where it ends (not part of it): the day after an all-day event's
     /// last, the moment a meeting is over.
@@ -561,6 +577,7 @@ impl Event {
             description: String::new(),
             location: String::new(),
             url: String::new(),
+            conference: String::new(),
             start,
             end,
             rule: None,
@@ -579,6 +596,16 @@ impl Event {
 
     pub fn all_day(&self) -> bool {
         self.start.is_date()
+    }
+
+    /// The address of its Google Meet, to join it: from Google's own line,
+    /// else the first in its location or notes. Anyone who can send an
+    /// invitation writes these, so the address is made here of the meeting
+    /// code alone, and nothing else at that host is one (its `linkredirect`
+    /// goes on to any site).
+    pub fn meet_link(&self) -> Option<String> {
+        const MEET: &str = "https://meet.google.com/";
+        [&self.conference, &self.location, &self.description].into_iter().find_map(|text| text.split(MEET).skip(1).find_map(meet_code)).map(|code| format!("{MEET}{code}"))
     }
 
     /// A `VEVENT` read. None: it has no start that can be read.
@@ -616,6 +643,7 @@ impl Event {
             description: c.text("DESCRIPTION").unwrap_or_default(),
             location: c.text("LOCATION").unwrap_or_default(),
             url: c.text("URL").unwrap_or_default(),
+            conference: c.text("X-GOOGLE-CONFERENCE").unwrap_or_default(),
             rule: rule_text.as_deref().and_then(Rule::parse),
             repeats: rule_text.is_some(),
             exdates: many("EXDATE"),
@@ -1382,5 +1410,38 @@ END:VCALENDAR
         // The 2nd of November's was moved to the 3rd: asked for the 2nd alone, nothing; for the 3rd alone, it.
         assert!(shown(&event, &overrides, "20261102T000000", "20261103T000000", "Europe/Amsterdam").is_empty());
         assert_eq!(shown(&event, &overrides, "20261103T000000", "20261104T000000", "Europe/Amsterdam"), ["20261103T140000-20261103T150000 changed"]);
+    }
+
+    /// The Meet an event is joined by, from invitations anyone can write.
+    #[test]
+    fn an_event_is_joined_only_at_a_google_meet() {
+        let meet = |lines: &str| {
+            let text = format!("BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261217T100000Z\r\n{lines}\r\nEND:VEVENT\r\n");
+            Event::read(&ical::parse(&text)[0]).unwrap().meet_link()
+        };
+        let at = |code: &str| Some(format!("https://meet.google.com/{code}"));
+        // Google's line first, then the place, then the notes.
+        assert_eq!(meet("LOCATION:https://meet.google.com/bbb-bbbb-bbb\r\nX-GOOGLE-CONFERENCE:https://meet.google.com/aaa-aaaa-aaa"), at("aaa-aaaa-aaa"));
+        assert_eq!(meet("DESCRIPTION:https://meet.google.com/ccc-cccc-ccc\r\nLOCATION:Room 2\\, https://meet.google.com/bbb-bbbb-bbb"), at("bbb-bbbb-bbb"));
+        // In notes written as HTML, with a query, at the end of a sentence.
+        assert_eq!(meet("DESCRIPTION:<a href=\"https://meet.google.com/abc-defg-hij?hs=122\">Join</a>"), at("abc-defg-hij"));
+        assert_eq!(meet("DESCRIPTION:Join at https://meet.google.com/abc-defg-hij."), at("abc-defg-hij"));
+        assert_eq!(meet("LOCATION:https://meet.google.com/lookup/team-standup?authuser=0"), at("lookup/team-standup"));
+        // Another page there is passed over for the meeting after it.
+        assert_eq!(meet("DESCRIPTION:https://meet.google.com/about https://meet.google.com/abc-defg-hij"), at("abc-defg-hij"));
+        for other in [
+            "http://meet.google.com/abc-defg-hij",
+            "https://meet.google.com.example.org/abc-defg-hij",
+            "https://meet.google.com@example.org/abc-defg-hij",
+            "https://example.org/meet.google.com/abc-defg-hij",
+            "https://meet.google.com/",
+            "https://meet.google.com/lookup/",
+            "https://meet.google.com/linkredirect?dest=https://example.org/abc-defg-hij",
+            "https://meet.google.com/abc-defg-hijk",
+            "https://meet.google.com/../abc-defg-hij",
+            "https://meet.example.org/abc-defg-hij",
+        ] {
+            assert_eq!(meet(&format!("X-GOOGLE-CONFERENCE:{other}\r\nLOCATION:{other}\r\nDESCRIPTION:{other}")), None, "{other}");
+        }
     }
 }

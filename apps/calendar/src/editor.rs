@@ -175,6 +175,8 @@ pub struct Opening {
     /// Who's invited is the person's to say (a new event, or one they
     /// organize): the guests' addresses now. None: someone else's.
     pub invite: Option<Vec<String>>,
+    /// The address of its Google Meet (`Event::meet_link`).
+    pub meet: Option<String>,
 }
 
 pub struct Editor {
@@ -215,6 +217,7 @@ pub struct Editor {
     notes_scroll: ScrollHandle,
     /// The guests' addresses, where they're the person's to say.
     invite: Option<Child<TextField>>,
+    meet: Option<String>,
     to_main: Messenger<Msg>,
 }
 
@@ -306,6 +309,7 @@ impl Editor {
                 guests_scroll: ScrollHandle::new(),
                 notes_scroll,
                 invite,
+                meet: o.meet,
                 to_main,
             }
         })
@@ -502,6 +506,7 @@ impl View for Editor {
             }))
             .child(TextControl::new(cx, &self.title).label("Title:").divider(divider))
             .child(TextControl::new(cx, &self.location).label("Where:").divider(divider))
+            .children(self.meet.clone().map(|link| div().pl(px(divider)).flex().flex_row().child(crate::preview::join_button("event-join", link))))
             // (An event there stays in its calendar.)
             .child(
                 MenuField::new("event-calendar", names, self.calendar)

@@ -40873,12 +40873,24 @@ things stand with the servers.
   them?" (Only This One is Return's: the smaller change). Delete asks
   the same, or for a single event whether to (nothing brings it back:
   no undo yet).
+- **Google Meet**: an event with a Meet has Join with Google Meet in the
+  preview pane and under Where in its window, and Join in its reminder.
+  `preview::join` opens the address in the default browser, on a worker.
+  `Event::meet_link` finds it: Google's own line (`X-GOOGLE-CONFERENCE`,
+  what Google Calendar writes on an event), else the first in the
+  location or the notes. Anyone who can send an invitation writes these,
+  so the address opened is made anew of `https://meet.google.com/` and
+  the meeting's code (`abc-defg-hij`, or `lookup/NAME`). Another host,
+  plain http or another page there (`linkredirect` goes on to any site)
+  gives no button.
 - **`preview.rs`**: the preview pane (Ben, 2026-11-18: "if i single
   click an event i see the details in the bottom 1/3 of the main
   area"; View ▸ Show Preview, `Settings::preview`, on at first): under
   the views, a third of their column (`LEAST` at the least), the event
   chosen: its title, its calendar's colour before it and Edit… after
-  (Calendar's `Msg::Open`, as a double click); its facts in a box (When
+  (Calendar's `Msg::Open`, as a double click), with Join with Google
+  Meet before that where it has one (above), the buttons under the title
+  where they'd leave it too little; its facts in a box (When
   on the person's clock as the views show it, and on its own clock
   under it where that's another, "12 PM – 12:30 PM in New York."; Where,
   an address a link cut to the column, `LinkButton::cut`; Calendar;
@@ -41298,9 +41310,11 @@ kept whole where the card wraps). Show, or a click on it, starts
 `olo-calendar --show HREF START`, which the window running takes as a
 launch (`Msg::Reveal`): it goes to the day and selects the occurrence
 once it's among those worked out; the same from Notifications' history
-later (`Note::shows`). The service also keeps the calendars in step
-with their servers every quarter of an hour while the window is shut
-(the same `sync::sync`, saved to the same folder: each save is a whole
+later (`Note::shows`). Join, on the reminder of an event with a Google
+Meet, opens the meeting; the service does that itself, so the button
+goes from a notification left by a service since replaced. The service
+also keeps the calendars in step with their servers every quarter of an
+hour while the window is shut (the same `sync::sync`, saved to the same folder: each save is a whole
 calendar with the token it was read at, so the window's and the
 service's never mix). `service::reminders(book, choices, from, zone)`
 is the list: every reminder of every occurrence in the two days from

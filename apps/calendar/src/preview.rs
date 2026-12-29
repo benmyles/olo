@@ -44,6 +44,9 @@ const FACT_LABELS: [&str; 7] = ["When:", "Where:", "Calendar:", "Repeats:", "Rem
 /// The pane's height at the least: the title and five facts.
 pub const LEAST: f32 = 150.0;
 
+/// What a long title keeps beside the buttons before they go under it.
+const TITLE_LEAST: f32 = 160.0;
+
 /// The event the pane shows, as Calendar opened it.
 pub struct Showing {
     key: Key,
@@ -115,6 +118,23 @@ pub fn follow(v: &mut Calendar, cx: &mut Cx<Calendar>) {
     v.preview.update(cx, |pane, cx| pane.show(showing, cx));
 }
 
+/// The button that joins an event's Google Meet, `link` as
+/// `Event::meet_link` made it.
+pub fn join_button(id: &'static str, link: String) -> Button {
+    Button::new("Join with Google Meet").id(id).on_click(move |_: &ClickEvent, _| join(link.clone()))
+}
+
+/// Opens an event's meeting in the default browser. (On a worker: the
+/// browser is looked for on disk, and app_server asked for the token that
+/// brings it forward.)
+pub fn join(link: String) {
+    std::thread::spawn(move || {
+        if let Err(e) = olo_protocol::launch::open(&olo_xdg::open::Target::Url(link)) {
+            tracing::warn!("calendar: the meeting didn't open: {e}");
+        }
+    });
+}
+
 /// When an event is, its day said in full, as the window's title says
 /// the day shown: "Wednesday, November 18, 2026, 2 PM – 3:30 PM",
 /// "Thursday, November 19, 2026, all day", "November 21 – 22, 2026". An
@@ -155,7 +175,20 @@ impl View for Pane {
         let edit = Button::new("Edit…").id("preview-edit").on_click(move |_: &ClickEvent, _| {
             calendar.send(Msg::Open(key.clone()));
         });
-        let head = div().w_full().flex().flex_row().items_center().gap(px(m::SPACING)).child(swatch).child(div().flex_1().min_w_0().child(StringView::new(title).bold(true).cut(true))).child(edit);
+        let join = o.meet.clone().map(|link| join_button("preview-join", link));
+        // (Its buttons go under a title they leave too little of beside them.)
+        let least = f32::from(style::text_width(title.clone(), style::PLAIN_SIZE, style::ui_font(olo_kit::FontWeight::BOLD))).ceil().min(TITLE_LEAST);
+        let title = div()
+            .flex_1()
+            .min_w(px(10.0 + m::SPACING + least))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(m::SPACING))
+            .child(swatch)
+            .child(div().flex_1().min_w_0().child(StringView::new(title).bold(true).cut(true)));
+        let buttons = div().flex_shrink_0().flex().flex_row().gap(px(m::SPACING)).children(join).child(edit);
+        let head = div().w_full().flex_shrink_0().flex().flex_row().flex_wrap().items_center().justify_end().gap_x(px(m::SPACING)).gap_y(px(m::TIGHT)).child(title).child(buttons);
         // Its facts: label, then what it is, set as the notes beside them
         // are (in their face, on their lines: the first lines of both boxes
         // on one line).

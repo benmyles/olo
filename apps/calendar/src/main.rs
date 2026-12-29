@@ -767,6 +767,7 @@ impl Calendar {
             deletion: None,
             editable: true,
             invite: Some(Vec::new()),
+            meet: None,
         };
         Some(opening)
     }
@@ -1368,6 +1369,7 @@ impl Calendar {
             invitation,
             editable,
             invite,
+            meet: event.meet_link(),
             deletion,
         })
     }
