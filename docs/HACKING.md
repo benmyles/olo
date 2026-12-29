@@ -7552,6 +7552,10 @@ it.
   If it left the window, the window clears focus before handling focus
   requests and the fallback. Otherwise a file manager that Armada put
   away could still hear Down, and ⌘1 never reached the menu.
+  A view that changes while it is out of the window doesn't run its
+  `body`. It runs when the view is placed again, and so do those of the
+  views inside it that changed meanwhile (`missed`). Views inside it
+  that didn't change are not made again.
 - Upgrades: when olo-session signals an upgrade (SIGURG) and the app's
   binary was replaced, or app_server restarts in place, `on_upgrade`'s
   state is saved and the app re-executes (as the new version), finding
