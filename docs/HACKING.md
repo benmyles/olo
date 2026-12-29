@@ -7546,6 +7546,12 @@ it.
   confirmation was open; cancelled, the list given the keyboard back
   was made again and the next key went nowhere: its focus check,
   2026-12-08; `crates/interface/tests/focus_kept.rs`.)
+  Another thing made in its place (a banner above the list, a box in a
+  box as the list is) doesn't take the keyboard with the place: it goes
+  with the focus handle to where the list is made now (`moved_focus`),
+  unless the new one was given the keyboard. With that handle nowhere,
+  what stands there keeps the keyboard if it has a handle of its own (a
+  row that makes one in each `body`), else nothing has it.
 - A window can keep a child view alive after taking it out of the
   layout. When a view detaches, the window checks focus after the pass
   has placed all the views. A control that moved keeps the keyboard.
