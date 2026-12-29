@@ -7376,7 +7376,16 @@ it.
   copies them (its slowest typing frame at 2×: 8.1 → 1.0–1.5 ms).
 - `WindowCx::activate_window_with_token(token)` raises a
   window with an activation token another program gave (a notification
-  clicked: `NoteEvent::Action`'s), which lets it take the focus.
+  clicked: `NoteEvent::Action`'s), which lets it take the focus. A
+  program started with `XDG_ACTIVATION_TOKEN` needs no call: the kit
+  sends the token with its first window. app_server remembers a request
+  made before the window is placed. If the app has a workspace of its
+  own, the display goes there, unless a window or workspace was chosen
+  after the request. It does this for a token from an IPC
+  `ActivationToken` and for one made from input in one of Olo's
+  programs. A desktop launch's token leaves the display where it is.
+  That use spends the token, so a child that inherits it in its
+  environment moves nothing later.
 - `WindowCx::asked_forward()` says when the window last asked to come
   forward (`activate_window`, `activate_window_with_token`): a count the
   program's windows share, taken as each asks (0: never). It is the

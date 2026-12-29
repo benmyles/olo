@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-29
 
+### Show takes the display to Calendar's workspace
+
+*19:25*
+
+On the left, a reminder appears on Workspace 1 while Calendar is closed. Pressing Show starts Calendar and takes the display to Workspace 3, Calendar's own, on the right. Before, the window opened there and the display stayed on Workspace 1.
+
+![Show takes the display to Calendar's workspace](2026-12-29/192518-show-takes-the-display-to-calendar-s-workspace.png)
+
 ### StyledEdit warns about a change before Save All
 
 *08:58*
