@@ -3221,6 +3221,7 @@ fn what_was_let_go_of_is_kept_over_an_upgrade_and_what_was_kept_before_still_rea
         forwards: vec![forward.clone()],
         listeners: Vec::new(),
         cached_host_screens: Vec::new(),
+        task_asks: Vec::new(),
     })
     .unwrap();
     let read = serde_json::from_str::<crate::ui::SavedAppState>(&kept).unwrap();

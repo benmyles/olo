@@ -19535,6 +19535,12 @@ L’hai rimandato: {}
 Tasks {}/{}
 Attività {}/{}
 
+A task needs you
+Un’attività ti aspetta
+
+{} needs you
+{} ti aspetta
+
 Show Source
 Mostra sorgente
 

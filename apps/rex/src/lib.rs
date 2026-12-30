@@ -74,12 +74,14 @@ struct CliArgs {
     open_qr: bool,
     dir: Option<String>,
     session: Option<(String, String)>,
+    tasks: Option<(String, String)>,
     focus_host: Option<String>,
     focus_block: Option<(String, String, String)>,
 }
 
 fn parse_args(args: &[String]) -> CliArgs {
-    let mut out = CliArgs { new_window: false, open_settings: false, open_hosts: false, open_diagnostics: false, open_qr: false, dir: None, session: None, focus_host: None, focus_block: None };
+    let mut out =
+        CliArgs { new_window: false, open_settings: false, open_hosts: false, open_diagnostics: false, open_qr: false, dir: None, session: None, tasks: None, focus_host: None, focus_block: None };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -97,6 +99,12 @@ fn parse_args(args: &[String]) -> CliArgs {
             "--session" => {
                 if let (Some(h), Some(s)) = (args.get(i + 1), args.get(i + 2)) {
                     out.session = Some((h.clone(), s.clone()));
+                    i += 2;
+                }
+            }
+            "--tasks" => {
+                if let (Some(h), Some(s)) = (args.get(i + 1), args.get(i + 2)) {
+                    out.tasks = Some((h.clone(), s.clone()));
                     i += 2;
                 }
             }
@@ -147,19 +155,21 @@ fn restore_connections(restored: Option<&SavedAppState>) {
     hub::set_let_go(let_go);
     hub::set_helps(restored.map(|a| a.help.clone()).unwrap_or_default());
     hub::set_saved_forwards(restored.map(|a| a.forwards.clone()).unwrap_or_default());
+    hub::set_saved_task_asks(restored.map(|a| a.task_asks.clone()).unwrap_or_default());
     hub::listeners::restore(restored.map(|a| a.listeners.clone()).unwrap_or_default());
     hub::set_saved_host_screens(restored.map(|a| a.cached_host_screens.clone()).unwrap_or_default());
 }
 
 fn save_connections(workspaces: Vec<SavedWorkspaceState>) -> Option<String> {
     // (The hub taken from the app's lock before its own is.)
-    let (forwards, cached_host_screens, listeners) = ui::app_hub().map(|hub| (hub.saved_forwards(), hub.saved_host_screens(), hub.saved_listeners())).unwrap_or_default();
+    let (forwards, cached_host_screens, listeners, task_asks) =
+        ui::app_hub().map(|hub| (hub.saved_forwards(), hub.saved_host_screens(), hub.saved_listeners(), hub.saved_task_asks())).unwrap_or_default();
     let let_go = hub::let_go();
     let help = hub::helps();
-    if workspaces.is_empty() && let_go.is_empty() && help.is_empty() && forwards.is_empty() && cached_host_screens.is_empty() && listeners.is_empty() {
+    if workspaces.is_empty() && let_go.is_empty() && help.is_empty() && forwards.is_empty() && cached_host_screens.is_empty() && listeners.is_empty() && task_asks.is_empty() {
         None
     } else {
-        serde_json::to_string(&SavedAppState { workspaces, let_go, help, forwards, cached_host_screens, listeners }).ok()
+        serde_json::to_string(&SavedAppState { workspaces, let_go, help, forwards, cached_host_screens, listeners, task_asks }).ok()
     }
 }
 
@@ -237,6 +247,8 @@ pub fn run() {
                     ui::show_target(attention::Target::Host(host), None);
                 } else if let Some((h, s)) = req.session {
                     ui::select_session_from_cli(h, s, ui::LaunchTarget::Existing);
+                } else if let Some((h, s)) = req.tasks {
+                    ui::show_tasks_from_cli(h, s);
                 } else if req.open_settings {
                     ui::open_settings_from_cli();
                 } else if req.open_hosts {
@@ -280,6 +292,8 @@ pub fn run() {
             ui::show_target(attention::Target::Host(host), None);
         } else if let Some((h, s)) = cli.session {
             ui::select_session_from_cli(h, s, ui::LaunchTarget::Opening);
+        } else if let Some((h, s)) = cli.tasks {
+            ui::show_tasks_from_cli(h, s);
         }
         if cli.open_settings {
             ui::open_settings_from_cli();

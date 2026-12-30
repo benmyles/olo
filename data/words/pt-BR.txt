@@ -19535,6 +19535,12 @@ Você devolveu: {}
 Tasks {}/{}
 Tarefas {}/{}
 
+A task needs you
+Uma tarefa precisa de você
+
+{} needs you
+{} precisa de você
+
 Show Source
 Mostrar código-fonte
 

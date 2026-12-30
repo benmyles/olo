@@ -19535,6 +19535,12 @@ Vous l’avez renvoyée : {}
 Tasks {}/{}
 Tâches {}/{}
 
+A task needs you
+Une tâche vous attend
+
+{} needs you
+{} vous attend
+
 Show Source
 Afficher la source
 

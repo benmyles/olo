@@ -19795,6 +19795,12 @@ You sent it back: {}
 Tasks {}/{}
 Задачи {}/{}
 
+A task needs you
+Задача ждёт вас
+
+{} needs you
+{} ждёт вас
+
 Show Source
 Показать источник
 

@@ -10,13 +10,24 @@ pub(crate) use policy::{MutedTab, instance, terminal_text};
 use std::collections::{HashMap, HashSet};
 
 use olo_kit::notify::{Note, NoteEvent, NoteId, NoteKind, Notifier};
+use olo_rex_link::agents::board::ItemId;
 
 use crate::{hub::BlockKey, ui::WinId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Pane(BlockKey),
-    Session { host_key: String, session_id: String },
+    Session {
+        host_key: String,
+        session_id: String,
+    },
+    /// A step of a session's tasks that waits for the person. Seen once it
+    /// is answered, not when its session is looked at.
+    Task {
+        host_key: String,
+        session_id: String,
+        id: ItemId,
+    },
     Host(String),
 }
 
@@ -41,6 +52,7 @@ impl Target {
                 !pane.muted && (!waiting || pane.agent_activity == crate::agent::AgentActivity::Blocked)
             }),
             Self::Session { host_key, session_id } => state.hosts.get(host_key).is_some_and(|h| h.session_summaries.iter().any(|row| &row.session_id == session_id)),
+            Self::Task { host_key, session_id, id } => state.boards.get(host_key).is_some_and(|b| b.waits(session_id, *id)),
         }
     }
 
@@ -60,6 +72,7 @@ impl Target {
         match self {
             Self::Pane(k) => vec!["--focus-block".into(), k.host_key.clone(), k.session_id.clone(), k.block_id.clone()],
             Self::Session { host_key, session_id } => vec!["--session".into(), host_key.clone(), session_id.clone()],
+            Self::Task { host_key, session_id, .. } => vec!["--tasks".into(), host_key.clone(), session_id.clone()],
             Self::Host(k) => vec!["--focus-host".into(), k.clone()],
         }
     }
@@ -122,6 +135,8 @@ pub struct Attention {
     notes: HashMap<Target, Posted>,
     moving: Moving,
     showing: HashMap<WinId, Target>,
+    /// The boards the windows in front show: their host and session.
+    tasks: HashMap<WinId, (String, String)>,
     weak_crypto_seen: HashSet<String>,
     unread_count: u32,
 }
@@ -143,6 +158,7 @@ impl Attention {
             notes: HashMap::new(),
             moving: Moving::default(),
             showing: HashMap::new(),
+            tasks: HashMap::new(),
             weak_crypto_seen: HashSet::new(),
             unread_count: 0,
         }
@@ -153,12 +169,13 @@ impl Attention {
     }
 
     pub fn show(&mut self, target: Target, title: String, body: String, kind: NoteKind, activity: Option<crate::agent::AgentActivity>, owner: Option<Owner>) {
-        if self.showing.values().any(|front| target.visible_in(front)) {
+        if self.in_sight(&target) {
             return;
         }
         let action = match target {
             Target::Pane(_) => "Show Pane",
             Target::Session { .. } => "Show Session",
+            Target::Task { .. } => "Show Tasks",
             Target::Host(_) => "Show Host",
         };
         let note = Note::new(title).body(body).kind(kind).icon("rex").action("default", olo_kit::words::tr(action));
@@ -189,6 +206,21 @@ impl Attention {
         }
         let id = self.notifier.show(self.notes.get(&target).map(|posted| posted.id), note);
         self.notes.insert(target, Posted { id, owner, waiting: activity == Some(crate::agent::AgentActivity::Blocked) });
+    }
+
+    fn in_sight(&self, target: &Target) -> bool {
+        match target {
+            Target::Task { host_key, session_id, .. } => self.tasks.values().any(|(h, s)| h == host_key && s == session_id),
+            target => self.showing.values().any(|front| target.visible_in(front)),
+        }
+    }
+
+    /// The board `window` shows as it is in front; none where it shows none.
+    pub fn tasks_showing(&mut self, window: WinId, board: Option<(String, String)>) {
+        match board {
+            Some(board) => self.tasks.insert(window, board),
+            None => self.tasks.remove(&window),
+        };
     }
 
     /// A quiet notification that makes no sound and always shows (e.g. a host
@@ -242,6 +274,7 @@ impl Attention {
 
     pub fn hide(&mut self, window: WinId) {
         self.showing.remove(&window);
+        self.tasks.remove(&window);
     }
 
     pub(crate) fn hold(&mut self, owns: impl Fn(&BlockKey) -> bool) -> Vec<Target> {
@@ -472,5 +505,21 @@ mod tests {
         assert!(session.visible_in(&session) && host.visible_in(&session));
         assert!(!front.visible_in(&session) && !session.visible_in(&host));
         assert_eq!(session.args(), ["--session", "first", "work"]);
+    }
+
+    #[test]
+    fn a_task_note_goes_when_its_step_is_answered() {
+        let task = Target::Task { host_key: "first".into(), session_id: "work".into(), id: "1.2".parse().unwrap() };
+        let session = Target::Session { host_key: "first".into(), session_id: "work".into() };
+        // Looking at the session is no answer, nor is its board in sight a note's end.
+        assert!(!task.visible_in(&session));
+        assert_eq!(task.args(), ["--tasks", "first", "work"]);
+        let mut attention = Attention::new();
+        attention.showing.insert(WinId(1), session);
+        assert!(!attention.in_sight(&task));
+        attention.tasks_showing(WinId(1), Some(("first".into(), "work".into())));
+        assert!(attention.in_sight(&task), "no note over its own board");
+        attention.hide(WinId(1));
+        assert!(!attention.in_sight(&task));
     }
 }

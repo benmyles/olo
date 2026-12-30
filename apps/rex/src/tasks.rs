@@ -5,7 +5,7 @@
 //! A host's service keeps its boards and decides what is allowed. This
 //! keeps only what the tasks sidebar shows ([`crate::tasks_pane`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use olo_rex_link::agents::{
     board::{Board, Change, Item, ItemId, Refusal, Who},
@@ -87,6 +87,25 @@ fn made_to(change: &Change) -> Option<ItemId> {
     }
 }
 
+/// What a line from the service changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// The session whose board changed; none: any of them.
+    pub session: Option<String>,
+    /// The sign-offs that began to wait for the person: each said once.
+    pub asked: Vec<Asked>,
+    /// Whether what waits for the person changed (a session's mark).
+    pub needs_changed: bool,
+}
+
+/// A sign-off that waits for the person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub session_id: String,
+    pub id: ItemId,
+    pub title: String,
+}
+
 /// One host's boards.
 #[derive(Debug, Default)]
 pub struct HostBoards {
@@ -96,11 +115,23 @@ pub struct HostBoards {
     next_edit: u64,
     /// One of `pending` is being asked of the service.
     sending: bool,
+    /// The sign-offs the person has been told of, while they wait. Kept
+    /// when the host goes away, so that coming back says none again.
+    told_of: HashSet<(String, ItemId)>,
     /// This follower's service has said its boards.
     said: bool,
 }
 
 impl HostBoards {
+    /// As they were before an in-place reload: only who was told of what.
+    pub fn restored(told_of: impl IntoIterator<Item = (String, ItemId)>) -> Self {
+        Self { told_of: told_of.into_iter().collect(), ..Self::default() }
+    }
+
+    pub fn told_of(&self) -> impl Iterator<Item = &(String, ItemId)> {
+        self.told_of.iter()
+    }
+
     /// A follower begins: what its service can do isn't known until it
     /// speaks. The last boards stay to be read.
     pub fn follower_began(&mut self) {
@@ -125,9 +156,9 @@ impl HostBoards {
         changed
     }
 
-    /// A line of the service's about boards: the session whose board
-    /// changed, none for any of them.
-    pub fn told(&mut self, line: BoardTold) -> Option<String> {
+    /// A line of the service's about boards.
+    pub fn told(&mut self, line: BoardTold) -> News {
+        let before = self.needs();
         let session = match line {
             BoardTold::Boards { boards } => {
                 (self.said, self.known) = (true, Known::Boards);
@@ -147,7 +178,27 @@ impl HostBoards {
         };
         let told = &self.told;
         self.pending.retain(|p| p.accepted.is_none_or(|made_in| told.get(&p.session).is_none_or(|b| b.revision < made_in)));
-        session
+        let now = self.needs();
+        let mut asked = Vec::new();
+        for (session_id, id) in now.iter().filter(|need| !self.told_of.contains(*need)) {
+            let title = self.told[session_id].item(*id).map(|i| i.title.clone()).unwrap_or_default();
+            asked.push(Asked { session_id: session_id.clone(), id: *id, title });
+        }
+        asked.sort_by(|a, b| (&a.session_id, a.id).cmp(&(&b.session_id, b.id)));
+        let needs_changed = before != now;
+        self.told_of = now;
+        News { session, asked, needs_changed }
+    }
+
+    /// Every sign-off that waits, as the service says it.
+    fn needs(&self) -> HashSet<(String, ItemId)> {
+        self.told.values().flat_map(|b| b.needs_person().into_iter().map(|id| (b.session_id.clone(), id))).collect()
+    }
+
+    /// Whether step `id` of `session` still waits for the person, as far
+    /// as is known. An answer of theirs counts as soon as it is given.
+    pub fn waits(&self, session: &str, id: ItemId) -> bool {
+        self.shown(session).is_some_and(|b| b.needs_person().contains(&id))
     }
 
     /// An edit of the person's: over the board at once, and kept to be
@@ -233,6 +284,13 @@ impl HostBoards {
     /// `session`'s board as the service last said it.
     pub fn told_board(&self, session: &str) -> Option<&Board> {
         self.told.get(session)
+    }
+
+    /// Whether a sign-off on `session`'s board waits for the person.
+    pub fn any_waits(&self, session: &str) -> bool {
+        let waits = |b: &Board| !b.needs_person().is_empty();
+        // (Asked at every draw of the window: copied only over an edit.)
+        if self.pending.iter().any(|p| p.session == session) { self.shown(session).is_some_and(|b| waits(&b)) } else { self.told.get(session).is_some_and(waits) }
     }
 }
 
@@ -324,6 +382,30 @@ mod tests {
         assert!(matches!(here.next_to_send(), Some((_, _, Change::Edit { .. }))));
         // What the board shown doesn't allow isn't asked at all.
         assert!(here.begin("s1", Change::Approve { id: id("1.1") }).is_err());
+    }
+
+    #[test]
+    fn an_ask_is_told_once() {
+        let mut here = HostBoards::default();
+        let asked = after(&board(), Change::Ask { id: id("1.2"), note: None }, Who::AGENT);
+        let news = here.told(one(&asked));
+        assert_eq!(news.asked, [Asked { session_id: "s1".into(), id: id("1.2"), title: "Review spec".into() }]);
+        assert!(news.needs_changed);
+        assert!(here.told(one(&asked)).asked.is_empty());
+        // The host gone and back; then Rex itself, reloaded in place.
+        here.follower_began();
+        assert!(here.told(all(&[&asked])).asked.is_empty());
+        let mut reloaded = HostBoards::restored(here.told_of().cloned().collect::<Vec<_>>());
+        assert!(reloaded.told(all(&[&asked])).asked.is_empty());
+
+        let back = after(&asked, Change::SendBack { id: id("1.2"), note: "Shorter".into() }, Who::Person);
+        assert!(here.told(one(&back)).asked.is_empty());
+        let again = after(&back, Change::Ask { id: id("1.2"), note: None }, Who::AGENT);
+        assert_eq!(here.told(one(&again)).asked.len(), 1);
+        // Answered here: it waits no longer, whatever the service has said.
+        assert!(here.waits("s1", id("1.2")));
+        here.begin("s1", Change::Approve { id: id("1.2") }).unwrap();
+        assert!(!here.waits("s1", id("1.2")));
     }
 
     #[test]

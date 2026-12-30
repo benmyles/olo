@@ -19405,6 +19405,12 @@ You sent it back: {}
 Tasks {}/{}
 タスク {}/{}
 
+A task needs you
+タスクがあなたを待っています
+
+{} needs you
+{}：確認待ち
+
 Show Source
 ソースを表示
 

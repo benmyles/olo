@@ -158,7 +158,7 @@ impl WorkspaceNotice {
     fn capture(target: &Target, state: &HubState) -> Option<Self> {
         let (name, session) = match target {
             Target::Host(name) => (name, None),
-            Target::Session { host_key, session_id } => (host_key, Some((session_id.clone(), crate::hub::client::Source::capture(state, host_key)?))),
+            Target::Session { host_key, session_id } | Target::Task { host_key, session_id, .. } => (host_key, Some((session_id.clone(), crate::hub::client::Source::capture(state, host_key)?))),
             Target::Pane(_) => return None,
         };
         let notice = Self { host: name.clone(), instance: state.hosts.get(name)?.host_instance_id, session };

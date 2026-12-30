@@ -161,6 +161,10 @@ pub struct SavedAppState {
     /// Last-known remote host screens preserved across in-place Rex reloads.
     #[serde(default)]
     pub cached_host_screens: Vec<crate::screens_sock::SavedHostScreens>,
+    /// The sign-offs the person has been told of, by host and session, so
+    /// that a reload doesn't tell of them again.
+    #[serde(default)]
+    pub task_asks: Vec<(String, String, olo_rex_link::agents::board::ItemId)>,
 }
 
 /// Under this width (points) a pane's Auto Approve countdown says only
@@ -634,6 +638,13 @@ fn handle_hub_notice(notice: HubNotice) {
         HubNotice::TasksChanged { host_key, session_id } => {
             for slot in wins().map.values().filter(|w| w.selection.matches(&host_key, session_id.as_deref(), None)) {
                 slot.handle.messenger().send(WinMsg::Redraw);
+            }
+        }
+        HubNotice::TaskAsked { host_key, session_id, id, title, session_label } => {
+            let wanted = HUB.get().is_some_and(|hub| hub.state.lock().unwrap_or_else(|e| e.into_inner()).settings.notices.blocked) && crate::alternate::profile().is_none();
+            if let Some(a) = APP.get().filter(|_| wanted) {
+                let title = olo_kit::tr!("{} needs you", title);
+                a.lock().unwrap_or_else(|e| e.into_inner()).attention.show(Target::Task { host_key, session_id, id }, title, session_label, olo_kit::notify::NoteKind::Important, None, None);
             }
         }
         HubNotice::TaskRefused { host_key, why } => {
@@ -1402,6 +1413,11 @@ pub fn select_session_from_cli(host_key: String, session_id: String, target: Lau
             w.messenger().send(WinMsg::Raise);
         }
     }
+}
+
+/// A session's tasks, from a note's click or `--tasks HOST SESSION`.
+pub fn show_tasks_from_cli(host_key: String, session_id: String) {
+    show_target(Target::Task { host_key, session_id, id: olo_rex_link::agents::board::ItemId { task: 0, step: None } }, None);
 }
 
 pub fn create_session_from_cli(dir: String) {
@@ -5501,6 +5517,9 @@ impl RexWindow {
                 app.attention.showing(self.id, front);
             }
         }
+        // (A sign-off asked while its board is in sight needs no note.)
+        let tasks_in_sight = self.window_active && !matches!(self.side_layouts(f32::from(viewport.width)).1, SidePanes::Rest);
+        app().attention.tasks_showing(self.id, tasks_in_sight.then(|| self.active_session.clone().map(|s| (self.active_host.clone(), s))).flatten());
         // Sync Deskbar + window tab unread badge!
         let preferences = crate::alternate::profile().map(|_| crate::settings::otalk::current());
         let bars = preferences.as_deref().map(|model| preferences::appearance::Bars::new(model, &active_theme)).unwrap_or_default();
@@ -6424,7 +6443,10 @@ impl RexWindow {
                         continue;
                     }
                     let label = if !s.label.is_empty() { s.label.clone() } else { s.session_id.clone() };
-                    sessions.push((s.session_id.clone(), label, sess_act, sess_help, unread_count, tabs));
+                    // (An agent that waits there already says so in its own words.)
+                    let task_waits = h.conn_state == HostConnState::Connected && st.boards.get(&h.key).is_some_and(|b| b.any_waits(&s.session_id));
+                    let (sess_act, doing) = session_says(sess_act, task_waits);
+                    sessions.push((s.session_id.clone(), label, sess_act, doing, sess_help, unread_count, tabs));
                 }
                 if searching && sessions.is_empty() && !terms_match(&h.label.to_ascii_lowercase(), &session_terms) {
                     continue;
@@ -6530,7 +6552,7 @@ impl RexWindow {
                 let new_session = cx.msg(WinMsg::CreateSession(hk_new, None));
                 row = row.child(row_label).child(GlyphButton::new("New Session", Glyph::Plus).id(format!("rex-new-session-{hk}")).enabled(connected).on_click(move |_, cx| new_session(&(), cx)));
                 let mut group = div().w_full().flex_shrink_0().flex().flex_col().child(olo_kit::tip::on_row(row, tip_key, tip));
-                for (sid, slabel, sact, shelp, unread, tabs) in sessions {
+                for (sid, slabel, sact, doing, shelp, unread, tabs) in sessions {
                     let is_active = self.active_host == hk && self.active_session.as_deref() == Some(sid.as_str());
                     let hk_sel = hk.clone();
                     let sid_sel = sid.clone();
@@ -6538,7 +6560,6 @@ impl RexWindow {
                     let hk_end = hk.clone();
                     // (What the mark on its icon says, in words: its tip.)
                     let tip_key = format!("rex-session-{hk}-{sid}");
-                    let doing = activity_words(sact);
                     if let Some(words) = doing {
                         olo_kit::tip::retext(cx, tip_key.clone(), words);
                     }
@@ -6548,8 +6569,8 @@ impl RexWindow {
                     };
                     let name = slabel.clone();
                     let group_id = sid.clone();
-                    let heading =
-                        tipped(sidebar_row(slabel, badge, sact, shelp, is_active, sidebar_size, cx.msg_with(move |_: &()| WinMsg::SelectSession(hk_sel.clone(), sid_sel.clone()))).on_mouse_down(
+                    let heading = tipped(
+                        sidebar_row(slabel, badge, (sact, doing), shelp, is_active, sidebar_size, cx.msg_with(move |_: &()| WinMsg::SelectSession(hk_sel.clone(), sid_sel.clone()))).on_mouse_down(
                             MouseButton::Right,
                             move |e, cx| {
                                 let (hk, sid) = (hk_end.clone(), sid.clone());
@@ -6566,7 +6587,8 @@ impl RexWindow {
                                 });
                                 cx.stop_propagation();
                             },
-                        ));
+                        ),
+                    );
                     group = group.child(match tabs {
                         Some(tabs) => self.group_rows(&hk, &group_id, name, heading, tabs, sidebar_size, is_active, !session_terms.is_empty(), cx),
                         None => heading,
@@ -7371,9 +7393,14 @@ impl View for RexWindow {
                 }
                 self.find_open = false;
                 self.focus.focus(cx);
+                let mut show_tasks = false;
                 match target {
                     Target::Host(hk) => self.jump_to(JumpTarget::Host(hk), cx),
                     Target::Session { host_key, session_id } => self.jump_to(JumpTarget::Session { host_key, session_id }, cx),
+                    Target::Task { host_key, session_id, .. } => {
+                        self.jump_to(JumpTarget::Session { host_key, session_id }, cx);
+                        show_tasks = true;
+                    }
                     Target::Pane(bk) => {
                         self.active_host = bk.host_key.clone();
                         self.active_session = Some(bk.session_id.clone());
@@ -7381,6 +7408,9 @@ impl View for RexWindow {
                     }
                 }
                 self.bring_rest_forward();
+                if show_tasks {
+                    self.tasks.side.show_pane();
+                }
                 if let Some(token) = token {
                     cx.activate_window_with_token(&token);
                 } else if crate::alternate::profile().is_some() {
@@ -10198,8 +10228,16 @@ fn sidebar_growth(size: f32) -> f32 {
     (style::line_row(size) - style::line_row(style::PLAIN_SIZE)).max(0.0)
 }
 
-fn sidebar_row(label: String, badge: Option<String>, act: AgentActivity, help: crate::agent::Help, selected: bool, sidebar_size: f32, on_click: impl Fn(&(), &mut WindowCx) + 'static) -> Element {
-    let key = style::key((&label, &badge, act as u8, &help, selected, sidebar_size.to_bits()));
+fn sidebar_row(
+    label: String,
+    badge: Option<String>,
+    (act, doing): (AgentActivity, Option<&'static str>),
+    help: crate::agent::Help,
+    selected: bool,
+    sidebar_size: f32,
+    on_click: impl Fn(&(), &mut WindowCx) + 'static,
+) -> Element {
+    let key = style::key((&label, &badge, act as u8, doing, &help, selected, sidebar_size.to_bits()));
     let l_paint = label.clone();
     let b_paint = badge.clone();
     canvas(move |g, b| {
@@ -10237,7 +10275,7 @@ fn sidebar_row(label: String, badge: Option<String>, act: AgentActivity, help: c
         g.agent(agent::Node {
             role: "ListItem",
             name: Some(l_paint.clone().into()),
-            value: activity_words(act).map(|w| olo_kit::words::tr(w).into()),
+            value: doing.map(|w| olo_kit::words::tr(w).into()),
             bounds: b,
             selected: Some(selected),
             enabled: true,
@@ -12238,6 +12276,12 @@ fn activity_words(act: AgentActivity) -> Option<&'static str> {
     }
 }
 
+/// A session's mark in the sidebar and the words for it: what its agents
+/// do, or a task on its board that waits for the person.
+fn session_says(act: AgentActivity, task_waits: bool) -> (AgentActivity, Option<&'static str>) {
+    if task_waits && !matches!(act, AgentActivity::Blocked | AgentActivity::Error) { (AgentActivity::Blocked, Some("A task needs you")) } else { (act, activity_words(act)) }
+}
+
 fn higher_activity(a: AgentActivity, b: AgentActivity) -> AgentActivity {
     if activity_sort_rank(b) < activity_sort_rank(a) { b } else { a }
 }
@@ -13585,6 +13629,14 @@ mod activity_tests {
         assert_eq!(owned.len(), 1);
         assert_eq!(owned[0].id.name, "split-qa");
         assert!(res.standalone_by_host.get("dev").is_none_or(|v| v.is_empty()));
+    }
+
+    #[test]
+    fn a_waiting_agents_mark_keeps_its_own_words() {
+        assert_eq!(session_says(AgentActivity::Working, true), (AgentActivity::Blocked, Some("A task needs you")));
+        assert_eq!(session_says(AgentActivity::Blocked, true), (AgentActivity::Blocked, activity_words(AgentActivity::Blocked)));
+        assert_eq!(session_says(AgentActivity::Error, true), (AgentActivity::Error, activity_words(AgentActivity::Error)));
+        assert_eq!(session_says(AgentActivity::Idle, false), (AgentActivity::Idle, None));
     }
 
     #[test]

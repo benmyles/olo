@@ -19535,6 +19535,12 @@ Sie haben es zurückgegeben: {}
 Tasks {}/{}
 Aufgaben {}/{}
 
+A task needs you
+Eine Aufgabe braucht Sie
+
+{} needs you
+{} braucht Sie
+
 Show Source
 Quelltext zeigen
 

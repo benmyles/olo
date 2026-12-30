@@ -52534,6 +52534,10 @@ see it. A step marked as a sign-off can only be ticked by the person.
   presses keys in a real window and reads what the terminal was sent.
 - *The status bar* has Tasks 3/8 for the session in front, with how many
   steps wait for the person. A click shows or hides the sidebar.
+- *Being told.* A sign-off that begins to wait marks its session's row and
+  sends one note, where notes for waiting agents are on and the board isn't
+  in sight. The note opens the board (`--tasks HOST SESSION`). The app takes
+  the note away once the step is answered.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

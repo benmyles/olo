@@ -19535,6 +19535,12 @@ You sent it back: {}
 Tasks {}/{}
 कार्य {}/{}
 
+A task needs you
+एक कार्य को आपकी ज़रूरत है
+
+{} needs you
+{} को आपकी ज़रूरत है
+
 Show Source
 स्रोत दिखाएँ
 

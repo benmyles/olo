@@ -19535,6 +19535,12 @@ U stuurde het terug: {}
 Tasks {}/{}
 Taken {}/{}
 
+A task needs you
+Een taak heeft u nodig
+
+{} needs you
+{} heeft u nodig
+
 Show Source
 Broncode tonen
 

@@ -99,6 +99,14 @@ pub enum HubNotice {
         host_key: String,
         session_id: Option<String>,
     },
+    /// A sign-off on a session's board began to wait for the person.
+    TaskAsked {
+        host_key: String,
+        session_id: String,
+        id: olo_rex_link::agents::board::ItemId,
+        title: String,
+        session_label: String,
+    },
     /// An edit of the person's to a task board wasn't made, and why.
     TaskRefused {
         host_key: String,
@@ -3017,6 +3025,21 @@ pub fn set_saved_forwards(forwards: Vec<SavedForward>) {
     *SAVED_FORWARDS.lock().unwrap_or_else(|e| e.into_inner()) = pending;
 }
 
+/// The sign-offs told of before an upgrade, until the hub starts.
+static SAVED_TASK_ASKS: Mutex<Vec<(String, String, olo_rex_link::agents::board::ItemId)>> = Mutex::new(Vec::new());
+
+pub fn set_saved_task_asks(asks: Vec<(String, String, olo_rex_link::agents::board::ItemId)>) {
+    *SAVED_TASK_ASKS.lock().unwrap_or_else(|e| e.into_inner()) = asks;
+}
+
+fn saved_task_boards() -> HashMap<String, crate::tasks::HostBoards> {
+    let mut by_host: HashMap<String, Vec<_>> = HashMap::new();
+    for (host, session, id) in std::mem::take(&mut *SAVED_TASK_ASKS.lock().unwrap_or_else(|e| e.into_inner())) {
+        by_host.entry(host).or_default().push((session, id));
+    }
+    by_host.into_iter().map(|(host, asks)| (host, crate::tasks::HostBoards::restored(asks))).collect()
+}
+
 pub fn set_saved_host_screens(screens: Vec<crate::screens_sock::SavedHostScreens>) {
     *SAVED_HOST_SCREENS.lock().unwrap_or_else(|e| e.into_inner()) = screens;
 }
@@ -5791,7 +5814,7 @@ impl RexHub {
             agents_snapshot_pending: HashMap::new(),
             agents_unavailable: HashSet::new(),
             agent_states: HashMap::new(),
-            boards: HashMap::new(),
+            boards: saved_task_boards(),
             desktop_screen_owners: HashMap::new(),
             desktop_owner_revision: 0,
             desktop_screens: Vec::new(),
@@ -7128,6 +7151,12 @@ impl RexHub {
     /// Direct handle to [`ScreensService`] for Rex's embedded [`olo_screen_pane::ScreenPane`].
     pub fn screens_service(&self) -> Arc<crate::screens_sock::ScreensService> {
         self.inner.screens_service.clone()
+    }
+
+    /// The sign-offs the person has been told of, for an in-place reload.
+    pub fn saved_task_asks(&self) -> Vec<(String, String, olo_rex_link::agents::board::ItemId)> {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.boards.iter().flat_map(|(host, b)| b.told_of().map(|(session, id)| (host.clone(), session.clone(), *id))).collect()
     }
 
     /// Changes `session`'s task board as the person. It shows at once and
@@ -16412,14 +16441,21 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     /// What a host's agents service said of its sessions' task boards.
     fn boards_told_for_gen(&self, host_key: &str, epoch: u64, line: &str) {
         let Ok(told) = serde_json::from_str::<olo_rex_link::agents::wire::BoardTold>(line) else { return };
-        let session_id = {
+        let (news, labels) = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.agents_follow_gen.get(host_key).copied() != Some(epoch) {
                 return;
             }
-            st.boards.entry(host_key.to_owned()).or_default().told(told)
+            let news = st.boards.entry(host_key.to_owned()).or_default().told(told);
+            let label = |sid: &str| st.hosts.get(host_key).and_then(|h| h.session_summaries.iter().find(|s| s.session_id == sid)).map(|s| s.label.clone()).unwrap_or_default();
+            let labels: Vec<String> = news.asked.iter().map(|a| label(&a.session_id)).collect();
+            (news, labels)
         };
-        (self.notify)(HubNotice::TasksChanged { host_key: host_key.to_owned(), session_id });
+        // (What waits is marked on its session's row in every window.)
+        (self.notify)(if news.needs_changed { HubNotice::StateChanged } else { HubNotice::TasksChanged { host_key: host_key.to_owned(), session_id: news.session } });
+        for (asked, session_label) in news.asked.into_iter().zip(labels) {
+            (self.notify)(HubNotice::TaskAsked { host_key: host_key.to_owned(), session_id: asked.session_id, id: asked.id, title: asked.title, session_label });
+        }
     }
 
     /// Asks the host's service for the person's edits to its boards, one
