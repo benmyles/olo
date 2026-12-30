@@ -19577,6 +19577,12 @@ Abrir janela de tarefas
 Clear Done
 Limpar concluídas
 
+Collapse All Tasks
+Recolher todas as tarefas
+
+Expand All Tasks
+Expandir todas as tarefas
+
 Show Source
 Mostrar código-fonte
 

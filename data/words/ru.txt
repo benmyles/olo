@@ -19837,6 +19837,12 @@ Open Tasks Window
 Clear Done
 Убрать готовые
 
+Collapse All Tasks
+Свернуть все задачи
+
+Expand All Tasks
+Развернуть все задачи
+
 Show Source
 Показать источник
 

@@ -19577,6 +19577,12 @@ Open takenvenster
 Clear Done
 Voltooide wissen
 
+Collapse All Tasks
+Alle taken samenvouwen
+
+Expand All Tasks
+Alle taken uitvouwen
+
 Show Source
 Broncode tonen
 

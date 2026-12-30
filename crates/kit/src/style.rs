@@ -3085,6 +3085,47 @@ pub fn split_mark(g: &mut Painter, center: Point<Pixels>, down: bool, color: Hsl
     }
 }
 
+/// Every group of a list folded (`fold`) or opened, centered on `center`:
+/// two chevrons, one over the other, that point at each other or away.
+/// Seven points across and eleven tall, on whole device pixels at a
+/// whole-number scale as a close mark's strokes are, and antialiased
+/// between those.
+pub fn fold_all_mark(g: &mut Painter, center: Point<Pixels>, fold: bool, color: Hsla) {
+    let s = g.scale_factor();
+    let (w, h) = ((7.0 * s).round(), (11.0 * s).round());
+    let k = snap_centred(g, center, w / s, h / s);
+    let (x0, y0) = ((f32::from(k.left()) * s).round(), (f32::from(k.top()) * s).round());
+    let whole = (s - s.round()).abs() < 1e-3 && s >= 1.0;
+    let thick = if whole { 2.0 * s.round() - 1.0 } else { (1.3 * s).max(1.2) };
+    // How far a chevron's point is from its ends.
+    let deep = if whole { (w / 2.0).ceil() } else { (w - thick) / 2.0 };
+    // (`down`: the way it points; `top`: its upper edge, down the mark.)
+    let mut chevron = |top: f32, down: bool| {
+        if whole {
+            for row in 0..deep as i32 {
+                let row = row as f32;
+                let y = y0 + top + if down { row } else { deep - 1.0 - row };
+                let mut run = |from: f32, to: f32| rect(g, point(px((x0 + from) / s), px(y / s)), point(px((x0 + to) / s), px((y + 1.0) / s)), color);
+                if row + thick >= w - row - thick {
+                    run(row, w - row);
+                } else {
+                    run(row, row + thick);
+                    run(w - row - thick, w - row);
+                }
+            }
+        } else {
+            let half = thick / 2.0;
+            let (ends, tip) = if down { (top + half, top + half + deep) } else { (top + half + deep, top + half) };
+            let at = |x: f32, y: f32| point(px((x0 + x) / s), px((y0 + y) / s));
+            g.paint_segment(at(half, ends), at(w / 2.0, tip), px(thick / s), true, color);
+            g.paint_segment(at(w - half, ends), at(w / 2.0, tip), px(thick / s), true, color);
+        }
+    };
+    let tall = if whole { deep } else { deep + thick };
+    chevron(0.0, fold);
+    chevron(h - tall, !fold);
+}
+
 /// A thing taken out to a window of its own, centered on `center`: a frame
 /// open at its top right, and an arrow out of it there. Ten points
 /// square, its lines a device line thick and on whole device pixels as a

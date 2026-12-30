@@ -437,6 +437,8 @@ fn definitions() -> Vec<CommandSpec> {
         command("client.sidebar.toggle", "Toggle Sidebar", "View", Window).aliases(&["app.toggle_sidebar"]).keywords(&["hosts", "sessions", "drawer"]).remote().returns_value(),
         command("app.toggle_tasks", "Show Tasks", "View", Window).native().keywords(&["tasks", "board", "plan", "sign-off", "todo"]).interactive(),
         command("app.focus_tasks", "Focus the Tasks", "View", Window).native().keywords(&["tasks", "board", "keyboard", "todo"]).interactive(),
+        command("app.collapse_tasks", "Collapse All Tasks", "View", Window).native().keywords(&["tasks", "fold", "steps"]).interactive(),
+        command("app.expand_tasks", "Expand All Tasks", "View", Window).native().keywords(&["tasks", "unfold", "steps"]).interactive(),
         command("app.tasks_window", "Open Tasks Window", "View", Window).native().keywords(&["tasks", "board", "pop out", "detach", "todo"]).interactive(),
         command("client.sidebar.activity.toggle", "Toggle Activity View", "View", Window).alternate().remote(),
         command("client.sidebar.activity.by_session", "Group Activity by Session", "View", Window).alternate().remote(),

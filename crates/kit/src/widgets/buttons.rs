@@ -591,6 +591,10 @@ pub enum Glyph {
     SplitDown,
     /// Show what it is set against in a window of its own.
     PopOut,
+    /// Fold everything in the list it is set against.
+    CollapseAll,
+    /// Open everything in it.
+    ExpandAll,
 }
 
 /// A glyph button's size: square, lower than a small button, for a
@@ -706,6 +710,8 @@ impl IntoElement for GlyphButton {
                 Glyph::SplitRight => style::split_mark(g, center, false, ink),
                 Glyph::SplitDown => style::split_mark(g, center, true, ink),
                 Glyph::PopOut => style::pop_out_mark(g, center, ink),
+                Glyph::CollapseAll => style::fold_all_mark(g, center, true, ink),
+                Glyph::ExpandAll => style::fold_all_mark(g, center, false, ink),
             }
             if s.focused {
                 style::frame_rect(g, style::snap(g, r), style::c(p.keyboard_navigation));
@@ -842,6 +848,7 @@ pub fn glyph_inset(glyph: Glyph) -> f32 {
         Glyph::Minimize => 8.0,
         Glyph::SplitRight | Glyph::SplitDown => 11.0,
         Glyph::PopOut => 10.0,
+        Glyph::CollapseAll | Glyph::ExpandAll => 7.0,
     };
     ((GLYPH_BUTTON.0 - mark) / 2.0).floor()
 }

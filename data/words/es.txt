@@ -19577,6 +19577,12 @@ Abrir ventana de tareas
 Clear Done
 Borrar hechas
 
+Collapse All Tasks
+Contraer todas las tareas
+
+Expand All Tasks
+Expandir todas las tareas
+
 Show Source
 Mostrar código fuente
 

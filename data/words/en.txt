@@ -6480,6 +6480,8 @@ Nothing to Review
 The finished tasks are hidden.
 Open Tasks Window
 Clear Done
+Collapse All Tasks
+Expand All Tasks
 Show Source
 Show Stopped
 Show Toolbars

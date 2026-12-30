@@ -7844,7 +7844,8 @@ it.
   (a person's sign-off, and a step to supervise, in Rex's tasks), and
   `paint(g, mark, bounds, ink)`.
 - `widgets::GlyphButton::new(name, Glyph::Plus | Close | Minimize |
-  SplitRight | SplitDown | PopOut)` (`.id`, `.enabled`, `.on_click`): a small button that is
+  SplitRight | SplitDown | PopOut | CollapseAll |
+  ExpandAll)` (`.id`, `.enabled`, `.on_click`): a small button that is
   only its mark, 18 points square (`GLYPH_BUTTON`), for an action set
   right against what it acts on in a dense row (a pane's head: split
   it, close it; a heading in a list: add to it). At rest the mark
@@ -52566,6 +52567,14 @@ see it. A step marked as a sign-off can only be ticked by the person.
   stays. Undo (`rex.undo`) brings back what was deleted, in each window its
   own. With a Linux keyboard profile it is Ctrl+Shift+Z, since Ctrl+Z is the
   shell's.
+- *Collapse All and Expand All* (`Model::fold_all`) fold or open every task
+  the list shows. A task a filter hides keeps its fold. One button in the
+  head does both. It folds while any task is open, and opens them all once
+  none is. The Tasks window has both in View, and the workspace has them
+  there as Collapse All Tasks and Expand All Tasks (`app.collapse_tasks`,
+  `app.expand_tasks`) for the sidebar while it shows. A task folded over a
+  step that waits says “Needs you” on its own row, and to agents and screen
+  readers too.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

@@ -4228,6 +4228,8 @@ impl RexWindow {
                 cx.invalidate();
             }
             "app.toggle_tasks" => self.tasks_message(TasksMsg::Toggle, cx),
+            "app.collapse_tasks" => self.tasks_message(TasksMsg::FoldAll(true), cx),
+            "app.expand_tasks" => self.tasks_message(TasksMsg::FoldAll(false), cx),
             "app.focus_tasks" => self.tasks_message(TasksMsg::Focus, cx),
             "app.tasks_window" => self.tasks_message(TasksMsg::PopOut, cx),
             "undo" => self.tasks_message(TasksMsg::Undo, cx),
@@ -5321,13 +5323,16 @@ impl RexWindow {
             {
                 let tr_open = crate::activity_watch::active_transcript();
                 let tr_following = tr_open.as_ref().is_some_and(|t| t.lock().unwrap_or_else(|e| e.into_inner()).follow);
-                Menu::new("View")
+                let view = Menu::new("View")
                     .item("Show Sidebar", "app.toggle_sidebar")
                     .checked(sidebar_shown)
                     .item("Show Tasks", "app.toggle_tasks")
                     .checked(self.tasks.side.showing())
                     .item("Focus the Tasks", "app.focus_tasks")
-                    .item("Open Tasks Window", "app.tasks_window")
+                    .item("Open Tasks Window", "app.tasks_window");
+                self.tasks
+                    .model
+                    .fold_items(view, &self.tasks_showing(), ["Collapse All Tasks", "Expand All Tasks"], self.tasks.side.showing())
                     .item("Show Pane Headers", "panes.headers")
                     .checked(headers == BarBehavior::Always)
                     .item("Show Idle Panes in Activity", "activity.include_idle")

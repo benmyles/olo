@@ -19447,6 +19447,12 @@ Open Tasks Window
 Clear Done
 완료 항목 지우기
 
+Collapse All Tasks
+모든 할 일 접기
+
+Expand All Tasks
+모든 할 일 펼치기
+
 Show Source
 소스 보기
 

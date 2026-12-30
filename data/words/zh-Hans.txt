@@ -19447,6 +19447,12 @@ Open Tasks Window
 Clear Done
 清除已完成
 
+Collapse All Tasks
+折叠所有任务
+
+Expand All Tasks
+展开所有任务
+
 Show Source
 显示源
 

@@ -19577,6 +19577,12 @@ Aufgabenfenster öffnen
 Clear Done
 Erledigte wegräumen
 
+Collapse All Tasks
+Alle Aufgaben einklappen
+
+Expand All Tasks
+Alle Aufgaben ausklappen
+
 Show Source
 Quelltext zeigen
 

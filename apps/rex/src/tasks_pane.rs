@@ -301,13 +301,49 @@ impl Model {
     }
 
     fn fold(&mut self, session: &str, task: &Item) {
-        let (to, key) = (!self.folded(session, task), (session.to_owned(), task.id.task));
+        self.fold_to(!self.folded(session, task), session, task);
+    }
+
+    fn fold_to(&mut self, to: bool, session: &str, task: &Item) {
+        let key = (session.to_owned(), task.id.task);
         // (As it would be by itself: no longer theirs to say.)
         if to == (task.state_now() == ItemState::Done) {
             self.folds.remove(&key)
         } else {
             self.folds.insert(key, to)
         };
+    }
+
+    /// Whether a task is folded over a step that waits for the person: its
+    /// own row says so then.
+    fn waits_within(&self, session: &str, task: &Item) -> bool {
+        task.steps.iter().any(|s| s.review == Review::Asked) && self.folded(session, task)
+    }
+
+    /// The tasks the list shows that have steps to fold.
+    fn foldable<'a>(&'a self, showing: &'a Showing) -> impl Iterator<Item = &'a Item> {
+        showing.board.iter().flat_map(|b| &b.tasks).filter(|t| !t.steps.is_empty() && self.shows(&showing.session, t))
+    }
+
+    /// Whether there is a task to fold (Collapse All), and one to open.
+    fn folds_left(&self, showing: &Showing) -> (bool, bool) {
+        let folded = |t: &Item| self.folded(&showing.session, t);
+        (self.foldable(showing).any(|t| !folded(t)), self.foldable(showing).any(folded))
+    }
+
+    /// Collapse All (`to`) or Expand All, of the tasks the list shows.
+    fn fold_all(&mut self, to: bool, showing: &Showing) {
+        let tasks: Vec<Item> = self.foldable(showing).cloned().collect();
+        for task in &tasks {
+            self.fold_to(to, &showing.session, task);
+        }
+    }
+
+    /// Collapse All and Expand All, for the View menu, of what is `named`
+    /// there (a workspace's menu says of what), where the list is `shown`.
+    pub fn fold_items(&self, menu: Menu, showing: &Showing, named: [&'static str; 2], shown: bool) -> Menu {
+        let (open, folded) = if shown { self.folds_left(showing) } else { (false, false) };
+        menu.item(named[0], "app.collapse_tasks").enabled(open).item(named[1], "app.expand_tasks").enabled(folded)
     }
 
     /// The rows the list shows, from its top.
@@ -622,6 +658,8 @@ pub enum TasksMsg {
     ShowAll,
     Tick(ItemId),
     Fold(ItemId),
+    /// Collapse All, or with false Expand All.
+    FoldAll(bool),
     WholeNote(ItemId),
     Begin(FieldFor),
     Entered,
@@ -936,6 +974,16 @@ impl RexWindow {
                     self.tasks.model.fold(&showing.session, task);
                 }
             }
+            TasksMsg::FoldAll(to) => {
+                // (As for one task: a field open on a step is done with first.)
+                let stepped = matches!(self.tasks.model.open_here(&showing), Some(FieldFor::New(Some(_)) | FieldFor::Title(ItemId { step: Some(_), .. })));
+                if to && matches!(self.tasks.model.open_here(&showing), Some(FieldFor::Answer(_))) {
+                    self.close_tasks_field(cx);
+                } else if to && stepped && !self.enter_tasks_field(&showing, cx) {
+                    return;
+                }
+                self.tasks.model.fold_all(to, &self.tasks_showing());
+            }
             TasksMsg::WholeNote(id) => {
                 let key = (showing.session.clone(), id);
                 if !self.tasks.model.whole.remove(&key) {
@@ -1095,7 +1143,11 @@ impl RexWindow {
         crate::ui::board_in_sight(self.id, in_sight);
         let menus = |w: &Self| {
             let showing = w.tasks_showing();
-            vec![Menu::new("Olo Rex Client").app_items(Some("rex")).item("Close Window", "close").item("Quit", "quit"), w.tasks.model.edit_items(Menu::new("Edit"), &showing)]
+            vec![
+                Menu::new("Olo Rex Client").app_items(Some("rex")).item("Close Window", "close").item("Quit", "quit"),
+                w.tasks.model.edit_items(Menu::new("Edit"), &showing),
+                w.tasks.model.fold_items(Menu::new("View"), &showing, ["Collapse All", "Expand All"], true),
+            ]
         };
         let said = menus(self);
         let menu_bar = menu::MenuBar::said(cx, said, move |w: &mut Self, _| menus(w), menu::on_command, true);
@@ -1146,6 +1198,15 @@ impl RexWindow {
                 Place::Window if !showing.named.is_empty() => StringView::new(showing.named.clone()).bold(true).cut(true),
                 _ => StringView::new("Tasks").bold(true).cut(true),
             }))
+            .child({
+                // (One button for both, so that the head stays roomy at its
+                // least width: it folds while any task is open.)
+                let (open, folded) = self.tasks.model.folds_left(showing);
+                let fold = open || !folded;
+                let all = cx.msg(WinMsg::Tasks(TasksMsg::FoldAll(fold)));
+                let (name, glyph) = if fold { ("Collapse All", Glyph::CollapseAll) } else { ("Expand All", Glyph::ExpandAll) };
+                GlyphButton::new(name, glyph).id("rex-tasks-fold-all").enabled(open || folded).on_click(move |e: &ClickEvent, cx| all(e, cx))
+            })
             .children((place != Place::Window).then(|| {
                 let out = cx.msg(WinMsg::Tasks(TasksMsg::PopOut));
                 GlyphButton::new("Open Tasks Window", Glyph::PopOut).id("rex-tasks-pop-out").on_click(move |e: &ClickEvent, cx| out(e, cx))
@@ -1321,6 +1382,7 @@ impl RexWindow {
         let state = item.state_now();
         let open = self.tasks.model.open_here(showing);
         let asked = item.review == Review::Asked;
+        let within = self.tasks.model.waits_within(&showing.session, item);
         let watched = item.mark == Mark::Supervise && state == ItemState::Doing;
         let msg = |m: TasksMsg| cx.msg::<()>(WinMsg::Tasks(m));
 
@@ -1387,6 +1449,7 @@ impl RexWindow {
         }
         row = row.child(title_of(
             item,
+            within,
             lit,
             cx.msg_with(move |e: &MouseDownEvent| WinMsg::Tasks(if e.click_count >= 2 { TasksMsg::Begin(FieldFor::Title(id)) } else { TasksMsg::Press(id, e.position) })),
         ));
@@ -1395,7 +1458,7 @@ impl RexWindow {
         let aside = |what: Element| div().flex_shrink_0().pl(px(m::TIGHT)).child(what);
         let p = theme::palette();
         let small = |text: SharedString| StringView::new(text).size(style::SMALL_SIZE).height(ROW).beside(style::PLAIN_SIZE).color(quiet_ink(&p, on_band));
-        if asked {
+        if asked || within {
             row = row.child(aside(
                 small(olo_kit::words::tr("Needs you").into()).bold(true).color(if on_band { quiet_ink(&p, true) } else { style::c(Tone::Warning.title_ink(&p)) }).unlabelled().into_element(),
             ));
@@ -1544,9 +1607,13 @@ fn quiet_ink(p: &olo_theme::Palette, on_band: bool) -> Hsla {
 }
 
 /// A row's title, as wide as is left for it.
-fn title_of(item: &Item, lit: Option<bool>, pressed: impl Fn(&MouseDownEvent, &mut olo_kit::WindowCx) + 'static) -> Element {
+fn title_of(item: &Item, waits_within: bool, lit: Option<bool>, pressed: impl Fn(&MouseDownEvent, &mut olo_kit::WindowCx) + 'static) -> Element {
     let (title, done, doing) = (SharedString::from(item.title.clone()), item.state_now() == ItemState::Done, item.state_now() == ItemState::Doing);
-    let says = SharedString::from(state_words(item));
+    let mut says = state_words(item);
+    if waits_within {
+        says = format!("{says}, {}", olo_kit::words::tr("Needs you"));
+    }
+    let says = SharedString::from(says);
     let key = style::key((&title, done, doing, lit, &says));
     canvas(move |g, b| {
         let p = theme::palette();
@@ -1955,6 +2022,34 @@ mod tests {
         model.fold("s1", &task(&done));
         assert!(!model.folded("s1", &task(&done)));
         assert_eq!(model.saved_folds(), [("s1".to_owned(), 1, false)]);
+    }
+
+    #[test]
+    fn all_fold_and_open_at_once() {
+        let steps = vec![NewStep { title: "Draw".into(), mark: Mark::None }];
+        let more = Change::Add { title: "Sounds".into(), mark: Mark::None, under: None, after: None, steps };
+        let asked = board().apply(&Change::Ask { id: id("1.2"), note: None }, Who::AGENT).unwrap().0;
+        let showing = made(&of(&asked, Stands::Ready), more);
+        let mut model = Model::default();
+        assert_eq!(model.folds_left(&showing), (true, false), "a task with no steps has nothing to fold");
+        let waits = |m: &Model| showing.board.as_ref().unwrap().tasks.iter().filter(|t| m.waits_within("s1", t)).map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(waits(&model), []);
+        model.fold_all(true, &showing);
+        assert_eq!(waits(&model), [id("1")], "the step that waits is out of sight, and its task says so");
+        assert_eq!((model.rows(&showing), model.folds_left(&showing)), (vec![id("1"), id("2"), id("3")], (false, true)));
+        // One opened again, and both are there to choose.
+        model.fold("s1", showing.item(id("3")).unwrap());
+        assert_eq!(model.folds_left(&showing), (true, true));
+        model.fold_all(false, &showing);
+        assert_eq!((model.rows(&showing).len(), model.folds_left(&showing)), (7, (true, false)));
+        // A finished one opens too, and what a filter hides stays as it is.
+        let done = made(&showing, Change::Done { id: id("3") });
+        model.fold_all(false, &done);
+        assert!(!model.folded("s1", done.item(id("3")).unwrap()));
+        model.filter.hide_done = true;
+        model.fold_all(true, &done);
+        assert!(!model.folded("s1", done.item(id("3")).unwrap()));
+        assert_eq!(model.folds_left(&of(&Board::new("s1"), Stands::Ready)), (false, false));
     }
 
     #[test]

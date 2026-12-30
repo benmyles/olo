@@ -19577,6 +19577,12 @@ Open Tasks Window
 Clear Done
 पूरे हुए साफ़ करें
 
+Collapse All Tasks
+सभी कार्य समेटें
+
+Expand All Tasks
+सभी कार्य फैलाएँ
+
 Show Source
 स्रोत दिखाएँ
 

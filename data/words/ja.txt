@@ -19447,6 +19447,12 @@ Open Tasks Window
 Clear Done
 完了を消去
 
+Collapse All Tasks
+すべてのタスクを折りたたむ
+
+Expand All Tasks
+すべてのタスクを展開
+
 Show Source
 ソースを表示
 

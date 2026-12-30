@@ -19577,6 +19577,12 @@ Apri finestra attività
 Clear Done
 Cancella completate
 
+Collapse All Tasks
+Comprimi tutte le attività
+
+Expand All Tasks
+Espandi tutte le attività
+
 Show Source
 Mostra sorgente
 

@@ -19577,6 +19577,12 @@ Ouvrir la fenêtre des tâches
 Clear Done
 Effacer les tâches faites
 
+Collapse All Tasks
+Replier toutes les tâches
+
+Expand All Tasks
+Déplier toutes les tâches
+
 Show Source
 Afficher la source
 
