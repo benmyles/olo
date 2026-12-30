@@ -19574,6 +19574,9 @@ The finished tasks are hidden.
 Open Tasks Window
 कार्य विंडो खोलें
 
+Clear Done
+पूरे हुए साफ़ करें
+
 Show Source
 स्रोत दिखाएँ
 

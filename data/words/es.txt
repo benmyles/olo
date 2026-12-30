@@ -19574,6 +19574,9 @@ Las tareas terminadas están ocultas.
 Open Tasks Window
 Abrir ventana de tareas
 
+Clear Done
+Borrar hechas
+
 Show Source
 Mostrar código fuente
 

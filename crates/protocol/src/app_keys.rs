@@ -272,6 +272,9 @@ pub const APP_KEYS: &[AppKey] = &[
     k("rex.new-tab", REX, "window.new", "New Tab", &["Cmd+T"], &["Ctrl+Shift+T"], &["Alt+T"]),
     k("rex.close-pane", REX, "pane.close", "Close Pane", &["Cmd+W"], &["Ctrl+Shift+W"], &["Alt+W"]),
     k("rex.quit", REX, "quit", "Quit Rex", &["Cmd+Q"], &["Ctrl+Shift+Q"], &["Alt+Q"]),
+    // (Undo of what was deleted from a session's tasks. Redo isn't ⇧⌘Z: an older compositor can't tell that from ⌘Z in a window of terminals.)
+    k("rex.undo", REX, "undo", "Undo", &["Cmd+Z"], &["Ctrl+Shift+Z"], &["Alt+Z"]),
+    k("rex.redo", REX, "redo", "Redo", &["Alt+Cmd+Z"], &["Ctrl+Shift+Y"], &["Alt+Y"]),
     k("rex.copy", REX, "terminal.copy", "Copy", &["Cmd+C"], &["Ctrl+Shift+C"], &["Alt+C"]),
     k("rex.paste", REX, "terminal.paste", "Paste", &["Cmd+V"], &["Ctrl+Shift+V"], &["Alt+V"]),
     k("rex.select-all", REX, "terminal.select_all", "Select All", &["Cmd+A"], &["Ctrl+Shift+A"], &["Alt+A"]),
@@ -869,6 +872,19 @@ mod tests {
         found.sort();
         found.dedup();
         assert_eq!(found, ["terminal.find-again and terminal.find-previous", "terminal.undo and terminal.redo"]);
+    }
+
+    /// Undo in a window with a shell in it never takes the shell's own
+    /// Ctrl+Z, which stops a program: every app's Undo is that key on one
+    /// of the sets, so these have an entry of their own.
+    #[test]
+    fn undo_leaves_the_shell_its_ctrl_z() {
+        for app in [TERMINAL, REX] {
+            for command in ["undo", "redo"] {
+                let keys = app_key(app.unwrap(), command).unwrap().keys;
+                assert!(!keys.iter().flat_map(|set| set.iter()).any(|k| matches!(*k, "Ctrl+Z" | "Ctrl+Y")), "{app:?} {command}: {keys:?}");
+            }
+        }
     }
 
     /// One key, one command, on each of the three key sets: no two of an

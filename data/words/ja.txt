@@ -19444,6 +19444,9 @@ The finished tasks are hidden.
 Open Tasks Window
 タスクウインドウを開く
 
+Clear Done
+完了を消去
+
 Show Source
 ソースを表示
 

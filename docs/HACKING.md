@@ -52558,6 +52558,14 @@ see it. A step marked as a sign-off can only be ticked by the person.
   The window comes back after an in-place reload
   (`SavedAppState::tasks_window`) and closes with the last workspace. It
   opens out of the app's window group (`WindowOptions::alone`).
+- *Order, Clear Done and Undo.* Only the person can drag a task or step,
+  clear the finished tasks or undo. A row dragged under a filter moves among
+  the rows that show: over the first of them it goes before that one, after
+  what is hidden ahead of it. Clear Done names the tasks it takes away
+  (`Change::ClearDone`), so a task that an agent finishes at that moment
+  stays. Undo (`rex.undo`) brings back what was deleted, in each window its
+  own. With a Linux keyboard profile it is Ctrl+Shift+Z, since Ctrl+Z is the
+  shell's.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

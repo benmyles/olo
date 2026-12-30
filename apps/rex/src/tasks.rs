@@ -75,12 +75,14 @@ pub const STILL_ADDED: &str = "This task is still being added. Try again in a mo
 fn made_to(change: &Change) -> Option<ItemId> {
     match change {
         Change::Add { under, .. } => *under,
+        Change::ClearDone { .. } | Change::Restore { .. } => None,
         Change::Start { id, .. }
         | Change::Done { id }
         | Change::Reopen { id }
         | Change::Edit { id, .. }
         | Change::Mark { id, .. }
         | Change::Remove { id }
+        | Change::Move { id, .. }
         | Change::Ask { id, .. }
         | Change::Approve { id }
         | Change::SendBack { id, .. } => Some(*id),

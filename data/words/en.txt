@@ -6479,6 +6479,7 @@ Nothing for Agents
 Nothing to Review
 The finished tasks are hidden.
 Open Tasks Window
+Clear Done
 Show Source
 Show Stopped
 Show Toolbars

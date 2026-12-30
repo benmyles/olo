@@ -19574,6 +19574,9 @@ Die erledigten Aufgaben sind ausgeblendet.
 Open Tasks Window
 Aufgabenfenster öffnen
 
+Clear Done
+Erledigte wegräumen
+
 Show Source
 Quelltext zeigen
 

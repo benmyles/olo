@@ -19834,6 +19834,9 @@ The finished tasks are hidden.
 Open Tasks Window
 Открыть окно задач
 
+Clear Done
+Убрать готовые
+
 Show Source
 Показать источник
 

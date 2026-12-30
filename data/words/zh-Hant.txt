@@ -19444,6 +19444,9 @@ The finished tasks are hidden.
 Open Tasks Window
 打開任務視窗
 
+Clear Done
+清除已完成
+
 Show Source
 顯示源
 

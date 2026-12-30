@@ -307,6 +307,12 @@ pub enum Change {
     Remove {
         id: ItemId,
     },
+    /// With no `after`, it comes first in its level.
+    Move {
+        id: ItemId,
+        #[serde(default)]
+        after: Option<ItemId>,
+    },
     /// A sign-off is ready for the person.
     Ask {
         id: ItemId,
@@ -320,6 +326,17 @@ pub enum Change {
         id: ItemId,
         #[serde(default)]
         note: String,
+    },
+    /// Takes away those of `ids`, the tasks the person saw finished, that
+    /// still are.
+    ClearDone {
+        ids: Vec<ItemId>,
+    },
+    /// Brings back what `Remove` took. With no `after`, it comes first.
+    Restore {
+        item: Box<Item>,
+        #[serde(default)]
+        after: Option<ItemId>,
     },
 }
 
@@ -480,6 +497,18 @@ impl Board {
                 who.may_change(item.leaves())?;
                 self.level_mut(*id)?.retain(|i| i.id != *id);
             }
+            Change::Move { id, after } => {
+                if agent {
+                    return refuse("Only the person can reorder the board.");
+                }
+                let item = self.item_mut(*id)?.clone();
+                let level = self.level_mut(*id)?;
+                if *after == Some(*id) {
+                    return Ok(Vec::new());
+                }
+                level.retain(|i| i.id != *id);
+                put(level, item, *after)?;
+            }
             Change::Ask { id, note } => {
                 let note = note_of(note.as_deref().unwrap_or_default())?;
                 let item = self.item_mut(*id)?;
@@ -506,6 +535,18 @@ impl Board {
                     return refuse(format!("{} isn't waiting for an answer.", id.named()));
                 }
                 (item.state, item.review, item.answer) = (ItemState::Doing, Review::SentBack, note);
+            }
+            Change::ClearDone { ids } => {
+                if agent {
+                    return refuse("Only the person can clear the board.");
+                }
+                self.tasks.retain(|t| t.state_now() != ItemState::Done || !ids.contains(&t.id));
+            }
+            Change::Restore { item, after } => {
+                if agent {
+                    return refuse("Only the person can bring back what was removed.");
+                }
+                self.restore(item, *after)?;
             }
         }
         Ok(Vec::new())
@@ -609,6 +650,30 @@ impl Board {
         let last = level.last().map(|i| i.id);
         put(level, item, after.or(last))?;
         Ok(made)
+    }
+
+    fn restore(&mut self, item: &Item, after: Option<ItemId>) -> Result<(), Refusal> {
+        self.room_for(1 + item.steps.len())?;
+        let mut item = item.clone();
+        item.title = title_of(&item.title)?;
+        item.leaves_mut().iter_mut().for_each(Item::let_go);
+        item.claim = None;
+        // (Only what this board once gave a number to: numbers are never used twice.)
+        let known = match item.id.step {
+            Some(step) => item.steps.is_empty() && step < self.item_mut(ItemId { task: item.id.task, step: None })?.next_step,
+            None => item.id.task < self.next_task && item.steps.iter().all(|s| s.steps.is_empty() && s.id.task == item.id.task && s.id.step.is_some_and(|n| n < item.next_step)),
+        };
+        let level = self.level_mut(item.id)?;
+        if !known || level.iter().any(|i| i.id == item.id) {
+            return refuse(format!("{} can't be brought back to this board.", item.id.named()));
+        }
+        // (What it stood after may have gone meanwhile: it comes last then.)
+        let after = after.map(|a| if level.iter().any(|i| i.id == a) { a } else { level.last().map_or(a, |l| l.id) });
+        if level.is_empty() {
+            level.push(item);
+            return Ok(());
+        }
+        put(level, item, after)
     }
 }
 
@@ -902,6 +967,10 @@ mod tests {
         }
         let unsigned = did(&board, Change::Remove { id: id("1.2") }, Who::Person);
         assert!(refused(&unsigned, Change::Remove { id: id("1") }, Who::AGENT).starts_with("Step 1.4 was written by the person"));
+        // (Deleted by the person and brought back, it is still theirs.)
+        let mine = Change::Restore { item: Box::new(board.item(id("2")).unwrap().clone()), after: None };
+        let back = did(&did(&board, Change::Remove { id: id("2") }, Who::Person), mine, Who::Person);
+        refused(&back, Change::Remove { id: id("2") }, Who::AGENT);
     }
 
     #[test]
@@ -957,6 +1026,38 @@ mod tests {
         assert!(refused(&board, more(2), Who::AGENT).contains("A board holds 200 tasks and steps"));
         assert_eq!(board, before);
         did(&board, more(1), Who::AGENT);
+    }
+
+    #[test]
+    fn the_person_orders_clears_and_restores() {
+        let board = did(&did(&feature(), add("Icons", None), Who::AGENT), add("Docs", None), Who::AGENT);
+        for change in [Change::Move { id: id("2"), after: None }, Change::ClearDone { ids: vec![id("2")] }] {
+            refused(&board, change, Who::AGENT);
+        }
+        let order = |b: &Board| b.tasks.iter().map(|t| t.id.to_string()).collect::<Vec<_>>();
+        let moved = did(&board, Change::Move { id: id("3"), after: None }, Who::Person);
+        assert_eq!(order(&moved), ["3", "1", "2"]);
+        assert_eq!(order(&did(&moved, Change::Move { id: id("3"), after: Some(id("1")) }, Who::Person)), ["1", "3", "2"]);
+        refused(&board, Change::Move { id: id("1.1"), after: Some(id("2")) }, Who::Person);
+        // (What is cleared is the finished tasks, never a finished step of one that goes on.)
+        let some = did(&did(&board, Change::Done { id: id("2") }, Who::AGENT), Change::Done { id: id("1.1") }, Who::AGENT);
+        let cleared = did(&some, Change::ClearDone { ids: vec![id("1"), id("2")] }, Who::Person);
+        assert_eq!((order(&cleared), cleared.tasks[0].steps.len()), (vec!["1".to_owned(), "3".to_owned()], 3));
+        // (Only what the person saw finished goes: not a task an agent finished since, nor one it took up again.)
+        let more = did(&some, Change::Done { id: id("3") }, Who::AGENT);
+        assert_eq!(order(&did(&more, Change::ClearDone { ids: vec![id("1"), id("2")] }, Who::Person)), ["1", "3"]);
+        // (A task deleted and brought back is as it was, where it was, but for its claims: a tab may have closed meanwhile.)
+        let working = did(&board, start("1.3", "a", false), Who::AGENT);
+        let gone = did(&working, Change::Remove { id: id("1") }, Who::Person);
+        let back = Change::Restore { item: Box::new(working.tasks[0].clone()), after: None };
+        refused(&gone, back.clone(), Who::AGENT);
+        let restored = did(&gone, back.clone(), Who::Person);
+        assert_eq!(restored.tasks, board.tasks);
+        refused(&restored, back, Who::Person);
+        // (A step comes back under its task, and nowhere once that has gone.)
+        let one = Change::Restore { item: Box::new(board.item(id("1.2")).unwrap().clone()), after: Some(id("1.1")) };
+        assert_eq!(did(&did(&board, Change::Remove { id: id("1.2") }, Who::Person), one.clone(), Who::Person).tasks, board.tasks);
+        refused(&gone, one, Who::Person);
     }
 
     #[test]

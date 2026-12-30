@@ -19574,6 +19574,9 @@ Le attività completate sono nascoste.
 Open Tasks Window
 Apri finestra attività
 
+Clear Done
+Cancella completate
+
 Show Source
 Mostra sorgente
 

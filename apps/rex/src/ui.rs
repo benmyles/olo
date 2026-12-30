@@ -4230,6 +4230,8 @@ impl RexWindow {
             "app.toggle_tasks" => self.tasks_message(TasksMsg::Toggle, cx),
             "app.focus_tasks" => self.tasks_message(TasksMsg::Focus, cx),
             "app.tasks_window" => self.tasks_message(TasksMsg::PopOut, cx),
+            "undo" => self.tasks_message(TasksMsg::Undo, cx),
+            "redo" => self.tasks_message(TasksMsg::Redo, cx),
             "app.settings" => olo_kit::app_menu::open_settings("rex"),
             // (Keep It Going's settings had a window of the app's own: they
             // are the pane's Agents now, and what asked for the window by
@@ -5279,7 +5281,11 @@ impl RexWindow {
                 .separator()
                 .item("Close Window", "close")
                 .item("Quit", "quit"),
-            Menu::new("Edit")
+            // (Undo is the tasks': what was deleted of the board in front.)
+            self.tasks
+                .model
+                .edit_items(Menu::new("Edit"), &self.tasks_showing())
+                .separator()
                 .item("Copy", "terminal.copy")
                 .enabled(selected)
                 .item("Paste", "terminal.paste")

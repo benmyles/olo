@@ -19574,6 +19574,9 @@ Les tâches terminées sont masquées.
 Open Tasks Window
 Ouvrir la fenêtre des tâches
 
+Clear Done
+Effacer les tâches faites
+
 Show Source
 Afficher la source
 

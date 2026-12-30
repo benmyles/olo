@@ -11,13 +11,14 @@
 use std::collections::{HashMap, HashSet};
 
 use olo_kit::{
-    Bounds, Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement as _, Pixels,
-    Point, ScrollHandle, SharedString, Styled as _, TextPurpose, agent, canvas, div,
+    Bounds, Child, ClickEvent, Cx, Element, FocusHandle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Styled as _, TextPurpose, agent, canvas, div,
     menu::{self, Menu},
     metrics as m, px, style, theme,
+    undo::{History, Purpose},
     widgets::{
-        self, ArrowButton, Button, CheckBox, EmptyState, Front, Glyph, GlyphButton, LinkButton, ScrollView, Segment, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent,
-        Tone, WARNING_AMBER,
+        self, ArrowButton, Button, CheckBox, EmptyState, Front, Glyph, GlyphButton, LinkButton, ScrollView, Segment, SegmentedControl, SidePane, StringView, TextButton, TextControl, TextField,
+        TextFieldEvent, Tone, WARNING_AMBER,
         marks::{self, Mark as Drawn},
         segmented_least, segmented_width,
     },
@@ -127,6 +128,21 @@ impl Showing {
     fn item(&self, id: ItemId) -> Option<&Item> {
         self.board.as_ref()?.item(id)
     }
+
+    /// `id`'s own list, and what stands before it there.
+    fn before(&self, id: ItemId) -> Option<ItemId> {
+        let level = self.level(id);
+        let at = level.iter().position(|i| i.id == id)?;
+        at.checked_sub(1).map(|i| level[i].id)
+    }
+
+    fn level(&self, id: ItemId) -> &[Item] {
+        let Some(board) = &self.board else { return &[] };
+        match id.step {
+            Some(_) => board.item(ItemId { task: id.task, step: None }).map_or(&[], |t| &t.steps),
+            None => &board.tasks,
+        }
+    }
 }
 
 /// Whose tasks the list shows (the choice under the pane's header).
@@ -198,6 +214,19 @@ pub struct Open {
     pub what: FieldFor,
 }
 
+/// What Undo brings back: what was removed, each with what it stood after.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Removed(Vec<(Item, Option<ItemId>)>);
+
+/// A row pressed, and once it's a drag, where the pointer is down the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Drag {
+    id: ItemId,
+    from: Point<Pixels>,
+    /// What it would come after, and where the line for it goes.
+    to: Option<(Option<ItemId>, f32)>,
+}
+
 /// The row the keyboard is on, and how far down the list it was: once it
 /// has gone (deleted, or finished with Hide Done on), the row now there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,7 +269,9 @@ pub struct Model {
     folds: HashMap<(String, u32), bool>,
     /// Notes shown whole.
     whole: HashSet<(String, ItemId)>,
+    drag: Option<Drag>,
     at: Option<At>,
+    history: HashMap<(String, String), History<Removed>>,
 }
 
 impl Model {
@@ -440,8 +471,69 @@ impl Model {
         })
     }
 
+    /// `id` taken off the board, to be brought back by Undo.
+    pub fn delete(&mut self, id: ItemId, showing: &Showing) -> Option<Change> {
+        let item = showing.editable().then(|| showing.item(id))??.clone();
+        self.history(showing).done("Delete", Removed(vec![(item, showing.before(id))]));
+        Some(Change::Remove { id })
+    }
+
+    /// The finished tasks taken off the board, to be brought back by Undo:
+    /// these and no others, since one an agent finishes meanwhile was never
+    /// seen finished, and Undo wouldn't have it.
+    pub fn clear_done(&mut self, showing: &Showing) -> Option<Change> {
+        let board = showing.board.as_ref().filter(|_| showing.editable())?;
+        let done: Vec<_> = board.tasks.iter().filter(|t| t.state_now() == ItemState::Done).map(|t| (t.clone(), showing.before(t.id))).collect();
+        if done.is_empty() {
+            return None;
+        }
+        let ids = done.iter().map(|(task, _)| task.id).collect();
+        self.history(showing).done("Clear Done", Removed(done));
+        Some(Change::ClearDone { ids })
+    }
+
+    fn history(&mut self, showing: &Showing) -> &mut History<Removed> {
+        self.history.entry((showing.host_key.clone(), showing.session.clone())).or_default()
+    }
+
+    /// Undo (or Redo) of what was last taken off this board.
+    pub fn undo(&mut self, redo: bool, showing: &Showing) -> Vec<Change> {
+        if !showing.editable() {
+            return Vec::new();
+        }
+        let history = self.history(showing);
+        let Some(step) = (if redo { history.take_redo() } else { history.take_undo() }) else { return Vec::new() };
+        let changes = step.change.0.iter().map(|(item, after)| if redo { Change::Remove { id: item.id } } else { Change::Restore { item: Box::new(item.clone()), after: *after } }).collect();
+        history.record(if redo { Purpose::Redo } else { Purpose::Undo }, step.name, step.change);
+        changes
+    }
+
+    /// Edit ▸ Undo and Redo, for the board in front.
+    pub fn edit_items(&self, menu: Menu, showing: &Showing) -> Menu {
+        let history = self.history.get(&(showing.host_key.clone(), showing.session.clone())).filter(|_| showing.editable());
+        match history {
+            Some(history) => history.edit_items(menu),
+            None => History::<Removed>::default().edit_items(menu),
+        }
+    }
+
+    /// A dragged row let go: where it goes, unless it goes nowhere. It is
+    /// among the rows that show: let go over the first of them, it comes
+    /// before that one, after whatever is hidden ahead of it.
+    fn dropped(&mut self, showing: &Showing) -> Option<Change> {
+        let drag = self.drag.take()?;
+        let (after, _) = drag.to?;
+        let seen: Vec<ItemId> = showing.level(drag.id).iter().filter(|i| self.shows(&showing.session, i)).map(|i| i.id).collect();
+        let at = seen.iter().position(|id| *id == drag.id)?;
+        let stands = at.checked_sub(1).map(|i| seen[i]);
+        if !showing.editable() || after == Some(drag.id) || after == stands {
+            return None;
+        }
+        Some(Change::Move { id: drag.id, after: after.or_else(|| showing.before(seen[0])) })
+    }
+
     /// A menu command on `id` that is a change by itself.
-    fn chosen(&self, id: ItemId, command: &str, showing: &Showing) -> Option<Change> {
+    fn chosen(&mut self, id: ItemId, command: &str, showing: &Showing) -> Option<Change> {
         if !showing.editable() {
             return None;
         }
@@ -452,10 +544,18 @@ impl Model {
             "mark-none" => mark(Mark::None),
             "mark-sign-off" => mark(Mark::SignOff),
             "mark-supervise" => mark(Mark::Supervise),
-            "delete" => Some(Change::Remove { id }),
+            "delete" => self.delete(id, showing),
             _ => None,
         }
     }
+}
+
+/// Where a row dragged to `y` goes among its own level's `spans` (each
+/// with its top and bottom): after which, and where the line for it is.
+fn drop_at(spans: &[(ItemId, f32, f32)], y: f32) -> Option<(Option<ItemId>, f32)> {
+    let first = spans.first()?;
+    let over = spans.iter().take_while(|(_, top, bottom)| y > (top + bottom) / 2.0).last();
+    Some(over.map_or((None, first.1), |(id, _, bottom)| (Some(*id), *bottom)))
 }
 
 /// The menu of `item`'s row.
@@ -527,10 +627,13 @@ pub enum TasksMsg {
     Entered,
     Cancel,
     Approve(ItemId),
-    Press(ItemId),
+    Press(ItemId, Point<Pixels>),
     Menu(ItemId, Point<Pixels>),
     Chose(ItemId, String),
     ShowTab(ItemId),
+    ClearDone,
+    Undo,
+    Redo,
 }
 
 /// One window's tasks sidebar.
@@ -546,7 +649,7 @@ pub struct TasksPane {
     from_list: bool,
     scroll: ScrollHandle,
     answer_scroll: ScrollHandle,
-    /// What each thing in the list is, in order: for where a row is.
+    /// What each thing in the list is, in order: for where a drag is.
     rows: Vec<Option<ItemId>>,
 }
 
@@ -631,6 +734,27 @@ impl TasksPane {
             }
         });
         self.field = Some(field);
+    }
+
+    /// Where the rows of `id`'s own level are, down the list. A task's
+    /// goes to the end of its steps.
+    fn spans(&self, id: ItemId) -> Vec<(ItemId, f32, f32)> {
+        let mut spans: Vec<(ItemId, f32, f32)> = Vec::new();
+        for (i, row) in self.rows.iter().enumerate() {
+            let Some(at) = self.scroll.bounds_for_item(i) else { continue };
+            let (top, bottom) = (f32::from(at.top()), f32::from(at.bottom()));
+            match row {
+                Some(row) if row.step.is_some() == id.step.is_some() && (id.step.is_none() || row.task == id.task) => spans.push((*row, top, bottom)),
+                // (A step, or a field open under one, of the task above.)
+                _ if id.step.is_none() => {
+                    if let Some(task) = spans.last_mut() {
+                        task.2 = bottom;
+                    }
+                }
+                _ => {}
+            }
+        }
+        spans
     }
 }
 
@@ -748,7 +872,7 @@ impl RexWindow {
     pub(crate) fn tasks_message(&mut self, msg: TasksMsg, cx: &mut Cx<Self>) {
         let mut showing = self.tasks_showing();
         let on = match &msg {
-            TasksMsg::Tick(id) | TasksMsg::Approve(id) | TasksMsg::Press(id) | TasksMsg::Menu(id, _) | TasksMsg::Chose(id, _) => Some(*id),
+            TasksMsg::Tick(id) | TasksMsg::Approve(id) | TasksMsg::Press(id, _) | TasksMsg::Menu(id, _) | TasksMsg::Chose(id, _) => Some(*id),
             TasksMsg::Begin(FieldFor::Title(id) | FieldFor::New(Some(id))) => Some(*id),
             _ => None,
         };
@@ -855,7 +979,8 @@ impl RexWindow {
                 let change = self.tasks.model.chosen(id, "approve", &showing);
                 self.change_tasks(&showing, change);
             }
-            TasksMsg::Press(id) => {
+            TasksMsg::Press(id, from) => {
+                self.tasks.model.drag = showing.editable().then_some(Drag { id, from, to: None });
                 self.tasks.model.choose(id, &showing);
                 self.tasks.list.focus(cx);
             }
@@ -895,6 +1020,14 @@ impl RexWindow {
                     }
                 }
             }
+            TasksMsg::ClearDone => {
+                let change = self.tasks.model.clear_done(&showing);
+                self.change_tasks(&showing, change);
+            }
+            TasksMsg::Undo | TasksMsg::Redo => {
+                let changes = self.tasks.model.undo(matches!(msg, TasksMsg::Redo), &showing);
+                self.change_tasks(&showing, changes);
+            }
         }
         cx.invalidate();
     }
@@ -917,6 +1050,35 @@ impl RexWindow {
         st.settings.save();
     }
 
+    /// The pointer moved with a row pressed.
+    fn drag_task(&mut self, e: &MouseMoveEvent, cx: &mut Cx<Self>) {
+        let Some(drag) = self.tasks.model.drag else { return };
+        if e.pressed_button != Some(MouseButton::Left) {
+            self.tasks.model.drag = None;
+            cx.invalidate();
+            return;
+        }
+        if drag.to.is_none() && f32::from(e.position.y - drag.from.y).abs() < 4.0 {
+            return;
+        }
+        let scroll = &self.tasks.scroll;
+        let y = f32::from(e.position.y - scroll.bounds().top() - scroll.visual_offset().y);
+        let to = drop_at(&self.tasks.spans(drag.id), y);
+        if to != drag.to {
+            self.tasks.model.drag = Some(Drag { to, ..drag });
+            cx.invalidate();
+        }
+    }
+
+    fn drop_task(&mut self, cx: &mut Cx<Self>) {
+        if self.tasks.model.drag.is_some() {
+            let showing = self.tasks_showing();
+            let change = self.tasks.model.dropped(&showing);
+            self.change_tasks(&showing, change);
+            cx.invalidate();
+        }
+    }
+
     /// The Tasks window: the board of the session in front in the Rex
     /// window used last, and follows it.
     pub(crate) fn render_tasks_window(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -931,8 +1093,12 @@ impl RexWindow {
         }
         let in_sight = self.window_active.then(|| self.active_session.clone().map(|s| (self.active_host.clone(), s))).flatten();
         crate::ui::board_in_sight(self.id, in_sight);
-        let menus = || vec![Menu::new("Olo Rex Client").app_items(Some("rex")).item("Close Window", "close").item("Quit", "quit")];
-        let menu_bar = menu::MenuBar::said(cx, menus(), move |_: &mut Self, _| menus(), menu::on_command, true);
+        let menus = |w: &Self| {
+            let showing = w.tasks_showing();
+            vec![Menu::new("Olo Rex Client").app_items(Some("rex")).item("Close Window", "close").item("Quit", "quit"), w.tasks.model.edit_items(Menu::new("Edit"), &showing)]
+        };
+        let said = menus(self);
+        let menu_bar = menu::MenuBar::said(cx, said, move |w: &mut Self, _| menus(w), menu::on_command, true);
         let width = f32::from(cx.viewport_size().width);
         let pane = self.render_tasks(&showing, width, Place::Window, cx);
         div().size_full().flex().flex_col().child(menu_bar).child(div().flex_1().min_h_0().w_full().child(pane))
@@ -1003,6 +1169,9 @@ impl RexWindow {
             // the window, which types it into the terminal.)
             .on_text_input(|_, _| {})
             .text_purpose(TextPurpose::Terminal)
+            .on_drag_move(cx.listener(|w: &mut RexWindow, e: &MouseMoveEvent, cx| w.drag_task(e, cx)))
+            .on_mouse_up(MouseButton::Left, cx.listener(|w: &mut RexWindow, _: &MouseUpEvent, cx| w.drop_task(cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|w: &mut RexWindow, _: &MouseUpEvent, cx| w.drop_task(cx)))
             .child(back)
             .child(head);
         if showing.stands == Stands::Away && showing.board.is_some() {
@@ -1045,6 +1214,7 @@ impl RexWindow {
         } else {
             StringView::new(olo_kit::tr!("{} of {} done", done, all)).dim(true)
         };
+        let finished = showing.editable() && board.tasks.iter().any(|t| t.state_now() == ItemState::Done);
         // (As tall as the footer of the sidebar across, its line level with that one's.)
         let line = canvas(|g, b| {
             let p = theme::palette();
@@ -1065,7 +1235,8 @@ impl RexWindow {
                 .flex_row()
                 .items_center()
                 .gap(px(m::TIGHT))
-                .child(div().flex_1().min_w_0().child(said.cut(true))),
+                .child(div().flex_1().min_w_0().child(said.cut(true)))
+                .child(TextButton::new("Clear Done").id("rex-tasks-clear").enabled(finished).on_click(cx.msg(WinMsg::Tasks(TasksMsg::ClearDone)))),
         )
     }
 
@@ -1122,7 +1293,16 @@ impl RexWindow {
         }
         self.tasks.rows = rows;
         let holder = div().relative().flex_1().min_h_0().w_full().flex().flex_col().pt(px(m::TIGHT / 2.0)).with_focus_handle(&self.tasks.list).tab_stop();
-        holder.on_focus_changed(|_, cx| cx.invalidate_owner()).child(div().relative().flex_1().min_h_0().w_full().child(list.into_element()))
+        let mut holder = holder.on_focus_changed(|_, cx| cx.invalidate_owner()).child(div().relative().flex_1().min_h_0().w_full().child(list.into_element()));
+        if let Some(Drag { id, to: Some((_, y)), .. }) = self.tasks.model.drag {
+            // (Over the list, as scrolled, at the gap it would go in.)
+            let top = y + f32::from(self.tasks.scroll.visual_offset().y) + m::TIGHT / 2.0 - 1.0;
+            let left = if id.step.is_some() { STEP } else { LEFT };
+            holder = holder.child(
+                canvas(|g, b| style::fill_rect(g, b, style::c(theme::palette().keyboard_navigation))).paint_key(3).absolute().left(px(left)).right(px(m::SPACING)).top(px(top.max(0.0))).h(px(2.0)),
+            );
+        }
+        holder
     }
 
     /// A field for a title, where the titles of its level are (`left`: their boxes).
@@ -1205,7 +1385,11 @@ impl RexWindow {
         if open == Some(FieldFor::Title(id)) {
             return row.child(div().flex_1().min_w_0().children(self.tasks.field.as_ref().map(|f| TextControl::new(cx, f))));
         }
-        row = row.child(title_of(item, lit, cx.msg_with(move |e: &MouseDownEvent| WinMsg::Tasks(if e.click_count >= 2 { TasksMsg::Begin(FieldFor::Title(id)) } else { TasksMsg::Press(id) }))));
+        row = row.child(title_of(
+            item,
+            lit,
+            cx.msg_with(move |e: &MouseDownEvent| WinMsg::Tasks(if e.click_count >= 2 { TasksMsg::Begin(FieldFor::Title(id)) } else { TasksMsg::Press(id, e.position) })),
+        ));
 
         // At its right: who has it or what it waits for, its mark, its count.
         let aside = |what: Element| div().flex_shrink_0().pl(px(m::TIGHT)).child(what);
@@ -1589,15 +1773,67 @@ mod tests {
     #[test]
     fn a_disconnected_board_takes_no_edits() {
         let mut model = Model::default();
-        let ready = of(&board(), Stands::Ready);
+        let ready = of(&made(&of(&board(), Stands::Ready), Change::Done { id: id("2") }).board.unwrap(), Stands::Ready);
         model.begin(FieldFor::Title(id("1.1")), &ready);
+        model.delete(id("2"), &ready);
         let away = Showing { stands: Stands::Away, ..ready };
         assert_eq!(model.tick(id("1.1"), &away), None);
         assert!(matches!(model.entered("Typed before it went away", &away), Entered::Kept(_)), "what is typed stays");
         assert_eq!(model.begin(FieldFor::New(None), &away), None);
+        model.drag = Some(Drag { id: id("1.1"), from: Point::default(), to: Some((Some(id("1.3")), 0.0)) });
+        assert_eq!(model.dropped(&away), None);
         for command in ["approve", "reopen", "mark-supervise", "delete"] {
             assert_eq!(model.chosen(id("1.1"), command, &away), None, "{command}");
         }
+        assert_eq!(model.clear_done(&away), None);
+        assert!(model.undo(false, &away).is_empty());
+    }
+
+    #[test]
+    fn undo_brings_back_a_deleted_task_with_its_steps() {
+        let (mut model, showing) = (Model::default(), of(&board(), Stands::Ready));
+        let was = showing.board.clone().unwrap();
+        let all = |showing: &Showing, changes: Vec<Change>| changes.into_iter().fold(showing.clone(), |s, c| made(&s, c));
+        let gone = made(&showing, model.delete(id("1"), &showing).unwrap());
+        assert_eq!(gone.board.as_ref().unwrap().tasks.len(), 1);
+        let back = model.undo(false, &gone);
+        let restored = all(&gone, back);
+        assert_eq!(restored.board.as_ref().unwrap().tasks, was.tasks);
+        let again = model.undo(true, &restored);
+        assert_eq!(again, [Change::Remove { id: id("1") }]);
+
+        // A step, put back where it stood; and all that Clear Done took.
+        let showing = all(&gone, model.undo(false, &gone));
+        let gone = made(&showing, model.delete(id("1.2"), &showing).unwrap());
+        let showing = all(&gone, model.undo(false, &gone));
+        assert_eq!(showing.board.as_ref().unwrap().tasks, was.tasks);
+        let finished = all(&showing, vec![Change::Approve { id: id("1.2") }, Change::Done { id: id("1") }, Change::Done { id: id("2") }]);
+        let cleared = made(&finished, model.clear_done(&finished).unwrap());
+        assert!(cleared.board.as_ref().unwrap().tasks.is_empty());
+        let back = model.undo(false, &cleared);
+        assert_eq!(all(&cleared, back).board.unwrap().tasks, finished.board.unwrap().tasks);
+
+        // An agent finishes another as it is clicked: that one stays, or Undo couldn't bring it back.
+        let one = made(&showing, Change::Done { id: id("2") });
+        let clear = model.clear_done(&one).unwrap();
+        let both = all(&one, vec![Change::Approve { id: id("1.2") }, Change::Done { id: id("1") }]);
+        assert_eq!(made(&both, clear).board.unwrap().tasks, both.board.unwrap().tasks[..1]);
+    }
+
+    #[test]
+    fn a_row_is_dropped_where_its_line_shows() {
+        let (mut model, showing) = (Model::default(), of(&board(), Stands::Ready));
+        let spans = [(id("1.1"), 24.0, 48.0), (id("1.2"), 48.0, 120.0), (id("1.3"), 120.0, 144.0)];
+        let mut dropped = |dragged: &str, y: f32| {
+            let to = drop_at(&spans, y);
+            model.drag = Some(Drag { id: id(dragged), from: Point::default(), to });
+            (to.unwrap().1, model.dropped(&showing))
+        };
+        assert_eq!(dropped("1.3", 10.0), (24.0, Some(Change::Move { id: id("1.3"), after: None })));
+        assert_eq!(dropped("1.1", 90.0), (120.0, Some(Change::Move { id: id("1.1"), after: Some(id("1.2")) })));
+        // Back where it was: nothing to ask for.
+        assert_eq!(dropped("1.2", 60.0).1, None);
+        assert_eq!(dropped("1.2", 100.0).1, None);
     }
 
     /// What the list shows of `showing`, by number.
@@ -1639,6 +1875,27 @@ mod tests {
         assert_eq!(seen(&model, &done), ["2"]);
         model.begin(FieldFor::New(Some(id("1"))), &done);
         assert_eq!(seen(&model, &done), ["1", "2"]);
+    }
+
+    /// Rows hidden between two that show are passed over, not counted as
+    /// a move, and stay ahead of what is dropped first.
+    #[test]
+    fn a_row_is_dropped_among_those_that_show() {
+        let (mut model, showing) = (Model::default(), of(&board(), Stands::Ready));
+        model.filter.hide_done = true;
+        let add = |title: &str| Change::Add { title: title.into(), mark: Mark::None, under: Some(id("1")), after: None, steps: Vec::new() };
+        // 1.1 done, 1.2, 1.3 done, 1.4, 1.5.
+        let showing = [add("Four"), add("Five"), Change::Done { id: id("1.1") }, Change::Done { id: id("1.3") }].into_iter().fold(showing, |s, c| made(&s, c));
+        assert_eq!(seen(&model, &showing), ["1", "1.2", "1.4", "1.5", "2"]);
+        let mut to = |dragged: &str, after: Option<&str>| {
+            model.drag = Some(Drag { id: id(dragged), from: Point::default(), to: Some((after.map(id), 0.0)) });
+            model.dropped(&showing)
+        };
+        assert_eq!(to("1.4", Some("1.2")), None, "only a hidden one stands between");
+        assert_eq!(to("1.2", None), None, "already the first that shows");
+        assert_eq!(to("1.5", None), Some(Change::Move { id: id("1.5"), after: Some(id("1.1")) }));
+        assert_eq!(to("1.5", Some("1.2")), Some(Change::Move { id: id("1.5"), after: Some(id("1.2")) }));
+        assert_eq!(to("1.2", Some("1.4")), Some(Change::Move { id: id("1.2"), after: Some(id("1.4")) }));
     }
 
     /// `key` pressed on what `model` shows of `showing`, and the row it is on then.

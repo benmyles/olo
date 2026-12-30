@@ -19444,6 +19444,9 @@ The finished tasks are hidden.
 Open Tasks Window
 작업 윈도우 열기
 
+Clear Done
+완료 항목 지우기
+
 Show Source
 소스 보기
 

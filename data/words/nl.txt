@@ -19574,6 +19574,9 @@ De voltooide taken zijn verborgen.
 Open Tasks Window
 Open takenvenster
 
+Clear Done
+Voltooide wissen
+
 Show Source
 Broncode tonen
 
