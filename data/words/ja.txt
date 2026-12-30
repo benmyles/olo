@@ -19411,6 +19411,12 @@ A task needs you
 {} needs you
 {}：確認待ち
 
+Supervise
+見守る
+
+You want to watch this step
+このステップを見守ることにしています
+
 Show Source
 ソースを表示
 

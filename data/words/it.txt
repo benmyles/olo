@@ -19541,6 +19541,12 @@ Un’attività ti aspetta
 {} needs you
 {} ti aspetta
 
+Supervise
+Supervisiona
+
+You want to watch this step
+Vuoi seguire questo passaggio
+
 Show Source
 Mostra sorgente
 

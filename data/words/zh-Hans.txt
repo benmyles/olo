@@ -19411,6 +19411,12 @@ A task needs you
 {} needs you
 {} 需要您处理
 
+Supervise
+监督
+
+You want to watch this step
+您想关注此步骤
+
 Show Source
 显示源
 

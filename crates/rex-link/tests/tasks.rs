@@ -346,7 +346,7 @@ impl Drop for Followed {
     }
 }
 
-const FEATURE: &[&str] = &["add", "Task board", "--step", "Brainstorm", "--sign-off-step", "Review spec", "--step", "Development", "--step", "Deploy"];
+const FEATURE: &[&str] = &["add", "Task board", "--step", "Brainstorm", "--sign-off-step", "Review spec", "--step", "Development", "--supervise-step", "Deploy"];
 
 // ---- Whose board ----
 
@@ -363,7 +363,7 @@ fn two_sessions_keep_apart() {
     let beside = rig.tab(&rig.one.session, "beside");
     assert_eq!(
         rig.done(&beside, &["list"]),
-        "1    in progress   Task board  (0/4)\n1.1  in progress   Brainstorm  first tab\n1.2  to do         Review spec  [sign-off]\n1.3  to do         Development\n1.4  to do         Deploy\n"
+        "1    in progress   Task board  (0/4)\n1.1  in progress   Brainstorm  first tab\n1.2  to do         Review spec  [sign-off]\n1.3  to do         Development\n1.4  to do         Deploy  [supervise]\n"
     );
     let (code, _, err) = rig.task(&beside, &["start", "1.1"]);
     assert!(code == 1 && err.contains("first tab"), "{code}: {err}");
@@ -371,7 +371,7 @@ fn two_sessions_keep_apart() {
     assert!(code == 1 && err.contains("claimed by first tab") && err.contains("--take"), "{code}: {err}");
     assert_eq!(rig.done(&beside, &["done", "1.1", "--take"]), "1.1  done          Brainstorm\n");
     // (What is wrong with a command is said before anything is asked, and does nothing.)
-    for wrong in [&["add"][..], &["add", "two", "words"], &["done", "first"], &["mark", "1.3", "red"], &["frob"], &[]] {
+    for wrong in [&["add"][..], &["add", "two", "words"], &["done", "first"], &["mark", "1.3", "red"], &["add", "x", "--sign-off", "--supervise"], &["frob"], &[]] {
         assert_eq!(rig.task(&beside, wrong).0, 2, "{wrong:?}");
     }
     assert_eq!(rig.board(&beside)["tasks"].as_array().unwrap().len(), 1);

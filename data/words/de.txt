@@ -19541,6 +19541,12 @@ Eine Aufgabe braucht Sie
 {} needs you
 {} braucht Sie
 
+Supervise
+Beaufsichtigen
+
+You want to watch this step
+Sie möchten diesen Schritt mitverfolgen
+
 Show Source
 Quelltext zeigen
 

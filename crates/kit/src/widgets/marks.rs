@@ -2,13 +2,15 @@
 //! row says of the task or step it shows, quieter than an icon in full
 //! color would be on every row.
 
-use olo_interface::{Bounds, Hsla, Painter, PathBuilder, Pixels, point, px};
+use olo_interface::{Bounds, Hsla, Painter, PathBuilder, Pixels, point, px, size};
 
 /// What a mark says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mark {
     /// Only a person can do it: a sign-off.
     Person,
+    /// A person wants to watch it being done.
+    Eye,
 }
 
 /// A mark's width.
@@ -38,6 +40,14 @@ pub fn paint(g: &mut Painter, mark: Mark, b: Bounds<Pixels>, ink: Hsla) {
             path.cubic_bezier_to(at(5.5, 7.0), at(1.0, 8.0), at(3.0, 7.0));
             path.cubic_bezier_to(at(10.0, 10.0), at(8.0, 7.0), at(10.0, 8.0));
             path.line_to(at(1.0, 10.0));
+        }
+        // An eye open: its two lids meeting at the corners, its pupil.
+        Mark::Eye => {
+            path.move_to(at(0.0, 5.5));
+            path.cubic_bezier_to(at(11.0, 5.5), at(3.0, 1.0), at(8.0, 1.0));
+            path.cubic_bezier_to(at(0.0, 5.5), at(8.0, 10.0), at(3.0, 10.0));
+            let pupil = Bounds { origin: at(4.0, 4.0), size: size(px(3.0), px(3.0)) };
+            g.paint_quad(olo_interface::fill(pupil, ink).corner_radii(px(1.5)));
         }
     }
     if let Ok(path) = path.build() {

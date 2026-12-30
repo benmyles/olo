@@ -17,13 +17,13 @@ pub const USAGE: &str = "usage: olo task <list|add|start|done|reopen|edit|mark|r
 The task board of this Rex session, shared by its agents and the person, who sees it beside the terminal.
 
   olo task list [--json]            the board
-  olo task add TITLE [--under ID] [--after ID] [--sign-off] [--take]
-               [--step TITLE | --sign-off-step TITLE]…
+  olo task add TITLE [--under ID] [--after ID] [--sign-off | --supervise] [--take]
+               [--step TITLE | --sign-off-step TITLE | --supervise-step TITLE]…
   olo task start ID [--take]        claim it for this tab, in progress
   olo task done ID [--take]
   olo task reopen ID [--take]
   olo task edit ID TITLE [--take]
-  olo task mark ID sign-off [--take]
+  olo task mark ID sign-off|supervise [--take]
   olo task remove ID [--take]
   olo task ask ID [--note TEXT]     a sign-off is ready for the person
   olo task wait ID [--timeout SECS] until the person approves it or sends it back
@@ -93,7 +93,7 @@ fn parse(mut args: Vec<String>) -> Result<Asked, String> {
     let what = args.remove(0);
     let (switches, takes): (&[&str], &[&str]) = match what.as_str() {
         "list" => (&["--json"], &[]),
-        "add" => (&["--sign-off", "--take"], &["--under", "--after", "--step", "--sign-off-step"]),
+        "add" => (&["--sign-off", "--supervise", "--take"], &["--under", "--after", "--step", "--sign-off-step", "--supervise-step"]),
         "start" | "done" | "reopen" | "edit" | "mark" | "remove" => (&["--take"], &[]),
         "ask" => (&[], &["--note"]),
         "wait" => (&[], &["--timeout"]),
@@ -112,11 +112,17 @@ fn parse(mut args: Vec<String>) -> Result<Asked, String> {
         }
         "add" => {
             exactly(1, "one title, in quotes where it has spaces")?;
-            let mark = if has("--sign-off") { Mark::SignOff } else { Mark::None };
+            let mark = match (has("--sign-off"), has("--supervise")) {
+                (true, true) => return Err("a step is a sign-off or supervised, not both".into()),
+                (true, false) => Mark::SignOff,
+                (false, true) => Mark::Supervise,
+                (false, false) => Mark::None,
+            };
             let step = |(name, title): &Given| {
                 let mark = match name.as_str() {
                     "--step" => Mark::None,
                     "--sign-off-step" => Mark::SignOff,
+                    "--supervise-step" => Mark::Supervise,
                     _ => return None,
                 };
                 Some(NewStep { title: title.clone(), mark })
@@ -129,10 +135,11 @@ fn parse(mut args: Vec<String>) -> Result<Asked, String> {
             asked(Change::Edit { id: id()?, title: plain[1].clone() })
         }
         "mark" => {
-            exactly(2, "an ID, and sign-off")?;
+            exactly(2, "an ID, and sign-off or supervise")?;
             let mark = match plain[1].as_str() {
                 "sign-off" => Mark::SignOff,
-                other => return Err(format!("a mark is sign-off, not `{other}`")),
+                "supervise" => Mark::Supervise,
+                other => return Err(format!("a mark is sign-off or supervise, not `{other}`")),
             };
             asked(Change::Mark { id: id()?, mark })
         }
@@ -171,6 +178,7 @@ fn line_of(item: &Item, wide: usize) -> String {
     match item.mark {
         Mark::None => {}
         Mark::SignOff => line.push_str("  [sign-off]"),
+        Mark::Supervise => line.push_str("  [supervise]"),
     }
     if !item.steps.is_empty() {
         let done = item.steps.iter().filter(|s| s.state == ItemState::Done).count();

@@ -19411,6 +19411,12 @@ A task needs you
 {} needs you
 {}: 확인 필요
 
+Supervise
+지켜보기
+
+You want to watch this step
+이 단계를 지켜보려고 합니다
+
 Show Source
 소스 보기
 

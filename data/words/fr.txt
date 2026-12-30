@@ -19541,6 +19541,12 @@ Une tâche vous attend
 {} needs you
 {} vous attend
 
+Supervise
+Superviser
+
+You want to watch this step
+Vous voulez suivre cette étape
+
 Show Source
 Afficher la source
 

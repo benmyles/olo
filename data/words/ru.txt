@@ -19801,6 +19801,12 @@ A task needs you
 {} needs you
 {} ждёт вас
 
+Supervise
+Под наблюдением
+
+You want to watch this step
+Вы хотите следить за этим шагом
+
 Show Source
 Показать источник
 

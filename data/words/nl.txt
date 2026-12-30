@@ -19541,6 +19541,12 @@ Een taak heeft u nodig
 {} needs you
 {} heeft u nodig
 
+Supervise
+Meekijken
+
+You want to watch this step
+U wilt bij deze stap meekijken
+
 Show Source
 Broncode tonen
 

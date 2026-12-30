@@ -19541,6 +19541,12 @@ Uma tarefa precisa de você
 {} needs you
 {} precisa de você
 
+Supervise
+Supervisionar
+
+You want to watch this step
+Você quer acompanhar esta etapa
+
 Show Source
 Mostrar código-fonte
 

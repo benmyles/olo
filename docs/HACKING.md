@@ -7840,8 +7840,8 @@ it.
   (It was 22 by 20 points, which matched neither kind of button.)
 - `widgets::marks`: a row's small one-color marks, in a box 12 points
   across (`MARK`), drawn on whole device pixels with lines a whole
-  number of them wide: `Mark::Person`
-  (a person's sign-off, in Rex's tasks), and
+  number of them wide: `Mark::Person` and `Mark::Eye`
+  (a person's sign-off, and a step to supervise, in Rex's tasks), and
   `paint(g, mark, bounds, ink)`.
 - `widgets::GlyphButton::new(name, Glyph::Plus | Close | Minimize |
   SplitRight | SplitDown)` (`.id`, `.enabled`, `.on_click`): a small button that is
@@ -52538,6 +52538,10 @@ see it. A step marked as a sign-off can only be ticked by the person.
   sends one note, where notes for waiting agents are on and the board isn't
   in sight. The note opens the board (`--tasks HOST SESSION`). The app takes
   the note away once the step is answered.
+- *Supervise* is the person's mark for a step they want to watch. An agent
+  can put it on, start the step and finish it, but only the person takes it
+  off. While the step is in progress its row has an edge in the keyboard's
+  blue.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

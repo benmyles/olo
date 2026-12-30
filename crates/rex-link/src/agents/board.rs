@@ -85,6 +85,8 @@ pub enum Mark {
     None,
     /// Only the person ticks it.
     SignOff,
+    /// The person wants to watch it being done.
+    Supervise,
 }
 
 /// How a sign-off stands.
@@ -792,6 +794,7 @@ mod tests {
             for change in [
                 Change::Done { id: id("1.2") },
                 Change::Mark { id: id("1.2"), mark: Mark::None },
+                Change::Mark { id: id("1.2"), mark: Mark::Supervise },
                 Change::Remove { id: id("1.2") },
                 Change::Remove { id: id("1") },
                 Change::Reopen { id: id("1.2") },
@@ -815,6 +818,16 @@ mod tests {
         refused(&upcoming, Change::Mark { id: id("1"), mark: Mark::SignOff }, Who::Person);
         let (alone, _) = Board::new("s").apply(&Change::Add { title: "Deploy?".into(), mark: Mark::SignOff, under: None, after: None, steps: Vec::new() }, Who::AGENT).unwrap();
         refused(&alone, add("First this", Some("1")), Who::AGENT);
+    }
+
+    #[test]
+    fn supervise_is_ticked_by_either_and_unmarked_by_the_person() {
+        let board = did(&feature(), Change::Mark { id: id("1.3"), mark: Mark::Supervise }, Who::AGENT);
+        refused(&board, Change::Mark { id: id("1.3"), mark: Mark::None }, Who::AGENT);
+        assert_eq!(did(&board, Change::Mark { id: id("1.3"), mark: Mark::None }, Who::Person).item(id("1.3")).unwrap().mark, Mark::None);
+        for who in [Who::AGENT, Who::Person] {
+            assert_eq!(did(&board, Change::Done { id: id("1.3") }, who).item(id("1.3")).unwrap().state, ItemState::Done);
+        }
     }
 
     #[test]

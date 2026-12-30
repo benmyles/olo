@@ -19541,6 +19541,12 @@ A task needs you
 {} needs you
 {} को आपकी ज़रूरत है
 
+Supervise
+निगरानी
+
+You want to watch this step
+आप इस चरण पर नज़र रखना चाहते हैं
+
 Show Source
 स्रोत दिखाएँ
 

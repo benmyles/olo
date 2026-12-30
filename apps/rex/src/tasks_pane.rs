@@ -384,6 +384,7 @@ impl Model {
             "reopen" => Some(Change::Reopen { id }),
             "mark-none" => mark(Mark::None),
             "mark-sign-off" => mark(Mark::SignOff),
+            "mark-supervise" => mark(Mark::Supervise),
             "delete" => Some(Change::Remove { id }),
             _ => None,
         }
@@ -407,7 +408,10 @@ fn row_menu(item: &Item, editable: bool) -> Menu {
             .enabled(editable)
             .item("Needs My Sign-Off", "mark-sign-off")
             .checked(item.mark == Mark::SignOff)
-            .enabled(editable && item.steps.is_empty()),
+            .enabled(editable && item.steps.is_empty())
+            .item("Supervise", "mark-supervise")
+            .checked(item.mark == Mark::Supervise)
+            .enabled(editable),
     );
     menu = menu.item("Reopen", "reopen").enabled(editable && done);
     if item.note.is_some() {
@@ -431,6 +435,7 @@ fn state_words(item: &Item) -> String {
         (_, Review::Asked) => said.push(tr("Needs you")),
         (_, Review::SentBack) => said.push(tr("Sent back")),
         (Mark::SignOff, _) => said.push(tr("Needs your sign-off")),
+        (Mark::Supervise, _) => said.push(tr("Supervise")),
         (Mark::None, _) => {}
     }
     said.join(", ")
@@ -949,6 +954,7 @@ impl RexWindow {
         let state = item.state_now();
         let open = self.tasks.model.open_here(showing);
         let asked = item.review == Review::Asked;
+        let watched = item.mark == Mark::Supervise && state == ItemState::Doing;
         let msg = |m: TasksMsg| cx.msg::<()>(WinMsg::Tasks(m));
 
         let mut row = div().relative().w_full().h(px(ROW)).flex_shrink_0().flex().flex_row().items_center().pr(px(m::SPACING));
@@ -957,8 +963,8 @@ impl RexWindow {
                 let p = theme::palette();
                 style::fill_rect(g, b, style::c(style::selection_ground(&p, p.panel_background, focused)));
             });
-            // (Clear of the edge of a row that asks.)
-            let left = if asked { EDGE } else { 0.0 };
+            // (Clear of the edge of a row that asks, or is watched.)
+            let left = if asked || watched { EDGE } else { 0.0 };
             row = row.child(band.paint_key(focused as u64).absolute().inset_0().left(px(left)));
         }
         if item.id.step.is_some() {
@@ -1035,16 +1041,22 @@ impl RexWindow {
         } else if state == ItemState::Doing && item.steps.is_empty() {
             row = row.child(aside(small(olo_kit::words::tr("In progress").into()).unlabelled().into_element()));
         }
-        if item.mark == Mark::SignOff {
+        if let Some(mark) = match item.mark {
+            Mark::SignOff => Some(Drawn::Person),
+            Mark::Supervise => Some(Drawn::Eye),
+            Mark::None => None,
+        } {
+            let quiet = !asked && !watched;
             let drawn = canvas(move |g, b| {
                 let p = theme::palette();
-                marks::paint(g, Drawn::Person, b, if !asked || on_band { quiet_ink(&p, on_band) } else { style::c(p.panel_text) });
+                marks::paint(g, mark, b, if quiet || on_band { quiet_ink(&p, on_band) } else { style::c(p.panel_text) });
             })
-            .paint_key(style::key((asked, on_band)))
+            .paint_key(style::key((mark, quiet, on_band)))
             .w(px(marks::MARK))
             .h_full()
             .flex_shrink_0();
-            row = row.child(aside(olo_kit::tip::on_row(drawn, format!("{key}-mark"), "Only you can tick this step").into_element()));
+            let tip = if mark == Drawn::Person { "Only you can tick this step" } else { "You want to watch this step" };
+            row = row.child(aside(olo_kit::tip::on_row(drawn, format!("{key}-mark"), tip).into_element()));
         }
         if !item.steps.is_empty() {
             let done = item.steps.iter().filter(|s| s.state == ItemState::Done).count();
@@ -1059,19 +1071,22 @@ impl RexWindow {
         });
 
         let sent_back = item.answer.as_ref().filter(|_| item.review == Review::SentBack);
-        if !asked && sent_back.is_none() {
+        if !asked && !watched && sent_back.is_none() {
             return row;
         }
         let left = if id.step.is_some() { STEP } else { LEFT + LATCH } + m::MARK_SIZE + m::TIGHT;
         let mut block = div().relative().w_full().flex_shrink_0().flex().flex_col();
-        if asked {
+        if asked || watched {
             block = block.child(
-                canvas(|g, b| {
-                    style::fill_rect(g, b, style::c(Tone::Warning.fill(&theme::palette())));
+                canvas(move |g, b| {
+                    let p = theme::palette();
+                    if asked {
+                        style::fill_rect(g, b, style::c(Tone::Warning.fill(&p)));
+                    }
                     let edge = Bounds { size: olo_kit::size(px(EDGE), b.size.height), ..b };
-                    style::fill_rect(g, edge, style::c(WARNING_AMBER));
+                    style::fill_rect(g, edge, style::c(if asked { WARNING_AMBER } else { p.keyboard_navigation }));
                 })
-                .paint_key(5)
+                .paint_key(asked as u64)
                 .absolute()
                 .inset_0(),
             );
@@ -1291,7 +1306,7 @@ fn demo_board(stage: &str) -> Option<Board> {
                 step("Review spec", Mark::SignOff),
                 step("Development", Mark::None),
                 step("Review", Mark::None),
-                step("Build and deploy", Mark::None),
+                step("Build and deploy", Mark::Supervise),
             ],
         ),
         task("Update icons", vec![step("Draw the marks", Mark::None), step("Check them at every scale", Mark::None)]),
@@ -1304,6 +1319,12 @@ fn demo_board(stage: &str) -> Option<Board> {
     let note = "The design is in docs/specs/task-board.md. Please check how long a board is kept and who may tick a sign-off. The sidebar is drawn under “What it looks like”, and the list of what is left out is at the end, with a reason for each.";
     match stage {
         "needs-you" | "sending-back" => changes.push(Change::Ask { id: id("1.3"), note: Some(note.into()) }),
+        "supervised" => changes.extend([
+            Change::Done { id: id("1.3") },
+            Change::Done { id: id("1.4") },
+            Change::Done { id: id("1.5") },
+            Change::Start { id: id("1.6"), take: false, claim: claim("win-1", "claude") },
+        ]),
         "long" => changes.extend([
             Change::Edit { id: id("1"), title: "Keep every session’s plan where both the agents and the person can see it".into() },
             Change::Edit { id: id("1.4"), title: "Write the service, the command and the sidebar, then check each of them by itself".into() },
@@ -1386,7 +1407,7 @@ mod tests {
         assert_eq!(model.tick(id("1.1"), &away), None);
         assert!(matches!(model.entered("Typed before it went away", &away), Entered::Kept(_)), "what is typed stays");
         assert_eq!(model.begin(FieldFor::New(None), &away), None);
-        for command in ["approve", "reopen", "mark-sign-off", "delete"] {
+        for command in ["approve", "reopen", "mark-supervise", "delete"] {
             assert_eq!(model.chosen(id("1.1"), command, &away), None, "{command}");
         }
     }
