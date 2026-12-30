@@ -246,6 +246,8 @@ pub(super) struct Shared {
     awaiting_picture: VecDeque<Msg>,
     /// The surfaces with requests there.
     awaiting_surfaces: HashSet<u32>,
+    /// Every object the requests in `awaiting_picture` name.
+    awaiting_names: HashSet<u32>,
     pictured_launches: HashSet<u32>,
 }
 
@@ -307,11 +309,6 @@ fn transient(iface: &str) -> bool {
 
 fn ours(id: u32) -> bool {
     id > 1 && id < SERVER_START
-}
-
-/// Whether a request names object `id` in its arguments.
-fn names(msg: &Msg, id: u32) -> bool {
-    msg.args.iter().any(|a| matches!(a, Arg::Object(o) if *o == id))
 }
 
 fn delete_id(id: u32) -> Msg {
@@ -922,7 +919,9 @@ impl Client {
         if self.shared.awaiting_picture.is_empty() || !self.ready() {
             return None;
         }
-        self.shared.launches.iter().map(|launch| launch.expires.saturating_duration_since(Instant::now())).min()
+        // (With no launch left, the last one expired just after `settle`
+        // looked: nothing else would wake the proxy to send the picture.)
+        self.shared.launches.iter().map(|launch| launch.expires.saturating_duration_since(Instant::now())).min().or(Some(Duration::ZERO))
     }
 
     /// Say what the app_servers said, hand out what the program asked
@@ -1035,14 +1034,14 @@ impl Client {
                 }
             } else if self.shared.awaiting_surfaces.contains(&msg.id) || (desc.name == "attach" && msg.uint(0) != 0 && self.could_launch_elsewhere(msg.id)) {
                 self.shared.awaiting_surfaces.insert(msg.id);
-                self.shared.awaiting_picture.push_back(msg);
+                self.hold(msg);
                 return;
             }
-        } else if matches!(iface.name, "wl_buffer" | "wl_region") && self.shared.awaiting_picture.iter().any(|m| names(m, msg.id)) {
+        } else if matches!(iface.name, "wl_buffer" | "wl_region") && self.shared.awaiting_names.contains(&msg.id) {
             // A waiting request names this buffer or region: destroyed now,
             // its id could be another object's by the time that request is
             // sent, and a region changed now would change what was set.
-            self.shared.awaiting_picture.push_back(msg);
+            self.hold(msg);
             return;
         }
         let child = msg.new_id().and_then(|n| self.shared.kinds.get(&n).copied());
@@ -1105,12 +1104,19 @@ impl Client {
         (role.iface.name == "xdg_toplevel" && !has_parent && s.current.buffer.is_none_or(|b| b == 0)).then_some(o.seq)
     }
 
+    /// This request waits for a new window's launch.
+    fn hold(&mut self, msg: Msg) {
+        self.shared.awaiting_names.extend(msg.args.iter().filter_map(|a| if let Arg::Object(o) = a { Some(*o) } else { None }));
+        self.shared.awaiting_picture.push_back(msg);
+    }
+
     /// This window waits no longer. Everything waiting is handed out again
     /// in the program's order: what still has to wait does so again.
     fn unhold_picture(&mut self, surface: u32) {
         self.shared.pictured_launches.insert(surface);
         if self.shared.awaiting_surfaces.contains(&surface) {
             self.shared.awaiting_surfaces.clear();
+            self.shared.awaiting_names.clear();
             let mut waiting = std::mem::take(&mut self.shared.awaiting_picture);
             waiting.append(&mut self.shared.inbox);
             self.shared.inbox = waiting;
@@ -2127,6 +2133,7 @@ mod tests {
 
         // The launch ends without naming this window.
         rig.client.shared.launches.clear();
+        assert_eq!(rig.client.launch_timeout(), Some(Duration::ZERO), "the proxy would sleep with the picture waiting");
         for _ in 0..2 {
             flush_and_read(&mut rig.client, &mut rig.down, &mut [&mut rig.srv1]);
         }
