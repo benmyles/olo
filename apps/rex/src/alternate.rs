@@ -185,7 +185,7 @@ impl HostedRex {
 
     pub fn handoff(mut windows: Vec<String>) -> Vec<String> {
         if !windows.is_empty()
-            && let Some(record) = crate::save_connections(vec![])
+            && let Some(record) = crate::save_connections(vec![], None)
         {
             windows.push(format!("{HANDOFF}{record}"));
         }

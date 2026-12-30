@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     hub::{HostConnState, HubState},
     tasks::Known,
-    ui::{RexWindow, WinMsg},
+    ui::{RexWindow, WinMsg, WinRole},
 };
 
 /// Its width at first, and at the least.
@@ -76,6 +76,9 @@ pub struct Showing {
     /// The host as a sentence names it.
     pub host: String,
     pub session: String,
+    /// The session's name, and its host's where that is another computer:
+    /// what the Tasks window says it is of.
+    pub named: String,
     pub stands: Stands,
     pub board: Option<Board>,
     /// What of it the host hasn't numbered yet: not to be changed till then.
@@ -90,11 +93,14 @@ impl Showing {
             host_key: host_key.to_owned(),
             host: host.map(crate::tasks::host_said).unwrap_or_default(),
             session: session.unwrap_or_default().to_owned(),
+            named: String::new(),
             stands: Stands::NoSession,
             board: None,
             adding: Vec::new(),
         };
         let (Some(h), Some(session)) = (host, session) else { return showing };
+        let label = h.session_summaries.iter().find(|s| s.session_id == session).map(|s| s.label.clone()).unwrap_or_default();
+        showing.named = if h.is_local || label.is_empty() { label } else { format!("{label} · {}", h.label) };
         let boards = st.boards.get(host_key);
         let (board, adding) = boards.map(|b| b.shown_with_added(session)).unwrap_or_default();
         (showing.board, showing.adding) = (board.filter(|b| !b.tasks.is_empty()), adding);
@@ -170,6 +176,8 @@ pub enum Place {
     Beside,
     /// In their place, in a window too narrow for both.
     Alone,
+    /// In the Tasks window, which is of nothing else.
+    Window,
 }
 
 /// What the open field is for.
@@ -505,6 +513,8 @@ pub enum TasksMsg {
     Toggle,
     /// The keyboard to the list, shown if it isn't.
     Focus,
+    /// To the Tasks window, out of this one.
+    PopOut,
     /// Its divider was dragged.
     Moved,
     Whose(Whose),
@@ -594,6 +604,18 @@ impl TasksPane {
         self.list.contains_focused(cx) && !self.list.is_focused(cx)
     }
 
+    /// The keyboard as the Tasks window opens: to the field open in it,
+    /// else to the list.
+    pub fn focus_first(&self, cx: &mut Cx<RexWindow>) {
+        match &self.field {
+            Some(field) => {
+                field.focus(cx);
+                field.update(cx, |f, cx| f.caret_to_end(cx));
+            }
+            None => self.list.focus(cx),
+        }
+    }
+
     fn put_field(&mut self, what: FieldFor, text: String, cx: &mut Cx<RexWindow>) {
         self.answer_scroll = ScrollHandle::new();
         let scroll = self.answer_scroll.clone();
@@ -632,13 +654,13 @@ impl RexWindow {
         if self.tasks.field.take().is_none() || !self.tasks.row_has_keyboard(cx) {
             return;
         }
-        if self.tasks.from_list { self.focus_tasks(cx) } else { self.focus.focus(cx) }
+        if self.tasks.from_list || self.role == WinRole::Tasks { self.focus_tasks(cx) } else { self.focus.focus(cx) }
     }
 
-    /// The keyboard to the list, where it shows a row: with none it would
-    /// take it from the terminal later, as an agent adds one.
+    /// The keyboard to the list. In a workspace only where it shows a row:
+    /// it would take it from the terminal later, as an agent adds one.
     fn focus_tasks(&mut self, cx: &mut Cx<Self>) {
-        if !self.tasks.model.rows(&self.tasks_showing()).is_empty() {
+        if self.role == WinRole::Tasks || !self.tasks.model.rows(&self.tasks_showing()).is_empty() {
             self.tasks.list.focus(cx);
         } else {
             self.focus.focus(cx);
@@ -647,7 +669,7 @@ impl RexWindow {
 
     /// Something of the list's is about to go with the keyboard in it.
     fn leave_tasks_list(&mut self, cx: &mut Cx<Self>) {
-        if self.tasks.list.contains_focused(cx) {
+        if self.role == WinRole::Workspace && self.tasks.list.contains_focused(cx) {
             self.focus.focus(cx);
         }
     }
@@ -655,21 +677,23 @@ impl RexWindow {
     /// A key with the keyboard in the pane. What it leaves alone is the
     /// window's shortcuts or nothing's: never the terminal's.
     fn tasks_key(&mut self, e: &KeyDownEvent, cx: &mut Cx<Self>) {
-        let k = &e.keystroke;
+        let (k, workspace) = (&e.keystroke, self.role == WinRole::Workspace);
         let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
         match k.key.as_str() {
             "escape" if !k.modifiers.modified() => {
                 if self.tasks.field_has_keyboard(cx) {
                     self.tasks_message(TasksMsg::Cancel, cx);
-                } else {
+                } else if workspace {
                     self.bring_rest_forward();
                     self.focus.focus(cx);
                     cx.invalidate();
+                } else {
+                    self.focus_tasks(cx);
                 }
             }
             // (Past the pane's end the keyboard is the terminals' again: the
             // rest of the window hands them its keys.)
-            "tab" if !command => {
+            "tab" if !command && workspace => {
                 cx.focus_next(k.modifiers.shift);
                 if !self.tasks.has_keyboard(cx) {
                     if self.tasks.side.alone() { self.focus_tasks(cx) } else { self.focus.focus(cx) }
@@ -746,6 +770,15 @@ impl RexWindow {
                 if self.tasks.side.alone() {
                     self.side_pane.show_rest();
                 }
+                self.keep_tasks_place();
+            }
+            TasksMsg::PopOut => {
+                // (What is typed goes along, and the terminals get the room.)
+                let saved = self.tasks.saved(cx);
+                if crate::ui::open_tasks_window(Some(saved)) {
+                    self.close_tasks_field(cx);
+                }
+                self.tasks.side.set_collapsed(true);
                 self.keep_tasks_place();
             }
             TasksMsg::Moved => self.keep_tasks_place(),
@@ -854,8 +887,12 @@ impl RexWindow {
             TasksMsg::ShowTab(id) => {
                 if let Some(claim) = showing.item(id).and_then(|i| i.claim.clone()) {
                     let (host, session) = (showing.host_key.clone(), showing.session.clone());
-                    self.bring_rest_forward();
-                    cx.send(WinMsg::SelectWindow(host, session, claim.window_id));
+                    if self.role == WinRole::Tasks {
+                        crate::ui::show_tab_in_front(host, session, claim.window_id);
+                    } else {
+                        self.bring_rest_forward();
+                        cx.send(WinMsg::SelectWindow(host, session, claim.window_id));
+                    }
                 }
             }
         }
@@ -873,9 +910,32 @@ impl RexWindow {
     /// kept for the windows to come.
     fn keep_tasks_place(&self) {
         let mut st = crate::ui::the_hub().state.lock().unwrap_or_else(|e| e.into_inner());
-        (st.settings.tasks_shown, st.settings.tasks_width) = (!self.tasks.side.collapsed(), self.tasks.side.width());
+        if self.role == WinRole::Workspace {
+            (st.settings.tasks_shown, st.settings.tasks_width) = (!self.tasks.side.collapsed(), self.tasks.side.width());
+        }
         st.settings.tasks_hide_done = self.tasks.model.filter.hide_done;
         st.settings.save();
+    }
+
+    /// The Tasks window: the board of the session in front in the Rex
+    /// window used last, and follows it.
+    pub(crate) fn render_tasks_window(&mut self, cx: &mut Cx<Self>) -> Element {
+        (self.active_host, self.active_session) = crate::ui::followed_session(self.id);
+        let showing = self.tasks_showing();
+        // (Out of sight, another session's: what is typed there is kept.)
+        if self.tasks.model.open_here(&showing).is_none() && self.tasks.field_has_keyboard(cx) {
+            self.focus_tasks(cx);
+        }
+        if let Some(said) = self.tasks_caught_up(&showing, cx) {
+            self.say(said, cx);
+        }
+        let in_sight = self.window_active.then(|| self.active_session.clone().map(|s| (self.active_host.clone(), s))).flatten();
+        crate::ui::board_in_sight(self.id, in_sight);
+        let menus = || vec![Menu::new("Olo Rex Client").app_items(Some("rex")).item("Close Window", "close").item("Quit", "quit")];
+        let menu_bar = menu::MenuBar::said(cx, menus(), move |_: &mut Self, _| menus(), menu::on_command, true);
+        let width = f32::from(cx.viewport_size().width);
+        let pane = self.render_tasks(&showing, width, Place::Window, cx);
+        div().size_full().flex().flex_col().child(menu_bar).child(div().flex_1().min_h_0().w_full().child(pane))
     }
 
     /// The board, `width` wide.
@@ -915,7 +975,15 @@ impl RexWindow {
             head = head.child(ArrowButton::back("Show Terminal").on_click(cx.msg(WinMsg::Tasks(TasksMsg::Toggle))));
         }
         head = head
-            .child(div().flex_1().min_w_0().child(StringView::new("Tasks").bold(true).cut(true)))
+            .child(div().flex_1().min_w_0().child(match place {
+                // (Its title says Tasks: here, whose.)
+                Place::Window if !showing.named.is_empty() => StringView::new(showing.named.clone()).bold(true).cut(true),
+                _ => StringView::new("Tasks").bold(true).cut(true),
+            }))
+            .children((place != Place::Window).then(|| {
+                let out = cx.msg(WinMsg::Tasks(TasksMsg::PopOut));
+                GlyphButton::new("Open Tasks Window", Glyph::PopOut).id("rex-tasks-pop-out").on_click(move |e: &ClickEvent, cx| out(e, cx))
+            }))
             .child(GlyphButton::new("New Task", Glyph::Plus).id("rex-tasks-new").enabled(showing.editable()).on_click(move |e: &ClickEvent, cx| add(e, cx)));
 
         let mut pane = div()
@@ -968,7 +1036,11 @@ impl RexWindow {
         let (done, all) = board.progress();
         let waits = board.needs_person().len();
         let p = theme::palette();
-        let said = if waits > 0 {
+        // (The Tasks window has no status bar: a passing word is said here.)
+        let word = if place == Place::Window { self.passing_word(cx) } else { None };
+        let said = if let Some(word) = word {
+            StringView::new(word)
+        } else if waits > 0 {
             StringView::new(olo_kit::words::count(waits as u64, "1 needs you", "{n} need you")).color(style::c(olo_theme::readable(p.warning, p.panel_background, 4.5)))
         } else {
             StringView::new(olo_kit::tr!("{} of {} done", done, all)).dim(true)
@@ -1395,6 +1467,7 @@ pub fn follow_demo(w: &mut RexWindow, cx: &mut Cx<RexWindow>) {
         _ => Known::Boards,
     };
     crate::ui::the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).boards.insert("local".into(), boards);
+    crate::ui::redraw_tasks_window();
     w.tasks.side.set_collapsed(false);
     w.tasks.model = Model { filter: w.tasks.model.filter, ..Model::default() };
     w.tasks.field = None;
@@ -1475,7 +1548,7 @@ mod tests {
     }
 
     fn of(board: &Board, stands: Stands) -> Showing {
-        Showing { host_key: "local".into(), host: "studio".into(), session: "s1".into(), stands, board: Some(board.clone()), adding: Vec::new() }
+        Showing { host_key: "local".into(), host: "studio".into(), session: "s1".into(), named: "main".into(), stands, board: Some(board.clone()), adding: Vec::new() }
     }
 
     fn made(showing: &Showing, change: Change) -> Showing {

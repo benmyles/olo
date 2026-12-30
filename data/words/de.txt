@@ -19571,6 +19571,9 @@ Nichts zu prüfen
 The finished tasks are hidden.
 Die erledigten Aufgaben sind ausgeblendet.
 
+Open Tasks Window
+Aufgabenfenster öffnen
+
 Show Source
 Quelltext zeigen
 

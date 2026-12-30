@@ -19571,6 +19571,9 @@ Niente da rivedere
 The finished tasks are hidden.
 Le attività completate sono nascoste.
 
+Open Tasks Window
+Apri finestra attività
+
 Show Source
 Mostra sorgente
 

@@ -19441,6 +19441,9 @@ Nothing to Review
 The finished tasks are hidden.
 完了したタスクは非表示です。
 
+Open Tasks Window
+タスクウインドウを開く
+
 Show Source
 ソースを表示
 

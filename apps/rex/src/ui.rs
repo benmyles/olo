@@ -112,6 +112,8 @@ pub enum WinRole {
     RunApprove,
     /// A new name for a session or a tab ([`Renaming`]).
     Rename,
+    /// The tasks of the session in front, out of the sidebar.
+    Tasks,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,6 +167,16 @@ pub struct SavedAppState {
     /// that a reload doesn't tell of them again.
     #[serde(default)]
     pub task_asks: Vec<(String, String, olo_rex_link::agents::board::ItemId)>,
+    /// The Tasks window, where it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks_window: Option<crate::tasks_pane::SavedTasks>,
+}
+
+/// What the Tasks window says of itself over an in-place reload, told
+/// from a workspace's by its one name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedTasksWindow {
+    pub tasks_window: crate::tasks_pane::SavedTasks,
 }
 
 /// Under this width (points) a pane's Auto Approve countdown says only
@@ -465,6 +477,18 @@ struct WinSlot {
 struct WinRegistry {
     map: HashMap<WinId, WinSlot>,
     next: u64,
+    /// The workspace window used last: with none of them active, the one
+    /// that "the window" means.
+    last: Option<WinId>,
+}
+
+impl WinRegistry {
+    /// The workspace window in front, among those `of`: the active one,
+    /// else the one used last, else the oldest.
+    fn front(&self, of: impl Fn(&WinSlot) -> bool) -> Option<&WinSlot> {
+        let workspaces = self.map.iter().filter(|(_, s)| s.role == WinRole::Workspace && of(s));
+        workspaces.min_by_key(|(id, s)| (!s.selection.active, Some(**id) != self.last, **id)).map(|(_, s)| s)
+    }
 }
 
 static APP: OnceLock<Mutex<RexApp>> = OnceLock::new();
@@ -573,7 +597,7 @@ fn handle_hub_notice(notice: HubNotice) {
     match notice {
         HubNotice::BlockOutput(key) => {
             crate::otalk::changed(Some(&key));
-            for slot in wins().map.values().filter(|w| w.selection.matches(&key.host_key, Some(&key.session_id), None)) {
+            for slot in wins().map.values().filter(|w| w.role == WinRole::Workspace && w.selection.matches(&key.host_key, Some(&key.session_id), None)) {
                 slot.handle.messenger().send(WinMsg::Screens);
             }
         }
@@ -648,6 +672,10 @@ fn handle_hub_notice(notice: HubNotice) {
             }
         }
         HubNotice::TaskRefused { host_key, why } => {
+            // (Said where the change was made, as far as that is known.)
+            for slot in wins().map.values().filter(|w| w.role == WinRole::Tasks && w.selection.matches(&host_key, None, None)) {
+                slot.handle.messenger().send(WinMsg::Said(why.clone()));
+            }
             if let Some(w) = selected_workspace(&host_key, None, None).or_else(workspace) {
                 w.messenger().send(WinMsg::Said(why));
             }
@@ -1266,7 +1294,7 @@ fn broadcast_to_role(role: WinRole, make: impl Fn() -> WinMsg) {
 }
 
 fn selected_workspace(host: &str, session: Option<&str>, block: Option<&str>) -> Option<WindowHandle<RexWindow>> {
-    wins().map.iter().filter(|(_, w)| w.role == WinRole::Workspace && w.selection.matches(host, session, block)).min_by_key(|(id, w)| (!w.selection.active, **id)).map(|(_, w)| w.handle.clone())
+    wins().front(|w| w.selection.matches(host, session, block)).map(|w| w.handle.clone())
 }
 
 pub(crate) fn otalk_target_ready(key: &BlockKey, window: &str) -> bool {
@@ -1289,7 +1317,7 @@ pub(crate) fn placed_in_split(id: WinId, key: &BlockKey) {
 }
 
 fn workspace() -> Option<WindowHandle<RexWindow>> {
-    wins().map.iter().filter(|(_, s)| s.role == WinRole::Workspace && s.selection.pinned.is_none()).min_by_key(|(id, w)| (!w.selection.active, **id)).map(|(_, s)| s.handle.clone())
+    wins().front(|w| w.selection.pinned.is_none()).map(|s| s.handle.clone())
 }
 
 fn can_focus_otalk(prompt_open: bool, searching: bool, pending: Option<&BlockKey>) -> bool {
@@ -1310,6 +1338,59 @@ pub(crate) fn placed_otalk(key: &BlockKey) {
     if let Some(window) = selected_workspace(&key.host_key, Some(&key.session_id), Some(&key.block_id)) {
         window.messenger().send(WinMsg::OtalkPlaced(key.clone()));
     }
+}
+
+/// The host and session of the workspace in front, for the Tasks window
+/// `of`, which is told of that board's changes from now.
+pub(crate) fn followed_session(of: WinId) -> (String, Option<String>) {
+    let mut wins = wins();
+    let (host, session) = wins.front(|w| w.selection.pinned.is_none()).map(|s| (s.selection.host.clone(), s.selection.session.clone())).unwrap_or_default();
+    if let Some(slot) = wins.map.get_mut(&of) {
+        slot.selection = WorkspaceSelection { host: host.clone(), session: session.clone(), ..Default::default() };
+    }
+    (host, session)
+}
+
+pub(crate) fn redraw_tasks_window() {
+    broadcast_to_role(WinRole::Tasks, || WinMsg::Redraw);
+}
+
+/// The board the Tasks window shows as it is in front; none otherwise.
+pub(crate) fn board_in_sight(window: WinId, board: Option<(String, String)>) {
+    app().attention.tasks_showing(window, board);
+}
+
+/// A tab shown in the workspace in front, and that window brought up.
+pub(crate) fn show_tab_in_front(host: String, session: String, window: String) {
+    if let Some(w) = workspace() {
+        w.messenger().send(WinMsg::SelectWindow(host, session, window));
+        w.messenger().send(WinMsg::Raise);
+    }
+}
+
+/// The Tasks window, with `saved` in it; brought up, and as it was, where
+/// it is open already: false then.
+pub(crate) fn open_tasks_window(saved: Option<crate::tasks_pane::SavedTasks>) -> bool {
+    let open = wins().map.values().find(|s| s.role == WinRole::Tasks).map(|s| s.handle.clone());
+    if let Some(open) = open {
+        open.messenger().send(WinMsg::Raise);
+        return false;
+    }
+    let id = next_win_id();
+    let mut opts = WindowOptions::new("Tasks", 320.0, 520.0);
+    opts.min_size = Some((crate::tasks_pane::TASKS_LEAST, 220.0));
+    opts.keep_size = Some("rex-tasks".into());
+    // (Beside the terminals, not a tab over them.)
+    opts.alone = true;
+    opts.restore_key = Some("rex-tasks".into());
+    let handle = olo_kit::open_window(opts, move |cx| {
+        let mut window = RexWindow::new_panel(id, WinRole::Tasks, cx);
+        window.tasks = crate::tasks_pane::TasksPane::new(saved.unwrap_or_default(), cx);
+        window.tasks.focus_first(cx);
+        window
+    });
+    wins().map.insert(id, WinSlot { role: WinRole::Tasks, handle, selection: Default::default() });
+    true
 }
 
 pub fn notification_event(event: olo_kit::notify::NoteEvent) {
@@ -1551,6 +1632,10 @@ pub fn open_or_raise_panel(role: WinRole) {
             open_workspace_window(None);
             return;
         }
+        WinRole::Tasks => {
+            open_tasks_window(None);
+            return;
+        }
     };
     let handle = olo_kit::open_window(opts, move |cx| RexWindow::new_panel(id, role, cx));
     wins().map.insert(id, WinSlot { role, handle, selection: Default::default() });
@@ -1586,6 +1671,8 @@ pub enum WinMsg {
     /// A passing word nobody asked for here (`HubNotice::Said`).
     Said(String),
     Raise,
+    /// Close this window (the Tasks window, with the last workspace).
+    Close,
     ShowPrompt {
         call: crate::hub::client::Call,
         req: olo_rex_client::ClientPromptRequested,
@@ -2678,6 +2765,7 @@ impl RexWindow {
                 | "app.toggle_sidebar"
                 | "app.toggle_tasks"
                 | "app.focus_tasks"
+                | "app.tasks_window"
                 | "app.view_sessions"
                 | "app.view_activity"
                 | "app.hosts"
@@ -3712,6 +3800,12 @@ impl RexWindow {
         }
     }
 
+    /// What [`Self::say`] said, while it shows.
+    pub(crate) fn passing_word(&mut self, cx: &mut olo_kit::Cx<Self>) -> Option<String> {
+        self.due.at(self.notice.until(), cx, |_, cx| cx.invalidate());
+        self.notice.text().map(|s| s.to_string())
+    }
+
     /// A passing word about something the person did here.
     pub(crate) fn say(&mut self, words: String, cx: &mut olo_kit::Cx<Self>) {
         self.notice.say(words, Duration::from_secs(6));
@@ -4135,6 +4229,7 @@ impl RexWindow {
             }
             "app.toggle_tasks" => self.tasks_message(TasksMsg::Toggle, cx),
             "app.focus_tasks" => self.tasks_message(TasksMsg::Focus, cx),
+            "app.tasks_window" => self.tasks_message(TasksMsg::PopOut, cx),
             "app.settings" => olo_kit::app_menu::open_settings("rex"),
             // (Keep It Going's settings had a window of the app's own: they
             // are the pane's Agents now, and what asked for the window by
@@ -5226,6 +5321,7 @@ impl RexWindow {
                     .item("Show Tasks", "app.toggle_tasks")
                     .checked(self.tasks.side.showing())
                     .item("Focus the Tasks", "app.focus_tasks")
+                    .item("Open Tasks Window", "app.tasks_window")
                     .item("Show Pane Headers", "panes.headers")
                     .checked(headers == BarBehavior::Always)
                     .item("Show Idle Panes in Activity", "activity.include_idle")
@@ -5433,9 +5529,11 @@ impl RexWindow {
         }
         self.watch_last_tab(sess_info.as_ref());
         self.note_shown(sess_info.as_ref());
+        let mut turned = false;
         let mut focus_changed = false;
         let mut active_changed = false;
         if let Some(slot) = wins().map.get_mut(&self.id) {
+            turned = (&slot.selection.host, &slot.selection.session, slot.selection.active) != (&self.active_host, &self.active_session, self.window_active);
             let focused = sess_info.as_ref().filter(|_| !self.presentation.ghost).and_then(|(_, s)| selected_block(s));
             focus_changed = slot.selection.host != self.active_host || slot.selection.session != self.active_session || slot.selection.block.as_deref() != focused;
             slot.selection.host.clone_from(&self.active_host);
@@ -5465,6 +5563,10 @@ impl RexWindow {
         if focus_changed && self.window_active {
             self.copy_history = None;
             self.cancel_keys(cx);
+        }
+        // (The Tasks window follows the session in front.)
+        if turned {
+            redraw_tasks_window();
         }
         // (What it shows, for the order a connection made again attaches
         // in: the choice is kept while its host is away.)
@@ -7257,6 +7359,7 @@ impl RexWindow {
                             .child(Button::new("Rename").default(true).enabled(can).on_click(cx.msg_with(|_: &olo_kit::ClickEvent| WinMsg::RenameDone(true)))),
                     )
             }
+            WinRole::Tasks => self.render_tasks_window(cx),
             WinRole::Activity(owner) => self.render_activity_window(owner, cx),
             WinRole::Workspace => div(),
         }
@@ -7409,7 +7512,10 @@ impl View for RexWindow {
                     }
                 }
                 self.bring_rest_forward();
-                if show_tasks {
+                // (In their own window, where they have one.)
+                if show_tasks && wins().map.values().any(|s| s.role == WinRole::Tasks) {
+                    open_tasks_window(None);
+                } else if show_tasks {
                     self.tasks.side.show_pane();
                 }
                 if let Some(token) = token {
@@ -7464,6 +7570,7 @@ impl View for RexWindow {
                     cx.invalidate_at_frame();
                 }
             }
+            WinMsg::Close => cx.request_close(),
             WinMsg::Raise => {
                 cx.activate_window();
                 cx.invalidate();
@@ -8239,6 +8346,7 @@ impl View for RexWindow {
         self.activate_presentation(active, cx);
         self.window_active = active;
         if active && self.role == WinRole::Workspace {
+            wins().last = Some(self.id);
             self.resume_palette_picker(cx);
             automation::activated(self.id);
         }
@@ -8331,6 +8439,9 @@ impl View for RexWindow {
     }
 
     fn save_state(&mut self, cx: &mut olo_kit::Cx<Self>) -> Option<String> {
+        if self.role == WinRole::Tasks {
+            return serde_json::to_string(&SavedTasksWindow { tasks_window: self.tasks.saved(cx) }).ok();
+        }
         if self.role != WinRole::Workspace {
             return None;
         }
@@ -8389,8 +8500,14 @@ impl Drop for RexWindow {
         if self.presentation.pinned.is_some() {
             broadcast_to_role(WinRole::Workspace, || WinMsg::Redraw);
         }
-        if self.role == WinRole::Workspace && !wins().map.values().any(|s| s.role == WinRole::Workspace) {
-            crate::activity_watch::stop_all();
+        if self.role == WinRole::Workspace {
+            let last = !wins().map.values().any(|s| s.role == WinRole::Workspace);
+            if last {
+                crate::activity_watch::stop_all();
+            }
+            // (The Tasks window follows another's session now, and goes
+            // with the last of them.)
+            broadcast_to_role(WinRole::Tasks, || if last { WinMsg::Close } else { WinMsg::Redraw });
         }
         if wins().map.is_empty() {
             // Stop the screens service BEFORE `olo_interface::run` can linger

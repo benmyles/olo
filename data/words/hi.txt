@@ -19571,6 +19571,9 @@ Nothing to Review
 The finished tasks are hidden.
 पूरे हुए कार्य छिपे हैं।
 
+Open Tasks Window
+कार्य विंडो खोलें
+
 Show Source
 स्रोत दिखाएँ
 

@@ -59,6 +59,10 @@ pub struct WindowOptions {
     /// `under-pointer`): a tab torn off a strip, to move with it
     /// ([`begin_move`]).
     pub under_pointer: bool,
+    /// Opens on its own, not as a tab of its app's window group (the
+    /// xdg-toplevel-tag `alone`): one to be beside the app's other
+    /// windows (Rex's Tasks window). The person may put it in a group.
+    pub alone: bool,
     /// What app_server knows this window by when the app comes back (a
     /// restart, an upgrade): its place, workspace, tab's place in its
     /// group and tile are this window's, not another's of the same title
@@ -110,6 +114,7 @@ impl WindowOptions {
             child: false,
             foreign_parent: None,
             under_pointer: false,
+            alone: false,
             restore_key: None,
             fullscreen: false,
             keep_size: None,
@@ -199,6 +204,12 @@ impl WindowOptions {
     /// Floats over auto-tiled windows (see [`Self::floating`]).
     pub fn floating(mut self) -> Self {
         self.floating = true;
+        self
+    }
+
+    /// Opens out of its app's window group (see [`Self::alone`]).
+    pub fn alone(mut self) -> Self {
+        self.alone = true;
         self
     }
 
@@ -326,7 +337,7 @@ impl WindowOptions {
         // app_server ends the connection of a program that offers one.)
         let (w, h) = (w.max(1.0), h.max(1.0));
         let restore = self.restore_key.as_ref().map(|k| format!("restore:{}", k.split_whitespace().collect::<String>()));
-        let mut tags: Vec<&str> = [(self.floating, "floating"), (self.under_pointer, "under-pointer")].into_iter().filter_map(|(on, tag)| on.then_some(tag)).collect();
+        let mut tags: Vec<&str> = [(self.floating, "floating"), (self.under_pointer, "under-pointer"), (self.alone, "alone")].into_iter().filter_map(|(on, tag)| on.then_some(tag)).collect();
         tags.extend(restore.as_deref());
         let position = self.position_tag();
         tags.extend(position.as_deref());

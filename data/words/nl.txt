@@ -19571,6 +19571,9 @@ Niets te beoordelen
 The finished tasks are hidden.
 De voltooide taken zijn verborgen.
 
+Open Tasks Window
+Open takenvenster
+
 Show Source
 Broncode tonen
 

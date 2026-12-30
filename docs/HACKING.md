@@ -7844,7 +7844,7 @@ it.
   (a person's sign-off, and a step to supervise, in Rex's tasks), and
   `paint(g, mark, bounds, ink)`.
 - `widgets::GlyphButton::new(name, Glyph::Plus | Close | Minimize |
-  SplitRight | SplitDown)` (`.id`, `.enabled`, `.on_click`): a small button that is
+  SplitRight | SplitDown | PopOut)` (`.id`, `.enabled`, `.on_click`): a small button that is
   only its mark, 18 points square (`GLYPH_BUTTON`), for an action set
   right against what it acts on in a dense row (a pane's head: split
   it, close it; a heading in a list: add to it). At rest the mark
@@ -17305,7 +17305,9 @@ for with the press of another of its windows (a tab torn off a strip,
 asked for before the window has shown (Vulkan's present commits its
 first buffer on its own, after the request) waits till it is placed
 (`WindowMeta::pending_move`). A window tagged `under-pointer` opens
-with its tab under the pointer, alone (`place_under_pointer`).
+with its tab under the pointer, alone (`place_under_pointer`). One
+tagged `alone` (`WindowOptions::alone`, Rex's Tasks window) opens out of
+its app's group, at its own size. The person may put it in one.
 
 Other programs arrange windows through two requests: `Arrangement`
 answers the active display's connector, its tiling area (global logical
@@ -52548,6 +52550,14 @@ see it. A step marked as a sign-off can only be ticked by the person.
   does, and so does whatever a field is open on. The segments become a menu
   where they don't fit the pane (`segmented_least`). Only Hide Done is kept
   for later windows.
+- *The Tasks window* (`WinRole::Tasks`; the button in the sidebar's head,
+  or View ▸ Open Tasks Window) is the sidebar's view in a window of its own,
+  one for the app. It follows the session in front in the workspace window
+  used last (`WinRegistry::front`), has its own filter and folds, and takes
+  along what was being typed. A tab's link shows the tab in that workspace.
+  The window comes back after an in-place reload
+  (`SavedAppState::tasks_window`) and closes with the last workspace. It
+  opens out of the app's window group (`WindowOptions::alone`).
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

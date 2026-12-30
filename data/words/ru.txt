@@ -19831,6 +19831,9 @@ Nothing to Review
 The finished tasks are hidden.
 Выполненные задачи скрыты.
 
+Open Tasks Window
+Открыть окно задач
+
 Show Source
 Показать источник
 

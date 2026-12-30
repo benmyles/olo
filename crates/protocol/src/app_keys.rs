@@ -313,6 +313,7 @@ pub const APP_KEYS: &[AppKey] = &[
     k("rex.new-session", REX, "session.new", "New Session", &[], &[], &[]),
     k("rex.tasks", REX, "app.toggle_tasks", "Show Tasks", &[], &[], &[]),
     k("rex.focus-tasks", REX, "app.focus_tasks", "Focus the Tasks", &[], &[], &[]),
+    k("rex.tasks-window", REX, "app.tasks_window", "Open Tasks Window", &[], &[], &[]),
     k("rex.add-host", REX, "app.add_host", "Add Host…", &[], &[], &[]),
     k("rex.rename-session", REX, "session.rename", "Rename Session…", &[], &[], &[]),
     k("rex.rename-tab", REX, "window.rename", "Rename Tab…", &[], &[], &[]),

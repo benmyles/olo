@@ -2073,8 +2073,20 @@ impl<B: Backend + 'static> AnvilState<B> {
 /// Its app asked for the window to open under the pointer, as a tab torn
 /// off a strip does (its xdg toplevel tag holds `under-pointer`).
 pub(crate) fn opens_under_pointer(surface: &WlSurface) -> bool {
+    tagged(surface, "under-pointer")
+}
+
+/// Its app asked for the window to open on its own, not as a tab of the
+/// app's group (its xdg toplevel tag holds `alone`): one made to be
+/// beside the app's other windows, as Rex's Tasks window.
+pub(crate) fn opens_alone(surface: &WlSurface) -> bool {
+    tagged(surface, "alone")
+}
+
+/// Whether the window's xdg toplevel tag holds `word`.
+fn tagged(surface: &WlSurface, word: &str) -> bool {
     use smithay::wayland::{compositor, xdg_toplevel_tag::XdgToplevelTagSurfaceData};
-    compositor::with_states(surface, |s| s.data_map.get::<XdgToplevelTagSurfaceData>().is_some_and(|d| d.tag().is_some_and(|t| t.split_whitespace().any(|t| t == "under-pointer"))))
+    compositor::with_states(surface, |s| s.data_map.get::<XdgToplevelTagSurfaceData>().is_some_and(|d| d.tag().is_some_and(|t| t.split_whitespace().any(|t| t == word))))
 }
 
 /// How far a display saved at `then` has moved, being at `now`: what was

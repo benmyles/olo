@@ -19441,6 +19441,9 @@ Nothing to Review
 The finished tasks are hidden.
 已完成的任务已隐藏。
 
+Open Tasks Window
+打开任务窗口
+
 Show Source
 显示源
 

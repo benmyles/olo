@@ -3085,6 +3085,45 @@ pub fn split_mark(g: &mut Painter, center: Point<Pixels>, down: bool, color: Hsl
     }
 }
 
+/// A thing taken out to a window of its own, centered on `center`: a frame
+/// open at its top right, and an arrow out of it there. Ten points
+/// square, its lines a device line thick and on whole device pixels as a
+/// split mark's are, the arrow's shaft a run of pixels a row (between
+/// whole-number scales, antialiased, as a close mark's strokes).
+pub fn pop_out_mark(g: &mut Painter, center: Point<Pixels>, color: Hsla) {
+    let s = g.scale_factor();
+    let line = s.round().max(1.0);
+    let n = (10.0 * s).round();
+    let b = snap_centred(g, center, n / s, n / s);
+    let (x0, y0) = ((f32::from(b.left()) * s).round(), (f32::from(b.top()) * s).round());
+    let part = |x: f32, y: f32, across: f32, down: f32| Bounds { origin: point(px((x0 + x) / s), px((y0 + y) / s)), size: size(px(across / s), px(down / s)) };
+    let (top, open) = ((2.0 * s).round(), (4.0 * s).round());
+    let head = n - (5.0 * s).round();
+    let mut bar = |x: f32, y: f32, across: f32, down: f32| fill_rect(g, part(x, y, across, down), color);
+    // The frame: no part drawn twice (a see-through color's corners).
+    let right = n - top - line;
+    bar(0.0, top, open, line);
+    bar(0.0, top + line, line, n - top - 2.0 * line);
+    bar(0.0, n - line, right + line, line);
+    bar(right, n - open, line, open - line);
+    // The arrow's head, in the corner, then its shaft down to the middle.
+    bar(head, 0.0, n - head, line);
+    bar(n - line, line, line, n - head - line);
+    let (from, to) = (line, (6.0 * s).round());
+    if (s - s.round()).abs() < 1e-3 {
+        let mut y = from;
+        while y < to {
+            let right = n - y + (line - 1.0);
+            bar(right - (2.0 * line - 1.0), y, (2.0 * line - 1.0).min(n - line - (right - (2.0 * line - 1.0))), 1.0);
+            y += 1.0;
+        }
+    } else {
+        let w = px((1.3 * s).max(1.2) / s);
+        let at = |x: f32, y: f32| point(px((x0 + x) / s), px((y0 + y) / s));
+        g.paint_segment(at(n - line, line), at(n - to, to), w, true, color);
+    }
+}
+
 /// `color` in a sunken well filling `b`: a colour well's look, and a
 /// colour's in a menu (`Menu::swatch`) or a tool bar's colour picker.
 pub fn paint_swatch(g: &mut Painter, b: Bounds<Pixels>, color: Hsla, p: &Palette) {

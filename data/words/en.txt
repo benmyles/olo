@@ -6478,6 +6478,7 @@ No task waits for your answer.
 Nothing for Agents
 Nothing to Review
 The finished tasks are hidden.
+Open Tasks Window
 Show Source
 Show Stopped
 Show Toolbars

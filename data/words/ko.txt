@@ -19441,6 +19441,9 @@ Nothing to Review
 The finished tasks are hidden.
 완료된 작업이 가려져 있습니다.
 
+Open Tasks Window
+작업 윈도우 열기
+
 Show Source
 소스 보기
 

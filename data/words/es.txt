@@ -19571,6 +19571,9 @@ Nada que revisar
 The finished tasks are hidden.
 Las tareas terminadas están ocultas.
 
+Open Tasks Window
+Abrir ventana de tareas
+
 Show Source
 Mostrar código fuente
 

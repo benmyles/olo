@@ -63,7 +63,7 @@ use olo_rex_term::{copy_mode, frame, links, predict, terminal_pane, themes};
 
 use crate::{
     settings::Settings,
-    ui::{APP_ID, SavedAppState, SavedWorkspaceState},
+    ui::{APP_ID, SavedAppState, SavedTasksWindow, SavedWorkspaceState},
 };
 
 struct CliArgs {
@@ -160,7 +160,7 @@ fn restore_connections(restored: Option<&SavedAppState>) {
     hub::set_saved_host_screens(restored.map(|a| a.cached_host_screens.clone()).unwrap_or_default());
 }
 
-fn save_connections(workspaces: Vec<SavedWorkspaceState>) -> Option<String> {
+fn save_connections(workspaces: Vec<SavedWorkspaceState>, tasks_window: Option<tasks_pane::SavedTasks>) -> Option<String> {
     // (The hub taken from the app's lock before its own is.)
     let (forwards, cached_host_screens, listeners, task_asks) =
         ui::app_hub().map(|hub| (hub.saved_forwards(), hub.saved_host_screens(), hub.saved_listeners(), hub.saved_task_asks())).unwrap_or_default();
@@ -169,7 +169,7 @@ fn save_connections(workspaces: Vec<SavedWorkspaceState>) -> Option<String> {
     if workspaces.is_empty() && let_go.is_empty() && help.is_empty() && forwards.is_empty() && cached_host_screens.is_empty() && listeners.is_empty() && task_asks.is_empty() {
         None
     } else {
-        serde_json::to_string(&SavedAppState { workspaces, let_go, help, forwards, cached_host_screens, listeners, task_asks }).ok()
+        serde_json::to_string(&SavedAppState { workspaces, let_go, help, forwards, cached_host_screens, listeners, task_asks, tasks_window }).ok()
     }
 }
 
@@ -191,12 +191,14 @@ pub fn run() {
     let restored_raw = olo_kit::restored_state();
     let restored: Option<SavedAppState> = restored_raw.as_deref().and_then(|s| serde_json::from_str::<SavedAppState>(s).ok());
     restore_connections(restored.as_ref());
+    let restored_tasks = restored.as_ref().and_then(|a| a.tasks_window.clone());
     let restored_workspaces: Vec<SavedWorkspaceState> = restored.map(|a| a.workspaces).unwrap_or_default();
 
     // Register multi-window in-place upgrade hook so windows & sessions survive Olo upgrades!
     olo_kit::on_upgrade(|per_window| {
+        let tasks_window = per_window.iter().find_map(|s| serde_json::from_str::<SavedTasksWindow>(s).ok()).map(|w| w.tasks_window);
         let workspaces: Vec<SavedWorkspaceState> = per_window.into_iter().filter_map(|s| serde_json::from_str::<SavedWorkspaceState>(&s).ok()).collect();
-        save_connections(workspaces)
+        save_connections(workspaces, tasks_window)
     });
 
     let mut settings = Settings::load();
@@ -277,6 +279,9 @@ pub fn run() {
             for ws in restored_workspaces {
                 ui::open_workspace_window(Some(ws));
             }
+            if let Some(tasks) = restored_tasks {
+                ui::open_tasks_window(Some(tasks));
+            }
         } else {
             ui::open_workspace_window(None);
         }
@@ -311,6 +316,9 @@ pub fn run() {
             && !mode.trim().is_empty()
         {
             ui::open_demo_run_approve(mode.trim());
+        }
+        if std::env::var_os("OLO_REX_DEMO_TASKS_WINDOW").is_some() {
+            ui::open_tasks_window(None);
         }
         if let Ok(mode) = std::env::var("OLO_REX_DEMO_ACTIVITY")
             && !mode.trim().is_empty()

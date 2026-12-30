@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-30
 
+### Olo Rex Client: a session's tasks in a window of their own
+
+*15:12*
+
+The window follows the session in front, and has the filters All, My Review and Agents. The status bar counts the finished steps and those that wait for sign-off. The hosts and tasks are the demo's.
+
+![Olo Rex Client: a session's tasks in a window of their own](2026-12-30/151254-olo-rex-client-a-session-s-tasks-in-a-window-of-.png)
+
 ### Olo Rex Client: a session's tasks beside its terminals
 
 *14:52*

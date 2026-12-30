@@ -1810,6 +1810,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// where it was: now, or once the parent it waited for was placed
     /// (`layout::place_held`).
     pub(crate) fn place_first_content_now(&mut self, surface: &WlSurface, window: &WindowElement) {
+        if crate::layout::opens_alone(surface) {
+            *window.meta().grouping.borrow_mut() = super::groups::Grouping::Alone;
+        }
         self.place_over_parent(surface);
         self.place_under_pointer(surface);
         let launch = window.meta().launch_place.borrow_mut().take();
