@@ -7,6 +7,10 @@
 # keeps them through this host's Rex server. For a message addressed
 # to a host by name, the helper asks the connected Olo desktop.
 #
+# olo task …: the task board of this Rex session, shared by its agents
+# and the person (`olo task --help`). The agents service's too, so no Olo
+# desktop is asked for it either.
+#
 # olo screen …: a screen of your own (Olo Agent Screens: a headless Olo
 # desktop). On this host itself, drawn here, with no desktop asked:
 # `olo screen --on host …`, once Olo is put here (`olo screen install`;
@@ -85,6 +89,17 @@ if [ "$OLO_BRIDGE_CMD" = agent ]; then
 	if helper && "$link" agent --protocol >/dev/null 2>&1; then
 		exec "$link" agent "$@"
 	fi
+fi
+# `olo task`: the same helper's, where it has tasks (known by what it says
+# of itself: one from before would ask its service for a command it has not).
+if [ "$OLO_BRIDGE_CMD" = task ]; then
+	if helper; then
+		case "$("$link" agent task --help 2>/dev/null)" in
+		"usage: olo task"*) exec "$link" agent task "$@" ;;
+		esac
+	fi
+	echo "olo task: this host's Olo helper has no tasks yet (it comes with Olo's next upgrade of this host: connect from an upgraded Olo desktop)" >&2
+	exit 69
 fi
 # `olo remote-desktop`: the program beside this file, so only where Olo
 # itself is installed; a host far from the desktop has none.

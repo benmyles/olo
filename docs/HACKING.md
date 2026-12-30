@@ -52428,6 +52428,66 @@ agents through the night, could not move to it.
   child started before any desktop is shown as the app connects; the
   policy asked; `rex do` passed on; Stop).
 
+**A session's tasks** (`olo task`). A Rex session has one task board,
+shared by the agents in all its tabs and the person. Other sessions don't
+see it. A step marked as a sign-off can only be ticked by the person.
+
+- *Who keeps it.* The host's agents service, with the children of its
+  tabs. `tasks.json` beside the registry has a board for each Rex session
+  (`agentd/tasks.rs`), so agents can use it with no desktop connected. The
+  rules are one pure function that the service and the app share
+  (`agents/board.rs`, `Board::apply`). A task can have steps, and a step
+  has none of its own. A board holds at most 200 of both, a title 300
+  characters and a note 2,000. A number is never given twice, so `3.2` in
+  an agent's notes stays that step. A board goes when its session closes.
+  If Rex doesn't list the session, as after a restart of its server, the
+  board is kept for a day.
+- *A claim ends with its agent*, though the tab stays open. `Claim::holder`
+  names the outermost coding agent between the command and its pane's own
+  program, or that program where a person or a script typed `olo task
+  start` (`Maker::lasting`). It is a process number with its start time and
+  the boot, so another process given the same number doesn't pass for it.
+  The service opens a pidfd for each holder and a sleeping task waits on
+  it, with no timer (`Boards::watch`, called as the service starts and
+  after every change). Followers hear at once that the step is free. The
+  service also looks when a board is read, changed or first told to a
+  follower (`Boards::look_for_ended`), for a holder the kernel couldn't be
+  asked about. A claim from a shell that can't be placed for certain has no
+  holder and stays until its tab closes.
+- *Whose board a command is for* (`Service::board_place`). A child's is
+  known by its process. A pane's `REX_BLOCK` is believed only where that
+  pane's own program is an ancestor of the asker. Neither counts for a
+  command that comes through Codex's app server
+  (`ops::through_shared_server`). That server runs the commands of every
+  Codex window and is a process of the window that came first, so it has
+  that window's `REX_BLOCK`. Such a command is placed by its
+  `CODEX_THREAD_ID`, or by the server's session when it serves only one.
+  The service refuses any other, so no command reads or changes another
+  session's board.
+- *Who may do what.* `olo task` always speaks as an agent. Only the app's
+  own request (`op: board`, from a process in no pane and under no child)
+  speaks as the person. Only the person can tick a sign-off, approve it,
+  send it back or take its mark off. A tick on a whole task is refused
+  while a sign-off in it has no approval, to the person too, because it
+  would tell the waiting agent to go on. An agent can't change the note of
+  a sign-off that waits, so an approval is of what the person read. An
+  agent needs `--take` to change what another tab has claimed (`done`,
+  `edit`, `mark`, `reopen`, `remove`, a first step added to it, and a whole
+  task's `done` and `remove` for the steps in it). A lead needs no `--take`
+  for the claims of agents it started (`Service::tabs_of`). `Item::by_person`
+  keeps which items the person wrote. Agents start and finish those, but
+  can't rename or remove them. These rules keep honest agents in line. Any
+  program of the same account could write the file.
+- *Asking.* An agent asks for a sign-off (`ask`, with a note) and waits for
+  the answer (`wait`, which the service holds with nothing polled). The
+  exit codes of `olo task` are 0 for done or approved, 1 refused, 2 a
+  mistake in the command, 4 sent back (the note is printed), 5 the step or
+  its mark was removed, 69 no service here knows tasks, and 124 for
+  `--timeout`.
+- *The order of a change.* The service applies it, saves it, tells the
+  followers and then answers. It refuses a change it can't save, and the
+  board stays as it was. It puts aside whole a file it can't read.
+
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences
 too everything should be in there"; in three bundles that day: first

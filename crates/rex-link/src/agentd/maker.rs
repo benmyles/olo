@@ -66,6 +66,39 @@ fn stat_of(pid: i32) -> Option<(i32, u64)> {
     Some((ppid, began))
 }
 
+impl Kin {
+    /// Process `pid` as it runs now.
+    pub fn of(pid: i32) -> Option<Kin> {
+        stat_of(pid).map(|(_, began)| Kin { pid, began })
+    }
+
+    /// Whether it has ended for certain: nothing has its number, or
+    /// another process does, or it only waits to be collected by its
+    /// parent. What can't be read is no answer, and says no.
+    pub fn has_ended(self) -> bool {
+        match std::fs::read_to_string(format!("/proc/{}/stat", self.pid)) {
+            Ok(stat) => {
+                let state = stat.rfind(')').and_then(|at| stat[at + 1..].split_ascii_whitespace().next()).unwrap_or_default();
+                matches!(state, "Z" | "X") || Kin::of(self.pid).is_some_and(|now| now.began != self.began)
+            }
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH),
+        }
+    }
+
+    /// Whether its program is a coding agent's (`olo_agent_screen::identify`).
+    fn is_agent(self) -> bool {
+        if Kin::of(self.pid) != Some(self) {
+            return false;
+        }
+        let dir = std::path::PathBuf::from(format!("/proc/{}", self.pid));
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
+        let args: Vec<String> =
+            std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        olo_agent_screen::identify(comm.trim(), &exe, &args).is_some()
+    }
+}
+
 impl Maker {
     /// Process `pid`, read now: its parent first (the one link that goes
     /// with it), then what its environment names, then its family above,
@@ -97,17 +130,16 @@ impl Maker {
     /// off the async threads.
     pub fn agent_within(&self, top: i32) -> bool {
         let Some(last) = self.chain.iter().position(|kin| kin.pid == top) else { return false };
-        self.chain[..=last].iter().any(|kin| {
-            if stat_of(kin.pid).is_none_or(|(_, began)| began != kin.began) {
-                return false;
-            }
-            let dir = std::path::PathBuf::from(format!("/proc/{}", kin.pid));
-            let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
-            let exe = std::fs::read_link(dir.join("exe")).map(|p| p.display().to_string()).unwrap_or_default();
-            let args: Vec<String> =
-                std::fs::read(dir.join("cmdline")).map(|b| b.split(|&c| c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
-            olo_agent_screen::identify(comm.trim(), &exe, &args).is_some()
-        })
+        self.chain[..=last].iter().any(|kin| kin.is_agent())
+    }
+
+    /// Who of its family up to process `top` (a pane's own program) goes
+    /// on when the command has ended: the outermost agent, as one it
+    /// started for a moment ends long before the work does; `top` itself
+    /// where there is no agent. Reads `/proc`, as [`Self::agent_within`].
+    pub fn lasting(&self, top: i32) -> Option<Kin> {
+        let last = self.chain.iter().position(|kin| kin.pid == top)?;
+        self.chain[..=last].iter().rev().find(|kin| kin.is_agent()).or(self.chain.get(last)).copied()
     }
 }
 

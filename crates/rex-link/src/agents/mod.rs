@@ -17,6 +17,7 @@
 //! socket ([`wire`]). All of it plain Rust with nothing of the service's
 //! own machinery, so the desktop carries none of that.
 
+pub mod board;
 pub mod events;
 pub mod inventory;
 pub mod minder;

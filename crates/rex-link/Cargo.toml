@@ -101,6 +101,12 @@ required-features = ["quic"]
 name = "agents"
 required-features = ["agents"]
 
+# The task board of a Rex session (`olo task`), from real panes of a Rex
+# server of the test's own.
+[[test]]
+name = "tasks"
+required-features = ["agents"]
+
 [[test]]
 name = "agents_live"
 required-features = ["agents"]

@@ -54,9 +54,10 @@ pub(super) fn stamp_of(secs: u64) -> String {
 /// nothing had answered between two of them.
 macro_rules! logged {
     ($($arg:tt)*) => {
-        eprintln!("{} {}", stamp_of(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())), format_args!($($arg)*))
+        eprintln!("{} {}", $crate::agentd::service::stamp_of(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())), format_args!($($arg)*))
     };
 }
+pub(super) use logged;
 
 use olo_rex_link::agents::state;
 use olo_rex_link::agents::wire::{AgentView, Frame, PROTO, Paths, Request, Response};
@@ -1441,6 +1442,10 @@ pub struct Service {
     /// hold's word for this build (`wire::SERVING_BUILD`) is taken away as
     /// the retirement is committed, and stays if it is undone (round 2).
     clear_serving_build: std::sync::atomic::AtomicBool,
+    /// The sessions' task boards.
+    pub(super) boards: Arc<super::tasks::Boards>,
+    /// How many requests came in (`ping`).
+    requests: std::sync::atomic::AtomicU64,
 }
 
 fn exited(summary: String) -> ScreenClassification {
@@ -5199,6 +5204,7 @@ impl Service {
                             // what stood under it moves to its parent.)
                             let closed = match payload["window_id"].as_str().filter(|_| kind == "window_closed") {
                                 Some(window) => {
+                                    self.boards_soon_closed(&session, Some(window));
                                     st.new_windows.remove(&(session.clone(), window.to_owned()));
                                     st.reg.close_tab(HOST, &session, window)
                                 }
@@ -5351,6 +5357,7 @@ impl Service {
                 if kind == "session_destroyed"
                     && let Some(session) = payload["session_id"].as_str()
                 {
+                    self.boards_soon_closed(session, None);
                     let (ids, tabs): (Vec<String>, Vec<String>) = {
                         let mut st = self.lock();
                         st.sessions.remove(session);
@@ -7335,6 +7342,7 @@ impl Service {
             return;
         };
         req.peer = peer_pid;
+        self.requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // Authenticate and gate the caller BEFORE protocol/later-build handover,
         // `follow`, `adopt`, `retire`, `ping`, or `policy` so a restricted caller
         // (minder, exited child, or child calling `adopt`) can never trigger a
@@ -7424,6 +7432,15 @@ impl Service {
             // (The tabs agents made, for a follower that knows one from a
             // child: `wire::CAP_TABS`.)
             let tabs = req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_TABS);
+            // (The task boards, for the desktop's following: `wire::BoardTold`.)
+            let tasks = scope == FollowScope::Host && req.caps.iter().any(|c| c == olo_rex_link::agents::wire::CAP_TASKS);
+            if tasks {
+                self.boards.look_for_ended(None).await;
+            }
+            let mut boards = tasks.then(|| self.boards.subscribe());
+            if boards.is_some() && write.write_all((serde_json::to_string(&self.boards.all()).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
+                return;
+            }
             let (first, mut frames) = self.snapshot();
             let Some(first) = self.scoped_frame(first, &scope, tabs, &mut shown) else { return };
             if write.write_all((serde_json::to_string(&first).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
@@ -7459,6 +7476,16 @@ impl Service {
                             }
                         }
                     }
+                    told = async { boards.as_mut().expect("guarded").recv().await }, if boards.is_some() => {
+                        let told = match told {
+                            Ok(told) => told,
+                            Err(broadcast::error::RecvError::Lagged(_)) => self.boards.all(),
+                            Err(broadcast::error::RecvError::Closed) => return,
+                        };
+                        if write.write_all((serde_json::to_string(&told).unwrap_or_default() + "\n").as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
                     frame = frames.recv() => {
                         let frame = match frame {
                             Ok(frame) => frame,
@@ -7486,7 +7513,7 @@ impl Service {
         // incrementing `doing` / `active_watches` BEFORE writing `TAKEN` (`\n`),
         // so any connection accepted after retirement begins gets `NotTaken`
         // and retries cleanly on the successor.
-        let waits = matches!(req.op.as_str(), "watch" | "wait");
+        let waits = matches!(req.op.as_str(), "watch" | "wait" | "task-wait");
         let is_retire = req.op == "retire";
         struct ActiveOpGuard<'a> {
             service: &'a Service,
@@ -7618,7 +7645,10 @@ impl Service {
             // (`hands_over`: it starts its successor itself, `retire --to`;
             // `expects`: it is retired only by an asker that names it,
             // `retire --expect-pid PID`.)
-            "ping" => Response::ok(String::new(), json!({ "ok": true, "proto": PROTO, "pid": std::process::id(), "cursor": self.lock().log.latest_seq(), "hands_over": true, "expects": true })),
+            "ping" => Response::ok(
+                String::new(),
+                json!({ "ok": true, "proto": PROTO, "pid": std::process::id(), "cursor": self.lock().log.latest_seq(), "hands_over": true, "expects": true, "requests": self.requests.load(std::sync::atomic::Ordering::Relaxed), "boards_told": self.boards.tellings(), "waits": self.lock().active_watches }),
+            ),
             // (`--expect-pid PID`: checked as the request came in,
             // `expect_pid_refusal`, before any handover.)
             // (Held: only one that says it knows of the hold ends this
@@ -7662,6 +7692,9 @@ impl Service {
             }
             "adopt" => self.adopt(req.obj.as_ref()).await,
             "policy" => self.policy(req).await,
+            "task" => self.task_op(req).await,
+            "task-wait" => self.task_wait_op(req).await,
+            "board" => self.board_op(req, caller).await,
             _ => self.agent_op(req, caller).await,
         }
     }
@@ -7703,7 +7736,12 @@ fn reap_stale_temps(dir: &std::path::Path) {
     for ent in entries.flatten() {
         let name = ent.file_name();
         let s = name.to_string_lossy();
-        if s.starts_with("events.jsonl.tmp.") || s.starts_with("registry.json.tmp.") || s.starts_with("minder-state.json.tmp.") || s.starts_with("serving-build.tmp.") {
+        if s.starts_with("events.jsonl.tmp.")
+            || s.starts_with("registry.json.tmp.")
+            || s.starts_with("minder-state.json.tmp.")
+            || s.starts_with("tasks.json.tmp.")
+            || s.starts_with("serving-build.tmp.")
+        {
             let _ = std::fs::remove_file(ent.path());
         }
     }
@@ -8616,6 +8654,8 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
         leave_locks: Mutex::new(HashMap::new()),
         retire_waiters: Mutex::new(Vec::new()),
         clear_serving_build: std::sync::atomic::AtomicBool::new(false),
+        boards: super::tasks::Boards::load(&paths.tasks),
+        requests: std::sync::atomic::AtomicU64::new(0),
     });
     let (stop_writer, writer_stops) = tokio::sync::oneshot::channel();
     let writer = tokio::spawn(service.clone().writer(writer_stops));
@@ -8631,8 +8671,10 @@ pub async fn serve(server: PathBuf, paths: Paths, signals: Option<std::os::fd::O
     // (The server's sessions, from the start: it says each one made or
     // gone after this.) And the tabs agents made, where they stood.
     if let Ok(sessions) = service.session_ids().await {
+        service.boards_kept(&sessions).await;
         service.lock().server_sessions.extend(sessions);
     }
+    service.boards.watch();
     service.tabs_kept().await;
 
     let (ended_tx, mut ended) = mpsc::unbounded_channel::<&'static str>();
@@ -9650,7 +9692,16 @@ mod box_tests {
             Arc::get_mut(&mut rex).unwrap().answer_within = Duration::from_millis(500);
         }
         let adir = dir.join("agents");
-        let paths = Paths { socket: adir.join("sock"), lock: adir.join("lock"), registry: adir.join("registry.json"), events: adir.join("events.jsonl"), log: adir.join("service.log"), dir: adir };
+        let paths = Paths {
+            socket: adir.join("sock"),
+            lock: adir.join("lock"),
+            registry: adir.join("registry.json"),
+            events: adir.join("events.jsonl"),
+            tasks: adir.join("tasks.json"),
+            log: adir.join("service.log"),
+            dir: adir,
+        };
+        let boards = crate::agentd::tasks::Boards::load(&paths.tasks);
         let (frames, _) = broadcast::channel(64);
         let (retiring_tx, retiring_rx) = tokio::sync::watch::channel(false);
         let service = Arc::new(Service {
@@ -9718,6 +9769,8 @@ mod box_tests {
             leave_locks: Mutex::new(HashMap::new()),
             retire_waiters: Mutex::new(Vec::new()),
             clear_serving_build: std::sync::atomic::AtomicBool::new(false),
+            boards,
+            requests: std::sync::atomic::AtomicU64::new(0),
         });
         MockRex { service, _task: task, _scratch: scratch }
     }

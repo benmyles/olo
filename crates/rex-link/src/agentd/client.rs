@@ -22,7 +22,7 @@ const USAGE: &str = "usage: olo agent <start|run|list|status|read|watch|send|tel
 /// 69: what can't be done from here (no Rex server, no service); 75:
 /// try again (the service ended while it answered).
 const UNAVAILABLE: i32 = 69;
-const AGAIN: i32 = 75;
+pub(super) const AGAIN: i32 = 75;
 
 fn uid() -> u32 {
     // SAFETY: no arguments, no failure.
@@ -60,13 +60,18 @@ pub fn run(mut args: Vec<String>) -> i32 {
             );
             return 0;
         }
+        // (What says that this helper has tasks, asked by `olo` with no service there.)
+        "task" if rest.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help" | "help")) => {
+            println!("{}", super::task_cmd::USAGE);
+            return 0;
+        }
         // (The same asked by hand, as before there was a service.)
         "inspect" | "trust" => return crate::agent::run(std::iter::once(sub).chain(rest).collect()),
         _ => {}
     }
     let home = crate::procs::home();
     let Some(server) = server.or_else(|| server_socket(&home, uid())) else {
-        eprintln!("olo agent: no Rex server is running for this account here");
+        eprintln!("olo {}: no Rex server is running for this account here", if sub == "task" { "task" } else { "agent" });
         return UNAVAILABLE;
     };
     let paths = Paths::of(&server, &home, uid());
@@ -93,7 +98,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
         }
         // (`--escalations`: each escalation too, a line of its own beside the
         // frames, `wire::Told`. A helper of before passes the word over.)
-        "follow" => follow(&server, &paths, rest.iter().any(|a| a == "--escalations"), rest.iter().any(|a| a == "--tabs")),
+        "follow" => follow(&server, &paths, rest.iter().any(|a| a == "--escalations"), rest.iter().any(|a| a == "--tabs"), rest.iter().any(|a| a == "--tasks")),
         "request" if rest == [WATCH_RELAY] => {
             // Use unbuffered descriptors. Each wait on the desktop
             // has its own deadline, including a partial receipt line.
@@ -136,6 +141,14 @@ pub fn run(mut args: Vec<String>) -> i32 {
                     1
                 }
             }
+        }
+        // (`olo task`.)
+        "task" => {
+            let env = |name: &str| std::env::var(name).unwrap_or_default();
+            super::task_cmd::run(rest, &|op, args, obj, again| {
+                let req = Request { proto: PROTO, op: op.to_owned(), args, obj, block: env("REX_BLOCK"), session: env("REX_SESSION"), ..Default::default() };
+                ask(&server, &paths, &req, again)
+            })
         }
         "mind-send" => {
             // Restricted send entry point invoked by a minder's `mind` script:
@@ -1030,6 +1043,9 @@ fn exchange(stream: UnixStream, req: &Request) -> Asked {
 /// request and never answered it, its own `--timeout 40` notwithstanding
 /// (found still waiting, 2026-11-27).
 fn answer_within(req: &Request) -> Duration {
+    if req.op == "task-wait" {
+        return Duration::from_secs(super::tasks::WAIT_MOST + 30);
+    }
     if req.op != "watch" {
         return Duration::from_secs(120);
     }
@@ -1243,6 +1259,7 @@ fn service_env_from<F: Fn(&str) -> Option<std::ffi::OsString>>(get: F) -> Vec<(&
         "OLO_REX_AGENTS_TEST_RING",
         "OLO_REX_AGENTS_RECEIPT_MS",
         "OLO_REX_AGENTS_TEST_COMMIT_HOLD_MS",
+        "OLO_REX_AGENTS_BOARD_KEPT_MS",
     ];
     let isolated = olo_rex_link::agents::wire::is_isolated_agents_dir(get("OLO_REX_AGENTS_DIR").as_deref());
     let mut out = Vec::new();
@@ -1515,12 +1532,16 @@ fn classify_follow_after_blank(second: Option<std::io::Result<String>>) -> Follo
 /// ended: 0 asked to, 75 the service went away (follow again).
 ///
 /// `--tabs` (the desktop's): told the tabs agents made themselves too,
-/// each under its parent (`wire::CAP_TABS`).
-fn follow(server: &Path, paths: &Paths, escalations: bool, tabs: bool) -> i32 {
+/// each under its parent (`wire::CAP_TABS`). `--tasks` (the desktop's
+/// too): told the sessions' task boards (`wire::CAP_TASKS`).
+fn follow(server: &Path, paths: &Paths, escalations: bool, tabs: bool, tasks: bool) -> i32 {
     let env = |name: &str| std::env::var(name).unwrap_or_default();
     let mut caps = if escalations { vec![olo_rex_link::agents::wire::CAP_ESCALATION.to_owned()] } else { Vec::new() };
     if tabs {
         caps.push(olo_rex_link::agents::wire::CAP_TABS.to_owned());
+    }
+    if tasks {
+        caps.push(olo_rex_link::agents::wire::CAP_TASKS.to_owned());
     }
     let req = Request { proto: PROTO, op: "follow".into(), block: env("REX_BLOCK"), session: env("REX_SESSION"), caps, ..Default::default() };
     let Ok(mut line) = service_line(&req, option_env!("OLO_RELEASE_TAG")) else { return 1 };
@@ -1696,7 +1717,15 @@ mod tests {
         let svc = dir.join("st/olo/agents/svc");
         std::fs::create_dir_all(&svc).unwrap();
         std::fs::write(dir.join("st/olo/host-upgrade.hold"), "held\n").unwrap();
-        let paths = Paths { dir: svc.clone(), registry: svc.join("registry.json"), events: svc.join("events.jsonl"), lock: svc.join("lock"), log: svc.join("log"), socket: svc.join("sock") };
+        let paths = Paths {
+            dir: svc.clone(),
+            registry: svc.join("registry.json"),
+            events: svc.join("events.jsonl"),
+            tasks: svc.join("tasks.json"),
+            lock: svc.join("lock"),
+            log: svc.join("log"),
+            socket: svc.join("sock"),
+        };
         let held = dir.join("olo-rex-link-held");
         std::fs::copy("/usr/bin/true", &held).unwrap();
         let m = std::fs::metadata(&held).unwrap();
@@ -1727,7 +1756,15 @@ mod tests {
         let svc = dir.join("st/olo/agents/svc");
         std::fs::create_dir_all(&svc).unwrap();
         std::fs::write(dir.join("st/olo/host-upgrade.hold"), "held\n").unwrap();
-        let paths = Paths { dir: svc.clone(), registry: svc.join("registry.json"), events: svc.join("events.jsonl"), lock: svc.join("lock"), log: svc.join("log"), socket: svc.join("sock") };
+        let paths = Paths {
+            dir: svc.clone(),
+            registry: svc.join("registry.json"),
+            events: svc.join("events.jsonl"),
+            tasks: svc.join("tasks.json"),
+            lock: svc.join("lock"),
+            log: svc.join("log"),
+            socket: svc.join("sock"),
+        };
         let fifo = |at: &std::path::Path| {
             let c = std::ffi::CString::new(at.as_os_str().as_encoded_bytes()).unwrap();
             // SAFETY: a NUL-terminated path of this test's own folder.
@@ -1737,8 +1774,15 @@ mod tests {
         // most; a pipe waited on is then let go by a writer.)
         let asked = |unstick: std::path::PathBuf| {
             let (said, heard) = std::sync::mpsc::channel();
-            let paths =
-                Paths { dir: paths.dir.clone(), registry: paths.registry.clone(), events: paths.events.clone(), lock: paths.lock.clone(), log: paths.log.clone(), socket: paths.socket.clone() };
+            let paths = Paths {
+                dir: paths.dir.clone(),
+                registry: paths.registry.clone(),
+                events: paths.events.clone(),
+                tasks: paths.tasks.clone(),
+                lock: paths.lock.clone(),
+                log: paths.log.clone(),
+                socket: paths.socket.clone(),
+            };
             std::thread::spawn(move || {
                 let _ = said.send(build_to_start(&paths, PathBuf::from("/usr/bin/false")).0);
             });

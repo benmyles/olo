@@ -368,7 +368,7 @@ fn input_field_is_empty_or_placeholder(screen: &str) -> bool {
 /// says of its pane (`REX_BLOCK`) is the server's, the pane of whichever
 /// window started it, not the pane of the session that asks. Reads
 /// `/proc`: call it off the async threads.
-fn through_shared_server(pid: i32) -> bool {
+pub(super) fn through_shared_server(pid: i32) -> bool {
     let (mut at, mut seen) = (pid, 0);
     while at > 1 && seen < 64 {
         let dir = std::path::PathBuf::from(format!("/proc/{at}"));
@@ -638,11 +638,13 @@ impl Service {
         if req.op == "adopt" {
             return Some(Response::err(&req.op, "a child subagent tab may not adopt records into the agents service", 69));
         }
+        // (It may read its session's task board, and change nothing on it.)
+        let lists_tasks = req.op == "task" && req.args.first().is_some_and(|a| a == "list");
         if c.is_shared_minder() {
-            if !matches!(req.op.as_str(), "list" | "ls" | "status" | "read" | "tail" | "watch" | "wait" | "send" | "input" | "approve" | "escalate") {
+            if !matches!(req.op.as_str(), "list" | "ls" | "status" | "read" | "tail" | "watch" | "wait" | "send" | "input" | "approve" | "escalate") && !lists_tasks {
                 return Some(Response::err(&req.op, "a minder lists, watches, reads, answers and escalates for the agents it minds: this isn't its to ask", 69));
             }
-        } else if c.minds.is_some() && !matches!(req.op.as_str(), "status" | "read" | "tail" | "watch" | "wait" | "send" | "input" | "approve" | "escalate") {
+        } else if c.minds.is_some() && !matches!(req.op.as_str(), "status" | "read" | "tail" | "watch" | "wait" | "send" | "input" | "approve" | "escalate") && !lists_tasks {
             return Some(Response::err(&req.op, "a minder watches, reads, answers and escalates for the one agent it minds: this isn't its to ask", 69));
         }
         None

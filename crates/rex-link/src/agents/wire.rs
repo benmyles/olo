@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::board::Board;
 use super::model::NativeSubagent;
 use super::state::SubagentLiveState;
 
@@ -32,7 +33,8 @@ pub struct Request {
     /// (the desktop's: everything, then each change), `adopt` (children
     /// an earlier Olo's desktop kept), `policy` (which child a pane or a
     /// process is, and what it may ask of the desktop), `ping`,
-    /// `retire`.
+    /// `retire`; `task` and `task-wait` (`olo task`), `board` (a change of
+    /// the person's to a task board, the desktop's).
     pub op: String,
     /// The command's arguments as typed (`olo agent OP ARG…`)…
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -225,6 +227,26 @@ pub enum Told {
     Gap { after: u64 },
 }
 
+/// [`Request::caps`] of a `follow` of everything (the desktop's): the
+/// follower is sent [`BoardTold`] lines too.
+pub const CAP_TASKS: &str = "tasks";
+
+/// The sessions' task boards, as a follower that asked for them
+/// ([`CAP_TASKS`]) is told them: lines of their own, as [`Told`]'s are.
+/// `Boards` comes first of all, before the agents' `Snapshot` and though
+/// there may be none, so a snapshot that comes first is the word of a
+/// service from before boards.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
+pub enum BoardTold {
+    /// Every board there is: at first, and to one that fell behind.
+    Boards { boards: Vec<Board> },
+    /// One of them, whole, at each change of it.
+    Board { board: Box<Board> },
+    /// Its session has closed.
+    BoardGone { session_id: String },
+}
+
 /// In a service's folder ([`Paths::dir`]): the file of the helper whose
 /// service last began to serve (its whole path). While a hold is there
 /// (`~/.local/state/olo/host-upgrade.hold`), a service that has ended by
@@ -252,6 +274,8 @@ pub struct Paths {
     pub dir: PathBuf,
     pub registry: PathBuf,
     pub events: PathBuf,
+    /// The sessions' task boards.
+    pub tasks: PathBuf,
     /// Held by the one service that runs.
     pub lock: PathBuf,
     pub log: PathBuf,
@@ -308,7 +332,15 @@ impl Paths {
         let key = format!("{:016x}", fnv(server.as_os_str().as_encoded_bytes()));
         if let Some(dir) = std::env::var_os("OLO_REX_AGENTS_DIR").filter(|v| is_isolated_agents_dir(Some(v.as_os_str()))).map(PathBuf::from) {
             let dir = dir.join(&key);
-            return Self { registry: dir.join("registry.json"), events: dir.join("events.jsonl"), lock: dir.join("lock"), log: dir.join("service.log"), socket: dir.join("sock"), dir };
+            return Self {
+                registry: dir.join("registry.json"),
+                events: dir.join("events.jsonl"),
+                tasks: dir.join("tasks.json"),
+                lock: dir.join("lock"),
+                log: dir.join("service.log"),
+                socket: dir.join("sock"),
+                dir,
+            };
         }
         let dir = state_home(home).join("olo/rex-agents").join(&key);
         // (A home that isn't the account's own, a sandbox's or a test's,
@@ -320,7 +352,7 @@ impl Paths {
             Some(rt) => rt.join("olo-rex-agents").join(name),
             None => dir.join("sock"),
         };
-        Self { registry: dir.join("registry.json"), events: dir.join("events.jsonl"), lock: dir.join("lock"), log: dir.join("service.log"), socket, dir }
+        Self { registry: dir.join("registry.json"), events: dir.join("events.jsonl"), tasks: dir.join("tasks.json"), lock: dir.join("lock"), log: dir.join("service.log"), socket, dir }
     }
 }
 
