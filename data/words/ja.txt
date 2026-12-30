@@ -19417,6 +19417,30 @@ Supervise
 You want to watch this step
 このステップを見守ることにしています
 
+All Done
+すべて完了
+
+Every task here is yours, or done.
+ここのタスクはすべて自分のものか、完了済みです。
+
+Hide Done
+完了を隠す
+
+My Review
+確認待ち
+
+No task waits for your answer.
+返答を待っているタスクはありません。
+
+Nothing for Agents
+エージェントのタスクはありません
+
+Nothing to Review
+確認するものはありません
+
+The finished tasks are hidden.
+完了したタスクは非表示です。
+
 Show Source
 ソースを表示
 

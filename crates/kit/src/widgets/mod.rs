@@ -65,7 +65,7 @@ pub use menu_field::{ALL_CHOSEN, MenuField, NONE_CHOSEN, divider_for, line_up};
 pub use month::MonthGrid;
 pub use picture_text::TextLine;
 pub use scroll::{SCROLL_BAR, ScrollBar, ScrollView};
-pub use segmented::{Mark, Segment, SegmentedControl, segmented_width};
+pub use segmented::{Mark, Segment, SegmentedControl, segmented_least, segmented_width};
 pub use side_pane::{Front, Panes, SidePane, end_divider_within, side_divider, side_divider_within};
 pub use sidebar::Sidebar;
 pub use slider::Slider;

@@ -19547,6 +19547,30 @@ Beaufsichtigen
 You want to watch this step
 Sie möchten diesen Schritt mitverfolgen
 
+All Done
+Alles erledigt
+
+Every task here is yours, or done.
+Alle Aufgaben hier sind Ihre oder erledigt.
+
+Hide Done
+Erledigte ausblenden
+
+My Review
+Für mich
+
+No task waits for your answer.
+Keine Aufgabe wartet auf Ihre Antwort.
+
+Nothing for Agents
+Nichts für Agenten
+
+Nothing to Review
+Nichts zu prüfen
+
+The finished tasks are hidden.
+Die erledigten Aufgaben sind ausgeblendet.
+
 Show Source
 Quelltext zeigen
 

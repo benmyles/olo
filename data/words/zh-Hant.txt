@@ -19417,6 +19417,30 @@ Supervise
 You want to watch this step
 您想留意此步驟
 
+All Done
+全部完成
+
+Every task here is yours, or done.
+這裡的任務都由您處理或已完成。
+
+Hide Done
+隱藏已完成
+
+My Review
+待我審核
+
+No task waits for your answer.
+沒有任務在等待您的回覆。
+
+Nothing for Agents
+沒有代理程式任務
+
+Nothing to Review
+沒有要審核的內容
+
+The finished tasks are hidden.
+已完成的任務已隱藏。
+
 Show Source
 顯示源
 

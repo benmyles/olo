@@ -19547,6 +19547,30 @@ Superviser
 You want to watch this step
 Vous voulez suivre cette étape
 
+All Done
+Tout est terminé
+
+Every task here is yours, or done.
+Toutes les tâches ici sont les vôtres ou terminées.
+
+Hide Done
+Masquer terminées
+
+My Review
+À vérifier
+
+No task waits for your answer.
+Aucune tâche n’attend votre réponse.
+
+Nothing for Agents
+Rien pour les agents
+
+Nothing to Review
+Rien à vérifier
+
+The finished tasks are hidden.
+Les tâches terminées sont masquées.
+
 Show Source
 Afficher la source
 

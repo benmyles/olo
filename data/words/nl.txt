@@ -19547,6 +19547,30 @@ Meekijken
 You want to watch this step
 U wilt bij deze stap meekijken
 
+All Done
+Alles klaar
+
+Every task here is yours, or done.
+Elke taak hier is van u of klaar.
+
+Hide Done
+Verberg voltooide
+
+My Review
+Voor mij
+
+No task waits for your answer.
+Geen taak wacht op uw antwoord.
+
+Nothing for Agents
+Niets voor agents
+
+Nothing to Review
+Niets te beoordelen
+
+The finished tasks are hidden.
+De voltooide taken zijn verborgen.
+
 Show Source
 Broncode tonen
 

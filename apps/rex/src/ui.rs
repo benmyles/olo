@@ -3273,6 +3273,7 @@ impl RexWindow {
                 restored.as_ref().map(|r| r.tasks.clone()).unwrap_or_else(|| crate::tasks_pane::SavedTasks {
                     shown: st.settings.tasks_shown,
                     width: Some(st.settings.tasks_width),
+                    filter: crate::tasks_pane::Filter { hide_done: st.settings.tasks_hide_done, ..Default::default() },
                     ..Default::default()
                 }),
             )

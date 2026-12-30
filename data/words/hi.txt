@@ -19547,6 +19547,30 @@ Supervise
 You want to watch this step
 आप इस चरण पर नज़र रखना चाहते हैं
 
+All Done
+सब पूरा
+
+Every task here is yours, or done.
+यहाँ का हर कार्य आपका है या पूरा हो चुका है।
+
+Hide Done
+पूरे हुए छिपाएँ
+
+My Review
+मेरी समीक्षा
+
+No task waits for your answer.
+कोई कार्य आपके उत्तर की प्रतीक्षा में नहीं है।
+
+Nothing for Agents
+एजेंट के लिए कुछ नहीं
+
+Nothing to Review
+समीक्षा के लिए कुछ नहीं
+
+The finished tasks are hidden.
+पूरे हुए कार्य छिपे हैं।
+
 Show Source
 स्रोत दिखाएँ
 

@@ -19547,6 +19547,30 @@ Supervisiona
 You want to watch this step
 Vuoi seguire questo passaggio
 
+All Done
+Tutto fatto
+
+Every task here is yours, or done.
+Tutte le attività qui sono tue o completate.
+
+Hide Done
+Nascondi completate
+
+My Review
+Da rivedere
+
+No task waits for your answer.
+Nessuna attività attende la tua risposta.
+
+Nothing for Agents
+Niente per gli agenti
+
+Nothing to Review
+Niente da rivedere
+
+The finished tasks are hidden.
+Le attività completate sono nascoste.
+
 Show Source
 Mostra sorgente
 

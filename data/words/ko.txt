@@ -19417,6 +19417,30 @@ Supervise
 You want to watch this step
 이 단계를 지켜보려고 합니다
 
+All Done
+모두 완료
+
+Every task here is yours, or done.
+여기 있는 작업은 모두 내 작업이거나 완료되었습니다.
+
+Hide Done
+완료 가리기
+
+My Review
+내 검토
+
+No task waits for your answer.
+답변을 기다리는 작업이 없습니다.
+
+Nothing for Agents
+에이전트 작업 없음
+
+Nothing to Review
+검토할 항목 없음
+
+The finished tasks are hidden.
+완료된 작업이 가려져 있습니다.
+
 Show Source
 소스 보기
 

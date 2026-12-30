@@ -241,6 +241,25 @@ pub fn segmented_width(segments: &[Segment]) -> f32 {
     each * segments.len().max(1) as f32
 }
 
+/// The narrowest a control of these keeps every name whole in: what a
+/// pane that can be drawn narrower asks before it shows a menu instead.
+pub fn segmented_least(segments: &[Segment]) -> f32 {
+    (least(segments, SIZES).iter().sum::<f32>() + 2.0).ceil()
+}
+
+/// What each segment needs at the least: its name at the chosen one's
+/// weight and its count, the least room either side of them in the plate,
+/// and the ground round the plate. (Marks have given way long before.)
+fn least(segments: &[Segment], sz: Sizes) -> Vec<f32> {
+    segments
+        .iter()
+        .map(|seg| {
+            let (_, name, count) = parts(seg, sz);
+            name + if count > 0.0 { GAP + count } else { 0.0 } + 2.0 * TIGHT_PAD + 2.0 * sz.ground
+        })
+        .collect()
+}
+
 /// How a control `width` points wide is shared between its segments,
 /// as parts of the whole: equally, which is what a segmented control
 /// looks like; but where an equal share would cut a name short and the
@@ -251,18 +270,9 @@ pub fn segmented_width(segments: &[Segment]) -> f32 {
 fn shares(segments: &[Segment], sz: Sizes, width: f32) -> Vec<f32> {
     let n = segments.len().max(1);
     let equal = vec![1.0 / n as f32; n];
-    // (Inside the trough's line. What a segment needs at the least: its
-    // name at the chosen one's weight and its count, the least room either side of them
-    // in the plate, and the ground round the plate. Marks have given
-    // way long before this.)
+    // (Inside the trough's line.)
     let inside = width - 2.0;
-    let needs: Vec<f32> = segments
-        .iter()
-        .map(|seg| {
-            let (_, name, count) = parts(seg, sz);
-            name + if count > 0.0 { GAP + count } else { 0.0 } + 2.0 * TIGHT_PAD + 2.0 * sz.ground
-        })
-        .collect();
+    let needs = least(segments, sz);
     let all: f32 = needs.iter().sum();
     if inside <= 0.0 || needs.iter().all(|w| *w <= inside / n as f32) || all > inside {
         return equal;

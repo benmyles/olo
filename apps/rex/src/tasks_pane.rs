@@ -16,8 +16,10 @@ use olo_kit::{
     menu::{self, Menu},
     metrics as m, px, style, theme,
     widgets::{
-        self, ArrowButton, Button, CheckBox, EmptyState, Front, Glyph, GlyphButton, LinkButton, ScrollView, SidePane, StringView, TextControl, TextField, TextFieldEvent, Tone, WARNING_AMBER,
+        self, ArrowButton, Button, CheckBox, EmptyState, Front, Glyph, GlyphButton, LinkButton, ScrollView, Segment, SegmentedControl, SidePane, StringView, TextControl, TextField, TextFieldEvent,
+        Tone, WARNING_AMBER,
         marks::{self, Mark as Drawn},
+        segmented_least, segmented_width,
     },
 };
 use olo_rex_link::agents::board::{Board, Change, Item, ItemId, ItemState, Mark, Review, Who};
@@ -121,6 +123,46 @@ impl Showing {
     }
 }
 
+/// Whose tasks the list shows (the choice under the pane's header).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Whose {
+    #[default]
+    All,
+    /// What waits for the person's answer.
+    Mine,
+    /// What an agent can get on with: all but what waits for the person
+    /// or only they can tick. A supervised step is the agent's to do.
+    Agents,
+}
+
+impl Whose {
+    const EACH: [(Whose, &'static str); 3] = [(Whose::All, "All"), (Whose::Mine, "My Review"), (Whose::Agents, "Agents")];
+}
+
+/// What of the board the list shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    pub whose: Whose,
+    pub hide_done: bool,
+}
+
+impl Filter {
+    /// Whether it shows `item`: a task for any of its steps.
+    fn takes(self, item: &Item) -> bool {
+        if !item.steps.is_empty() {
+            return item.steps.iter().any(|s| self.takes(s));
+        }
+        let whose = match self.whose {
+            Whose::All => true,
+            Whose::Mine => item.review == Review::Asked,
+            Whose::Agents => item.review != Review::Asked && item.mark != Mark::SignOff,
+        };
+        whose && !(self.hide_done && item.state_now() == ItemState::Done)
+    }
+}
+
 /// Where a board is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -149,7 +191,7 @@ pub struct Open {
 }
 
 /// The row the keyboard is on, and how far down the list it was: once it
-/// has gone (deleted), the row now there.
+/// has gone (deleted, or finished with Hide Done on), the row now there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct At {
     session: String,
@@ -184,6 +226,7 @@ pub enum Entered {
 #[derive(Debug, Default)]
 pub struct Model {
     pub open: Option<Open>,
+    pub filter: Filter,
     /// Tasks the person opened or closed themselves, by session. The
     /// others are open until they are finished.
     folds: HashMap<(String, u32), bool>,
@@ -207,6 +250,17 @@ impl Model {
         })
     }
 
+    /// Whether the list shows `item`: what a field is open on stays in
+    /// sight, whatever the filter.
+    fn shows(&self, session: &str, item: &Item) -> bool {
+        let open = self.open.as_ref().filter(|o| o.session == session).map(|o| o.what);
+        let typed_in = match open {
+            Some(FieldFor::Title(id) | FieldFor::Answer(id)) => id == item.id,
+            _ => false,
+        };
+        self.filter.takes(item) || typed_in || item.id.step.is_none() && self.field_under(session, item.id)
+    }
+
     fn fold(&mut self, session: &str, task: &Item) {
         let (to, key) = (!self.folded(session, task), (session.to_owned(), task.id.task));
         // (As it would be by itself: no longer theirs to say.)
@@ -221,10 +275,10 @@ impl Model {
     fn rows(&self, showing: &Showing) -> Vec<ItemId> {
         let (Some(board), session) = (&showing.board, &showing.session) else { return Vec::new() };
         let mut rows = Vec::new();
-        for task in &board.tasks {
+        for task in board.tasks.iter().filter(|t| self.shows(session, t)) {
             rows.push(task.id);
             if !self.folded(session, task) {
-                rows.extend(task.steps.iter().map(|s| s.id));
+                rows.extend(task.steps.iter().filter(|s| self.shows(session, s)).map(|s| s.id));
             }
         }
         rows
@@ -320,6 +374,11 @@ impl Model {
                 String::new()
             }
         };
+        // (Nothing new waits for an answer: added under My Review, it
+        // would be gone as it was entered.)
+        if matches!(what, FieldFor::New(_)) && self.filter.whose == Whose::Mine {
+            self.filter.whose = Whose::All;
+        }
         self.open = Some(Open { host_key: showing.host_key.clone(), session: showing.session.clone(), what });
         Some(text)
     }
@@ -448,6 +507,9 @@ pub enum TasksMsg {
     Focus,
     /// Its divider was dragged.
     Moved,
+    Whose(Whose),
+    HideDone(bool),
+    ShowAll,
     Tick(ItemId),
     Fold(ItemId),
     WholeNote(ItemId),
@@ -488,11 +550,12 @@ pub struct SavedTasks {
     pub folds: Vec<(String, u32, bool)>,
     /// The open field, and what is typed in it.
     pub open: Option<(Open, String)>,
+    pub filter: Filter,
 }
 
 impl TasksPane {
     pub fn new(saved: SavedTasks, cx: &mut Cx<RexWindow>) -> TasksPane {
-        let model = Model { folds: saved.folds.into_iter().map(|(s, t, f)| ((s, t), f)).collect(), ..Model::default() };
+        let model = Model { folds: saved.folds.into_iter().map(|(s, t, f)| ((s, t), f)).collect(), filter: saved.filter, ..Model::default() };
         let mut pane = TasksPane {
             side: SidePane::new(TASKS_W, TASKS_LEAST).first(Front::Rest).at_end().restored(saved.width, !saved.shown),
             model,
@@ -513,7 +576,7 @@ impl TasksPane {
 
     pub fn saved(&self, cx: &olo_kit::WindowCx) -> SavedTasks {
         let open = self.model.open.clone().zip(self.field.as_ref().map(|f| f.read(cx).text().to_owned()));
-        SavedTasks { shown: !self.side.collapsed(), width: Some(self.side.width()), folds: self.model.saved_folds(), open }
+        SavedTasks { shown: !self.side.collapsed(), width: Some(self.side.width()), folds: self.model.saved_folds(), open, filter: self.model.filter }
     }
 
     fn field_has_keyboard(&self, cx: &Cx<RexWindow>) -> bool {
@@ -686,6 +749,15 @@ impl RexWindow {
                 self.keep_tasks_place();
             }
             TasksMsg::Moved => self.keep_tasks_place(),
+            TasksMsg::Whose(whose) => self.tasks.model.filter.whose = whose,
+            TasksMsg::HideDone(on) => {
+                self.tasks.model.filter.hide_done = on;
+                self.keep_tasks_place();
+            }
+            TasksMsg::ShowAll => {
+                self.tasks.model.filter = Filter::default();
+                self.keep_tasks_place();
+            }
             TasksMsg::Tick(id) => {
                 let change = self.tasks.model.tick(id, &showing);
                 if self.tasks.model.open_here(&showing) == Some(FieldFor::Answer(id)) {
@@ -797,10 +869,12 @@ impl RexWindow {
         Some(said)
     }
 
-    /// Its width and whether it shows, kept for the windows to come.
+    /// Its width, whether it shows, and whether what is done is hidden,
+    /// kept for the windows to come.
     fn keep_tasks_place(&self) {
         let mut st = crate::ui::the_hub().state.lock().unwrap_or_else(|e| e.into_inner());
         (st.settings.tasks_shown, st.settings.tasks_width) = (!self.tasks.side.collapsed(), self.tasks.side.width());
+        st.settings.tasks_hide_done = self.tasks.model.filter.hide_done;
         st.settings.save();
     }
 
@@ -872,7 +946,24 @@ impl RexWindow {
             self.leave_tasks_list(cx);
             return pane.child(a_third_down(nothing_to_show(showing, cx)));
         };
-        pane = pane.child(self.tasks_list(&board, showing, width, cx));
+        pane = pane.child(self.filter_row(width, cx));
+        let filter = self.tasks.model.filter;
+        // (A field open for a new task is in the list, whatever else is.)
+        if !adding && !board.tasks.iter().any(|t| self.tasks.model.shows(&showing.session, t)) {
+            self.leave_tasks_list(cx);
+            let all = cx.msg(WinMsg::Tasks(TasksMsg::ShowAll));
+            let tr = |text: &'static str| SharedString::from(olo_kit::words::tr(text));
+            let (text, detail) = match filter.whose {
+                Whose::Mine => (tr("Nothing to Review"), tr("No task waits for your answer.")),
+                Whose::All => (tr("All Done"), tr("The finished tasks are hidden.")),
+                Whose::Agents => (tr("Nothing for Agents"), tr("Every task here is yours, or done.")),
+            };
+            let none = EmptyState::new(text).icon("todo").detail(detail).action("Show All", move |e: &ClickEvent, cx| all(e, cx));
+            pane = pane.child(a_third_down(none.into_element()));
+            self.tasks.rows.clear();
+        } else {
+            pane = pane.child(self.tasks_list(&board, showing, width, cx));
+        }
 
         let (done, all) = board.progress();
         let waits = board.needs_person().len();
@@ -906,6 +997,30 @@ impl RexWindow {
         )
     }
 
+    /// Under the header: whose tasks show, and whether the finished do.
+    /// Beside each other where they fit, else one under the other; the
+    /// first a menu where its names don't fit a pane this narrow.
+    fn filter_row(&self, width: f32, cx: &mut Cx<Self>) -> Element {
+        let filter = self.tasks.model.filter;
+        let room = width - 2.0 * m::SPACING;
+        let chosen = Whose::EACH.iter().position(|(w, _)| *w == filter.whose).unwrap_or_default();
+        let segments = Whose::EACH.map(|(_, name)| Segment::new(name));
+        let choose = cx.msg_with(|i: &usize| WinMsg::Tasks(TasksMsg::Whose(Whose::EACH.get(*i).map_or(Whose::All, |(w, _)| *w))));
+        let (natural, done) = (segmented_width(&segments), widgets::check_box_width("Hide Done"));
+        let one_line = natural + m::SPACING + done <= room;
+        let whose = if segmented_least(&segments) <= room {
+            SegmentedControl::new("rex-tasks-whose", segments, chosen).width(if one_line { natural } else { room }).on_choose(choose).into_element()
+        } else {
+            let names: Vec<SharedString> = Whose::EACH.iter().map(|(_, name)| olo_kit::words::tr(name).into()).collect();
+            widgets::MenuField::new("rex-tasks-whose", names, chosen).name("Show").width(room).on_change(choose).into_element()
+        };
+        let hide = cx.msg_with(|on: &bool| WinMsg::Tasks(TasksMsg::HideDone(*on)));
+        let hide = CheckBox::new("Hide Done", filter.hide_done).id("rex-tasks-hide-done").height(m::CONTROL_HEIGHT).on_toggle(hide);
+        // (With the list's own half over its first row, a whole one between them.)
+        let row = div().w_full().flex_shrink_0().flex().px(px(m::SPACING)).pt(px(m::TIGHT)).pb(px(m::TIGHT / 2.0));
+        if one_line { row.flex_row().items_center().justify_between().child(whose).child(hide) } else { row.flex_col().items_start().child(whose).child(hide) }
+    }
+
     fn tasks_list(&mut self, board: &Board, showing: &Showing, width: f32, cx: &mut Cx<Self>) -> Element {
         let mut rows = Vec::new();
         let mut list = ScrollView::new(&self.tasks.scroll).auto_hide(true).border(false);
@@ -915,11 +1030,11 @@ impl RexWindow {
         let on = keyboard.then(|| self.tasks.model.on(&self.tasks.model.rows(showing), showing)).flatten();
         let focused = self.tasks.list.is_focused(cx);
         let lit = |id: ItemId| on.filter(|(_, row)| *row == id).map(|_| focused);
-        for task in &board.tasks {
+        for task in board.tasks.iter().filter(|t| self.tasks.model.shows(&showing.session, t)) {
             rows.push(Some(task.id));
             list = list.child(self.task_row(task, showing, width, lit(task.id), cx));
             if !self.tasks.model.folded(&showing.session, task) {
-                for step in &task.steps {
+                for step in task.steps.iter().filter(|s| self.tasks.model.shows(&showing.session, s)) {
                     rows.push(Some(step.id));
                     list = list.child(self.task_row(step, showing, width, lit(step.id), cx));
                 }
@@ -934,7 +1049,7 @@ impl RexWindow {
             list = list.child(self.new_item_row(LEFT + LATCH, cx));
         }
         self.tasks.rows = rows;
-        let holder = div().relative().flex_1().min_h_0().w_full().flex().flex_col().with_focus_handle(&self.tasks.list).tab_stop();
+        let holder = div().relative().flex_1().min_h_0().w_full().flex().flex_col().pt(px(m::TIGHT / 2.0)).with_focus_handle(&self.tasks.list).tab_stop();
         holder.on_focus_changed(|_, cx| cx.invalidate_owner()).child(div().relative().flex_1().min_h_0().w_full().child(list.into_element()))
     }
 
@@ -1281,7 +1396,7 @@ pub fn follow_demo(w: &mut RexWindow, cx: &mut Cx<RexWindow>) {
     };
     crate::ui::the_hub().state.lock().unwrap_or_else(|e| e.into_inner()).boards.insert("local".into(), boards);
     w.tasks.side.set_collapsed(false);
-    w.tasks.model = Model::default();
+    w.tasks.model = Model { filter: w.tasks.model.filter, ..Model::default() };
     w.tasks.field = None;
     if stage == "sending-back" {
         cx.send(WinMsg::Tasks(TasksMsg::Begin(FieldFor::Answer(ItemId { task: 1, step: Some(3) }))));
@@ -1412,6 +1527,47 @@ mod tests {
         }
     }
 
+    /// What the list shows of `showing`, by number.
+    fn seen(model: &Model, showing: &Showing) -> Vec<String> {
+        let tasks = showing.board.as_ref().unwrap().tasks.iter().filter(|t| model.shows("s1", t));
+        tasks.flat_map(|t| std::iter::once(t).chain(t.steps.iter().filter(|s| model.shows("s1", s)))).map(|i| i.id.to_string()).collect()
+    }
+
+    #[test]
+    fn a_filter_shows_whose_tasks_they_are() {
+        let (mut model, showing) = (Model::default(), of(&board(), Stands::Ready));
+        let showing = [Change::Done { id: id("1.1") }, Change::Mark { id: id("1.3"), mark: Mark::Supervise }].into_iter().fold(showing, |s, c| made(&s, c));
+        assert_eq!(seen(&model, &showing), ["1", "1.1", "1.2", "1.3", "2"]);
+        // A sign-off is for review once it is asked for; till then it is nobody's to do.
+        model.filter.whose = Whose::Mine;
+        assert!(seen(&model, &showing).is_empty());
+        let asked = made(&showing, Change::Ask { id: id("1.2"), note: None });
+        assert_eq!(seen(&model, &asked), ["1", "1.2"]);
+        model.filter.whose = Whose::Agents;
+        assert_eq!(seen(&model, &asked), ["1", "1.1", "1.3", "2"]);
+        model.filter.hide_done = true;
+        assert_eq!(seen(&model, &asked), ["1", "1.3", "2"]);
+        model.filter.whose = Whose::All;
+        assert_eq!(seen(&model, &made(&asked, Change::Done { id: id("2") })), ["1", "1.2", "1.3"]);
+    }
+
+    #[test]
+    fn what_is_typed_in_stays_in_sight() {
+        let (mut model, showing) = (Model::default(), of(&board(), Stands::Ready));
+        model.filter = Filter { whose: Whose::Mine, hide_done: true };
+        let asked = made(&showing, Change::Ask { id: id("1.2"), note: None });
+        model.begin(FieldFor::Title(id("1.2")), &asked);
+        assert_eq!(seen(&model, &made(&asked, Change::Approve { id: id("1.2") })), ["1", "1.2"]);
+        // A new one would be gone as it was entered: all show.
+        model.begin(FieldFor::New(None), &asked);
+        assert_eq!(model.filter, Filter { whose: Whose::All, hide_done: true });
+        model.filter.whose = Whose::Agents;
+        let done = ["1.1", "1.3"].into_iter().fold(asked, |s, i| made(&s, Change::Done { id: id(i) }));
+        assert_eq!(seen(&model, &done), ["2"]);
+        model.begin(FieldFor::New(Some(id("1"))), &done);
+        assert_eq!(seen(&model, &done), ["1", "2"]);
+    }
+
     /// `key` pressed on what `model` shows of `showing`, and the row it is on then.
     fn pressed(model: &mut Model, key: &str, showing: &Showing) -> (Key, String) {
         let did = model.key(&Keystroke::parse(key).unwrap(), false, 3, showing);
@@ -1425,6 +1581,10 @@ mod tests {
         let mut on = |keys: &[&str]| keys.iter().map(|k| pressed(&mut model, k, &showing).1).collect::<Vec<_>>();
         assert_eq!(on(&["down", "up", "up", "end", "down", "pageup", "home", "pagedown"]), ["1.1", "1", "1", "2", "2", "1.1", "1", "1.3"]);
         assert_eq!(on(&["left", "right", "right"]), ["1", "1.1", "1.1"]);
+        model.filter.hide_done = true;
+        let done = made(&showing, Change::Done { id: id("1.1") });
+        assert_eq!(pressed(&mut model, "home", &done).1, "1");
+        assert_eq!(pressed(&mut model, "down", &done).1, "1.2", "the finished one is hidden");
         // The window's shortcuts and what a list has no use for aren't its keys.
         for key in ["ctrl-shift-z", "ctrl-down", "x"] {
             assert_eq!(pressed(&mut model, key, &showing).0, Key::Other, "{key}");

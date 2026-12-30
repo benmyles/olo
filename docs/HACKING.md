@@ -52542,6 +52542,12 @@ see it. A step marked as a sign-off can only be ticked by the person.
   can put it on, start the step and finish it, but only the person takes it
   off. While the step is in progress its row has an edge in the keyboard's
   blue.
+- *Filters* (`Filter`, in `Model`) are All, My Review (what waits for the
+  person's answer) and Agents (all but that and what only the person can
+  tick), with Hide Done beside any of them. A task shows while a step of it
+  does, and so does whatever a field is open on. The segments become a menu
+  where they don't fit the pane (`segmented_least`). Only Hide Done is kept
+  for later windows.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

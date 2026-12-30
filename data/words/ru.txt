@@ -19807,6 +19807,30 @@ Supervise
 You want to watch this step
 Вы хотите следить за этим шагом
 
+All Done
+Всё готово
+
+Every task here is yours, or done.
+Все задачи здесь ваши или выполнены.
+
+Hide Done
+Скрыть готовые
+
+My Review
+На проверку
+
+No task waits for your answer.
+Ни одна задача не ждёт вашего ответа.
+
+Nothing for Agents
+Для агентов ничего нет
+
+Nothing to Review
+Нечего проверять
+
+The finished tasks are hidden.
+Выполненные задачи скрыты.
+
 Show Source
 Показать источник
 

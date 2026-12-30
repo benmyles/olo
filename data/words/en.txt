@@ -6470,6 +6470,14 @@ A task needs you
 {} needs you
 Supervise
 You want to watch this step
+All Done
+Every task here is yours, or done.
+Hide Done
+My Review
+No task waits for your answer.
+Nothing for Agents
+Nothing to Review
+The finished tasks are hidden.
 Show Source
 Show Stopped
 Show Toolbars

@@ -174,6 +174,8 @@ pub struct Settings {
     /// The tasks at the window's right: whether they show, and how wide.
     pub tasks_shown: bool,
     pub tasks_width: f32,
+    /// Whether their finished ones are left out.
+    pub tasks_hide_done: bool,
     pub activity_include_idle: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) muted_tabs: Vec<crate::attention::MutedTab>,
@@ -257,6 +259,7 @@ impl Default for Settings {
             sidebar_mode: SidebarMode::Sessions,
             tasks_shown: false,
             tasks_width: crate::tasks_pane::TASKS_W,
+            tasks_hide_done: false,
             activity_include_idle: false,
             muted_tabs: Vec::new(),
             scheme_choice: SchemeChoice::Auto,
