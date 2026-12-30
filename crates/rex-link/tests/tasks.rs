@@ -367,6 +367,7 @@ fn two_sessions_keep_apart() {
     );
     let (code, _, err) = rig.task(&beside, &["start", "1.1"]);
     assert!(code == 1 && err.contains("first tab"), "{code}: {err}");
+    assert_eq!(rig.done(&beside, &["next"]), "1.2  to do         Review spec  [sign-off]\n");
     let (code, _, err) = rig.task(&beside, &["done", "1.1"]);
     assert!(code == 1 && err.contains("claimed by first tab") && err.contains("--take"), "{code}: {err}");
     assert_eq!(rig.done(&beside, &["done", "1.1", "--take"]), "1.1  done          Brainstorm\n");
@@ -792,7 +793,7 @@ fn a_step_is_free_once_its_agent_has_gone() {
     assert_eq!(states(&rig), ["doing", "todo", "doing", "doing"]);
 
     rig.end_agent(agent);
-    assert_eq!(rig.board(&beside)["tasks"][0]["steps"][0]["state"], "todo");
+    assert_eq!(rig.done(&beside, &["next"]), "1.1  to do         Brainstorm\n");
     std::fs::OpenOptions::new().write(true).open(rig.dir.join("stage/worker.fifo")).unwrap().write_all(b"exit 0\n").unwrap();
     rig.wait("the child's step to be free", || states(&rig) == ["todo", "todo", "todo", "doing"]);
 }

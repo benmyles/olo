@@ -52575,6 +52575,8 @@ see it. A step marked as a sign-off can only be ticked by the person.
   `app.expand_tasks`) for the sidebar while it shows. A task folded over a
   step that waits says “Needs you” on its own row, and to agents and screen
   readers too.
+- *For scripts and agents,* `olo task next` answers the first open step that
+  nobody has claimed. `list` and `next` take `--json`.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

@@ -5,18 +5,19 @@
 
 use std::time::{Duration, Instant};
 
-use olo_rex_link::agents::board::{Board, Change, Claim, Item, ItemId, ItemState, Mark, NewStep, Review};
+use olo_rex_link::agents::board::{Board, Change, Claim, Item, ItemId, ItemState, Mark, NewStep, Next, Review};
 use olo_rex_link::agents::wire::Response;
 use serde_json::{Value, json};
 
 use super::tasks::WAIT_MOST;
 
 /// (Its first words are how the `olo` script knows a helper that has tasks.)
-pub const USAGE: &str = "usage: olo task <list|add|start|done|reopen|edit|mark|remove|ask|wait> [ARGS…]
+pub const USAGE: &str = "usage: olo task <list|next|add|start|done|reopen|edit|mark|remove|ask|wait> [ARGS…]
 
 The task board of this Rex session, shared by its agents and the person, who sees it beside the terminal.
 
   olo task list [--json]            the board
+  olo task next [--json]            the first open step nobody has claimed
   olo task add TITLE [--under ID] [--after ID] [--sign-off | --supervise] [--take]
                [--step TITLE | --sign-off-step TITLE | --supervise-step TITLE]…
   olo task start ID [--take]        claim it for this tab, in progress
@@ -35,6 +36,7 @@ Status: 0 done, or approved; 1 refused; 2 a mistake in the command; 4 sent back,
 #[derive(Debug)]
 enum Asked {
     List { json: bool },
+    Next { json: bool },
     Change { change: Change, take: bool },
     Wait { id: ItemId, timeout: Option<u64> },
 }
@@ -92,7 +94,7 @@ fn parse(mut args: Vec<String>) -> Result<Asked, String> {
     }
     let what = args.remove(0);
     let (switches, takes): (&[&str], &[&str]) = match what.as_str() {
-        "list" => (&["--json"], &[]),
+        "list" | "next" => (&["--json"], &[]),
         "add" => (&["--sign-off", "--supervise", "--take"], &["--under", "--after", "--step", "--sign-off-step", "--supervise-step"]),
         "start" | "done" | "reopen" | "edit" | "mark" | "remove" => (&["--take"], &[]),
         "ask" => (&[], &["--note"]),
@@ -109,6 +111,10 @@ fn parse(mut args: Vec<String>) -> Result<Asked, String> {
         "list" => {
             exactly(0, "no more than --json")?;
             Asked::List { json: has("--json") }
+        }
+        "next" => {
+            exactly(0, "no more than --json")?;
+            Asked::Next { json: has("--json") }
         }
         "add" => {
             exactly(1, "one title, in quotes where it has spaces")?;
@@ -252,6 +258,26 @@ fn told(asked: Asked, ask: Ask) -> Result<i32, i32> {
                 println!("{}", json!(board));
             } else {
                 print!("{}", listing(&board));
+            }
+        }
+        Asked::Next { json } => {
+            let board = board()?;
+            let next = board.next();
+            if json {
+                let (step, waits) = match next {
+                    Next::Step(id) => (board.item(id), None),
+                    Next::WaitsForPerson(id) => (None, Some(id)),
+                    Next::Nothing => (None, None),
+                };
+                println!("{}", json!({ "next": step, "waits_for_person": waits }));
+                return Ok(0);
+            }
+            let (done, all) = board.progress();
+            match next {
+                Next::Step(id) => print!("{}", one_line(&board, id)),
+                Next::WaitsForPerson(id) => println!("Step {id} waits for the person."),
+                Next::Nothing if done < all => println!("Every open step is claimed."),
+                Next::Nothing => println!("Nothing left to do."),
             }
         }
         Asked::Change { change, take } => {

@@ -356,6 +356,16 @@ fn refuse<T>(why: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal(why.into()))
 }
 
+/// What an agent can take up next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The first open item nobody has claimed.
+    Step(ItemId),
+    /// Nothing is free, and this waits for the person.
+    WaitsForPerson(ItemId),
+    Nothing,
+}
+
 const ANSWERED: &str = "This step has already been answered.";
 
 impl Board {
@@ -386,6 +396,14 @@ impl Board {
 
     fn items(&self) -> usize {
         self.tasks.iter().map(|t| 1 + t.steps.len()).sum()
+    }
+
+    pub fn next(&self) -> Next {
+        let open = || self.tasks.iter().flat_map(Item::leaves).filter(|i| i.state != ItemState::Done);
+        if let Some(free) = open().find(|i| i.claim.is_none() && i.review != Review::Asked) {
+            return Next::Step(free.id);
+        }
+        open().find(|i| i.review == Review::Asked).map_or(Next::Nothing, |i| Next::WaitsForPerson(i.id))
     }
 
     /// The claims on it.
@@ -998,6 +1016,19 @@ mod tests {
         // (Ahead of time is fine; and so is ticking what was sent back, the person's own second thought.)
         did(&feature(), Change::Approve { id: id("1.2") }, Who::Person);
         assert_eq!(did(&back, Change::Done { id: id("1.2") }, Who::Person).item(id("1.2")).unwrap().review, Review::Approved);
+    }
+
+    #[test]
+    fn next_passes_over_what_waits() {
+        let board = feature();
+        assert_eq!(board.next(), Next::Step(id("1.1")));
+        let board = did(&board, start("1.1", "a", false), Who::AGENT);
+        assert_eq!(board.next(), Next::Step(id("1.2")));
+        let board = did(&board, ask("1.2", None), Who::AGENT);
+        assert_eq!(board.next(), Next::Step(id("1.3")));
+        let board = did(&did(&board, Change::Done { id: id("1.3") }, Who::AGENT), Change::Done { id: id("1.1") }, Who::Agent { tabs: &["a".to_owned()], take: false });
+        assert_eq!(board.next(), Next::WaitsForPerson(id("1.2")));
+        assert_eq!(did(&board, Change::Approve { id: id("1.2") }, Who::Person).next(), Next::Nothing);
     }
 
     #[test]
