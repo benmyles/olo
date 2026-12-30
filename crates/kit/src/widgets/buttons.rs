@@ -1438,13 +1438,35 @@ pub struct CheckBox {
     wrap: bool,
     height: f32,
     tip: Option<SharedString>,
+    /// Tab passes it by ([`CheckBox::tab_stop`]).
+    passed: bool,
     on_toggle: Option<Rc<dyn Fn(&bool, &mut WindowCx)>>,
 }
 
 impl CheckBox {
     pub fn new(label: impl Into<SharedString>, checked: bool) -> CheckBox {
         let label = crate::words::of(label);
-        CheckBox { id: label.clone(), label, checked, mixed: false, enabled: true, mark_only: false, label_gap: m::MARK_GAP, wrap: false, height: m::MARK_ROW, tip: None, on_toggle: None }
+        CheckBox {
+            id: label.clone(),
+            label,
+            checked,
+            mixed: false,
+            enabled: true,
+            mark_only: false,
+            label_gap: m::MARK_GAP,
+            wrap: false,
+            height: m::MARK_ROW,
+            tip: None,
+            passed: false,
+            on_toggle: None,
+        }
+    }
+
+    /// False: Tab passes it by, for the box of a row in a list whose own
+    /// Space ticks the chosen row (as [`super::ColumnListView::tab_stop`]).
+    pub fn tab_stop(mut self, stop: bool) -> Self {
+        self.passed = !stop;
+        self
     }
 
     /// A tip saying `text`, once the pointer has rested on it: for a mark
@@ -1580,8 +1602,10 @@ impl CheckBox {
         .fills()
         .look((&self.label, checked, mixed, "wrapped"))
         .enabled(enabled)
-        .focusable()
         .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
+        if !self.passed {
+            c = c.focusable();
+        }
         if !enabled {
             c = c.unfaded();
         }
@@ -1629,8 +1653,10 @@ impl IntoElement for CheckBox {
         })
         .look((&self.label, checked, mixed, mark_only, gap.to_bits()))
         .enabled(self.enabled)
-        .focusable()
         .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
+        if !self.passed {
+            c = c.focusable();
+        }
         // Fading the whole box on white paper lost the bottom and
         // right edges of the frame on Doctor's cards.
         if !self.enabled {

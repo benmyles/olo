@@ -5492,7 +5492,8 @@ it.
   where it doesn't fit: Agent Armada's agent head; `mark_only`: only
   its mark, beside a title that names it already, its label still its
   name for agents: an item checked to be acted on with others,
-  `chosen`; `tip`: what it
+  `chosen`; `tab_stop(false)`: Tab passes it by, in a list whose Space
+  ticks the chosen row; `tip`: what it
   says when the pointer rests on it, enabled or not, for a grayed mark
   why it is: what isn't enabled hears nothing of the pointer, so its
   tip is its place's; its check a point clear of its well's lines at
@@ -7837,6 +7838,11 @@ it.
   the current state as its accessible value. Tab reaches the button and
   Space presses it. The caller handles confirmation and owns the lock.
   (It was 22 by 20 points, which matched neither kind of button.)
+- `widgets::marks`: a row's small one-color marks, in a box 12 points
+  across (`MARK`), drawn on whole device pixels with lines a whole
+  number of them wide: `Mark::Person`
+  (a person's sign-off, in Rex's tasks), and
+  `paint(g, mark, bounds, ink)`.
 - `widgets::GlyphButton::new(name, Glyph::Plus | Close | Minimize |
   SplitRight | SplitDown)` (`.id`, `.enabled`, `.on_click`): a small button that is
   only its mark, 18 points square (`GLYPH_BUTTON`), for an action set
@@ -8146,6 +8152,10 @@ it.
   its bottom, so nobody works the height out and what is under the row
   (a status bar and its words) is never under the grip (Rex's ran down
   over its status bar: the review's "text over a Splitter").
+  A pane at the window's right is `SidePane::new(..).at_end()` with
+  `end_divider_within(&pane, total, shown, name, on_change)`: the grip
+  lies at the pane's left edge, over what is beside it, and dragging it
+  left widens the pane.
   Telegram's chat list (View ▸ Hide Chat List). In a window too narrow
   for both (a third of a screen: "Tiling layouts"), they show one at a
   time, never both squeezed: `pane.panes(total, rest)` says what shows,

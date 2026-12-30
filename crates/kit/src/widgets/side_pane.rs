@@ -25,6 +25,10 @@
 //! first ([`SidePane::first`]); its View ▸ Show brings it in front
 //! ([`SidePane::toggle`]), its back arrow takes it away again.
 //!
+//! A pane at the window's right (an inspector, a task's details) is made
+//! [`SidePane::at_end`] and given [`end_divider_within`]: its grip at its
+//! left edge, dragged left to widen it.
+//!
 //! The view keeps the [`SidePane`] (a handle: clones are the same pane)
 //! and is told when its divider changed what shows (`on_change`):
 //!
@@ -86,6 +90,9 @@ struct Pane {
     front: Front,
     /// Laid out last too narrow for both.
     alone: bool,
+    /// At the window's right, its divider at its left edge: dragged
+    /// left, it widens ([`SidePane::at_end`]).
+    end: bool,
 }
 
 /// A side pane's size and whether it's put away.
@@ -95,7 +102,7 @@ pub struct SidePane(Rc<RefCell<Pane>>);
 impl SidePane {
     /// `width` wide, never narrower than `min` while shown.
     pub fn new(width: f32, min: f32) -> SidePane {
-        SidePane(Rc::new(RefCell::new(Pane { width: width.max(min), collapsed: false, min, drag: None, front: Front::Pane, alone: false })))
+        SidePane(Rc::new(RefCell::new(Pane { width: width.max(min), collapsed: false, min, drag: None, front: Front::Pane, alone: false, end: false })))
     }
 
     /// Which shows first in a window too narrow for both: [`Front::Rest`]
@@ -103,6 +110,14 @@ impl SidePane {
     /// list to choose from, unless told.
     pub fn first(self, front: Front) -> SidePane {
         self.0.borrow_mut().front = front;
+        self
+    }
+
+    /// At the window's right (an inspector, a task's details): its
+    /// divider is at its left edge ([`end_divider_within`]), and dragged
+    /// left it widens.
+    pub fn at_end(self) -> SidePane {
+        self.0.borrow_mut().end = true;
         self
     }
 
@@ -220,7 +235,7 @@ impl SidePane {
     fn drag_to(&self, x: f32) -> bool {
         let mut p = self.0.borrow_mut();
         let Some((from, shown)) = p.drag else { return false };
-        let want = shown + (x - from);
+        let want = if p.end { shown - (x - from) } else { shown + (x - from) };
         let was = (p.width, p.collapsed);
         if want < p.min * 0.5 {
             p.collapsed = true;
@@ -256,13 +271,25 @@ pub fn side_divider_within(pane: &SidePane, x: f32, name: &'static str, on_chang
     grip(pane, x, name, on_change).top(px(0.0)).bottom(px(0.0))
 }
 
+/// The divider of a pane at the right of its box ([`SidePane::at_end`]),
+/// in a `relative` row `total` wide, the pane `shown` wide (0 when away:
+/// a grip stays at the box's right edge, to drag it out). The grip lies
+/// over what's beside the pane, its right edge on the pane's left one;
+/// otherwise as [`side_divider_within`].
+pub fn end_divider_within(pane: &SidePane, total: f32, shown: f32, name: &'static str, on_change: impl Fn(&(), &mut WindowCx) + 'static) -> Element {
+    grip_at(pane, (total - shown - GRIP).max(0.0), shown, name, on_change).top(px(0.0)).bottom(px(0.0))
+}
+
 /// A divider's grip at `x`, to be given its top and its height.
 fn grip(pane: &SidePane, x: f32, name: &'static str, on_change: impl Fn(&(), &mut WindowCx) + 'static) -> Element {
-    let left = x.max(0.0);
+    grip_at(pane, x.max(0.0), x, name, on_change)
+}
+
+/// A grip at `left` for a pane `shown` wide when it's pressed.
+fn grip_at(pane: &SidePane, left: f32, shown: f32, name: &'static str, on_change: impl Fn(&(), &mut WindowCx) + 'static) -> Element {
     let on_change = Rc::new(on_change);
     let (said, down, moved, up) = (pane.clone(), pane.clone(), pane.clone(), pane.clone());
     let (pressed, dragged) = (on_change.clone(), on_change);
-    let shown = x;
     div().absolute().left(px(left)).w(px(GRIP)).child(
         // (Nothing drawn: the panes' edges are the divider.)
         canvas(move |g, b| {
@@ -348,6 +375,19 @@ mod tests {
         // Kept: as it was left.
         let q = SidePane::new(300.0, 220.0).restored(Some(180.0), true);
         assert_eq!((q.width(), q.collapsed()), (220.0, true));
+    }
+
+    /// A pane at the right widens as its divider goes left, and goes past
+    /// half its narrowest dragged right.
+    #[test]
+    fn a_pane_at_the_end_widens_dragged_left() {
+        let p = SidePane::new(300.0, 220.0).at_end();
+        p.press(700.0, 300.0);
+        assert!(p.drag_to(640.0));
+        assert_eq!(p.shown(1000.0, 320.0), 360.0);
+        p.drag_to(900.0);
+        assert!(p.collapsed());
+        p.release();
     }
 
     /// Too narrow for both, one at a time, never squeezed: a list first,
