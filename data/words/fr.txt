@@ -19391,6 +19391,147 @@ Afficher les raccourcis
 Show Sidebar
 Afficher la barre latérale
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+La liste contient au plus 200 tâches et étapes. Retirez-en d’abord quelques-unes ou effacez celles qui sont terminées.
+
+A note has 2000 characters at most.
+Une note compte au plus 2000 caractères.
+
+A title has 300 characters at most.
+Un titre compte au plus 300 caractères.
+
+Add Subtask…
+Ajouter une sous-tâche…
+
+Add Task
+Ajouter une tâche
+
+Agents add their plan for this session here.
+Les agents ajoutent ici leur plan pour cette session.
+
+Answer the sign-off “{}” first.
+Répondez d’abord à la demande d’accord « {} ».
+
+Asking {} for its tasks…
+Demande des tâches à {}…
+
+Closed
+Fermé
+
+Copy Note
+Copier la note
+
+Edit Title…
+Modifier le titre…
+
+Focus the Tasks
+Activer les tâches
+
+In progress
+En cours
+
+Its tasks show again once it is connected.
+Ses tâches réapparaîtront une fois la connexion établie.
+
+Less
+Moins
+
+Needs My Sign-Off
+Nécessite mon accord
+
+Needs your sign-off
+Nécessite votre accord
+
+New Subtask
+Nouvelle sous-tâche
+
+New Task
+Nouvelle tâche
+
+New subtask
+Nouvelle sous-tâche
+
+New task
+Nouvelle tâche
+
+No Mark
+Aucune marque
+
+No Session
+Aucune session
+
+No Tasks
+Aucune tâche
+
+No Tasks Here
+Pas de tâches ici
+
+Not connected to {}
+Non connecté à {}
+
+Not connected to {}, so its tasks can’t be changed.
+Non connecté à {} : ses tâches ne peuvent pas être modifiées.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+L’assistant d’Olo sur {} conserve les tâches et ne répond pas.
+
+Olo’s helper on {} needs an update to show tasks.
+L’assistant d’Olo sur {} doit être mis à jour pour afficher les tâches.
+
+Only you can tick this step
+Vous seul pouvez cocher cette étape
+
+Open a session to see its tasks.
+Ouvrez une session pour voir ses tâches.
+
+Send Back
+Renvoyer
+
+Send Back…
+Renvoyer…
+
+Sent back
+Renvoyé
+
+Show Its Tab
+Afficher son onglet
+
+Show Tasks
+Afficher les tâches
+
+Steps of {}
+Étapes de {}
+
+Tasks
+Tâches
+
+Tasks Need an Update
+Les tâches nécessitent une mise à jour
+
+Tasks need a host reached over SSH.
+Les tâches nécessitent un hôte joint par SSH.
+
+Tasks on {} didn’t answer. The change may not be saved.
+Les tâches sur {} n’ont pas répondu. La modification n’est peut-être pas enregistrée.
+
+The task being edited was removed.
+La tâche en cours de modification a été retirée.
+
+This step has already been answered.
+Cette étape a déjà reçu une réponse.
+
+This step no longer waits for your answer.
+Cette étape n’attend plus votre réponse.
+
+This task is still being added. Try again in a moment.
+Cette tâche est encore en cours d’ajout. Réessayez dans un instant.
+
+What to Change
+Ce qu’il faut changer
+
+You sent it back: {}
+Vous l’avez renvoyée : {}
+
 Show Source
 Afficher la source
 

@@ -19651,6 +19651,147 @@ Show Shortcuts
 Show Sidebar
 Показать боковую панель
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+В списке помещается 200 задач и шагов. Сначала удалите несколько или уберите завершённые.
+
+A note has 2000 characters at most.
+В заметке может быть не больше 2000 символов.
+
+A title has 300 characters at most.
+В названии может быть не больше 300 символов.
+
+Add Subtask…
+Добавить подзадачу…
+
+Add Task
+Добавить задачу
+
+Agents add their plan for this session here.
+Агенты записывают сюда свой план для этого сеанса.
+
+Answer the sign-off “{}” first.
+Сначала ответьте на запрос одобрения «{}».
+
+Asking {} for its tasks…
+Запрос задач: {}…
+
+Closed
+Закрыто
+
+Copy Note
+Копировать заметку
+
+Edit Title…
+Изменить название…
+
+Focus the Tasks
+Активировать задачи
+
+In progress
+В работе
+
+Its tasks show again once it is connected.
+Задачи появятся снова после подключения.
+
+Less
+Меньше
+
+Needs My Sign-Off
+Нужно моё одобрение
+
+Needs your sign-off
+Нужно ваше одобрение
+
+New Subtask
+Новая подзадача
+
+New Task
+Новая задача
+
+New subtask
+Новая подзадача
+
+New task
+Новая задача
+
+No Mark
+Без отметки
+
+No Session
+Нет сеанса
+
+No Tasks
+Нет задач
+
+No Tasks Here
+Здесь нет задач
+
+Not connected to {}
+Нет подключения: {}
+
+Not connected to {}, so its tasks can’t be changed.
+Нет подключения: {}. Изменить задачи нельзя.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+Помощник Olo хранит задачи, но не отвечает: {}.
+
+Olo’s helper on {} needs an update to show tasks.
+Чтобы показывать задачи, обновите помощник Olo: {}.
+
+Only you can tick this step
+Отметить этот шаг можете только вы
+
+Open a session to see its tasks.
+Откройте сеанс, чтобы увидеть его задачи.
+
+Send Back
+Вернуть
+
+Send Back…
+Вернуть…
+
+Sent back
+Возвращено
+
+Show Its Tab
+Показать вкладку
+
+Show Tasks
+Показать задачи
+
+Steps of {}
+Шаги задачи «{}»
+
+Tasks
+Задачи
+
+Tasks Need an Update
+Для задач нужно обновление
+
+Tasks need a host reached over SSH.
+Для задач нужен хост, доступный по SSH.
+
+Tasks on {} didn’t answer. The change may not be saved.
+Служба задач не ответила: {}. Изменение могло не сохраниться.
+
+The task being edited was removed.
+Задача, которую вы меняли, удалена.
+
+This step has already been answered.
+На этот шаг уже дан ответ.
+
+This step no longer waits for your answer.
+Этот шаг больше не ждёт вашего ответа.
+
+This task is still being added. Try again in a moment.
+Эта задача ещё добавляется. Повторите попытку через мгновение.
+
+What to Change
+Что изменить
+
+You sent it back: {}
+Вы вернули: {}
+
 Show Source
 Показать источник
 

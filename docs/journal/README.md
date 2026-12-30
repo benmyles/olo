@@ -6,6 +6,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-30
 
+### Olo Rex Client: a session's tasks beside its terminals
+
+*14:52*
+
+View > Show Tasks opens the list that a session's agents share with the person. A step that waits for sign-off shows the agent's note, with Approve and Send Back…. The hosts and tasks are the demo's.
+
+![Olo Rex Client: a session's tasks beside its terminals](2026-12-30/145243-olo-rex-client-a-session-s-tasks-beside-its-term.png)
+
 ### The save prompt follows its document
 
 *06:35*

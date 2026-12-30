@@ -138,6 +138,7 @@ fn saved_workspace(active_host: String, active_session: Option<String>, sidebar_
         active_screen: None,
         active_screen_tab: None,
         went: Default::default(),
+        tasks: Default::default(),
         pinned: None,
         groups: Default::default(),
         host_filter: Default::default(),

@@ -105,6 +105,7 @@ impl PinnedWorkspace {
             active_screen: None,
             active_screen_tab: None,
             went: Default::default(),
+            tasks: Default::default(),
             pinned: Some(self),
             groups: Default::default(),
             host_filter: Default::default(),

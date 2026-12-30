@@ -171,6 +171,9 @@ pub struct Settings {
     pub sidebar_width: f32,
     pub sidebar_collapsed: bool,
     pub sidebar_mode: SidebarMode,
+    /// The tasks at the window's right: whether they show, and how wide.
+    pub tasks_shown: bool,
+    pub tasks_width: f32,
     pub activity_include_idle: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) muted_tabs: Vec<crate::attention::MutedTab>,
@@ -252,6 +255,8 @@ impl Default for Settings {
             sidebar_width: 244.0,
             sidebar_collapsed: false,
             sidebar_mode: SidebarMode::Sessions,
+            tasks_shown: false,
+            tasks_width: crate::tasks_pane::TASKS_W,
             activity_include_idle: false,
             muted_tabs: Vec::new(),
             scheme_choice: SchemeChoice::Auto,

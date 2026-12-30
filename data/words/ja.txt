@@ -19261,6 +19261,147 @@ Show Shortcuts
 Show Sidebar
 サイドバーを表示
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+ボードに入るタスクとステップは200個までです。先にいくつか削除するか、完了したものを消去してください。
+
+A note has 2000 characters at most.
+メモは2000文字までです。
+
+A title has 300 characters at most.
+タイトルは300文字までです。
+
+Add Subtask…
+サブタスクを追加…
+
+Add Task
+タスクを追加
+
+Agents add their plan for this session here.
+エージェントがこのセッションの計画をここに追加します。
+
+Answer the sign-off “{}” first.
+先に承認「{}」に回答してください。
+
+Asking {} for its tasks…
+{}のタスクを問い合わせています…
+
+Closed
+閉
+
+Copy Note
+メモをコピー
+
+Edit Title…
+タイトルを編集…
+
+Focus the Tasks
+タスクをアクティブにする
+
+In progress
+進行中
+
+Its tasks show again once it is connected.
+接続するとタスクが再び表示されます。
+
+Less
+簡略表示
+
+Needs My Sign-Off
+自分の承認が必要
+
+Needs your sign-off
+あなたの承認が必要
+
+New Subtask
+新しいサブタスク
+
+New Task
+新規タスク
+
+New subtask
+新しいサブタスク
+
+New task
+新しいタスク
+
+No Mark
+マークなし
+
+No Session
+セッションなし
+
+No Tasks
+タスクなし
+
+No Tasks Here
+ここにタスクはありません
+
+Not connected to {}
+{}に接続していません
+
+Not connected to {}, so its tasks can’t be changed.
+{}に接続していないため、タスクを変更できません。
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+タスクを保管する{}のOloヘルパーが応答していません。
+
+Olo’s helper on {} needs an update to show tasks.
+タスクを表示するには、{}のOloヘルパーの更新が必要です。
+
+Only you can tick this step
+このステップを完了にできるのはあなただけです
+
+Open a session to see its tasks.
+セッションを開くとタスクが表示されます。
+
+Send Back
+差し戻す
+
+Send Back…
+差し戻す…
+
+Sent back
+差し戻し済み
+
+Show Its Tab
+タブを表示
+
+Show Tasks
+タスクを表示
+
+Steps of {}
+{}のステップ
+
+Tasks
+タスク
+
+Tasks Need an Update
+タスクには更新が必要です
+
+Tasks need a host reached over SSH.
+タスクにはSSHで接続するホストが必要です。
+
+Tasks on {} didn’t answer. The change may not be saved.
+{}のタスクが応答しませんでした。変更は保存されていない可能性があります。
+
+The task being edited was removed.
+編集中のタスクは削除されました。
+
+This step has already been answered.
+このステップはすでに回答済みです。
+
+This step no longer waits for your answer.
+このステップはもう回答を待っていません。
+
+This task is still being added. Try again in a moment.
+このタスクはまだ追加中です。少し待ってからやり直してください。
+
+What to Change
+変更する内容
+
+You sent it back: {}
+差し戻しました：{}
+
 Show Source
 ソースを表示
 

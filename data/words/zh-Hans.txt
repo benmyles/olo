@@ -19261,6 +19261,147 @@ Show Shortcuts
 Show Sidebar
 显示侧边栏
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+任务板最多容纳 200 个任务和步骤。请先移除一些，或清除已完成的。
+
+A note has 2000 characters at most.
+备注最多 2000 个字符。
+
+A title has 300 characters at most.
+标题最多 300 个字符。
+
+Add Subtask…
+添加子任务…
+
+Add Task
+添加任务
+
+Agents add their plan for this session here.
+代理会把此会话的计划添加到这里。
+
+Answer the sign-off “{}” first.
+请先答复签核“{}”。
+
+Asking {} for its tasks…
+正在向{}查询任务…
+
+Closed
+已关闭
+
+Copy Note
+复制备注
+
+Edit Title…
+编辑标题…
+
+Focus the Tasks
+激活任务
+
+In progress
+进行中
+
+Its tasks show again once it is connected.
+连接后会重新显示任务。
+
+Less
+收起
+
+Needs My Sign-Off
+需要我签核
+
+Needs your sign-off
+需要您签核
+
+New Subtask
+新建子任务
+
+New Task
+新建任务
+
+New subtask
+新子任务
+
+New task
+新任务
+
+No Mark
+无标记
+
+No Session
+无会话
+
+No Tasks
+没有任务
+
+No Tasks Here
+此处没有任务
+
+Not connected to {}
+未连接到{}
+
+Not connected to {}, so its tasks can’t be changed.
+未连接到{}，无法更改其任务。
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+{}上的 Olo 助手负责保存任务，但没有响应。
+
+Olo’s helper on {} needs an update to show tasks.
+{}上的 Olo 助手需要更新才能显示任务。
+
+Only you can tick this step
+只有您可以勾选此步骤
+
+Open a session to see its tasks.
+打开会话即可查看其任务。
+
+Send Back
+退回
+
+Send Back…
+退回…
+
+Sent back
+已退回
+
+Show Its Tab
+显示其标签页
+
+Show Tasks
+显示任务
+
+Steps of {}
+{} 的步骤
+
+Tasks
+任务
+
+Tasks Need an Update
+任务功能需要更新
+
+Tasks need a host reached over SSH.
+任务需要通过 SSH 连接的主机。
+
+Tasks on {} didn’t answer. The change may not be saved.
+{}上的任务没有响应。更改可能未保存。
+
+The task being edited was removed.
+正在编辑的任务已被移除。
+
+This step has already been answered.
+此步骤已得到答复。
+
+This step no longer waits for your answer.
+此步骤不再等待您的答复。
+
+This task is still being added. Try again in a moment.
+此任务仍在添加中。请稍后再试。
+
+What to Change
+要更改的内容
+
+You sent it back: {}
+您已退回：{}
+
 Show Source
 显示源
 

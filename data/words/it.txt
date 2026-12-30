@@ -19391,6 +19391,147 @@ Mostra abbreviazioni
 Show Sidebar
 Mostra barra laterale
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+L’elenco contiene al massimo 200 attività e passaggi. Rimuovine prima qualcuno o cancella quelli completati.
+
+A note has 2000 characters at most.
+Una nota ha al massimo 2000 caratteri.
+
+A title has 300 characters at most.
+Un titolo ha al massimo 300 caratteri.
+
+Add Subtask…
+Aggiungi sottoattività…
+
+Add Task
+Aggiungi attività
+
+Agents add their plan for this session here.
+Gli agenti aggiungono qui il loro piano per questa sessione.
+
+Answer the sign-off “{}” first.
+Rispondi prima alla richiesta di approvazione “{}”.
+
+Asking {} for its tasks…
+Richiesta delle attività a {}…
+
+Closed
+Chiuso
+
+Copy Note
+Copia nota
+
+Edit Title…
+Modifica titolo…
+
+Focus the Tasks
+Attiva le attività
+
+In progress
+In corso
+
+Its tasks show again once it is connected.
+Le sue attività riappaiono quando è connesso.
+
+Less
+Meno
+
+Needs My Sign-Off
+Richiede la mia approvazione
+
+Needs your sign-off
+Richiede la tua approvazione
+
+New Subtask
+Nuova sottoattività
+
+New Task
+Nuova attività
+
+New subtask
+Nuova sottoattività
+
+New task
+Nuova attività
+
+No Mark
+Nessun contrassegno
+
+No Session
+Nessuna sessione
+
+No Tasks
+Nessuna attività
+
+No Tasks Here
+Nessuna attività qui
+
+Not connected to {}
+Non connesso a {}
+
+Not connected to {}, so its tasks can’t be changed.
+Non connesso a {}: le sue attività non si possono modificare.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+L’assistente di Olo su {} conserva le attività e non risponde.
+
+Olo’s helper on {} needs an update to show tasks.
+L’assistente di Olo su {} va aggiornato per mostrare le attività.
+
+Only you can tick this step
+Solo tu puoi spuntare questo passaggio
+
+Open a session to see its tasks.
+Apri una sessione per vederne le attività.
+
+Send Back
+Rimanda
+
+Send Back…
+Rimanda…
+
+Sent back
+Rimandato
+
+Show Its Tab
+Mostra la sua scheda
+
+Show Tasks
+Mostra attività
+
+Steps of {}
+Passaggi di {}
+
+Tasks
+Attività
+
+Tasks Need an Update
+Le attività richiedono un aggiornamento
+
+Tasks need a host reached over SSH.
+Le attività richiedono un host raggiunto via SSH.
+
+Tasks on {} didn’t answer. The change may not be saved.
+Le attività su {} non hanno risposto. La modifica potrebbe non essere salvata.
+
+The task being edited was removed.
+L’attività che stavi modificando è stata rimossa.
+
+This step has already been answered.
+Questo passaggio ha già ricevuto una risposta.
+
+This step no longer waits for your answer.
+Questo passaggio non aspetta più la tua risposta.
+
+This task is still being added. Try again in a moment.
+Questa attività è ancora in fase di aggiunta. Riprova tra un momento.
+
+What to Change
+Cosa cambiare
+
+You sent it back: {}
+L’hai rimandato: {}
+
 Show Source
 Mostra sorgente
 

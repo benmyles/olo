@@ -19391,6 +19391,147 @@ Sneltoetsen tonen
 Show Sidebar
 Zijbalk tonen
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+De lijst bevat hooguit 200 taken en stappen. Verwijder er eerst een paar of wis de voltooide.
+
+A note has 2000 characters at most.
+Een notitie heeft hooguit 2000 tekens.
+
+A title has 300 characters at most.
+Een titel heeft hooguit 300 tekens.
+
+Add Subtask…
+Subtaak toevoegen…
+
+Add Task
+Taak toevoegen
+
+Agents add their plan for this session here.
+Agents zetten hier hun plan voor deze sessie.
+
+Answer the sign-off “{}” first.
+Beantwoord eerst het akkoordverzoek ‘{}’.
+
+Asking {} for its tasks…
+Taken opvragen bij {}…
+
+Closed
+Gesloten
+
+Copy Note
+Notitie kopiëren
+
+Edit Title…
+Titel bewerken…
+
+Focus the Tasks
+Taken activeren
+
+In progress
+Bezig
+
+Its tasks show again once it is connected.
+De taken verschijnen weer zodra er verbinding is.
+
+Less
+Minder
+
+Needs My Sign-Off
+Heeft mijn akkoord nodig
+
+Needs your sign-off
+Heeft uw akkoord nodig
+
+New Subtask
+Nieuwe subtaak
+
+New Task
+Nieuwe taak
+
+New subtask
+Nieuwe subtaak
+
+New task
+Nieuwe taak
+
+No Mark
+Geen markering
+
+No Session
+Geen sessie
+
+No Tasks
+Geen taken
+
+No Tasks Here
+Hier geen taken
+
+Not connected to {}
+Niet verbonden met {}
+
+Not connected to {}, so its tasks can’t be changed.
+Niet verbonden met {}, dus de taken kunnen niet worden gewijzigd.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+Olo’s hulpprogramma op {} bewaart de taken en antwoordt niet.
+
+Olo’s helper on {} needs an update to show tasks.
+Olo’s hulpprogramma op {} moet worden bijgewerkt om taken te tonen.
+
+Only you can tick this step
+Alleen u kunt deze stap afvinken
+
+Open a session to see its tasks.
+Open een sessie om de taken te zien.
+
+Send Back
+Terugsturen
+
+Send Back…
+Terugsturen…
+
+Sent back
+Teruggestuurd
+
+Show Its Tab
+Bijbehorend tabblad tonen
+
+Show Tasks
+Taken tonen
+
+Steps of {}
+Stappen van {}
+
+Tasks
+Taken
+
+Tasks Need an Update
+Taken vereisen een update
+
+Tasks need a host reached over SSH.
+Taken vereisen een host die via SSH wordt bereikt.
+
+Tasks on {} didn’t answer. The change may not be saved.
+De taken op {} antwoordden niet. De wijziging is mogelijk niet bewaard.
+
+The task being edited was removed.
+De taak die u bewerkte, is verwijderd.
+
+This step has already been answered.
+Deze stap is al beantwoord.
+
+This step no longer waits for your answer.
+Deze stap wacht niet meer op uw antwoord.
+
+This task is still being added. Try again in a moment.
+Deze taak wordt nog toegevoegd. Probeer het zo meteen opnieuw.
+
+What to Change
+Wat er anders moet
+
+You sent it back: {}
+U stuurde het terug: {}
+
 Show Source
 Broncode tonen
 

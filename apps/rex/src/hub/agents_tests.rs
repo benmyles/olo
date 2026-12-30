@@ -361,3 +361,93 @@ fn a_minders_agents_are_found_by_who_minds_them() {
     // A tab the records don't have (closed meanwhile): itself alone, as asked.
     assert_eq!(minder_and_its_agents(&entries, "h", "s", "win-none"), ["win-none"]);
 }
+
+/// Runs `test` again by itself, with a home, a runtime folder and an
+/// agents folder that are nobody's but its own: true in that second run.
+fn in_a_home_of_its_own(case: &str, test: &str) -> bool {
+    if std::env::var_os(case).is_some() {
+        return true;
+    }
+    let dir = PathBuf::from(format!("/var/tmp/rx-tasks-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", &format!("hub::agents_tests::{test}"), "--ignored", "--nocapture"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("SHELL", "/bin/sh")
+        .env("HOME", &dir)
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env("XDG_STATE_HOME", dir.join("state-home"))
+        .env("TMPDIR", &dir)
+        .env("REX_SERVER_SOCKET", dir.join("rex.sock"))
+        .env("OLO_REX_AGENTS_DIR", dir.join("agents"))
+        // (As when the app was started from a shell in a pane of another
+        // server: it is the person's all the same.)
+        .env("REX_BLOCK", "block:01a00000-0000-7000-8000-000000000001")
+        .env("REX_SESSION", "session:01a00000-0000-7000-8000-000000000002")
+        .env(case, "1")
+        .current_dir(&dir);
+    if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {
+        cmd.env("LD_LIBRARY_PATH", path);
+    }
+    let output = cmd.output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let said = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(output.status.success() && said.contains("1 passed"), "{said}");
+    false
+}
+
+/// A session's tasks, written by an agent before the app was there: the
+/// app shows them, and the person's approval in it ends the agent's wait.
+#[ignore = "live: rex, a real server and the agents service"]
+#[test]
+fn a_board_is_shown_and_answered() {
+    if !in_a_home_of_its_own("OLO_REX_TASKS_CASE", "a_board_is_shown_and_answered") {
+        return;
+    }
+    let dir = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let sock = dir.join("rex.sock");
+    let _server = a_server(&dir, &sock);
+    let (sid, block) = a_lead(&sock);
+    let helper = crate::activity_watch::local_helper_path().expect("the helper the app carries");
+    let task = |args: &[&str]| {
+        let mut cmd = Command::new(&helper);
+        cmd.args(["agent", "task"]).args(args).env("REX_BLOCK", &block);
+        cmd
+    };
+    let done = |args: &[&str]| {
+        let out = task(args).output().unwrap();
+        assert!(out.status.success(), "olo task {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    done(&["add", "Task board", "--step", "Write spec", "--sign-off-step", "Review spec"]);
+    let step: olo_rex_link::agents::board::ItemId = "1.2".parse().unwrap();
+
+    let hub = RexHub::start(Settings::default(), TerminalTheme::default(), None, None, |_| {});
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    rt.block_on(async {
+        let board = |hub: &Arc<RexHub>| hub.state.lock().unwrap().boards.get("local").and_then(|b| b.shown(&sid));
+        let shown = until("the board written before the app was there", || board(&hub)).await;
+        assert_eq!((shown.tasks[0].title.as_str(), shown.tasks[0].steps.len()), ("Task board", 2));
+
+        // The agent asks, and waits.
+        done(&["ask", "1.2", "--note", "The design is in spec.md"]);
+        let mut wait = task(&["wait", "1.2"]).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+        let waits = |hub: &Arc<RexHub>| board(hub).is_some_and(|b| b.needs_person().contains(&step));
+        until("the ask to be shown", || waits(&hub).then_some(())).await;
+        assert!(wait.try_wait().unwrap().is_none(), "nothing is answered yet");
+
+        hub.change_board("local", &sid, olo_rex_link::agents::board::Change::Approve { id: step });
+        // (Shown at once, before the host has answered.)
+        assert!(!waits(&hub));
+        let ended = until("the agent's wait to end", || wait.try_wait().unwrap()).await;
+        assert!(ended.success(), "{ended}");
+        until("the approval told back", || {
+            let st = hub.state.lock().unwrap();
+            let told = st.boards.get("local")?.told_board(&sid)?.item(step)?;
+            (told.state == olo_rex_link::agents::board::ItemState::Done).then_some(())
+        })
+        .await;
+    });
+}

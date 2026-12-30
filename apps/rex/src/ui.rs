@@ -17,8 +17,8 @@ use olo_kit::{
     menu::{self, Menu, MenuBar},
     metrics as m, point, px, style, theme,
     widgets::{
-        self, Banner, Button, Front, Glyph, GlyphButton, Panes as SidePanes, SidePane, StringView, StripAction, StripTab, TabStrip, TextControl, TextField, TextFieldEvent, Tone, find_bar, find_said,
-        side_divider_within,
+        self, Banner, Button, Front, Glyph, GlyphButton, Panes as SidePanes, SidePane, StringView, StripAction, StripTab, TabStrip, TextControl, TextField, TextFieldEvent, Tone, end_divider_within,
+        find_bar, find_said, side_divider_within,
     },
 };
 use olo_rex_client::{LayerKind, LayerState, LayoutNode};
@@ -42,6 +42,7 @@ use crate::{
     overlays::{self, ActiveOverlay, JumpTarget},
     panels::{self, AskpassReply, AskpassRequest, OloAskpass},
     settings::{BarBehavior, SchemeChoice, Settings, SidebarMode, ToolbarLayout},
+    tasks_pane::TasksMsg,
     terminal_pane::{self, Metrics, PanePaintArgs, PaneVisualState},
     themes::hsla,
     went::Place,
@@ -130,6 +131,9 @@ pub struct SavedWorkspaceState {
     /// shown under each top-level tab.
     #[serde(default)]
     pub went: crate::went::Saved,
+    /// The tasks sidebar: whether it shows, what is folded, what is typed.
+    #[serde(default)]
+    pub tasks: crate::tasks_pane::SavedTasks,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) pinned: Option<PinnedWorkspace>,
     #[serde(default, skip_serializing_if = "workspace_actions::Groups::is_empty")]
@@ -624,6 +628,17 @@ fn handle_hub_notice(notice: HubNotice) {
                     }
                 }
                 a.attention.show(target, title, body, kind, activity, owner);
+            }
+        }
+        // (Only where that board may show: another session's costs no frame.)
+        HubNotice::TasksChanged { host_key, session_id } => {
+            for slot in wins().map.values().filter(|w| w.selection.matches(&host_key, session_id.as_deref(), None)) {
+                slot.handle.messenger().send(WinMsg::Redraw);
+            }
+        }
+        HubNotice::TaskRefused { host_key, why } => {
+            if let Some(w) = selected_workspace(&host_key, None, None).or_else(workspace) {
+                w.messenger().send(WinMsg::Said(why));
             }
         }
         HubNotice::SetClipboard(write) => {
@@ -1672,6 +1687,7 @@ pub enum WinMsg {
     },
     TranscriptDo(crate::transcript_view::TranscriptDo),
     SidebarMoved,
+    Tasks(TasksMsg),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1866,6 +1882,7 @@ pub struct RexWindow {
     notice: notice::WindowNotice,
     due: olo_kit::due::Due,
     pub side_pane: SidePane,
+    pub(crate) tasks: crate::tasks_pane::TasksPane,
     sidebar_scroll: olo_kit::ScrollHandle,
     run_scroll: olo_kit::ScrollHandle,
     transcript_scroll: olo_kit::ScrollHandle,
@@ -2468,9 +2485,7 @@ impl RexWindow {
                 source: Some(source),
             });
         }
-        if self.side_pane.alone() {
-            self.side_pane.show_rest();
-        }
+        self.bring_rest_forward();
         cx.invalidate();
     }
 
@@ -2645,6 +2660,8 @@ impl RexWindow {
                 | "window.next"
                 | "window.previous"
                 | "app.toggle_sidebar"
+                | "app.toggle_tasks"
+                | "app.focus_tasks"
                 | "app.view_sessions"
                 | "app.view_activity"
                 | "app.hosts"
@@ -3231,11 +3248,20 @@ impl RexWindow {
     }
 
     fn new_workspace(id: WinId, restored: Option<SavedWorkspaceState>, cx: &mut olo_kit::Cx<Self>) -> Self {
-        let (side_w, side_col) = {
+        let (side_w, side_col, saved_tasks) = {
             let hub = the_hub().clone();
             let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
-            (restored.as_ref().map(|r| r.sidebar_width).unwrap_or(st.settings.sidebar_width), restored.as_ref().map(|r| r.sidebar_collapsed).unwrap_or(st.settings.sidebar_collapsed))
+            (
+                restored.as_ref().map(|r| r.sidebar_width).unwrap_or(st.settings.sidebar_width),
+                restored.as_ref().map(|r| r.sidebar_collapsed).unwrap_or(st.settings.sidebar_collapsed),
+                restored.as_ref().map(|r| r.tasks.clone()).unwrap_or_else(|| crate::tasks_pane::SavedTasks {
+                    shown: st.settings.tasks_shown,
+                    width: Some(st.settings.tasks_width),
+                    ..Default::default()
+                }),
+            )
         };
+        let tasks = crate::tasks_pane::TasksPane::new(saved_tasks, cx);
         // (No narrower than its control's two names and a count whole:
         // at 160 "Activity" was cut once an agent waited.)
         let side_pane = SidePane::new(side_w, SIDE_LEAST).first(Front::Rest).restored(Some(side_w), side_col);
@@ -3317,6 +3343,7 @@ impl RexWindow {
             host_filter: restored.as_ref().filter(|_| crate::alternate::profile().is_some()).map(|r| r.host_filter.clone()).unwrap_or_default(),
             active_session: restored.and_then(|r| r.active_session),
             side_pane,
+            tasks,
             pending_focus: None,
             sidebar_scroll: olo_kit::ScrollHandle::new(),
             run_scroll: olo_kit::ScrollHandle::new(),
@@ -3408,6 +3435,7 @@ impl RexWindow {
             active_session: None,
             session_index: 0,
             side_pane: SidePane::new(220.0, 168.0),
+            tasks: crate::tasks_pane::TasksPane::new(Default::default(), cx),
             pending_focus: None,
             sidebar_scroll: olo_kit::ScrollHandle::new(),
             run_scroll: olo_kit::ScrollHandle::new(),
@@ -3629,7 +3657,48 @@ impl RexWindow {
     /// place, nor a side pane alone in the window (as front-pane notices
     /// go by).
     fn shows_terminals(&self, width: f32) -> bool {
-        self.active_screen.is_none() && self.overlay.is_none() && crate::activity_watch::active_transcript().is_none() && !matches!(self.side_pane.panes(width, 460.0), SidePanes::Pane)
+        self.active_screen.is_none() && self.overlay.is_none() && crate::activity_watch::active_transcript().is_none() && self.rest_shows(width)
+    }
+
+    /// What the sidebar and the tasks at the other side show in a window
+    /// `total` wide, with at least 460 points for the terminals. The tasks
+    /// give way first.
+    fn side_layouts(&self, total: f32) -> (SidePanes, SidePanes) {
+        if !self.offers_tasks() {
+            return (self.side_pane.panes(total, 460.0), SidePanes::Rest);
+        }
+        let sidebar = if self.side_pane.collapsed() { 0.0 } else { self.side_pane.panes(total, 460.0).width() };
+        match self.tasks.side.panes(total - sidebar, 460.0) {
+            SidePanes::Pane => (SidePanes::Rest, SidePanes::Pane),
+            tasks => (self.side_pane.panes(total - tasks.width(), 460.0), tasks),
+        }
+    }
+
+    /// Whether this window has the tasks at its side: a workspace of Rex's
+    /// own does, one pinned to a tab or in the otalk client does not.
+    pub(crate) fn offers_tasks(&self) -> bool {
+        self.presentation.pinned.is_none() && crate::alternate::profile().is_none()
+    }
+
+    /// Whether what is between the sidebars shows, in a window this wide.
+    fn rest_shows(&self, total: f32) -> bool {
+        !matches!(self.side_layouts(total), (SidePanes::Pane, _) | (_, SidePanes::Pane))
+    }
+
+    /// In a window too narrow for a sidebar beside them, the terminals
+    /// in front of it.
+    pub(crate) fn bring_rest_forward(&self) {
+        for side in [&self.side_pane, &self.tasks.side] {
+            if side.alone() {
+                side.show_rest();
+            }
+        }
+    }
+
+    /// A passing word about something the person did here.
+    pub(crate) fn say(&mut self, words: String, cx: &mut olo_kit::Cx<Self>) {
+        self.notice.say(words, Duration::from_secs(6));
+        cx.invalidate();
     }
 
     fn cancel_preview(&mut self) {
@@ -3740,9 +3809,7 @@ impl RexWindow {
         self.active_host = hk.clone();
         self.active_session = Some(sid.clone());
         the_hub().select_window(&hk, &sid, &wid);
-        if self.side_pane.alone() {
-            self.side_pane.show_rest();
-        }
+        self.bring_rest_forward();
         self.focus.focus(cx);
         cx.invalidate();
     }
@@ -3939,6 +4006,7 @@ impl RexWindow {
                     st.settings.sidebar_collapsed = false;
                     st.settings.save();
                 }
+                self.tasks.side.show_rest();
                 self.side_pane.show_pane();
                 cx.invalidate();
             }
@@ -3949,6 +4017,7 @@ impl RexWindow {
                     st.settings.sidebar_collapsed = false;
                     st.settings.save();
                 }
+                self.tasks.side.show_rest();
                 self.side_pane.show_pane();
                 cx.invalidate();
             }
@@ -4047,6 +4116,8 @@ impl RexWindow {
                 st.settings.save();
                 cx.invalidate();
             }
+            "app.toggle_tasks" => self.tasks_message(TasksMsg::Toggle, cx),
+            "app.focus_tasks" => self.tasks_message(TasksMsg::Focus, cx),
             "app.settings" => olo_kit::app_menu::open_settings("rex"),
             // (Keep It Going's settings had a window of the app's own: they
             // are the pane's Agents now, and what asked for the window by
@@ -4709,6 +4780,11 @@ impl RexWindow {
             return;
         }
 
+        // (Its own keys are `tasks_key`'s, and what that leaves is the menus'.)
+        if self.tasks.has_keyboard(cx) {
+            return;
+        }
+
         // Guard embedded Agent Screen BEFORE Copy Mode, custom keymaps, menu-bar
         // terminal shortcuts, and Shift-scroll so hidden-terminal actions (`⌘V`,
         // `⌘F`, `⌘K`, Copy Mode, splits) NEVER fire behind a visible screen
@@ -5130,6 +5206,9 @@ impl RexWindow {
                 Menu::new("View")
                     .item("Show Sidebar", "app.toggle_sidebar")
                     .checked(sidebar_shown)
+                    .item("Show Tasks", "app.toggle_tasks")
+                    .checked(self.tasks.side.showing())
+                    .item("Focus the Tasks", "app.focus_tasks")
                     .item("Show Pane Headers", "panes.headers")
                     .checked(headers == BarBehavior::Always)
                     .item("Show Idle Panes in Activity", "activity.include_idle")
@@ -5299,9 +5378,7 @@ impl RexWindow {
                 self.active_host = hk;
                 self.active_session = Some(sid);
                 self.focus.focus(cx);
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
             }
         }
         if let Some(bk) = &self.pending_focus {
@@ -5395,7 +5472,7 @@ impl RexWindow {
                 app().attention.hide(self.id);
                 hub.hide_window_front_pane(self.id);
             } else {
-                let content_visible = !self.presentation.ghost && !matches!(self.side_pane.panes(f32::from(viewport.width), 460.0), SidePanes::Pane) && self.overlay.is_none() && tr_active.is_none();
+                let content_visible = !self.presentation.ghost && self.rest_shows(f32::from(viewport.width)) && self.overlay.is_none() && tr_active.is_none();
                 let pane = if content_visible { self.focused_block_key() } else { None };
                 // (The tab in front is looked at: all its dot stands
                 // for is seen, not the pane with the keyboard alone.)
@@ -5452,8 +5529,20 @@ impl RexWindow {
         let total_w = f32::from(viewport.width).max(320.0);
 
         // Adaptive SidePane: never squeezes split terminals below 460 pt; folds cleanly in vertical thirds!
-        let side_layout = self.side_pane.panes(total_w, 460.0);
+        let (side_layout, tasks_layout) = self.side_layouts(total_w);
         let side_w = side_layout.width();
+        // (What the terminals and their tabs have between the two.)
+        let rest_w = total_w - side_w - tasks_layout.width();
+        crate::tasks_pane::follow_demo(self, cx);
+        // (Its sidebar put away, dragged shut, or in too narrow a window: what
+        // is typed goes to the terminal, never to a field that isn't seen.)
+        if tasks_layout == SidePanes::Rest && self.tasks.has_keyboard(cx) {
+            self.focus.focus(cx);
+        }
+        let tasks = self.tasks_showing();
+        if let Some(said) = self.tasks_caught_up(&tasks, cx) {
+            self.say(said, cx);
+        }
         // A hidden filter has no parent to receive the next terminal key.
         // Leave the query in place and move focus before detaching the field.
         if crate::alternate::profile().is_some() {
@@ -5465,7 +5554,8 @@ impl RexWindow {
         }
 
         // A pane stays selected while a search field receives the keys.
-        let owns_keys = crate::alternate::profile().is_none() || (!self.find_open && self.focus.is_focused(cx));
+        // (The tasks take them in Rex too: its cursor is then a hollow one.)
+        let owns_keys = if crate::alternate::profile().is_none() { !self.tasks.has_keyboard(cx) } else { !self.find_open && self.focus.is_focused(cx) };
         let input = cx.window_state::<TerminalInputView>();
         if input.active != active || input.owns_keys != owns_keys || input.preedit != self.preedit || input.find_open != self.find_open {
             input.active = active;
@@ -5480,7 +5570,7 @@ impl RexWindow {
         let active_screen_id = self.active_screen.as_ref().map(|s| s.id.clone());
         // If narrow-window mode hid the center pane behind the sidebar while a
         // screen was open, release control and end the stream immediately.
-        if matches!(side_layout, SidePanes::Pane) && active_screen_id.is_some() {
+        if !self.rest_shows(total_w) && active_screen_id.is_some() {
             self.close_screen(cx);
         }
         let active_screen_id = self.active_screen.as_ref().map(|s| s.id.clone());
@@ -5491,7 +5581,7 @@ impl RexWindow {
             let st = hub.state.lock().unwrap_or_else(|e| e.into_inner());
             self.resolved_screens_cached(&st)
         });
-        let mut frame = self.pane_frame(sess_info.as_ref(), tr_active.is_none() && active_screen_id.is_none(), total_w - side_w, &settings, &active_theme, preferences.as_deref(), cx);
+        let mut frame = self.pane_frame(sess_info.as_ref(), tr_active.is_none() && active_screen_id.is_none(), rest_w, &settings, &active_theme, preferences.as_deref(), cx);
         let is_side_strip = frame.side();
         let (tr_find_bar, find_el) = self.pane_find_bar(tr_active.as_ref(), cx);
 
@@ -5543,7 +5633,7 @@ impl RexWindow {
         let panes_el = if let Some(ref scr_id) = active_screen_id
             && self.screen_pane.is_some()
         {
-            let center_w = frame.width(total_w - side_w);
+            let center_w = frame.width(rest_w);
             let vp_h = f32::from(cx.viewport_size().height);
             let top_chrome_h = 26.0 + frame.strip_height() + if show_status { 22.0 } else { 0.0 };
             let center_h = (vp_h - top_chrome_h).max(120.0);
@@ -5663,7 +5753,7 @@ impl RexWindow {
             }
             // (Less the tabs' own column where they stand at the side: with
             // it counted in, a pane's head kept buttons it had no room for.)
-            let width = Some(frame.width(total_w - side_w));
+            let width = Some(frame.width(rest_w));
             let pane_modes = if show_status { mode_status::Modes::default() } else { std::mem::take(&mut modes) };
             let shown = child.read(cx);
             if shown.width != width || shown.modes != pane_modes {
@@ -5765,6 +5855,9 @@ impl RexWindow {
         // Sidebar (`Sessions` / `Activity`) beside center.
         let mut body_row = div().relative().flex_1().min_w_0().min_h_0().w_full().flex().flex_row();
         match side_layout {
+            _ if tasks_layout == SidePanes::Pane => {
+                body_row = body_row.child(self.render_tasks(&tasks, total_w, crate::tasks_pane::Place::Alone, cx));
+            }
             SidePanes::Both(w) => {
                 body_row = body_row.child(self.render_sidebar(w, resolved_screens_once.as_ref(), cx)).child(center);
             }
@@ -5780,8 +5873,18 @@ impl RexWindow {
         // The sidebar's divider, in the row it divides: not over the
         // status bar under it, whose words went under its grip, and not
         // over side-tab rows when the sidebar is collapsed.
-        if !self.side_pane.alone() && !(is_side_strip && matches!(side_layout, SidePanes::Rest)) {
+        if tasks_layout != SidePanes::Pane && !self.side_pane.alone() && !(is_side_strip && matches!(side_layout, SidePanes::Rest)) {
             body_row = body_row.child(side_divider_within(&self.side_pane, side_w, "Rex Sidebar", cx.msg_with(|_: &()| WinMsg::SidebarMoved)));
+        }
+
+        if let SidePanes::Both(w) = tasks_layout {
+            body_row = body_row.child(self.render_tasks(&tasks, w, crate::tasks_pane::Place::Beside, cx)).child(end_divider_within(
+                &self.tasks.side,
+                total_w,
+                w,
+                "Tasks",
+                cx.msg_with(|_: &()| WinMsg::Tasks(TasksMsg::Moved)),
+            ));
         }
 
         if let Some(model) = preferences.as_deref() {
@@ -5893,7 +5996,7 @@ impl RexWindow {
             None => div().into_element(),
         };
         let silent = (show_status && status.shows(Kind::Connection)).then(|| self.silent_host()).flatten();
-        let tr_visible = !matches!(side_layout, SidePanes::Pane);
+        let tr_visible = self.rest_shows(total_w);
         let tr_max_y = f32::from(self.transcript_scroll.max_offset().height);
         let tr_scrollable = tr_max_y > 0.5;
         let tr_at_bottom = !tr_scrollable || -f32::from(self.transcript_scroll.offset().y) >= tr_max_y - 4.0;
@@ -7167,6 +7270,7 @@ impl RexWindow {
             active_screen,
             active_screen_tab,
             went: self.went.saved(),
+            tasks: self.tasks.saved(cx),
             pinned: self.presentation.pinned.clone(),
             groups: self.presentation.groups.clone(),
             host_filter: self.host_filter.clone(),
@@ -7275,9 +7379,7 @@ impl View for RexWindow {
                         self.pending_focus = Some(bk);
                     }
                 }
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
                 if let Some(token) = token {
                     cx.activate_window_with_token(&token);
                 } else if crate::alternate::profile().is_some() {
@@ -7557,9 +7659,7 @@ impl View for RexWindow {
                 self.close_screen(cx);
                 self.jump_to(JumpTarget::Pane(bk.clone()), cx);
                 crate::activity_watch::open_pane_transcript(&hub, &bk, title);
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
                 cx.invalidate();
             }
             WinMsg::TranscriptDo(what) => {
@@ -7695,9 +7795,7 @@ impl View for RexWindow {
                 self.pending_focus = None;
                 self.jump_to(JumpTarget::Host(hk), cx);
                 self.focus.focus(cx);
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
             }
             WinMsg::SelectSession(hk, sid) => {
                 self.cancel_tab_input(cx);
@@ -7711,9 +7809,7 @@ impl View for RexWindow {
                 self.find_open = false;
                 self.active_host = hk;
                 self.active_session = Some(sid);
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
                 cx.invalidate();
             }
             WinMsg::FindStep(back) => self.step_find(back, cx),
@@ -8050,6 +8146,7 @@ impl View for RexWindow {
                 }
                 cx.invalidate();
             }
+            WinMsg::Tasks(msg) => self.tasks_message(msg, cx),
             WinMsg::SidebarMoved => {
                 let (w, col) = (self.side_pane.width(), self.side_pane.collapsed());
                 let hub = the_hub().clone();
@@ -10445,7 +10542,7 @@ fn pane_edge(p: &olo_theme::Palette) -> olo_kit::Hsla {
 }
 
 /// High-contrast 2-line bevel pair `(shadow, highlight)` that stays crisp in Light, Dark, and Night modes.
-fn bevel_colors(p: &olo_theme::Palette) -> (olo_kit::Hsla, olo_kit::Hsla) {
+pub(crate) fn bevel_colors(p: &olo_theme::Palette) -> (olo_kit::Hsla, olo_kit::Hsla) {
     if p.mode == olo_theme::ThemeMode::Dark {
         (style::shade(p, p.panel_background, 1.55), style::c(olo_theme::tint(p.panel_background, 0.80)))
     } else {
@@ -13500,6 +13597,7 @@ mod activity_tests {
             active_screen: Some(olo_screen_pane::ScreenId::host("dev-box", "dev-box", "verify-1")),
             active_screen_tab: Some(olo_screen_pane::Tab::History),
             went: Default::default(),
+            tasks: Default::default(),
             pinned: None,
             groups: Default::default(),
             host_filter: Default::default(),

@@ -166,6 +166,11 @@ impl CommandSpec {
         self.supported && self.result != ResultKind::Interactive
     }
 
+    /// Not in the otalk client, whose windows have no task board.
+    fn native(self) -> Self {
+        if crate::alternate::profile().is_some() { self.unavailable() } else { self }
+    }
+
     fn alternate(mut self) -> Self {
         if crate::alternate::profile().is_none() {
             self = self.unavailable();
@@ -430,6 +435,8 @@ fn definitions() -> Vec<CommandSpec> {
         command("client.font.decrease", "Decrease Font Size", "View", Window).aliases(&["terminal.font_decrease"]).keywords(&["zoom", "smaller"]).repeating().remote_in_alternate(),
         command("client.font.reset", "Reset Font Size", "View", Window).aliases(&["terminal.font_reset"]).keywords(&["zoom", "actual"]).remote_in_alternate(),
         command("client.sidebar.toggle", "Toggle Sidebar", "View", Window).aliases(&["app.toggle_sidebar"]).keywords(&["hosts", "sessions", "drawer"]).remote().returns_value(),
+        command("app.toggle_tasks", "Show Tasks", "View", Window).native().keywords(&["tasks", "board", "plan", "sign-off", "todo"]).interactive(),
+        command("app.focus_tasks", "Focus the Tasks", "View", Window).native().keywords(&["tasks", "board", "keyboard", "todo"]).interactive(),
         command("client.sidebar.activity.toggle", "Toggle Activity View", "View", Window).alternate().remote(),
         command("client.sidebar.activity.by_session", "Group Activity by Session", "View", Window).alternate().remote(),
         command("client.sidebar.activity.by_priority", "Group Activity by Priority", "View", Window).alternate().remote(),

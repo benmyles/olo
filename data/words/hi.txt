@@ -19391,6 +19391,147 @@ Show Shortcuts
 Show Sidebar
 साइडबार दिखाएँ
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+बोर्ड में 200 कार्य और चरण आते हैं। पहले कुछ हटाएँ या पूरे हो चुके साफ़ करें।
+
+A note has 2000 characters at most.
+नोट में ज़्यादा से ज़्यादा 2000 अक्षर हो सकते हैं।
+
+A title has 300 characters at most.
+शीर्षक में ज़्यादा से ज़्यादा 300 अक्षर हो सकते हैं।
+
+Add Subtask…
+उप-कार्य जोड़ें…
+
+Add Task
+कार्य जोड़ें
+
+Agents add their plan for this session here.
+एजेंट इस सत्र की अपनी योजना यहाँ जोड़ते हैं।
+
+Answer the sign-off “{}” first.
+पहले मंज़ूरी “{}” का जवाब दें।
+
+Asking {} for its tasks…
+{} से कार्य पूछे जा रहे हैं…
+
+Closed
+बंद
+
+Copy Note
+नोट कॉपी करें
+
+Edit Title…
+शीर्षक बदलें…
+
+Focus the Tasks
+कार्य सक्रिय करें
+
+In progress
+जारी
+
+Its tasks show again once it is connected.
+कनेक्ट होने पर इसके कार्य फिर दिखेंगे।
+
+Less
+कम
+
+Needs My Sign-Off
+मेरी मंज़ूरी चाहिए
+
+Needs your sign-off
+आपकी मंज़ूरी चाहिए
+
+New Subtask
+नया उप-कार्य
+
+New Task
+नया कार्य
+
+New subtask
+नया उप-कार्य
+
+New task
+नया कार्य
+
+No Mark
+कोई निशान नहीं
+
+No Session
+कोई सत्र नहीं
+
+No Tasks
+कोई कार्य नहीं
+
+No Tasks Here
+यहाँ कोई कार्य नहीं
+
+Not connected to {}
+{} से कनेक्ट नहीं है
+
+Not connected to {}, so its tasks can’t be changed.
+{} से कनेक्ट नहीं है, इसलिए इसके कार्य बदले नहीं जा सकते।
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+{} पर Olo का सहायक कार्य रखता है, और वह जवाब नहीं दे रहा।
+
+Olo’s helper on {} needs an update to show tasks.
+कार्य दिखाने के लिए {} पर Olo के सहायक को अपडेट चाहिए।
+
+Only you can tick this step
+इस चरण पर सिर्फ़ आप निशान लगा सकते हैं
+
+Open a session to see its tasks.
+कार्य देखने के लिए कोई सत्र खोलें।
+
+Send Back
+वापस भेजें
+
+Send Back…
+वापस भेजें…
+
+Sent back
+वापस भेजा गया
+
+Show Its Tab
+इसका टैब दिखाएँ
+
+Show Tasks
+कार्य दिखाएँ
+
+Steps of {}
+{} के चरण
+
+Tasks
+कार्य
+
+Tasks Need an Update
+कार्यों के लिए अपडेट चाहिए
+
+Tasks need a host reached over SSH.
+कार्यों के लिए SSH से जुड़ा होस्ट चाहिए।
+
+Tasks on {} didn’t answer. The change may not be saved.
+{} पर कार्यों ने जवाब नहीं दिया। हो सकता है बदलाव सहेजा न गया हो।
+
+The task being edited was removed.
+जिस कार्य को आप बदल रहे थे, वह हटा दिया गया।
+
+This step has already been answered.
+इस चरण का जवाब पहले ही दिया जा चुका है।
+
+This step no longer waits for your answer.
+यह चरण अब आपके जवाब का इंतज़ार नहीं कर रहा।
+
+This task is still being added. Try again in a moment.
+यह कार्य अभी जोड़ा जा रहा है। थोड़ी देर में फिर कोशिश करें।
+
+What to Change
+क्या बदलें
+
+You sent it back: {}
+आपने वापस भेजा: {}
+
 Show Source
 स्रोत दिखाएँ
 

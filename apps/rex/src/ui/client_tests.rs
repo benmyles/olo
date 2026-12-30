@@ -10,6 +10,7 @@ mod key_workflows;
 mod mode_status;
 mod notices;
 mod prompts;
+mod tasks;
 mod terminal_controls;
 
 const WAIT: Duration = Duration::from_secs(5);

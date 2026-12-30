@@ -49,6 +49,8 @@ mod setup;
 mod shared;
 mod subagents;
 mod tailscale;
+mod tasks;
+mod tasks_pane;
 mod transcript_view;
 mod ui;
 mod went;

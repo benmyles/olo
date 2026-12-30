@@ -29,6 +29,7 @@ impl Width {
 
 pub(in crate::ui) fn toggle(window: &mut RexWindow, cx: &mut olo_kit::Cx<RexWindow>) {
     let Some(_) = crate::alternate::profile() else {
+        window.tasks.side.show_rest();
         window.side_pane.toggle();
         return;
     };

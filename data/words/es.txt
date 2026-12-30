@@ -19391,6 +19391,147 @@ Mostrar atajos
 Show Sidebar
 Mostrar barra lateral
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+La lista admite 200 tareas y pasos. Quita algunos primero o borra los terminados.
+
+A note has 2000 characters at most.
+Una nota tiene como máximo 2000 caracteres.
+
+A title has 300 characters at most.
+Un título tiene como máximo 300 caracteres.
+
+Add Subtask…
+Añadir subtarea…
+
+Add Task
+Añadir tarea
+
+Agents add their plan for this session here.
+Los agentes añaden aquí su plan para esta sesión.
+
+Answer the sign-off “{}” first.
+Responde primero al visto bueno «{}».
+
+Asking {} for its tasks…
+Pidiendo sus tareas a {}…
+
+Closed
+Cerrado
+
+Copy Note
+Copiar nota
+
+Edit Title…
+Editar título…
+
+Focus the Tasks
+Activar las tareas
+
+In progress
+En curso
+
+Its tasks show again once it is connected.
+Sus tareas volverán a aparecer cuando esté conectado.
+
+Less
+Menos
+
+Needs My Sign-Off
+Necesita mi visto bueno
+
+Needs your sign-off
+Necesita tu visto bueno
+
+New Subtask
+Nueva subtarea
+
+New Task
+Nueva tarea
+
+New subtask
+Nueva subtarea
+
+New task
+Nueva tarea
+
+No Mark
+Sin marca
+
+No Session
+Ninguna sesión
+
+No Tasks
+Sin tareas
+
+No Tasks Here
+Aquí no hay tareas
+
+Not connected to {}
+Sin conexión con {}
+
+Not connected to {}, so its tasks can’t be changed.
+Sin conexión con {}, así que sus tareas no se pueden cambiar.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+El asistente de Olo en {} guarda las tareas y no responde.
+
+Olo’s helper on {} needs an update to show tasks.
+El asistente de Olo en {} necesita una actualización para mostrar tareas.
+
+Only you can tick this step
+Solo tú puedes marcar este paso
+
+Open a session to see its tasks.
+Abre una sesión para ver sus tareas.
+
+Send Back
+Devolver
+
+Send Back…
+Devolver…
+
+Sent back
+Devuelto
+
+Show Its Tab
+Mostrar su pestaña
+
+Show Tasks
+Mostrar tareas
+
+Steps of {}
+Pasos de {}
+
+Tasks
+Tareas
+
+Tasks Need an Update
+Las tareas necesitan una actualización
+
+Tasks need a host reached over SSH.
+Las tareas necesitan un host al que se acceda por SSH.
+
+Tasks on {} didn’t answer. The change may not be saved.
+Las tareas en {} no respondieron. Puede que el cambio no se haya guardado.
+
+The task being edited was removed.
+Se quitó la tarea que estabas editando.
+
+This step has already been answered.
+Este paso ya tiene respuesta.
+
+This step no longer waits for your answer.
+Este paso ya no espera tu respuesta.
+
+This task is still being added. Try again in a moment.
+Esta tarea aún se está añadiendo. Inténtalo de nuevo en un momento.
+
+What to Change
+Qué cambiar
+
+You sent it back: {}
+Lo devolviste: {}
+
 Show Source
 Mostrar código fuente
 

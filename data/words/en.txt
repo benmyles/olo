@@ -6418,6 +6418,53 @@ Show Ruler
 Show Screens
 Show Shortcuts
 Show Sidebar
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+A note has 2000 characters at most.
+A title has 300 characters at most.
+Add Subtask…
+Add Task
+Agents add their plan for this session here.
+Answer the sign-off “{}” first.
+Asking {} for its tasks…
+Closed
+Copy Note
+Edit Title…
+Focus the Tasks
+In progress
+Its tasks show again once it is connected.
+Less
+Needs My Sign-Off
+Needs your sign-off
+New Subtask
+New Task
+New subtask
+New task
+No Mark
+No Session
+No Tasks
+No Tasks Here
+Not connected to {}
+Not connected to {}, so its tasks can’t be changed.
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+Olo’s helper on {} needs an update to show tasks.
+Only you can tick this step
+Open a session to see its tasks.
+Send Back
+Send Back…
+Sent back
+Show Its Tab
+Show Tasks
+Steps of {}
+Tasks
+Tasks Need an Update
+Tasks need a host reached over SSH.
+Tasks on {} didn’t answer. The change may not be saved.
+The task being edited was removed.
+This step has already been answered.
+This step no longer waits for your answer.
+This task is still being added. Try again in a moment.
+What to Change
+You sent it back: {}
 Show Source
 Show Stopped
 Show Toolbars

@@ -93,6 +93,17 @@ pub enum HubNotice {
         body: String,
         kind: olo_kit::notify::NoteKind,
     },
+    /// A session's task board changed, or (with no session) any of the
+    /// host's: drawn again where it shows.
+    TasksChanged {
+        host_key: String,
+        session_id: Option<String>,
+    },
+    /// An edit of the person's to a task board wasn't made, and why.
+    TaskRefused {
+        host_key: String,
+        why: String,
+    },
     /// The window checks the source again before replacing the clipboard.
     SetClipboard(ClipboardWrite),
     /// A host's file to copy here and open in its app (`olo open PATH`
@@ -3514,6 +3525,8 @@ pub struct HubState {
     agents_unavailable: HashSet<String>,
     /// Latest state and open Codex turn per `(host_key, agent_id)`.
     agent_states: HashMap<(String, String), (olo_rex_link::agents::SubagentLiveState, bool)>,
+    /// The sessions' task boards, by host, as its agents service keeps them.
+    pub boards: HashMap<String, crate::tasks::HostBoards>,
     /// Controlling Rex pane for each desktop Agent Screen (from `NAME.owner.json`
     /// and bridged `olo.screen` calls), keyed by screen name.
     pub desktop_screen_owners: HashMap<String, olo_rex_link::screen_wire::ScreenOwner>,
@@ -4000,6 +4013,7 @@ impl HubState {
             agents_snapshot_pending: HashMap::new(),
             agents_unavailable: HashSet::new(),
             agent_states: HashMap::new(),
+            boards: HashMap::new(),
             desktop_screen_owners: HashMap::new(),
             desktop_owner_revision: 0,
             desktop_screens: Vec::new(),
@@ -5777,6 +5791,7 @@ impl RexHub {
             agents_snapshot_pending: HashMap::new(),
             agents_unavailable: HashSet::new(),
             agent_states: HashMap::new(),
+            boards: HashMap::new(),
             desktop_screen_owners: HashMap::new(),
             desktop_owner_revision: 0,
             desktop_screens: Vec::new(),
@@ -7115,6 +7130,30 @@ impl RexHub {
         self.inner.screens_service.clone()
     }
 
+    /// Changes `session`'s task board as the person. It shows at once and
+    /// goes to the host's agents service in its turn; what that refuses is
+    /// put back, with a word of why ([`HubNotice::TaskRefused`]). With the
+    /// host away nothing is changed and nothing is kept to be sent.
+    pub fn change_board(&self, host_key: &str, session: &str, change: olo_rex_link::agents::board::Change) {
+        let begun = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            match st.hosts.get(host_key) {
+                Some(h) if matches!(h.conn_state, HostConnState::Connected) => {
+                    st.boards.entry(host_key.to_owned()).or_default().begin(session, change).map_err(|why| crate::tasks::refusal_said(&why.0))
+                }
+                Some(h) => Err(olo_kit::tr!("Not connected to {}, so its tasks can’t be changed.", crate::tasks::host_said(h))),
+                None => return,
+            }
+        };
+        if let Err(why) = begun {
+            (self.notify)(HubNotice::TaskRefused { host_key: host_key.to_owned(), why });
+            return;
+        }
+        (self.notify)(HubNotice::TasksChanged { host_key: host_key.to_owned(), session_id: Some(session.to_owned()) });
+        let (inner, host_key) = (self.inner.clone(), host_key.to_owned());
+        self.rt.spawn(async move { inner.send_board_changes(&host_key).await });
+    }
+
     /// Runtime handle used by [`crate::activity_screens::HubStreamOpener`].
     pub fn rt_handle(&self) -> tokio::runtime::Handle {
         self.rt.handle().clone()
@@ -7258,6 +7297,7 @@ impl RexHub {
             };
             st.host_order.retain(|k| k != &key);
             st.host_screens.remove(&key);
+            st.boards.remove(&key);
             st.screens_rev = st.screens_rev.wrapping_add(1);
             st.bump_topology();
             st.forwards.retain(|f| f.host_key != key);
@@ -16240,15 +16280,22 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
             let mut wait = Duration::from_secs(1);
             while inner.host_connected(&hk) {
                 inner.hand_over_kept_children(&hk).await;
+                if let Some(boards) = inner.state.lock().unwrap_or_else(|e| e.into_inner()).boards.get_mut(&hk) {
+                    boards.follower_began();
+                }
                 let said = {
                     let (inner, hk) = (inner.clone(), hk.clone());
-                    crate::activity_watch::follow_host_link(&inner.state.clone(), &hk.clone(), &["agent", "follow", "--tabs"], move |line| inner.agents_frame_for_gen(&hk, epoch, line)).await
+                    crate::activity_watch::follow_host_link(&inner.state.clone(), &hk.clone(), &["agent", "follow", "--tabs", "--tasks"], move |line| inner.agents_frame_for_gen(&hk, epoch, line))
+                        .await
                 };
                 if !inner.agents_follower_ended(&hk, epoch) {
                     break;
                 }
                 if !inner.host_connected(&hk) {
                     break;
+                }
+                if !said && inner.state.lock().unwrap_or_else(|e| e.into_inner()).boards.entry(hk.clone()).or_default().nothing_said() {
+                    (inner.notify)(HubNotice::TasksChanged { host_key: hk.clone(), session_id: None });
                 }
                 // (It ended: again in a moment; later each time where it
                 // never said anything, as on a host that can't have the helper.)
@@ -16307,7 +16354,10 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
     /// ignored if `epoch` has been superseded by a newer follower.
     fn agents_frame_for_gen(&self, host_key: &str, epoch: u64, line: &str) {
         use olo_rex_link::agents::wire::Frame;
-        let Ok(frame) = serde_json::from_str::<Frame>(line) else { return };
+        let Ok(frame) = serde_json::from_str::<Frame>(line) else {
+            self.boards_told_for_gen(host_key, epoch, line);
+            return;
+        };
         let to_emit = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.agents_follow_gen.get(host_key).copied() != Some(epoch) {
@@ -16326,6 +16376,7 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
                     st.agents_snapshot_pending.remove(host_key);
                     st.agents_unavailable.remove(host_key);
                     st.agents_told.insert(host_key.to_owned());
+                    st.boards.entry(host_key.to_owned()).or_default().agents_told();
                     let next = st.agents_snapshot.entry(host_key.to_owned()).or_insert(0);
                     *next = next.wrapping_add(1);
                 }
@@ -16356,6 +16407,76 @@ usage: olo sync PATH [--from-host | --to-host | --two-way] [--mirror] [--shallow
         }
         self.screens_service.refresh_owner_labels(Some(host_key));
         (self.notify)(HubNotice::StateChanged);
+    }
+
+    /// What a host's agents service said of its sessions' task boards.
+    fn boards_told_for_gen(&self, host_key: &str, epoch: u64, line: &str) {
+        let Ok(told) = serde_json::from_str::<olo_rex_link::agents::wire::BoardTold>(line) else { return };
+        let session_id = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.agents_follow_gen.get(host_key).copied() != Some(epoch) {
+                return;
+            }
+            st.boards.entry(host_key.to_owned()).or_default().told(told)
+        };
+        (self.notify)(HubNotice::TasksChanged { host_key: host_key.to_owned(), session_id });
+    }
+
+    /// Asks the host's service for the person's edits to its boards, one
+    /// after another until none is left. One of these runs for a host.
+    async fn send_board_changes(&self, host_key: &str) {
+        loop {
+            let next = {
+                let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                st.boards.get_mut(host_key).and_then(crate::tasks::HostBoards::next_to_send)
+            };
+            let Some((edit, session, change)) = next else { return };
+            let answer = if self.demo_mode {
+                self.demo_board_changed(host_key, &session, &change)
+            } else {
+                let ask = json!({ "session_id": session, "change": change });
+                self.ask_agents(host_key, "board", Some(ask), None, None, Some(Duration::from_secs(20))).await
+            };
+            let data = answer.data.unwrap_or_default();
+            let revision = data["board"]["revision"].as_u64().filter(|_| answer.ok);
+            let refused = {
+                let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let host = st.hosts.get(host_key).map(crate::tasks::host_said).unwrap_or_default();
+                let Some(boards) = st.boards.get_mut(host_key) else { return };
+                boards.answered(edit, revision);
+                let unreached = data["unreached"].as_bool() == Some(true);
+                if unreached {
+                    boards.let_go_unsent();
+                }
+                revision.is_none().then(|| match data["refused"].as_str() {
+                    Some(why) => crate::tasks::refusal_said(why),
+                    None => olo_kit::tr!("Tasks on {} didn’t answer. The change may not be saved.", host),
+                })
+            };
+            if let Some(why) = refused {
+                (self.notify)(HubNotice::TaskRefused { host_key: host_key.to_owned(), why });
+            }
+            (self.notify)(HubNotice::TasksChanged { host_key: host_key.to_owned(), session_id: Some(session) });
+        }
+    }
+
+    /// The demo's service: its board changed by the same rules, here.
+    fn demo_board_changed(&self, host_key: &str, session: &str, change: &olo_rex_link::agents::board::Change) -> bridge::BridgeResponse {
+        use olo_rex_link::agents::{
+            board::{Board, Who},
+            wire::BoardTold,
+        };
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let boards = st.boards.entry(host_key.to_owned()).or_default();
+        let told = boards.told_board(session).cloned().unwrap_or_else(|| Board::new(session));
+        match told.apply(change, Who::Person) {
+            Ok((board, _)) => {
+                let data = json!({ "board": board });
+                boards.told(BoardTold::Board { board: Box::new(board) });
+                bridge::BridgeResponse { ok: true, stdout: None, stderr: None, data: Some(data), carried: Vec::new() }
+            }
+            Err(why) => bridge::BridgeResponse { ok: false, stdout: None, stderr: None, data: Some(json!({ "refused": why.0 })), carried: Vec::new() },
+        }
     }
 
     /// The children this app kept for a host when it was their keeper

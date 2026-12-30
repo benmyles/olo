@@ -19261,6 +19261,147 @@ Show Shortcuts
 Show Sidebar
 사이드바 보기
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+보드에는 할 일과 단계를 200개까지 담을 수 있습니다. 먼저 일부를 제거하거나 완료된 항목을 지우세요.
+
+A note has 2000 characters at most.
+메모는 최대 2000자입니다.
+
+A title has 300 characters at most.
+제목은 최대 300자입니다.
+
+Add Subtask…
+하위 할 일 추가…
+
+Add Task
+할 일 추가
+
+Agents add their plan for this session here.
+에이전트가 이 세션의 계획을 여기에 추가합니다.
+
+Answer the sign-off “{}” first.
+먼저 승인 요청 “{}”에 답하십시오.
+
+Asking {} for its tasks…
+{}의 할 일을 확인하는 중…
+
+Closed
+닫힘
+
+Copy Note
+메모 복사
+
+Edit Title…
+제목 편집…
+
+Focus the Tasks
+할 일 활성화
+
+In progress
+진행 중
+
+Its tasks show again once it is connected.
+연결되면 할 일이 다시 표시됩니다.
+
+Less
+간단히
+
+Needs My Sign-Off
+내 승인 필요
+
+Needs your sign-off
+승인 필요
+
+New Subtask
+새 하위 할 일
+
+New Task
+새 할 일
+
+New subtask
+새 하위 할 일
+
+New task
+새 할 일
+
+No Mark
+표시 없음
+
+No Session
+세션 없음
+
+No Tasks
+할 일 없음
+
+No Tasks Here
+여기에는 할 일이 없음
+
+Not connected to {}
+{}에 연결되지 않음
+
+Not connected to {}, so its tasks can’t be changed.
+{}에 연결되어 있지 않아 할 일을 변경할 수 없습니다.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+할 일을 보관하는 {}의 Olo 도우미가 응답하지 않습니다.
+
+Olo’s helper on {} needs an update to show tasks.
+할 일을 표시하려면 {}의 Olo 도우미를 업데이트해야 합니다.
+
+Only you can tick this step
+이 단계는 나만 완료할 수 있습니다
+
+Open a session to see its tasks.
+세션을 열면 할 일을 볼 수 있습니다.
+
+Send Back
+돌려보내기
+
+Send Back…
+돌려보내기…
+
+Sent back
+돌려보냄
+
+Show Its Tab
+해당 탭 보기
+
+Show Tasks
+할 일 보기
+
+Steps of {}
+{}의 단계
+
+Tasks
+할 일
+
+Tasks Need an Update
+할 일을 보려면 업데이트 필요
+
+Tasks need a host reached over SSH.
+할 일에는 SSH로 연결된 호스트가 필요합니다.
+
+Tasks on {} didn’t answer. The change may not be saved.
+{}의 할 일이 응답하지 않았습니다. 변경 사항이 저장되지 않았을 수 있습니다.
+
+The task being edited was removed.
+편집 중이던 할 일이 제거되었습니다.
+
+This step has already been answered.
+이 단계에는 이미 답변했습니다.
+
+This step no longer waits for your answer.
+이 단계는 더 이상 답변을 기다리지 않습니다.
+
+This task is still being added. Try again in a moment.
+이 할 일은 아직 추가하는 중입니다. 잠시 후 다시 시도하세요.
+
+What to Change
+바꿀 내용
+
+You sent it back: {}
+돌려보냄: {}
+
 Show Source
 소스 보기
 

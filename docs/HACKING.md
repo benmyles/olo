@@ -52497,6 +52497,41 @@ see it. A step marked as a sign-off can only be ticked by the person.
 - *The order of a change.* The service applies it, saves it, tells the
   followers and then answers. It refuses a change it can't save, and the
   board stays as it was. It puts aside whole a file it can't read.
+- *The app follows* with `agent follow --tabs --tasks`. The service tells it
+  every board first, then each one that changes. The service of an earlier
+  build says its agents first, and the sidebar then asks for an update. The
+  app holds the person's edits over what it was told until the service has
+  them (`apps/rex/src/tasks.rs`). It sends them one at a time and puts a
+  refused one back, with the reason in the status bar. A task that was just
+  added can't be edited until the service has numbered it, because an
+  agent's task may have got the number it shows. With the host away the app
+  refuses edits and queues none. A change to a board no window shows costs
+  no frame. The app runs its helper without the `REX_BLOCK` of a shell that
+  started the app (`activity_watch::helper_command`). With it, the service
+  took the person for that pane and told the app nothing.
+- *The sidebar* (View ▸ Show Tasks, `tasks_pane.rs`) is a
+  `SidePane::at_end`. In a narrow window it gives way before the sessions
+  do, then shows alone with a way back to the terminal. `Model` decides
+  what a click does and draws nothing. A step that waits has the kit's
+  warning look, with the agent's note, Approve and Send Back…. A step in
+  progress has a link to the tab that claimed it. An agent's change never
+  touches an open field, and an in-place reload keeps what is typed.
+- *The pane's keys* (`Model::key`, `tasks_key`). The list is one Tab stop.
+  Up, Down, Home, End, Page Up and Page Down choose a row. Right opens a
+  task and Left folds it, or goes from a step to its task. Space ticks,
+  Return edits the title, Delete deletes, and the Menu key or Shift+F10
+  opens the row's menu. Tab goes on to Approve, Send Back… and the tab
+  links, and passes the rows' boxes by, since Space does their work.
+  Escape, or Tab past the pane's end, gives the keyboard back to the
+  terminal. A click on a title or View ▸ Focus the Tasks (`app.focus_tasks`,
+  with no key of its own) gives it to the list. A click on a box or a button
+  leaves it where it was (`keeps_focus`), so what is typed next still goes
+  to the terminal. The chosen row has the kit's selection only while the
+  keyboard is in the pane. The window gives its terminals no key then
+  (`TasksPane::has_keyboard`) and draws their cursor hollow. The pane has an
+  empty `on_text_input`, because a letter would otherwise go up to the
+  window's own, which types it into the terminal. `ui/client_tests/tasks.rs`
+  presses keys in a real window and reads what the terminal was sent.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

@@ -19391,6 +19391,147 @@ Mostrar atalhos
 Show Sidebar
 Mostrar barra lateral
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+A lista comporta 200 tarefas e etapas. Remova algumas primeiro ou limpe as concluídas.
+
+A note has 2000 characters at most.
+Uma nota tem no máximo 2000 caracteres.
+
+A title has 300 characters at most.
+Um título tem no máximo 300 caracteres.
+
+Add Subtask…
+Adicionar subtarefa…
+
+Add Task
+Adicionar tarefa
+
+Agents add their plan for this session here.
+Os agentes adicionam aqui o plano deles para esta sessão.
+
+Answer the sign-off “{}” first.
+Responda primeiro ao aval “{}”.
+
+Asking {} for its tasks…
+Pedindo as tarefas a {}…
+
+Closed
+Fechado
+
+Copy Note
+Copiar nota
+
+Edit Title…
+Editar título…
+
+Focus the Tasks
+Ativar as tarefas
+
+In progress
+Em andamento
+
+Its tasks show again once it is connected.
+As tarefas voltam a aparecer quando houver conexão.
+
+Less
+Menos
+
+Needs My Sign-Off
+Precisa do meu aval
+
+Needs your sign-off
+Precisa do seu aval
+
+New Subtask
+Nova subtarefa
+
+New Task
+Nova tarefa
+
+New subtask
+Nova subtarefa
+
+New task
+Nova tarefa
+
+No Mark
+Sem marca
+
+No Session
+Nenhuma sessão
+
+No Tasks
+Nenhuma tarefa
+
+No Tasks Here
+Sem tarefas aqui
+
+Not connected to {}
+Sem conexão com {}
+
+Not connected to {}, so its tasks can’t be changed.
+Sem conexão com {}, então as tarefas não podem ser alteradas.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+O auxiliar do Olo em {} guarda as tarefas e não responde.
+
+Olo’s helper on {} needs an update to show tasks.
+O auxiliar do Olo em {} precisa de uma atualização para mostrar tarefas.
+
+Only you can tick this step
+Só você pode marcar esta etapa
+
+Open a session to see its tasks.
+Abra uma sessão para ver as tarefas dela.
+
+Send Back
+Devolver
+
+Send Back…
+Devolver…
+
+Sent back
+Devolvido
+
+Show Its Tab
+Mostrar a aba dela
+
+Show Tasks
+Mostrar tarefas
+
+Steps of {}
+Etapas de {}
+
+Tasks
+Tarefas
+
+Tasks Need an Update
+As tarefas precisam de uma atualização
+
+Tasks need a host reached over SSH.
+As tarefas precisam de um host acessado por SSH.
+
+Tasks on {} didn’t answer. The change may not be saved.
+As tarefas em {} não responderam. A alteração pode não ter sido salva.
+
+The task being edited was removed.
+A tarefa que você editava foi removida.
+
+This step has already been answered.
+Esta etapa já foi respondida.
+
+This step no longer waits for your answer.
+Esta etapa não espera mais a sua resposta.
+
+This task is still being added. Try again in a moment.
+Esta tarefa ainda está sendo adicionada. Tente de novo em um instante.
+
+What to Change
+O que mudar
+
+You sent it back: {}
+Você devolveu: {}
+
 Show Source
 Mostrar código-fonte
 

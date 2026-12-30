@@ -19391,6 +19391,147 @@ Tastenkürzel anzeigen
 Show Sidebar
 Seitenleiste zeigen
 
+A board holds 200 tasks and steps. Remove some first, or clear the finished ones.
+Die Liste fasst 200 Aufgaben und Schritte. Entfernen Sie zuerst einige oder räumen Sie die erledigten weg.
+
+A note has 2000 characters at most.
+Eine Notiz hat höchstens 2000 Zeichen.
+
+A title has 300 characters at most.
+Ein Titel hat höchstens 300 Zeichen.
+
+Add Subtask…
+Unteraufgabe hinzufügen …
+
+Add Task
+Aufgabe hinzufügen
+
+Agents add their plan for this session here.
+Agenten tragen hier ihren Plan für diese Sitzung ein.
+
+Answer the sign-off “{}” first.
+Beantworten Sie zuerst die Freigabe „{}“.
+
+Asking {} for its tasks…
+Aufgaben werden von {} abgefragt …
+
+Closed
+Geschlossen
+
+Copy Note
+Notiz kopieren
+
+Edit Title…
+Titel bearbeiten …
+
+Focus the Tasks
+Aufgaben aktivieren
+
+In progress
+In Arbeit
+
+Its tasks show again once it is connected.
+Die Aufgaben erscheinen wieder, sobald die Verbindung steht.
+
+Less
+Weniger
+
+Needs My Sign-Off
+Braucht meine Freigabe
+
+Needs your sign-off
+Braucht Ihre Freigabe
+
+New Subtask
+Neue Unteraufgabe
+
+New Task
+Neue Aufgabe
+
+New subtask
+Neue Unteraufgabe
+
+New task
+Neue Aufgabe
+
+No Mark
+Keine Markierung
+
+No Session
+Keine Sitzung
+
+No Tasks
+Keine Aufgaben
+
+No Tasks Here
+Hier keine Aufgaben
+
+Not connected to {}
+Keine Verbindung zu {}
+
+Not connected to {}, so its tasks can’t be changed.
+Keine Verbindung zu {}, daher lassen sich die Aufgaben nicht ändern.
+
+Olo’s helper on {} isn’t answering, and it keeps the tasks.
+Olos Helfer auf {} verwaltet die Aufgaben und antwortet nicht.
+
+Olo’s helper on {} needs an update to show tasks.
+Olos Helfer auf {} muss aktualisiert werden, um Aufgaben anzuzeigen.
+
+Only you can tick this step
+Nur Sie können diesen Schritt abhaken
+
+Open a session to see its tasks.
+Öffnen Sie eine Sitzung, um ihre Aufgaben zu sehen.
+
+Send Back
+Zurückgeben
+
+Send Back…
+Zurückgeben …
+
+Sent back
+Zurückgegeben
+
+Show Its Tab
+Zugehörigen Tab zeigen
+
+Show Tasks
+Aufgaben zeigen
+
+Steps of {}
+Schritte von {}
+
+Tasks
+Aufgaben
+
+Tasks Need an Update
+Aufgaben brauchen ein Update
+
+Tasks need a host reached over SSH.
+Aufgaben brauchen einen über SSH erreichten Host.
+
+Tasks on {} didn’t answer. The change may not be saved.
+Der Aufgabendienst auf {} hat nicht geantwortet. Die Änderung ist vielleicht nicht gespeichert.
+
+The task being edited was removed.
+Die bearbeitete Aufgabe wurde entfernt.
+
+This step has already been answered.
+Dieser Schritt wurde schon beantwortet.
+
+This step no longer waits for your answer.
+Dieser Schritt wartet nicht mehr auf Ihre Antwort.
+
+This task is still being added. Try again in a moment.
+Diese Aufgabe wird noch hinzugefügt. Versuchen Sie es gleich noch einmal.
+
+What to Change
+Was zu ändern ist
+
+You sent it back: {}
+Sie haben es zurückgegeben: {}
+
 Show Source
 Quelltext zeigen
 

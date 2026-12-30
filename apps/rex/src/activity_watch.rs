@@ -558,10 +558,7 @@ fn start_transcript_stream(hub: &Arc<RexHub>, bk: BlockKey, target: ViewTarget, 
                     set_transcript_err(&sess_clone, "Local olo-rex-link helper unavailable.");
                     return;
                 };
-                let mut cmd = tokio::process::Command::new(&helper);
-                if let Some(sock) = server_socket(&hub_clone.state, &bk.host_key) {
-                    cmd.env("REX_SERVER_SOCKET", sock);
-                }
+                let mut cmd = helper_command(&helper, server_socket(&hub_clone.state, &bk.host_key));
                 let Ok(mut child) = cmd.args(["activity", "tail", &path]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn() else {
                     set_transcript_err(&sess_clone, "Couldn’t start transcript stream.");
                     return;
@@ -609,6 +606,19 @@ fn start_transcript_stream(hub: &Arc<RexHub>, bk: BlockKey, target: ViewTarget, 
 /// them (2026-11-26).
 fn may_ask_hosts() -> bool {
     !crate::server::demo_mode()
+}
+
+/// This computer's helper, asked by the app for the person. It asks the
+/// server Rex is connected to, never the account's default, and names no
+/// pane: an app started from a shell in Rex has that pane's `REX_BLOCK`,
+/// and the agents service would take the person for what runs there.
+fn helper_command(helper: &std::path::Path, socket: Option<impl AsRef<std::ffi::OsStr>>) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(helper);
+    cmd.env_remove("REX_BLOCK").env_remove("REX_SESSION");
+    if let Some(sock) = socket {
+        cmd.env("REX_SERVER_SOCKET", sock);
+    }
+    cmd
 }
 
 /// The default helper has this build's ID. An explicitly named
@@ -779,10 +789,7 @@ pub async fn run_host_link_within_pinned(
                 return None;
             }
         }
-        let mut cmd = tokio::process::Command::new(&helper);
-        if let Some(sock) = &socket {
-            cmd.env("REX_SERVER_SOCKET", sock);
-        }
+        let mut cmd = helper_command(&helper, socket.as_ref());
         cmd.args(["agent", "request"]);
         if relay {
             cmd.arg(WATCH_RELAY);
@@ -830,11 +837,7 @@ pub async fn follow_host_link(state: &Arc<Mutex<crate::hub::HubState>>, host_key
     let mut any = false;
     if is_local {
         let Some(helper) = local_helper_ready().await else { return false };
-        let mut cmd = tokio::process::Command::new(&helper);
-        // (The server Rex is connected to, never the account's default.)
-        if let Some(sock) = server_socket(state, host_key) {
-            cmd.env("REX_SERVER_SOCKET", sock);
-        }
+        let mut cmd = helper_command(&helper, server_socket(state, host_key));
         let Ok(mut child) = cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn() else { return false };
         let _held_open = child.stdin.take();
         let Some(stdout) = child.stdout.take() else { return false };
@@ -878,10 +881,7 @@ async fn resolve_pane_transcript_once(hub: &Arc<RexHub>, bk: &BlockKey, is_local
     let payload = format!("{}\n", serde_json::json!({"panes": one}));
     let output = if is_local {
         let helper = local_helper_ready().await?;
-        let mut cmd = tokio::process::Command::new(&helper);
-        if let Some(sock) = server_socket(&hub.state, &bk.host_key) {
-            cmd.env("REX_SERVER_SOCKET", sock);
-        }
+        let mut cmd = helper_command(&helper, server_socket(&hub.state, &bk.host_key));
         let mut child = cmd.args(["activity", "once"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().ok()?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(payload.as_bytes()).await;

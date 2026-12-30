@@ -101,9 +101,7 @@ impl RexWindow {
                 self.exit_screen_for_navigation(cx);
                 self.active_host.clone_from(&pin.host);
                 self.active_session = Some(session.clone());
-                if self.side_pane.alone() {
-                    self.side_pane.show_rest();
-                }
+                self.bring_rest_forward();
                 self.focus.focus(cx);
                 cx.invalidate();
             }
