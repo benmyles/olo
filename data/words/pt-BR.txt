@@ -19532,6 +19532,9 @@ O que mudar
 You sent it back: {}
 Você devolveu: {}
 
+Tasks {}/{}
+Tarefas {}/{}
+
 Show Source
 Mostrar código-fonte
 

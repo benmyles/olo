@@ -5996,6 +5996,7 @@ impl RexWindow {
             None => div().into_element(),
         };
         let silent = (show_status && status.shows(Kind::Connection)).then(|| self.silent_host()).flatten();
+        let tasks_said = (show_status && status.shows(Kind::Tasks)).then_some(tasks.board.as_ref()).flatten().map(|board| crate::tasks_pane::status_button(board, STATUS_ROW_H, cx));
         let tr_visible = self.rest_shows(total_w);
         let tr_max_y = f32::from(self.transcript_scroll.max_offset().height);
         let tr_scrollable = tr_max_y > 0.5;
@@ -6152,7 +6153,7 @@ impl RexWindow {
                     .into_element()
             });
             let line = mode_status::beside(line, modes.row());
-            let fields = status_parts::Fields { line, cancel, transfer, transcript: transcript_tail_status, connection: silent, indicators };
+            let fields = status_parts::Fields { line, cancel, transfer, tasks: tasks_said, transcript: transcript_tail_status, connection: silent, indicators };
             root = root.child(
                 div()
                     .w_full()

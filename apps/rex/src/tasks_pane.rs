@@ -1220,6 +1220,33 @@ fn nothing_to_show(showing: &Showing, cx: &mut Cx<RexWindow>) -> Element {
     .into_element()
 }
 
+/// The status bar's word of the board in front, "Tasks 2/6", which shows
+/// and hides the sidebar.
+pub fn status_button(board: &Board, height: f32, cx: &Cx<RexWindow>) -> Element {
+    let (done, all) = board.progress();
+    let waits = board.needs_person().len();
+    let mut said = olo_kit::tr!("Tasks {}/{}", done, all);
+    if waits > 0 {
+        said = format!("{said} · {}", olo_kit::words::count(waits as u64, "1 needs you", "{n} need you"));
+    }
+    let width = f32::from(style::text_width(said.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+    let (name, key) = (said.clone(), style::key((&said, waits > 0)));
+    let toggle = cx.msg(WinMsg::Tasks(TasksMsg::Toggle));
+    widgets::control("rex-tasks-status", width, height, move |g, b, s| {
+        let p = theme::palette();
+        let ink = match waits > 0 {
+            true => style::c(olo_theme::readable(p.warning, p.panel_background, 4.5)),
+            false if s.hovered || s.pressed => style::c(p.panel_text),
+            false => style::secondary_text(&p),
+        };
+        style::label(g, b.left(), b.center().y, style::Align::Left, said.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+    })
+    .look(key)
+    .agent("Button", name, None)
+    .on_click(move |e: &ClickEvent, cx| toggle(e, cx))
+    .into_element()
+}
+
 /// The demo's board at its stage (`OLO_REX_DEMO_TASKS`, and `@FILE` for one
 /// that changes as it runs), for pictures and the lint.
 pub fn follow_demo(w: &mut RexWindow, cx: &mut Cx<RexWindow>) {

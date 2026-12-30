@@ -19532,6 +19532,9 @@ Wat er anders moet
 You sent it back: {}
 U stuurde het terug: {}
 
+Tasks {}/{}
+Taken {}/{}
+
 Show Source
 Broncode tonen
 

@@ -52532,6 +52532,8 @@ see it. A step marked as a sign-off can only be ticked by the person.
   empty `on_text_input`, because a letter would otherwise go up to the
   window's own, which types it into the terminal. `ui/client_tests/tasks.rs`
   presses keys in a real window and reads what the terminal was sent.
+- *The status bar* has Tasks 3/8 for the session in front, with how many
+  steps wait for the person. A click shows or hides the sidebar.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

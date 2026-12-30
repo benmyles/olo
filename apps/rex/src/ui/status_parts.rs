@@ -14,6 +14,7 @@ pub(super) enum Kind {
     Folder,
     Grid,
     Transfer,
+    Tasks,
     Transcript,
     Connection,
     Helper,
@@ -31,6 +32,7 @@ const NATIVE: &[(Kind, &str, &str)] = &[
     (Folder, "folder", "Current Folder"),
     (Grid, "grid", "Terminal Size"),
     (Transfer, "transfer", "File Transfer"),
+    (Tasks, "tasks", "Tasks"),
     (Transcript, "transcript", "Transcript"),
     (Connection, "connection", "Connection"),
     (Helper, "helper", "Typing helper"),
@@ -121,7 +123,7 @@ impl StatusParts {
     }
 
     pub(super) fn row(&self, fields: Fields, cx: &Cx<RexWindow>) -> Vec<Element> {
-        let Fields { line, mut cancel, mut transfer, mut transcript, mut connection, mut indicators } = fields;
+        let Fields { line, mut cancel, mut transfer, mut tasks, mut transcript, mut connection, mut indicators } = fields;
         let mut label = Some(div().flex_1().min_w_0().child(line).into_element());
         let mut row = Vec::new();
         let mut marks = Vec::new();
@@ -131,6 +133,7 @@ impl StatusParts {
             let element = match item.kind {
                 Host | Folder | Grid => label.take(),
                 Transfer => transfer.take().map(super::transfer_said),
+                Tasks => tasks.take(),
                 Transcript => transcript.take(),
                 Connection => connection.take().map(waiting_host),
                 _ => {
@@ -172,6 +175,7 @@ pub(super) struct Fields {
     pub line: Element,
     pub cancel: Option<Element>,
     pub transfer: Option<FileTransfer>,
+    pub tasks: Option<Element>,
     pub transcript: Option<Element>,
     pub connection: Option<String>,
     pub indicators: Option<(String, HostHas)>,
