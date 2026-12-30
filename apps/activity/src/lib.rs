@@ -1093,22 +1093,10 @@ impl Activity {
 
     /// The processes an action on the chosen ones reaches: those chosen
     /// and still running, and in Tree, a collapsed one's children with
-    /// it (its row stands for them).
+    /// it (its row stands for them, but not for what a search hides).
     pub fn chosen(&self) -> Vec<Id> {
-        let mut out: Vec<Id> = self.selected.iter().copied().filter(|&id| self.proc(id).is_some()).collect();
-        if self.settings.tree {
-            // A collapsed row stands for everything under it.
-            let mut stack: Vec<Id> = out.iter().copied().filter(|id| self.collapsed.contains(id)).collect();
-            while let Some(parent) = stack.pop() {
-                for p in &self.processes {
-                    if p.ppid == parent.pid && p.pid != parent.pid && !out.contains(&p.id()) {
-                        out.push(p.id());
-                        stack.push(p.id());
-                    }
-                }
-            }
-        }
-        out
+        let out = self.selected.iter().copied().filter(|&id| self.proc(id).is_some()).collect();
+        if self.settings.tree { processes::with_folded(self, out) } else { out }
     }
 
     /// The nice values of `ids` (those still running).
@@ -1295,6 +1283,7 @@ impl Activity {
             return self.tune(name, cx);
         }
         if let Some(ids) = ids("select:") {
+            processes::unfold_to(self, &ids);
             self.selected = ids;
             self.reveal_selected = true;
             return self.set_section(Section::Processes, cx);

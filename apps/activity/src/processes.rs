@@ -137,24 +137,10 @@ fn compare(col: usize, a: &Proc, b: &Proc) -> std::cmp::Ordering {
     o.then(a.pid.cmp(&b.pid))
 }
 
-/// The rows to show, sorted (and as a tree: each process under its
-/// parent, siblings sorted; a search keeps the matches' ancestors).
-fn make_rows(app: &Activity) -> Vec<RowRef> {
-    let q = Query::parse(&app.settings.search, KEYS);
-    let procs = &app.processes;
-    let (col, asc) = app.settings.sort.unwrap_or((3, false));
-    let cmp = |a: &usize, b: &usize| {
-        let o = compare(col, &procs[*a], &procs[*b]);
-        if asc { o } else { o.reverse() }
-    };
-    let shown: Vec<bool> = procs.iter().map(|p| q.is_empty() || matches(&q, p)).collect();
-    if !app.settings.tree {
-        let mut v: Vec<usize> = (0..procs.len()).filter(|&i| shown[i]).collect();
-        v.sort_by(cmp);
-        return v.into_iter().map(|index| RowRef { index, depth: 0, children: false }).collect();
-    }
-    let by_pid: std::collections::HashMap<i32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
-    // A match keeps its ancestors, to show where it is.
+/// The processes the tree has room for under the search `q`: those that
+/// match, and their ancestors, to show where they are.
+fn kept(procs: &[Proc], q: &Query, by_pid: &std::collections::HashMap<i32, usize>) -> Vec<bool> {
+    let shown: Vec<bool> = procs.iter().map(|p| q.is_empty() || matches(q, p)).collect();
     let mut keep = shown.clone();
     for (i, p) in procs.iter().enumerate() {
         if shown[i] {
@@ -168,6 +154,61 @@ fn make_rows(app: &Activity) -> Vec<RowRef> {
             }
         }
     }
+    keep
+}
+
+/// `ids`, and in the tree everything the closed ones among them would
+/// show if they were opened: not what the search hides.
+pub fn with_folded(app: &Activity, mut ids: Vec<Id>) -> Vec<Id> {
+    let mut stack: Vec<Id> = ids.iter().copied().filter(|id| app.collapsed.contains(id)).collect();
+    if stack.is_empty() {
+        return ids;
+    }
+    let procs = &app.processes;
+    let by_pid = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+    let keep = kept(procs, &Query::parse(&app.settings.search, KEYS), &by_pid);
+    while let Some(parent) = stack.pop() {
+        for (p, _) in procs.iter().zip(&keep).filter(|(p, keep)| **keep && p.ppid == parent.pid && p.pid != parent.pid) {
+            if !ids.contains(&p.id()) {
+                ids.push(p.id());
+                stack.push(p.id());
+            }
+        }
+    }
+    ids
+}
+
+/// Opens every process above `ids`, so the tree shows their rows.
+pub fn unfold_to(app: &mut Activity, ids: &[Id]) {
+    let parents: std::collections::HashMap<i32, (i32, Id)> = app.processes.iter().map(|p| (p.pid, (p.ppid, p.id()))).collect();
+    for id in ids {
+        let mut above = parents.get(&id.pid).map(|(ppid, _)| *ppid);
+        let mut seen = std::collections::HashSet::from([id.pid]);
+        while let Some((ppid, parent)) = above.filter(|pid| seen.insert(*pid)).and_then(|pid| parents.get(&pid)) {
+            app.collapsed.remove(parent);
+            above = Some(*ppid);
+        }
+    }
+    app.rows_cache.key = None;
+}
+
+/// The rows to show, sorted (and as a tree: each process under its
+/// parent, siblings sorted; a search keeps the matches' ancestors).
+fn make_rows(app: &Activity) -> Vec<RowRef> {
+    let q = Query::parse(&app.settings.search, KEYS);
+    let procs = &app.processes;
+    let (col, asc) = app.settings.sort.unwrap_or((3, false));
+    let cmp = |a: &usize, b: &usize| {
+        let o = compare(col, &procs[*a], &procs[*b]);
+        if asc { o } else { o.reverse() }
+    };
+    if !app.settings.tree {
+        let mut v: Vec<usize> = (0..procs.len()).filter(|&i| q.is_empty() || matches(&q, &procs[i])).collect();
+        v.sort_by(cmp);
+        return v.into_iter().map(|index| RowRef { index, depth: 0, children: false }).collect();
+    }
+    let by_pid: std::collections::HashMap<i32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+    let keep = kept(procs, &q, &by_pid);
     let mut children: std::collections::HashMap<i32, Vec<usize>> = Default::default();
     let mut roots = Vec::new();
     for (i, p) in procs.iter().enumerate().filter(|(i, _)| keep[*i]) {
