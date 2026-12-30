@@ -27,8 +27,8 @@ What it does, each as the desktop's own install does it
    helpers), so the desktop finds it there when it is upgraded and puts
    nothing again. The newest by its time, which is the one `olo` runs.
 2. The skill's files (~/.claude/skills/olo-rex-bridge: SKILL.md, olo,
-   olo.lua) and the desktop commands' own `olo` (~/.local/share/olo/
-   rex-commands), from the release's source. Their stamps (`.olo-skill`,
+   olo.lua), the task board's beside it (olo-tasks) and the desktop
+   commands' own `olo` (~/.local/share/olo/rex-commands), from the release's source. Their stamps (`.olo-skill`,
    `.olo-commands`) are left as the desktop wrote them: a desktop of an
    earlier release that connects meanwhile sees its own stamp and leaves
    the newer files be, and the upgraded desktop sees a stamp that isn't
@@ -124,6 +124,7 @@ HOME = os.path.expanduser("~")
 LINKS = os.path.join(HOME, ".local/share/olo/rex-link")
 POOL_DIR = os.path.join(HOME, ".local/share/olo/pool")
 SKILL = os.path.join(HOME, ".claude/skills/olo-rex-bridge")
+TASKS_SKILL = os.path.join(HOME, ".claude/skills/olo-tasks")
 ARMADA_SKILL_DIRS = [
     os.path.join(HOME, ".claude/skills"),
     os.path.join(HOME, ".agents/skills"),
@@ -889,6 +890,15 @@ def main():
         changed = [name for name, data, mode in (("SKILL.md", skill, 0o644), ("olo", olo, 0o755), ("olo.lua", lua, 0o644)) if put(os.path.join(SKILL, name), data, mode, dry)]
         if changed:
             did.append(f"the skill's {', '.join(changed)}")
+        # (The task board's, put with the first; one without Olo's stamp is
+        # the person's own.)
+        stamp, file = os.path.join(TASKS_SKILL, ".olo-skill"), os.path.join(TASKS_SKILL, "SKILL.md")
+        if os.path.isfile(stamp) or not os.path.lexists(TASKS_SKILL):
+            if not dry and not os.path.isfile(stamp):
+                os.makedirs(TASKS_SKILL, exist_ok=True)
+                put(stamp, b"", 0o644, dry)
+            if put(file, read("tasks_skill.md"), 0o644, dry):
+                did.append("the skill olo-tasks")
     if os.path.isfile(os.path.join(COMMANDS, "olo")):
         changed = [name for name, data, mode in (("olo", olo, 0o755), ("olo.lua", lua, 0o644), ("olo-desktop-command", shim, 0o755)) if put(os.path.join(COMMANDS, name), data, mode, dry)]
         if changed:

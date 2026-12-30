@@ -1020,7 +1020,7 @@ pub const PRESENT: &str = r#"sh -c 'if [ -d "$HOME/.local/share/olo-rex-bridge" 
 /// before said to do by hand what the command now does).
 pub fn skill_stamp() -> String {
     let mut hash = 0xcbf29ce484222325u64;
-    for byte in SKILL.bytes().chain(SKILL_OLO.bytes()).chain(SKILL_LUA.bytes()) {
+    for byte in SKILL.bytes().chain(SKILL_OLO.bytes()).chain(SKILL_LUA.bytes()).chain(TASKS_SKILL.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
     }
     format!("{hash:016x}")
@@ -1042,8 +1042,9 @@ pub fn skill_is_current(output: &str) -> bool {
 /// helper keeps the same (`olo-rex-link context`), with the note each
 /// agent has in its own standing instructions. A line for each agent
 /// whose folder is there (`has NAME`), how the copy stands (`shared
-/// same|differs|missing|theirs`), what the helper says of each note
-/// (`context NAME: STATE (PATH)`, or `context none` where no helper
+/// same|differs|missing|theirs`; `tasks differs` where that of the task
+/// board's skill, [`TASKS_SKILL`], isn't there or is another), what the
+/// helper says of each note (`context NAME: STATE (PATH)`, or `context none` where no helper
 /// with that command is there), and `context off` where the host's
 /// person turned the notes off. Run as `sh -c`.
 pub const AGENTS_THERE: &str = r#"echo agents
@@ -1054,6 +1055,8 @@ if [ ! -f "$d/SKILL.md" ]; then echo "shared missing"
 elif [ ! -f "$d/.olo-skill" ]; then echo "shared theirs"
 elif cmp -s "$d/SKILL.md" "$HOME/.claude/skills/olo-rex-bridge/SKILL.md"; then echo "shared same"
 else echo "shared differs"; fi
+t=.claude/skills/olo-tasks; u="$HOME/.agents/skills/olo-tasks"
+if [ -f "$HOME/$t/.olo-skill" ] && { [ -f "$u/.olo-skill" ] || [ ! -f "$u/SKILL.md" ]; } && ! cmp -s "$HOME/$t/SKILL.md" "$u/SKILL.md"; then echo "tasks differs"; fi
 if [ -e "$HOME/.config/olo/agent-context.off" ]; then echo "context off"; fi
 h=$(ls -t "$HOME"/.local/share/olo/rex-link/olo-rex-link-*-"$(uname -m)" 2>/dev/null | head -n 1)
 if [ -n "$h" ] && grep -q 'usage: olo-rex-link context ' "$h" 2>/dev/null; then "$h" context status </dev/null 2>/dev/null | sed 's/^/context /'; else echo "context none"; fi"#;
@@ -1068,7 +1071,10 @@ pub fn agents_there(output: &str, claude_current: bool) -> Option<[SkillFor; 3]>
         return None;
     }
     let has = |agent: Agent| lines.iter().any(|l| l.strip_prefix("has ") == Some(agent.key()));
-    let shared = lines.iter().find_map(|l| l.strip_prefix("shared ")).unwrap_or("missing");
+    let shared = match lines.iter().find_map(|l| l.strip_prefix("shared ")).unwrap_or("missing") {
+        "same" if lines.contains(&"tasks differs") => "differs",
+        shared => shared,
+    };
     let off = lines.contains(&"context off");
     let no_helper = lines.contains(&"context none");
     // (Its note, as the helper says it: "there" alone is this Olo's.)
@@ -1111,7 +1117,7 @@ pub const OLD_SHIMS: &str = r#"rm -rf "$HOME/.local/share/olo-rex-bridge""#;
 /// Antigravity, `olo-rex-link context remove`, by the host's helper
 /// where it has the command. The skill's stamp gone, the helper puts
 /// neither back.)
-pub const REMOVE_SKILL: &str = r#"h=$(ls -t "$HOME"/.local/share/olo/rex-link/olo-rex-link-*-"$(uname -m)" 2>/dev/null | head -n 1); if [ -n "$h" ] && grep -q 'usage: olo-rex-link context ' "$h" 2>/dev/null; then "$h" context remove </dev/null >/dev/null 2>&1 || true; fi; rm -rf "$HOME/.claude/skills/olo-rex-bridge"; if [ -L "$HOME/.local/bin/olo" ] && [ ! -e "$HOME/.local/bin/olo" ]; then rm -f "$HOME/.local/bin/olo"; fi"#;
+pub const REMOVE_SKILL: &str = r#"h=$(ls -t "$HOME"/.local/share/olo/rex-link/olo-rex-link-*-"$(uname -m)" 2>/dev/null | head -n 1); if [ -n "$h" ] && grep -q 'usage: olo-rex-link context ' "$h" 2>/dev/null; then "$h" context remove </dev/null >/dev/null 2>&1 || true; fi; rm -rf "$HOME/.claude/skills/olo-rex-bridge"; t="$HOME/.claude/skills/olo-tasks"; if [ -f "$t/.olo-skill" ]; then rm -f "$t/SKILL.md" "$t/.olo-skill"; rmdir "$t" 2>/dev/null || true; fi; if [ -L "$HOME/.local/bin/olo" ] && [ ! -e "$HOME/.local/bin/olo" ]; then rm -f "$HOME/.local/bin/olo"; fi"#;
 
 /// What a host answered [`PRESENT`]: whether the old shims are there,
 /// and the skill.
@@ -1129,6 +1135,10 @@ pub fn present(output: &str) -> (bool, bool) {
 pub const SKILL: &str = include_str!("bridge_skill.md");
 pub const SKILL_OLO: &str = include_str!("bridge_olo.sh");
 pub const SKILL_LUA: &str = include_str!("bridge_olo.lua");
+/// The skill for the session's task board (`olo task`), beside the first
+/// and put and taken with it: one of its own, so that agents meet it when
+/// they plan. A folder of its name without Olo's stamp is the person's.
+pub const TASKS_SKILL: &str = include_str!("tasks_skill.md");
 
 /// A shell script that puts [`SKILL`] on a far host with its command,
 /// for Claude Code and the agents that read its skills.
@@ -1148,6 +1158,14 @@ cat <<'OLO_SKILL_EOF' > "$SKILL_DIR/.olo.tmp.$$"
 {SKILL_OLO}OLO_SKILL_EOF
 chmod +x "$SKILL_DIR/.olo.tmp.$$"
 mv -f "$SKILL_DIR/.olo.tmp.$$" "$SKILL_DIR/olo"
+TASKS_DIR="$HOME/.claude/skills/olo-tasks"
+if [ -f "$TASKS_DIR/.olo-skill" ] || {{ [ ! -e "$TASKS_DIR" ] && [ ! -L "$TASKS_DIR" ]; }}; then
+  mkdir -p "$TASKS_DIR"
+  echo '{stamp}' > "$TASKS_DIR/.olo-skill"
+  cat <<'OLO_SKILL_EOF' > "$TASKS_DIR/.SKILL.md.tmp.$$"
+{TASKS_SKILL}OLO_SKILL_EOF
+  mv -f "$TASKS_DIR/.SKILL.md.tmp.$$" "$TASKS_DIR/SKILL.md"
+fi
 mkdir -p "$HOME/.local/bin"
 if [ ! -e "$HOME/.local/bin/olo" ] || [ -L "$HOME/.local/bin/olo" ]; then
   ln -sf "$SKILL_DIR/olo" "$HOME/.local/bin/olo"
@@ -1819,6 +1837,18 @@ mod present_tests {
         write(".agents/skills/olo-rex-bridge/SKILL.md", "an older skill\n");
         assert_eq!(asked(true), Some([Current, Behind, NotThere]));
         write(".agents/skills/olo-rex-bridge/SKILL.md", "the skill\n");
+        // The tasks' skill counts as the first does: no copy yet, then the
+        // same, then one of the person's own, which is nobody's to update.
+        write(".claude/skills/olo-tasks/SKILL.md", "the tasks\n");
+        write(".claude/skills/olo-tasks/.olo-skill", "");
+        assert_eq!(asked(true), Some([Current, Behind, NotThere]));
+        write(".agents/skills/olo-tasks/SKILL.md", "the tasks\n");
+        write(".agents/skills/olo-tasks/.olo-skill", "");
+        assert_eq!(asked(true), Some([Current, Current, NotThere]));
+        write(".agents/skills/olo-tasks/SKILL.md", "their own\n");
+        assert_eq!(asked(true), Some([Current, Behind, NotThere]));
+        std::fs::remove_file(home.join(".agents/skills/olo-tasks/.olo-skill")).unwrap();
+        assert_eq!(asked(true), Some([Current, Current, NotThere]));
         helper("claude: there, of an earlier Olo or changed (/h/.claude/CLAUDE.md)\ncodex: not there (/h/.codex/AGENTS.md)\nagy: there (/h/.gemini/config/rules/olo-rex.md)");
         std::fs::create_dir_all(home.join(".gemini")).unwrap();
         assert_eq!(asked(true), Some([Behind, Behind, Current]), "a note of an earlier Olo, and one not there");
@@ -1828,6 +1858,44 @@ mod present_tests {
         assert_eq!(asked(true).map(|a| a[1]), Some(Theirs));
         write(".config/olo/agent-context.off", "");
         assert_eq!(asked(true), Some([Current, Off, Off]));
+    }
+
+    /// The skill for the task board comes to a host and leaves it with the
+    /// first one; a skill of that name of the person's own is left alone.
+    #[test]
+    fn the_tasks_skill_comes_and_goes_with_the_first_but_never_over_the_persons() {
+        let home = std::path::PathBuf::from(format!("/var/tmp/olo-rex-tasks-skill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let run = |script: &str| {
+            let out = std::process::Command::new("sh").arg("-c").arg(format!("sh -c {}", crate::hub::shell_quote(script))).env("HOME", &home).env("PATH", "/usr/bin:/bin").output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        let (dir, file) = (home.join(".claude/skills/olo-tasks"), home.join(".claude/skills/olo-tasks/SKILL.md"));
+        run(&generate_remote_skill_install_script());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), TASKS_SKILL);
+        // (Another Olo's is written over: it is Olo's, by its stamp.)
+        std::fs::write(&file, "an older one\n").unwrap();
+        run(&generate_remote_skill_install_script());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), TASKS_SKILL);
+        run(REMOVE_SKILL);
+        assert!(!dir.exists());
+
+        // (A folder with no SKILL.md in it yet is the person's too.)
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.md"), "mine\n").unwrap();
+        run(&generate_remote_skill_install_script());
+        run(REMOVE_SKILL);
+        assert_eq!(std::fs::read_to_string(dir.join("notes.md")).unwrap(), "mine\n");
+        assert!(!file.exists());
+
+        std::fs::write(&file, "the person's own\n").unwrap();
+        run(&generate_remote_skill_install_script());
+        assert!(home.join(".claude/skills/olo-rex-bridge/SKILL.md").exists());
+        run(REMOVE_SKILL);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "the person's own\n");
+        assert!(!dir.join(".olo-skill").exists());
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     /// What is asked of a host is what its shell runs as meant, and

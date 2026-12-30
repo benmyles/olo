@@ -16,10 +16,10 @@
 //!   and Codex's `AGENTS.md` (the person's text there kept to the byte),
 //!   and a rule file of Olo's own for Antigravity; only for an agent
 //!   whose own folder is on the machine (`olo_agent_context`).
-//! - **The bridge's skill where the others look**: Rex puts
-//!   `olo-rex-bridge` in `~/.claude/skills`, which only Claude Code
+//! - **Olo's skills where the others look**: Rex puts `olo-rex-bridge`
+//!   and `olo-tasks` in `~/.claude/skills`, which only Claude Code
 //!   reads. Codex and Antigravity read `~/.agents/skills`: where the
-//!   person has either, the skill's `SKILL.md` is put there too, marked
+//!   person has either, each skill's `SKILL.md` is put there too, marked
 //!   as Olo's (a stamp beside it), kept the same as Claude Code's, and
 //!   never written over one that isn't Olo's.
 //!
@@ -40,6 +40,9 @@ const USAGE: &str = "usage: olo-rex-link context install|remove|status [--json]"
 const SKILL: &str = ".claude/skills/olo-rex-bridge/SKILL.md";
 /// Where Codex and Antigravity look for skills, and Olo's stamp there.
 const SHARED_SKILL_DIR: &str = ".agents/skills/olo-rex-bridge";
+/// The skill for a session's tasks, which Rex puts with the bridge's.
+const TASKS_SKILL: &str = ".claude/skills/olo-tasks/SKILL.md";
+const SHARED_TASKS_DIR: &str = ".agents/skills/olo-tasks";
 const STAMP: &str = ".olo-skill";
 /// Somebody's word that agents on this host are told nothing by Olo:
 /// while this file is there (`touch` it; its contents are nobody's),
@@ -194,7 +197,7 @@ fn put(home: &Path, env: &Env) -> (Vec<Line>, bool) {
         }
     }
     let mut said = outcomes(olo_agent_context::install_all(home, env), "written");
-    report_skill(&mut said, shared_skill(home, env, true));
+    report_skills(&mut said, home, env, true);
     for m in made_now.iter().rev() {
         if keep_after_cleanup(home, m, &mut said) {
             made.push(m.clone());
@@ -370,7 +373,7 @@ fn said_made(home: &Path, made: Vec<Made>, said: &mut (Vec<Line>, bool)) {
 fn taken(home: &Path, env: &Env) -> (Vec<Line>, bool) {
     let had = made_held(home);
     let mut said = outcomes(olo_agent_context::remove_all(home, env), "removed");
-    report_skill(&mut said, shared_skill(home, env, false));
+    report_skills(&mut said, home, env, false);
     // (The record not had: the pieces taken away, which need none, and
     // every folder left as it is, the record too. Round 2.)
     let (_held, made) = match had {
@@ -482,27 +485,34 @@ fn statuses(reports: Vec<olo_agent_context::HarnessReport<std::io::Result<Status
     (lines, failed)
 }
 
-fn report_skill(said: &mut (Vec<Line>, bool), (state, path): (String, PathBuf)) {
-    said.1 |= state.starts_with("failed:");
-    said.0.push(("the bridge's skill for codex and agy".to_owned(), state, path.display().to_string()));
+fn report_skills(said: &mut (Vec<Line>, bool), home: &Path, env: &Env, put: bool) {
+    for (whose, from, to) in [("the bridge's", SKILL, SHARED_SKILL_DIR), ("the task board's", TASKS_SKILL, SHARED_TASKS_DIR)] {
+        let (state, path) = shared_skill(home, env, from, to, put);
+        said.1 |= state.starts_with("failed:");
+        said.0.push((format!("{whose} skill for codex and agy"), state, path.display().to_string()));
+    }
 }
 
-/// The bridge copy has two installed names. A stamp does not give
-/// Olo ownership of other entries in the same folder.
-fn shared_skill(home: &Path, env: &Env, put: bool) -> (String, PathBuf) {
-    let file = home.join(SHARED_SKILL_DIR).join("SKILL.md");
+/// Each copy has two installed names. A stamp does not give Olo
+/// ownership of other entries in the same folder.
+fn shared_skill(home: &Path, env: &Env, from: &str, to: &str, put: bool) -> (String, PathBuf) {
+    let file = home.join(to).join("SKILL.md");
     let content = if put {
         if !(Harness::Codex.is_present(home, env) || Harness::Antigravity.is_present(home, env)) {
             return ("neither is on this machine".to_owned(), file);
         }
-        let Ok(skill) = std::fs::read(home.join(SKILL)) else {
-            return ("the bridge's skill isn't on this host yet".to_owned(), file);
+        // A skill of this name without Olo's stamp is the person's own.
+        // The bridge's had no stamp at first.
+        let from_file = home.join(from);
+        let ours = from == SKILL || from_file.with_file_name(STAMP).exists();
+        let Some(skill) = std::fs::read(from_file).ok().filter(|_| ours) else {
+            return ("Olo's isn't on this host yet".to_owned(), file);
         };
         Some(skill)
     } else {
         None
     };
-    match change_shared(home, content.as_deref()) {
+    match change_shared(home, to, content.as_deref()) {
         Ok(state) => (state.to_owned(), file),
         Err(e) => (format!("failed: {e}"), file),
     }
@@ -510,14 +520,14 @@ fn shared_skill(home: &Path, env: &Env, put: bool) -> (String, PathBuf) {
 
 /// Follow only real directories under the supplied home. The installer
 /// writes one regular stamp and one regular file, never links or a tree.
-fn change_shared(home: &Path, content: Option<&[u8]>) -> std::io::Result<&'static str> {
+fn change_shared(home: &Path, to: &str, content: Option<&[u8]>) -> std::io::Result<&'static str> {
     use rustix::fs::{self, AtFlags, Mode, OFlags, RenameFlags};
     use rustix::io::Errno;
     use std::fs::File;
     use std::io::{Read as _, Write as _};
 
     let left = if content.is_some() { "one that isn't Olo's is there: left" } else { "not Olo's: left" };
-    let Some(dir) = context_dir(home, Path::new(SHARED_SKILL_DIR), content.is_some())? else { return Ok(left) };
+    let Some(dir) = context_dir(home, Path::new(to), content.is_some())? else { return Ok(left) };
     let held = |name: &str| match fs::openat(&dir, name, OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()) {
         Ok(fd) => HeldEntry::new(fd).map(Some),
         Err(Errno::NOENT) => Ok(None),
@@ -528,7 +538,7 @@ fn change_shared(home: &Path, content: Option<&[u8]>) -> std::io::Result<&'stati
     if stamp.as_ref().is_some_and(|m| !m.single_file()) || document.as_ref().is_some_and(|doc| stamp.is_none() || !doc.single_file()) {
         return Ok(left);
     }
-    let path = home.join(SHARED_SKILL_DIR);
+    let path = home.join(to);
     let Some(content) = content else {
         let Some(stamp) = stamp else { return Ok(left) };
         let ours = match document {
@@ -610,6 +620,32 @@ fn change_shared(home: &Path, content: Option<&[u8]>) -> std::io::Result<&'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bridge's, which most of these are about.
+    fn shared_skill(home: &Path, env: &Env, put: bool) -> (String, PathBuf) {
+        super::shared_skill(home, env, SKILL, SHARED_SKILL_DIR, put)
+    }
+
+    /// The tasks' skill goes with the bridge's to the other agents and
+    /// away from them, but one the person wrote under its name is theirs.
+    #[test]
+    fn the_tasks_skill_is_shared_unless_it_is_the_persons() {
+        let (_fixture, home) = crate::scratch::new("tasks-skill");
+        let env = Env::default();
+        for dir in [".codex", ".claude/skills/olo-rex-bridge", ".claude/skills/olo-tasks"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        std::fs::write(home.join(SKILL), "the bridge\n").unwrap();
+        std::fs::write(home.join(TASKS_SKILL), "the tasks\n").unwrap();
+        let shared = home.join(SHARED_TASKS_DIR).join("SKILL.md");
+        assert!(!put(&home, &env).1);
+        assert!(!shared.exists(), "the person's own was handed on as Olo's");
+        std::fs::write(home.join(TASKS_SKILL).with_file_name(STAMP), "0001\n").unwrap();
+        assert!(!put(&home, &env).1);
+        assert_eq!(std::fs::read_to_string(&shared).unwrap(), "the tasks\n");
+        assert!(!taken(&home, &env).1);
+        assert!(!home.join(SHARED_TASKS_DIR).exists());
+    }
 
     thread_local! {
         pub(super) static BEFORE_MOVE: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };

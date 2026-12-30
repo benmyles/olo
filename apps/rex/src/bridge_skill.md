@@ -21,8 +21,9 @@ a command that isn't allowed fails and says so (status 69, as when no
 Olo desktop is connected: then this host isn't open in Olo's Rex now, so
 say so).
 
-You can start, watch and stop Rex child tabs on this host without a
-desktop. The desktop resolves host names for messages between agents.
+You can start, watch and stop Rex child tabs on this host, and use the
+session's tasks (`olo task`), without a desktop. The desktop resolves
+host names for messages between agents.
 
 ## What is here
 
@@ -32,6 +33,7 @@ desktop. The desktop resolves host names for messages between agents.
 | **Tell another agent something** (the person gave you a `rex-agent://…` reference, or a message you were sent carries one) | `olo agent tell 'REFERENCE' "TEXT"` | Messages between agents |
 | Start a named agent in a Rex tab or run a single prompt there | `olo agent start`, `olo agent run` | Subagents in Rex |
 | Watch, answer, approve or stop agents in your Rex child tabs | `olo agent watch`, `send`, `approve`, `stop` | Subagents in Rex |
+| Keep the plan of this session where the person and its other agents see it | `olo task …` | The `olo-tasks` skill |
 | Show the person a link, or a page of a server you run here | `olo open URL` | Desktop integration commands |
 | Use a graphical app or a browser yourself | `olo screen …` | Desktop integration commands |
 | Read a secret from the person's Olo Passwords | `olo op read op://…` | Desktop integration commands |

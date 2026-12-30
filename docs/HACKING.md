@@ -52577,6 +52577,9 @@ see it. A step marked as a sign-off can only be ticked by the person.
   readers too.
 - *For scripts and agents,* `olo task next` answers the first open step that
   nobody has claimed. `list` and `next` take `--json`.
+- *The skill* `olo-tasks` (`apps/rex/src/tasks_skill.md`) is installed and
+  removed with `olo-rex-bridge`. A folder of that name without Olo's stamp is
+  the person's and is left alone.
 
 **Host management is in Preferences** (Ben, 2026-12-02: "all the host
 management etc for olo rex client should have moved under preferences

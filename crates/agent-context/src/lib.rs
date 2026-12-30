@@ -639,6 +639,7 @@ mod tests {
             "olo agent start",
             "olo agent run",
             "olo agent watch",
+            "olo task",
             "allowed this host",
             "sending host",
             "Control Rex windows and panes",

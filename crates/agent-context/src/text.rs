@@ -45,6 +45,7 @@ There is no screen, browser or keyring of your own here. One command, `olo`, ask
 - `olo agent targets --json` lists connected Rex hosts, sessions and agent references. Send a message with `olo agent tell 'rex-agent://HOST/block:ID?name=NAME' \"TEXT\"` (or `--file PATH`). Use the exact reference from the list, the person or a message. Check whether it arrived. Never type into another agent's pane.
 - Follow the project's rules for delegation. If the project calls for native subagents, use the current harness's subagent tools even in a Rex terminal.
 - For a persistent named agent in Rex, use `olo agent start` with `--name`. Use `olo agent run` for a single prompt in a Rex tab. The person can open the tab and answer the agent. You can manage these tabs with `olo agent watch`, `send`, `approve` and `stop` without a desktop.
+- This session's plan, shared with the person: `olo task` (list, add, start, done, ask, wait). Use it for three steps or more. Skill: `olo-tasks`.
 
 The desktop accepts only requests the person has allowed this host to make. It must be connected to list targets or verify the host in a reference. To list targets or send a message to another host, the sending host needs “Control Rex windows and panes” in Preferences. A child also needs `--desktop inherit`. The same rules apply to replies. Minders can't use `targets` or `tell`.
 
