@@ -14908,7 +14908,14 @@ offset, a client-decorated window's shadow, as `Space::element_under`
 does): drawn alone,
 the full-screen window hid them, and a password dialog asked for while
 the Installer filled the screen had the keyboard but was never seen (a
-stock Fedora 45, 2026-11-07). A click on the full-screen window raises
+stock Fedora 45, 2026-11-07). The Overlay layer goes over them all, as
+it does over any window: Screenshot's region picker and the palette are
+drawn over the full-screen window and take the clicks over themselves
+(`render::overlay_elements`, `surface_under`). Left out, they were up
+with the keyboard and never seen. With a film full screen on one display,
+the picker showed only on the other, so that was the one a drag captured
+(2026-12-31). The Top layer (Deskbar, banners) stays under the
+full-screen window. A click on the full-screen window raises
 it, as any window clicked (its own dialogs kept over it), so what was
 over it goes behind until it's brought forward again (Deskbar, the
 switcher, `activate`). With nothing in front the loop stops at
