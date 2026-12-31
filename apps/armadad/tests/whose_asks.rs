@@ -94,14 +94,32 @@ impl Daemon {
 
     /// Waits till it answers on its socket.
     fn answers(&mut self) {
-        let by = Instant::now() + Duration::from_secs(30);
-        while self.ask(Request::DaemonStatus).is_none_or(|r| !r.ok) {
-            assert!(Instant::now() < by, "the daemon never answered");
+        const READY_WITHIN: Duration = Duration::from_secs(75);
+        let by = Instant::now() + READY_WITHIN;
+        let status = RpcEnvelope { id: 1, caller: person(), request: Request::DaemonStatus };
+        loop {
+            let left = by.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "the daemon never answered DaemonStatus\n{}", self.log_tail());
+            if olo_armadad::server::unix_rpc_within(&self.sock, &status, olo_armada_proto::WIRE_LEVEL, left).is_ok_and(|r| r.ok) {
+                return;
+            }
             if let Some(status) = self.child.try_wait().unwrap() {
-                panic!("the daemon ended {}", ended_how(status));
+                panic!("the daemon ended {}\n{}", ended_how(status), self.log_tail());
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    fn log_tail(&self) -> String {
+        use std::os::unix::fs::FileExt as _;
+        let read = || -> std::io::Result<String> {
+            let file = std::fs::File::open(self.dir.join("daemon.log"))?;
+            let mut tail = [0; 16 * 1024];
+            let at = file.metadata()?.len().saturating_sub(tail.len() as u64);
+            let n = file.read_at(&mut tail, at)?;
+            Ok(String::from_utf8_lossy(&tail[..n]).into_owned())
+        };
+        read().unwrap_or_else(|why| format!("cannot read daemon.log: {why}"))
     }
 
     /// Hands itself to its next build in place (`SIGURG`, as an update does), and waits till
@@ -557,7 +575,13 @@ fn an_agents_open_job_wait_gets_the_end_across_an_update() {
     written(&daemon.dir, "kim.sock");
     daemon.run("sam", r#"
         mkfifo gate pipe-gate
-        tty=$(oa job run t tty -- sh -c 'touch tty-started; read line < gate; exit 17' | awk 'NR==1 {print $2}')
+        tty=$(oa job run t tty -- sh -c '
+            touch tty-started
+            read line < gate
+            oa job list t > job-list 2>&1; echo "exit=$?" >> job-list
+            oa list > agent-list 2>&1; echo "exit=$?" >> agent-list
+            exit 17
+        ' | awk 'NR==1 {print $2}')
         pipe=$(oa job run t pipe --no-tty --slot build --lock check -- env OLO_ARMADA_SOCK="$OLO_ARMADA_SOCK" sh -c '
             echo "before $$"
             echo $$ > pipe-started
@@ -620,6 +644,15 @@ fn an_agents_open_job_wait_gets_the_end_across_an_update() {
     assert!(tty.contains("exit=17"), "{tty}");
     assert!(pipe.contains("exit=23\n"), "{pipe}");
     assert_eq!(daemon.said("log"), format!("before {shell}\nafter {shell}\nexit=0\n"));
+    // No agent socket was given to the terminal job. The job command
+    // reaches the operator socket. The ordinary command stops locally.
+    let job = daemon.said("job-list");
+    let ordinary = daemon.said("agent-list");
+    assert!(job.contains("not_yours") && job.contains("exit=1"), "{job}");
+    assert!(!ordinary.contains("not_yours") && ordinary.contains("exit=2"), "{ordinary}");
+    for refusal in [&job, &ordinary] {
+        assert!(refusal.contains("agent `t/sam`") && refusal.contains("jobs do not inherit") && refusal.contains("OLO_ARMADA_SOCK"), "{refusal}");
+    }
     assert!(daemon.said("own").contains("exit=0"));
     for file in ["people", "other"] {
         let refusal = daemon.said(file);

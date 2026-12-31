@@ -3,7 +3,7 @@
 //! changes on disk, with the selection kept by item through it all.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -26,6 +26,8 @@ pub enum PendingSelection {
     History(PathBuf),
     Folder(PathBuf),
     Items(Vec<PathBuf>),
+    /// Only the response to this guarded listing may select these files.
+    Revealed(u64, Vec<PathBuf>),
     Restored(Vec<PathBuf>, Vec<Option<SavedIdentity>>),
 }
 
@@ -33,7 +35,7 @@ impl PendingSelection {
     fn as_slice(&self) -> &[PathBuf] {
         match self {
             Self::History(path) | Self::Folder(path) => std::slice::from_ref(path),
-            Self::Items(paths) | Self::Restored(paths, _) => paths,
+            Self::Items(paths) | Self::Revealed(_, paths) | Self::Restored(paths, _) => paths,
         }
     }
 }
@@ -46,13 +48,15 @@ pub struct Pane {
     pub list: ListState,
     /// Changed on disk while being listed: list again when it lands.
     pub dirty: bool,
-    /// The listing request whose result we are waiting for (see `Loader`).
+    /// The listing request we are waiting for. Zero means a remote
+    /// column is waiting for its parent's listing before it can start.
     pub generation: u64,
     pub loading: bool,
     /// Select the first item once listed (→ came in before the listing).
     pub first: bool,
     /// Free bytes reported by this pane's last listing worker (local or remote).
     pub free_bytes: Option<u64>,
+    pub omitted_names: u64,
     /// Disk change occurred in this pane while inactive; refresh free space once active.
     pub free_dirty: bool,
 }
@@ -69,6 +73,7 @@ impl Pane {
             loading: true,
             first: false,
             free_bytes: None,
+            omitted_names: 0,
             free_dirty: false,
         }
     }
@@ -124,16 +129,32 @@ pub type Order = Option<(SortKey, bool)>;
 /// A download stays with its destination kind as its percentage changes.
 /// Links and launchers sort by the description in the Kind column.
 fn shown_kind<'a>(e: &'a Entry, name: &mut impl FnMut(fs::Kind) -> &'static str) -> &'a str {
-    if e.broken || e.launcher.is_some() || e.leads_out.is_some() { e.shown().kind.as_str() } else { name(e.kind) }
+    if e.broken || e.launcher.is_some() || e.leads_out.is_some() { e.shown().kind.as_str() } else { e.file_kind(name) }
 }
 
 pub fn sort_entries(entries: &mut [Entry], order: Order) {
+    use olo_kit_base::files::natural_cmp;
+
+    // Compare the stem first so Untitled.md precedes Untitled 2.md.
+    // A leading dot alone belongs to the name.
+    fn stem(entry: &Entry) -> &str {
+        let name = entry.label();
+        if !entry.is_dir
+            && let Some((base, _)) = name.rsplit_once('.')
+            && !base.is_empty()
+        {
+            base
+        } else {
+            name
+        }
+    }
+
     let mut kind_name = olo_kit_base::files::kind_names();
     entries.sort_by(|a, b| {
         // Folders first, then the chosen key; names break ties, compared
         // as shown (a launcher by its application's name).
         let folders = b.is_dir.cmp(&a.is_dir);
-        let name = || olo_kit_base::files::natural_cmp(a.label(), b.label());
+        let name = || natural_cmp(stem(a), stem(b)).then_with(|| natural_cmp(a.label(), b.label()));
         let Some((key, asc)) = order else {
             let newest = || b.modified.cmp(&a.modified).then_with(name);
             return folders.then_with(|| if a.is_dir { name() } else { newest() });
@@ -160,6 +181,21 @@ impl FolderWin {
 
     /// List the root (`None`) or column `k` on a worker thread.
     pub fn request(&mut self, pane: Option<usize>) {
+        self.request_from(pane, None)
+    }
+
+    pub(crate) fn request_from(&mut self, pane: Option<usize>, source: Option<(String, Vec<PathBuf>)>) {
+        // Keep the restored location and selection available immediately.
+        // A deep path must not occupy a Rex connection for every ancestor.
+        if let Some(k) = pane
+            && fs::is_remote(&self.panes[k].path)
+            && if k == 0 { self.loading } else { self.panes[k - 1].loading }
+        {
+            let child = &mut self.panes[k];
+            child.generation = 0;
+            child.loading = true;
+            return;
+        }
         self.generation += 1;
         let generation = self.generation;
         let path = match pane {
@@ -178,15 +214,29 @@ impl FolderWin {
                 p.path.clone()
             }
         };
+        let source = source.map(|(host, files)| {
+            self.pending_select.retain(|(dir, _)| dir != &path);
+            if !files.is_empty() {
+                self.pending_select.push((path.clone(), PendingSelection::Revealed(generation, files)));
+            }
+            host
+        });
         let (hidden, counter, Loader { to }) = (self.hidden, self.listed.clone(), self.loader.clone());
         let counter = if pane.is_none() { counter } else { Arc::default() };
         std::thread::spawn(move || {
-            let (result, free_bytes, host_state, resolved, fetch_local_space) = if let Some(rex) = fs::rex_path(&path) {
-                match crate::remote::list(&rex, hidden) {
+            let (result, free_bytes, host_state, resolved, fetch_local_space) = if let Some(mut rex) = fs::rex_path(&path) {
+                let stable = source.map(|source| std::mem::replace(&mut rex.host, source));
+                let listing = crate::remote::list(&rex, hidden).and_then(|res| {
+                    if stable.as_ref().is_some_and(|expected| expected != &res.host) {
+                        return Err(olo_kit::words::tr("The host or its connection changed. Choose the host again.").to_owned());
+                    }
+                    Ok(res)
+                });
+                match listing {
                     Ok(res) => {
                         counter.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
                         let canonical = fs::RexPath::new(&res.host, &res.resolved).with_scheme(rex.scheme).to_path_buf();
-                        (Ok(res.entries), res.free_bytes, Some(crate::remote::HostState::Connected), Some(canonical), false)
+                        (Ok(res.entries), res.free_bytes, Some(crate::remote::HostState::Connected), Some((canonical, res.omitted_names)), false)
                     }
                     Err(e) => {
                         let st = crate::remote::host_state(&rex);
@@ -196,7 +246,7 @@ impl FolderWin {
             } else {
                 let r = fs::list_counting(&path, hidden, &counter).map_err(|e| match e.kind() {
                     std::io::ErrorKind::NotFound => olo_kit::words::tr("This folder was moved or deleted.").to_owned(),
-                    std::io::ErrorKind::PermissionDenied => olo_kit::words::tr("You don't have permission to see inside this folder.").to_owned(),
+                    std::io::ErrorKind::PermissionDenied => olo_kit::words::tr("You don’t have permission to see inside this folder.").to_owned(),
                     _ => e.to_string(),
                 });
                 let ok = r.is_ok();
@@ -209,7 +259,7 @@ impl FolderWin {
             let space_path = fetch_local_space.then(|| path.clone());
             to.send(FolderMsg::Listed { path, generation, result, free_bytes, host_state, resolved });
             if let Some(dir) = space_path {
-                let free = fs::fs_space(&dir).map(|(f, _)| f);
+                let free = fs::folder_free_bytes(&dir);
                 to.send(FolderMsg::FreeSpace { path: dir, generation: Some(generation), seq: None, free_bytes: free });
             }
             olo_xdg::open::warm(kinds);
@@ -217,12 +267,22 @@ impl FolderWin {
     }
 
     /// A listing came back; ignore it if a newer one was asked for since.
-    pub fn listed(&mut self, path: &Path, generation: u64, result: Result<Vec<Entry>, String>, free_bytes: Option<u64>, host_state: Option<crate::remote::HostState>, resolved: Option<PathBuf>) {
+    pub fn listed(
+        &mut self,
+        path: &Path,
+        generation: u64,
+        result: Result<Vec<Entry>, String>,
+        free_bytes: Option<u64>,
+        host_state: Option<crate::remote::HostState>,
+        resolved: Option<(PathBuf, u64)>,
+    ) {
         self.stamp += 1;
         let editing = self.rename_target();
         let sort = self.sort;
         let mut first = None;
+        let omitted_names = resolved.as_ref().map_or(0, |(_, n)| *n);
         if path == self.path && generation == self.root_generation {
+            self.omitted_names = omitted_names;
             self.loading = false;
             if let Some(st) = host_state {
                 self.remote_state = Some(st);
@@ -230,7 +290,7 @@ impl FolderWin {
             if free_bytes.is_some() || result.is_err() || fs::is_remote(path) {
                 self.free_bytes = free_bytes;
             }
-            if let Some(canon) = resolved
+            if let Some((canon, _)) = resolved
                 && canon != self.path
             {
                 if self.history.get(self.at) == Some(&self.path) {
@@ -264,6 +324,7 @@ impl FolderWin {
                 Ok(v) => {
                     let p = &mut self.panes[k];
                     p.loading = false;
+                    p.omitted_names = omitted_names;
                     if free_bytes.is_some() || fs::is_remote(path) {
                         p.free_bytes = free_bytes;
                     }
@@ -285,6 +346,9 @@ impl FolderWin {
         if let Some(k) = self.column_of(listed_dir) {
             self.check_child(k);
             self.select_pending(k, true);
+            if self.panes.get(k).is_some_and(|child| child.loading && child.generation == 0) {
+                self.request(Some(k));
+            }
         }
         // Back and Forward queue one child per folder, in order. Keep
         // unopened descendants while the preceding request can still
@@ -539,11 +603,18 @@ impl FolderWin {
         let e = self.current().0.iter().find(|e| e.path == p);
         let rename = crate::items::Rename::new(p.to_owned(), e, cx);
         // Return takes the name; typing grows the field.
-        cx.subscribe(&rename.field, |f: &mut FolderWin, e: &TextFieldEvent, cx| {
-            if matches!(e, TextFieldEvent::Entered) {
-                f.end_rename(true, cx);
-            } else {
-                cx.invalidate();
+        let field = rename.field.downgrade();
+        cx.subscribe(&rename.field, move |f: &mut FolderWin, e: &TextFieldEvent, cx| {
+            if f.editing.as_ref().is_none_or(|edit| edit.field.downgrade() != field) {
+                return;
+            }
+            match e {
+                TextFieldEvent::Entered => f.end_rename(true, cx),
+                TextFieldEvent::Changed => {
+                    f.name_changed = true;
+                    cx.invalidate();
+                }
+                TextFieldEvent::Typed(_) => {}
             }
         });
         self.editing = Some(rename);
@@ -557,7 +628,25 @@ impl FolderWin {
     fn select_path(&mut self, p: &Path) {
         if let Some(i) = self.current().0.iter().position(|e| e.path == p) {
             self.begin_active_selection().1.select(i);
+            self.reveal_name(i);
         }
+    }
+
+    // The selection can be offscreen after a resize or a scroll.
+    // Reveal the editor even when the same column is still active.
+    pub(super) fn reveal_name(&mut self, row: usize) {
+        let column = if self.view == ViewMode::Columns {
+            self.col_focus = None;
+            self.active
+        } else {
+            0
+        };
+        self.show_row(column, row);
+    }
+
+    fn show_row(&mut self, column: usize, row: usize) {
+        self.show.retain(|&(k, _)| k != column);
+        self.show.push((column, row));
     }
 
     /// Restore an upgraded Column View's deepest open directory before restoring
@@ -602,7 +691,10 @@ impl FolderWin {
     /// selected when that folder's listing brings them in.
     pub fn select_paths(&mut self, paths: &[PathBuf]) {
         let Some(dir) = paths.first().and_then(|p| fs::parent_of(p)) else { return };
-        let paths: Vec<PathBuf> = paths.iter().filter(|p| fs::parent_of(p).as_deref() == Some(dir.as_path())).cloned().collect();
+        // A row can satisfy only one pending selection. Counting a
+        // duplicate would reselect it after the person chose another.
+        let mut seen = HashSet::new();
+        let paths: Vec<PathBuf> = paths.iter().filter(|p| fs::parent_of(p).as_deref() == Some(dir.as_path()) && seen.insert(*p)).cloned().collect();
         let k = match self.column_of(&dir) {
             Some(k) => k,
             None if self.view == ViewMode::Columns && fs::starts_with_dir(&dir, &self.path) => {
@@ -661,6 +753,16 @@ impl FolderWin {
     pub(crate) fn select_pending(&mut self, k: usize, landed: bool) {
         let dir = self.column_at(k).0.to_owned();
         let Some((_, selection)) = self.pending_select.iter().find(|(d, _)| *d == dir).cloned() else { return };
+        if let PendingSelection::Revealed(generation, _) = &selection {
+            if k != 0 || *generation != self.root_generation {
+                self.pending_select.retain(|(d, _)| *d != dir);
+                return;
+            }
+            if !landed {
+                return;
+            }
+            self.active = 0;
+        }
         // Apply the saved selection once, on the complete listing. A
         // partial selection could grow while a double click is held.
         if !landed && matches!(selection, PendingSelection::Restored(..)) {
@@ -708,14 +810,13 @@ impl FolderWin {
             let expected: HashMap<_, _> = paths.iter().zip(identities).collect();
             entries.iter().enumerate().filter_map(|(i, e)| expected.get(&e.path)?.as_ref()?.matches(e).then_some(i)).collect()
         } else {
-            let folders_only = !matches!(selection, PendingSelection::Items(_));
+            let folders_only = !matches!(selection, PendingSelection::Items(_) | PendingSelection::Revealed(..));
             matching_rows(paths.iter().map(PathBuf::as_path), entries.iter().map(|e| e.path.as_path())).filter(|&i| !folders_only || entries[i].is_dir).collect()
         };
         let Some(&first) = rows.first() else { return paths.is_empty() };
         list.select(first);
         list.selected.extend(rows.iter().copied());
-        self.show.retain(|&(c, _)| c != k);
-        self.show.push((k, first));
+        self.show_row(k, first);
         self.follow(k);
         rows.len() == paths.len()
     }
@@ -737,13 +838,13 @@ impl FolderWin {
 
     /// Column view: the columns after column `k` follow what it has
     /// selected, as choosing does (a folder's column, else none).
-    fn follow(&mut self, k: usize) {
+    pub(super) fn follow(&mut self, k: usize) {
         if self.view != ViewMode::Columns {
             return;
         }
         let (_, entries, list) = self.column_at(k);
-        let folder = match list.selected.iter().collect::<Vec<_>>()[..] {
-            [&i] => entries.get(i).filter(|e| e.is_dir).map(|e| e.path.clone()),
+        let folder = match (list.selected.len(), list.selected.first()) {
+            (1, Some(&i)) => entries.get(i).filter(|e| e.is_dir).map(|e| e.path.clone()),
             _ => None,
         };
         match folder {
@@ -826,6 +927,17 @@ mod tests {
         assert_eq!(names(&v), ["b", "a2", "A10", "new.txt", "mid.txt", "old.txt"]);
     }
 
+    #[test]
+    fn sorting_by_name_puts_the_original_before_its_numbered_copies() {
+        let mut files = ["Untitled 10.md", ".env 2", "Untitled 2.md", ".env", "Untitled.md", "Untitled", ".env 10", "Untitled.csv"].map(|name| item(name, false, 1));
+        let mut order = [".env", ".env 2", ".env 10", "Untitled", "Untitled.csv", "Untitled.md", "Untitled 2.md", "Untitled 10.md"];
+        sort_entries(&mut files, Some((SortKey::Name, true)));
+        assert_eq!(names(&files), order);
+        order.reverse();
+        sort_entries(&mut files, Some((SortKey::Name, false)));
+        assert_eq!(names(&files), order);
+    }
+
     /// By Kind, an item sorts by the kind its column shows: a broken
     /// link's "Broken Link", not the kind its name gives it.
     #[test]
@@ -853,6 +965,7 @@ mod tests {
             let name = document.file_name().unwrap().to_string_lossy();
             assert_eq!(name, text.file_name().unwrap().to_string_lossy());
             let image = path.join("b.png");
+            let remote = |name: &str| Entry { path: PathBuf::from(format!("armada://box/~/Downloads/{name}")), kind: olo_kit_base::files::kind_for_name(name, false, 0o644), ..item(name, false, 1) };
             let entries = vec![
                 Entry { kind: fs::Kind::Document, path: document.clone(), ..item(&name, false, 1) },
                 Entry { is_link: true, broken: true, leads_out: Some("/etc".into()), ..item("outside", false, 0) },
@@ -860,6 +973,8 @@ mod tests {
                 Entry { kind: fs::Kind::Archive, ..item("c.zip", false, 1) },
                 Entry { kind: fs::Kind::Pdf, downloading: Some(Some(100)), ..item("d.pdf.part", false, 5) },
                 Entry { path: text.clone(), ..item(&name, false, 1) },
+                remote("Reader.desktop"),
+                remote("Z.zip.crdownload"),
             ];
             let (restored, selection) = mpsc::channel();
             let (image_row, text_row) = (image.clone(), text.clone());
@@ -888,15 +1003,123 @@ mod tests {
                 },
             );
             let rows = nodes.iter().filter(|node| node.role == "Row").collect::<Vec<_>>();
-            let expected = ["Archiv", "Bild", "Dokument", "Link zu /etc", "Wird heruntergeladen, 5\u{a0}%", "Text"];
+            let expected = ["Archiv", "Bild", "Dokument", "Link zu /etc", "Wird heruntergeladen, 5\u{a0}%", "Starter", "Text", "Wird heruntergeladen"];
             assert_eq!(rows.len(), expected.len());
             for (row, kind) in rows.iter().zip(expected) {
                 assert!(row.name.as_deref().unwrap().ends_with(kind), "expected {kind} in {:?}", row.name);
             }
             assert_eq!(rows[1].selected, Some(true));
             assert_eq!(rows[2].selected, Some(true));
-            assert_ne!(rows[5].selected, Some(true));
+            assert!(rows[5].name.as_deref().unwrap().contains("Reader.desktop"));
+            assert_ne!(rows[6].selected, Some(true));
+            assert!(rows[7].name.as_deref().unwrap().contains("Z.zip.crdownload"));
             assert_eq!(selection.try_recv().unwrap(), (vec![image, document.clone()], Some(document), Some(text)));
+        });
+    }
+
+    #[test]
+    fn editing_a_selected_name_reveals_the_field_in_every_folder_view() {
+        use olo_kit::{lint, px, size};
+
+        crate::test_language::in_language("en", || {
+            let _lint = lint::Lint::new();
+            let mut hidden = Vec::new();
+            for mode in [ViewMode::Columns, ViewMode::Icons, ViewMode::MiniIcons, ViewMode::List] {
+                let dir = crate::test_dir::new("folder-edit-name-");
+                for name in ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "Zeta"] {
+                    std::fs::write(dir.path().join(format!("{name}.txt")), b"").unwrap();
+                }
+                let path = dir.path().to_owned();
+                let window = olo_kit::open_window(olo_kit::WindowOptions::new("Files", 560., 380.), move |cx| FolderWin::new(1, path, mode, false, cx));
+                lint::until_drawn(&window, "nine files", |v, _| !v.loading && v.entries.len() == 9);
+                window.update(|v, cx| {
+                    v.sort = Some((SortKey::Name, true));
+                    v.resort();
+                    v.list.select(8);
+                    cx.invalidate();
+                });
+                lint::drawn(&window, |cx| cx.resize_window(size(px(240.), px(160.))));
+                lint::until_drawn(&window, "the smaller folder", |_, cx| !cx.resize_pending() && cx.viewport_size() == size(px(240.), px(160.)));
+                window.update(|v, cx| v.run("rename", cx));
+                lint::settle(&window);
+                let visible = |expected: &'static str| {
+                    lint::drawn(&window, move |cx| {
+                        cx.agent_nodes().into_iter().any(|n| {
+                            n.role == "TextInput"
+                                && n.focused
+                                && n.value.as_ref().is_some_and(|s| s.as_str() == expected)
+                                && !n.bounds.is_empty()
+                                && n.clip.is_none_or(|c| n.bounds.intersect(&c) == n.bounds)
+                        })
+                    })
+                };
+                if !visible("Zeta.txt") {
+                    hidden.push((mode, "selected name"));
+                }
+                const LONG: &str = "A long name that needs the field to scroll to its last letter.txt";
+                window.update(|v, cx| {
+                    v.editing.as_ref().unwrap().field.update(cx, |f, cx| {
+                        f.set_text(LONG, cx);
+                        f.caret_to_end(cx);
+                    });
+                    cx.invalidate();
+                });
+                lint::settle(&window);
+                if !visible(LONG) {
+                    hidden.push((mode, "long name"));
+                }
+                // The field can also move while a new name is still being typed.
+                for (w, h) in [(560., 380.), (240., 160.)] {
+                    lint::drawn(&window, move |cx| cx.resize_window(size(px(w), px(h))));
+                    lint::settle(&window);
+                }
+                if !visible(LONG) {
+                    hidden.push((mode, "resized while editing"));
+                }
+                let mut changes = Vec::new();
+                for i in 0..8 {
+                    let path = dir.path().join(format!("Earlier {i}"));
+                    std::fs::write(&path, b"").unwrap();
+                    changes.push(watch::Change::Item { dir: dir.path().to_owned(), entry: fs::entry(&path), path });
+                }
+                window.update(move |v, cx| {
+                    v.apply(&changes, cx);
+                    cx.invalidate();
+                });
+                lint::settle(&window);
+                if !visible(LONG) {
+                    hidden.push((mode, "new files above the editor"));
+                }
+                // A wheel can move the editor out of view. The next edit should bring it back.
+                lint::drawn(&window, |cx| {
+                    let field = cx.agent_nodes().into_iter().find(|n| n.focused && n.role == "TextInput").unwrap();
+                    cx.headless_wheel(field.bounds.center(), olo_kit::point(px(0.), px(-1000.)))
+                })
+                .recv_timeout(lint::DRAWN_GUARD)
+                .unwrap();
+                lint::settle(&window);
+                assert!(!visible(LONG), "{mode:?} did not let the person scroll away");
+                lint::drawn(&window, |cx| cx.headless_key("backspace")).recv_timeout(lint::DRAWN_GUARD).unwrap();
+                lint::settle(&window);
+                if !visible(&LONG[..LONG.len() - 1]) {
+                    hidden.push((mode, "edit after scrolling"));
+                }
+                // Pressing the scroll bar moves the view without ending the edit.
+                lint::drawn(&window, |cx| {
+                    let up = cx.agent_nodes().into_iter().find(|n| n.role == "Button" && n.name.as_ref().is_some_and(|s| s.as_str() == "Scroll Up") && n.enabled).unwrap();
+                    cx.headless_click(up.bounds.center())
+                })
+                .recv_timeout(lint::DRAWN_GUARD)
+                .unwrap();
+                lint::drawn(&window, |cx| cx.headless_key("t->t")).recv_timeout(lint::DRAWN_GUARD).unwrap();
+                lint::settle(&window);
+                if !visible(LONG) {
+                    hidden.push((mode, "edit after pressing the scroll bar"));
+                }
+                window.update(|v, cx| v.end_rename(false, cx));
+                window.close();
+            }
+            assert!(hidden.is_empty(), "Edit Name gave the keyboard to a hidden field in {hidden:?}");
         });
     }
 
@@ -909,6 +1132,7 @@ mod tests {
             for view in [ViewMode::List, ViewMode::Icons, ViewMode::MiniIcons, ViewMode::Columns] {
                 let path = dir.path().to_owned();
                 let entries = vec![Entry { path: path.join("First\nSecond"), ..item("First\nSecond", false, 1) }];
+                let (send, edited) = mpsc::channel();
                 let nodes = lint.tree_after(
                     &olo_kit::WindowOptions::new("Files", 820.0, 380.0),
                     move |cx| FolderWin::new(1, path.clone(), view, false, cx),
@@ -916,11 +1140,23 @@ mod tests {
                         v.root_generation += 1;
                         v.loading = false;
                         v.entries = entries;
+                        if view == ViewMode::List {
+                            let path = v.entries[0].path.clone();
+                            v.edit_name(&path, cx);
+                            let rename = v.editing.as_ref().unwrap();
+                            send.send((rename.field.read(cx).text().to_owned(), rename.text(cx))).unwrap();
+                            v.end_rename(false, cx);
+                        }
                         cx.invalidate();
                     },
                 );
                 let names: Vec<_> = nodes.iter().filter_map(|n| n.name.clone()).filter(|n| n.contains("First")).collect();
                 assert!(!names.is_empty() && names.iter().all(|n| !n.contains('\n')), "{view:?}: {names:?}");
+                if view == ViewMode::List {
+                    let (shown, accepted) = edited.try_recv().unwrap();
+                    assert_eq!(shown, "First Second");
+                    assert_eq!(accepted, "First\nSecond");
+                }
             }
         });
     }
@@ -957,6 +1193,32 @@ mod tests {
             assert_eq!(paths, [path.join("first"), path.join("middle")]);
             assert!(restored);
             assert_eq!((anchor, cursor), (Some(path.join("first")), Some(path.join("first"))));
+        });
+    }
+
+    #[test]
+    fn duplicate_selection_requests_do_not_override_a_later_choice_on_refresh() {
+        crate::test_language::in_language("en", || {
+            let mut lint = olo_kit::lint::Lint::new();
+            let dir = crate::test_dir::new("selection-twice-");
+            let (built, drive) = (dir.path().to_owned(), dir.path().to_owned());
+            let (send, selected) = mpsc::channel();
+            lint.tree_after(
+                &olo_kit::WindowOptions::new("Files", 560.0, 380.0),
+                move |cx| FolderWin::new(1, built.clone(), ViewMode::List, false, cx),
+                move |view, cx| {
+                    let entry = |name: &str| Entry { path: drive.join(name), ..item(name, false, 1) };
+                    view.root_generation += 1;
+                    view.loading = false;
+                    view.entries = vec![entry("one"), entry("two")];
+                    view.select_paths(&[drive.join("one"), drive.join("one")]);
+                    assert_eq!(view.selected_paths(), [drive.join("one")]);
+                    view.list.select(1);
+                    view.apply(&[watch::Change::Item { dir: drive.clone(), path: drive.join("three"), entry: Some(entry("three")) }], cx);
+                    send.send(view.selected_paths()).unwrap();
+                },
+            );
+            assert_eq!(selected.try_recv().unwrap(), [dir.path().join("two")]);
         });
     }
 

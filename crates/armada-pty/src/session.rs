@@ -3,14 +3,14 @@
 //! `/proc` resource telemetry, and hot-upgrade handoff.
 
 use std::collections::HashMap;
-use std::io::{self, Read};
+use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
 
 use olo_armada_proto::{PTY_COPY_KEPT, PTY_COPY_MOST, PtyKey, ResourceStats, new_id};
-use olo_rex_vt::{Copied, FormatKind, GhosttyTerminal, KeyEncoder, KeyMods, KeyPress};
+use olo_rex_vt::{Copied, GhosttyTerminal, KeyEncoder, KeyMods, KeyPress};
 use olo_sync::{Condvar, Mutex};
 
 #[path = "preview.rs"]
@@ -500,7 +500,6 @@ impl PtySession {
             .map_err(PtyError::Io)?;
 
         // PTY master reader thread -> updates GhosttyTerminal + broadcasts live chunks.
-        let read_fd = pty.master.as_raw_fd();
         let reader_pty = pty.clone();
         let reader_term = term.clone();
         let reader_alive = alive.clone();
@@ -525,29 +524,27 @@ impl PtySession {
                 if handed_ended {
                     return;
                 }
-                // SAFETY: dup fd so File owns a distinct handle while SpawnedPty retains master.
-                let dup_fd = unsafe { libc::fcntl(read_fd, libc::F_DUPFD_CLOEXEC, 0) };
-                #[cfg(test)]
-                let dup_fd = tests::reader_descriptor(&r_handle, dup_fd);
-                // (None where the account has no descriptor left for it: nothing is read, and
-                // its end is told below as any other's.)
-                let mut reader = (dup_fd >= 0).then(|| unsafe {
-                    use std::os::fd::FromRawFd;
-                    std::fs::File::from_raw_fd(dup_fd)
-                });
+                // The reader holds the master for its whole lifetime, even
+                // when the daemon has no spare descriptors after the fork.
+                let fd = reader_pty.master.as_raw_fd();
+                let read = |buf: &mut [u8]| {
+                    // SAFETY: reader_pty keeps fd open and buf is writable for its full length.
+                    let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+                    if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+                };
                 let mut buf = vec![0u8; 64 * 1024];
                 // (A copy's number: from the time, so one of a terminal taken up by the next
                 // build of the daemon is never the number of one made before it.)
                 let mut copies = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_micros() as u64);
                 let mut last_read_done: Option<Instant> = None;
-                while let Some(reader) = &mut reader {
+                loop {
                     // Asleep until the program writes or ends. Each read is made, put on the
                     // screen and passed on with the hand-over's lock held, and none is made
                     // while a hand-over is under way: the screen saved for the next build has
                     // everything read, and what comes after it stays in the kernel for that
                     // build to read.
-                    let mut waits = libc::pollfd { fd: dup_fd, events: libc::POLLIN, revents: 0 };
-                    // SAFETY: one valid pollfd, for the descriptor `reader` owns.
+                    let mut waits = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                    // SAFETY: one valid pollfd for the master held above.
                     if unsafe { libc::poll(&mut waits, 1, -1) } < 0 {
                         if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                             continue;
@@ -559,7 +556,7 @@ impl PtySession {
                     while *handing == Hand::Held {
                         handing = let_go.wait(handing).unwrap_or_else(|e| e.into_inner());
                     }
-                    match reader.read(&mut buf) {
+                    match read(&mut buf) {
                         Ok(0) => break,
                         Ok(mut n) => {
                             // Coalesce burst output before locking the terminal or assigning a
@@ -570,11 +567,11 @@ impl PtySession {
                             let in_burst = last_read_done.is_some_and(|at| at.elapsed() < Duration::from_millis(2));
                             let burst_start = Instant::now();
                             while n < buf.len() && *handing == Hand::Reading && !reader_wishing.load(Ordering::Acquire) {
-                                let mut more = libc::pollfd { fd: dup_fd, events: libc::POLLIN, revents: 0 };
-                                // SAFETY: valid pollfd for dup_fd owned by reader.
+                                let mut more = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                                // SAFETY: one valid pollfd for the same master.
                                 let ready = unsafe { libc::poll(&mut more, 1, 0) };
                                 if ready > 0 && (more.revents & libc::POLLIN) != 0 {
-                                    match reader.read(&mut buf[n..]) {
+                                    match read(&mut buf[n..]) {
                                         Ok(0) => break,
                                         Ok(extra) => {
                                             n += extra;
@@ -587,10 +584,10 @@ impl PtySession {
                                 if !in_burst || burst_start.elapsed() >= Duration::from_millis(2) {
                                     break;
                                 }
-                                // SAFETY: valid pollfd for dup_fd owned by reader.
+                                // SAFETY: one valid pollfd for the same master.
                                 let waited = unsafe { libc::poll(&mut more, 1, 1) };
                                 if waited > 0 && (more.revents & libc::POLLIN) != 0 {
-                                    match reader.read(&mut buf[n..]) {
+                                    match read(&mut buf[n..]) {
                                         Ok(0) => break,
                                         Ok(extra) => n += extra,
                                         Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -677,18 +674,10 @@ impl PtySession {
                 if let Some(job) = &reader_job {
                     job.flush();
                 }
-                // (Its end, seen without waiting for its program, with the signal that ended
-                // it where one did: waited for below.)
-                let mut code = reader_pty.ended_signal();
-                if code.is_none() {
-                    for _ in 0..20 {
-                        std::thread::sleep(Duration::from_millis(25));
-                        code = reader_pty.ended_signal();
-                        if code.is_some() {
-                            break;
-                        }
-                    }
-                }
+                // A program can close the terminal and keep running. Keep it
+                // reachable by Stop until it exits. WNOWAIT leaves the status
+                // for the owner of the run after any handoff.
+                let mut code = crate::pty::ended_unwaited(reader_pty.pid, true);
                 // (Waited for, and said to have ended, only while the terminal isn't being
                 // handed to the daemon's next build: one handed over running is that build's to
                 // wait for, with its own code. Waited for here meanwhile, it had none there. The
@@ -1212,26 +1201,26 @@ impl PtySession {
         }
     }
 
-    /// Plain text of the terminal screen + scrollback tail (zero external polling!).
+    /// The last `max_lines` lines of screen and history, or all lines for zero.
     pub fn plain_text(&self, max_lines: usize) -> String {
         let Ok(t) = self.term.lock() else { return String::new() };
-        let full = t.format(FormatKind::Plain, false, true).unwrap_or_default();
-        if max_lines == 0 {
-            return full;
-        }
-        let lines: Vec<&str> = full.lines().collect();
-        if lines.len() <= max_lines { full } else { lines[lines.len() - max_lines..].join("\n") }
+        t.plain_text_tail(max_lines).unwrap_or_default()
     }
 
-    /// The whole active screen, for the state and approval-box readers, whatever `rows`
-    /// asks: the terminal reads at least `rows` from the foot and then on up until its
-    /// `enough` says yes, and this one never does (since 48528d393). Nothing leans on
-    /// `rows` today: each reader finds its harness's lines in the whole screen (a
-    /// compaction's among its last lines with words, `harness.rs`), 40 rows by default and
-    /// cheap to read whole. Reading only the foot is on the TODO.
+    /// Read every row of the active screen once, including blank rows.
+    /// A prompt or dialog can start at the top of a tall terminal.
+    pub fn active_screen_text(&self) -> String {
+        self.active_bottom_text(u16::MAX)
+    }
+
+    /// Read up to the last `rows` rows of the active screen, one line per
+    /// physical row. Zero returns no text. Scrollback is always excluded.
     pub fn active_bottom_text(&self, rows: u16) -> String {
+        if rows == 0 {
+            return String::new();
+        }
         let Ok(t) = self.term.lock() else { return String::new() };
-        t.active_bottom_text(rows, |_| false)
+        t.active_bottom_text(rows, |_| true)
     }
 
     /// The active screen's last `rows` rows, `(plain, unfaint)`: as read, and with what is
@@ -2231,14 +2220,15 @@ impl PtyManager {
         self.sessions.lock().unwrap().get(&(tree_id.to_owned(), handle.to_owned())).cloned()
     }
 
-    /// Run a short operation while this live terminal is still registered. Its reader says
-    /// the run ended only after the operation, which must not call back into the PTY manager
-    /// or ask the terminal's exit code.
+    /// Keep this terminal live and registered for the operation without
+    /// holding the registry while a database write runs. The operation
+    /// must not remove this terminal or ask for its exit code.
     pub fn with_current_live<T>(&self, tree_id: &str, handle: &str, pty_id: &str, f: impl FnOnce() -> T) -> Option<T> {
-        let sessions = self.sessions.lock().unwrap();
-        let session = sessions.get(&(tree_id.to_owned(), handle.to_owned())).filter(|session| session.pty_id == pty_id)?;
+        let key = (tree_id.to_owned(), handle.to_owned());
+        let session = self.sessions.lock().unwrap().get(&key).filter(|session| session.pty_id == pty_id)?.clone();
         let _not_ended = session.exit_code.lock().unwrap_or_else(|e| e.into_inner());
-        session.is_alive().then(f)
+        let current = self.sessions.lock().unwrap().get(&key).is_some_and(|now| Arc::ptr_eq(now, &session));
+        (current && session.is_alive()).then(f)
     }
 
     pub fn remove(&self, tree_id: &str, handle: &str) -> Option<Arc<PtySession>> {
@@ -2251,17 +2241,36 @@ impl PtyManager {
     }
 
     fn detach(&self, tree_id: &str, handle: &str, pty_id: Option<&str>) -> Option<Arc<PtySession>> {
-        let mut sessions = self.sessions.lock().unwrap();
-        let key = (tree_id.to_owned(), handle.to_owned());
-        if let Some(id) = pty_id
-            && sessions.get(&key)?.pty_id != id
-        {
-            return None;
-        }
-        let session = sessions.remove(&key)?;
-        drop(sessions);
+        let session = self.replace_session((tree_id.to_owned(), handle.to_owned()), pty_id, None)?;
         session.lifetime.finish(TerminalEnd::Replaced);
         Some(session)
+    }
+
+    /// A new launch refuses a live predecessor. Removal and adoption
+    /// can replace one, so they take the same exit lock as `with_current_live`.
+    /// Always wait outside the table and recheck the entry afterwards.
+    fn replace_session(&self, key: (String, String), pty_id: Option<&str>, replacement: Option<&Arc<PtySession>>) -> Option<Arc<PtySession>> {
+        let table = || self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let old = table().get(&key).cloned();
+            if let Some(id) = pty_id
+                && old.as_ref()?.pty_id != id
+            {
+                return None;
+            }
+            let _held = old.as_ref().map(|session| session.exit_code.lock().unwrap_or_else(|e| e.into_inner()));
+            let mut sessions = match replacement {
+                Some(next) => self.keeping_newest(next, table),
+                None => table(),
+            };
+            if sessions.get(&key).map(Arc::as_ptr) != old.as_ref().map(Arc::as_ptr) {
+                continue;
+            }
+            return match replacement {
+                Some(next) => sessions.insert(key, Arc::clone(next)),
+                None => sessions.remove(&key),
+            };
+        }
     }
 
     /// How many terminals have joined so far: read before looking at them, and given to
@@ -2377,7 +2386,7 @@ impl PtyManager {
         for e in entries {
             if let Ok(sess) = unsafe { PtySession::adopt(e, on_event.clone(), None, self.scrollback()) } {
                 let key = (e.tree_id.clone(), e.handle.clone());
-                let old = self.keeping_newest(&sess, || self.sessions.lock().unwrap_or_else(|p| p.into_inner())).insert(key, sess.clone());
+                let old = self.replace_session(key, None, Some(&sess));
                 #[cfg(test)]
                 self.seen_tabled(&sess);
                 if let Some(old) = old {
@@ -2395,16 +2404,11 @@ impl PtyManager {
 
 /// Read `(ppid, pgrp, session_id)` from `/proc/<pid>/stat` on Linux.
 fn read_proc_lineage(pid: u32) -> Option<(u32, u32, u32)> {
-    let raw = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let rparen = raw.rfind(')')?;
-    let fields: Vec<&str> = raw[rparen + 2..].split_whitespace().collect();
-    // fields[0] = state, fields[1] = ppid, fields[2] = pgrp, fields[3] = session
-    if fields.len() < 4 {
-        return None;
-    }
-    let ppid = fields[1].parse::<u32>().ok()?;
-    let pgrp = fields[2].parse::<u32>().ok()?;
-    let sid = fields[3].parse::<u32>().ok()?;
+    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let (_, mut fields) = crate::tree::stat_fields(&stat)?;
+    let ppid = fields.nth(1)?.parse().ok()?;
+    let pgrp = fields.next()?.parse().ok()?;
+    let sid = fields.next()?.parse().ok()?;
     Some((ppid, pgrp, sid))
 }
 
@@ -2418,6 +2422,7 @@ mod launch_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use olo_rex_vt::FormatKind;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -2582,33 +2587,17 @@ mod tests {
     /// prompt at the foot of the screen, having waited for an answer that never came.
     #[test]
     fn a_program_that_asks_its_terminal_where_the_cursor_is_is_told() {
-        let mgr = PtyManager::new();
-        let cfg = PtySpawnConfig {
-            // (Two lines down and four along, then the question; the answer is read up to
-            // its `R`, with the terminal's own echo of it off.)
-            argv: vec!["/bin/sh".into(), "-c".into(), "stty -echo; printf 'a\\nb\\ncdef\\033[6n'; IFS= read -r -d R at; echo; echo \"told ${at#*[}\"; sleep 30".into()],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 100,
-            rows: 30,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_token_pool: false,
-            init: None,
-            supervise: None,
-            run: 0,
-            personal: false,
-            inherit: Default::default(),
-            job: None,
-            gate: None,
-        };
-        let sess = mgr.spawn("t1".into(), "asks".into(), &cfg, None).expect("spawn pty");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !sess.plain_text(100).contains("told ") && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let text = sess.plain_text(100);
+        // Bash reads the reply up to its final R. Wait for the whole line
+        // from the program, including its marker after the coordinates.
+        let mut cfg = run_of(r#"stty -echo -icanon; printf 'a\nb\ncdef\033[6n'; IFS= read -r -d R at; printf '\ntold %s (answer)' "${at#*[}"; read done"#);
+        cfg.argv[0] = "/bin/bash".into();
+        cfg.cwd = std::env::temp_dir();
+        cfg.env_strip.push("BASH_ENV".into());
+        let (heard, output) = mpsc::channel();
+        let session = Live(PtyManager::new().spawn("t1".into(), "asks".into(), &cfg, Some(heard)).expect("spawn pty"));
+        through(&output, b" (answer)");
+        let text = session.0.plain_text(100);
         assert!(text.contains("told 3;5"), "the program wasn't told where its cursor is (row 3, column 5):\n{text}");
-        sess.terminate(Duration::from_millis(300));
     }
 
     #[test]
@@ -2836,6 +2825,70 @@ mod tests {
     }
 
     #[test]
+    fn active_rows_keep_wrapping_blanks_and_faint_text_on_a_tall_screen() {
+        let cfg = PtySpawnConfig {
+            cols: 20,
+            rows: 200,
+            cwd: std::env::temp_dir(),
+            ..run_of(r"printf 'Context compacted\033[197;1H01234567890123456789continued\033[200;1H> \033[2mhint\033[22m'; read hold")
+        };
+        let (tx, events) = mpsc::channel();
+        let session = Live(PtyManager::new().spawn("site".into(), "reader".into(), &cfg, Some(tx)).unwrap());
+        through(&events, b"\x1b[22m");
+        let pty = &session.0;
+        let whole = pty.active_bottom_text(201);
+        assert_eq!(whole, pty.input_screen().unwrap().text);
+        assert_eq!(whole.split('\n').count(), 200);
+        assert!(whole.starts_with("Context compacted\n"));
+        let tail = "01234567890123456789\ncontinued\n\n> hint";
+        assert_eq!(pty.active_bottom_text(4), tail);
+        assert_eq!(pty.active_bottom_text(3), "continued\n\n> hint");
+        assert_eq!(pty.active_bottom_text_unfaint(4), (tail.to_owned(), "01234567890123456789\ncontinued\n\n>".to_owned()));
+        assert_eq!(pty.active_bottom_text(1), "> hint");
+        assert_eq!(pty.active_bottom_text(0), "");
+    }
+
+    #[test]
+    fn plain_text_tail_leaves_older_history_compressed() {
+        let (session, output) = preview_session(
+            "stty -echo; i=0; while [ $i -lt 4096 ]; do printf 'history %s\\r\\n' \"$i\"; i=$((i + 1)); done; \
+             printf 'middle\\r\\n\\r\\nend   \\r\\n\\r\\n\\033[0m'; read line",
+        );
+        through(&output, b"\x1b[0m");
+        let before = {
+            let mut term = session.0.term.lock().unwrap();
+            term.compress_scrollback(false);
+            term.memory_usage().compressed_pages
+        };
+        assert_eq!(session.0.plain_text(3), "middle\n\nend");
+        assert_eq!(session.0.plain_text(2), "\nend");
+        let after = session.0.term.lock().unwrap().memory_usage().compressed_pages;
+        assert_eq!(after, before, "reading the last three lines unpacked older scrollback");
+        let all = session.0.plain_text(0);
+        assert!(all.starts_with("history 0\n"), "zero still requests the full history");
+        assert_eq!(session.0.plain_text(usize::MAX), all);
+    }
+
+    #[test]
+    fn preview_readers_each_see_writes_above_the_cursor() {
+        let (session, output) = preview_session("stty -echo; printf 'first\\033[4;1H!'; read a; printf '\\033[1;1Hlater\\033[4;1H?'; read b");
+        through(&output, b"!");
+        let mut fast = preview::Preview::subscribe(&session.0).unwrap();
+        let mut slow = preview::Preview::subscribe(&session.0).unwrap();
+        let line = |viewer: &mut preview::Preview, revision| {
+            assert!(viewer.dirty());
+            let frame = viewer.capture(1, 0, revision, 100, 30, false).unwrap().unwrap();
+            frame.changed[0].runs.iter().map(|r| r.text.as_str()).collect::<String>()
+        };
+        assert_eq!(line(&mut fast, 1).trim_end(), "first");
+        assert_eq!(line(&mut slow, 1).trim_end(), "first");
+        session.0.write_input(b"\n".to_vec()).unwrap();
+        through(&output, b"?");
+        assert_eq!(line(&mut fast, 2).trim_end(), "later");
+        assert_eq!(line(&mut slow, 2).trim_end(), "later", "the other viewer consumed the changed row");
+    }
+
+    #[test]
     fn preview_coalesces_writes_but_still_wakes_a_slow_reader_when_the_lead_exits() {
         let (session, output) = preview_session("stty -echo; printf A; read a; printf B; read b; printf C; read c; printf D; read d; printf E; read e");
         let wakes = || session.0.term.lock().unwrap().wakes.load(Ordering::Relaxed);
@@ -2934,38 +2987,30 @@ mod tests {
     #[test]
     fn a_snapshot_asked_in_the_middle_of_a_sequence_comes_when_it_ends() {
         let mgr = PtyManager::new();
-        let (heard, hears) = mpsc::channel();
-        // (Each second half written once the test has asked, at a line it types.)
-        let run = run_of("stty -echo; printf 'one \\033[3'; read a; printf '1mred\\033[0m '; sleep 0.2; printf '\\342\\224'; read b; printf '\\200 two'; sleep 30");
-        let sess = mgr.spawn("t1".into(), "halves".into(), &run, Some(heard)).expect("spawn pty");
-        let mut told = Vec::new();
-        for (shows, ends_it, whole) in [("one", &b"1mred"[..], "one red"), ("red", &b"\x80 two"[..], "red ─ two")] {
-            let end = Instant::now() + Duration::from_secs(10);
-            while !(sess.plain_text(0).contains(shows) && sess.term.lock().unwrap().encode_snapshot().is_err()) {
-                assert!(Instant::now() < end, "never in the middle of a sequence after {shows:?}");
-                std::thread::sleep(Duration::from_millis(10));
-            }
+        // The next split write must wait for the previous snapshot. Otherwise
+        // a busy reader can get the rest of the colour and half the character at once.
+        let (session, output) = preview_session("stty -echo; printf 'one \\033[3'; read a; printf '1mred'; read next; printf '\\033[0m \\342\\224'; read b; printf '\\200 two'; read done");
+        let sess = &session.0;
+        for (partial, tail, whole) in [(&b"\x1b[3"[..], &b"1mred"[..], "one red"), (b"\xe2\x94", b"\x80 two", "red ─ two")] {
+            through(&output, partial);
             let asking = {
                 let sess = sess.clone();
-                std::thread::spawn(move || sess.snapshot(SNAPSHOT_WAIT))
+                std::thread::spawn(move || sess.snapshot(Duration::from_secs(75)))
             };
+            let end = Instant::now() + Duration::from_secs(75);
             while !sess.wishing.load(Ordering::Acquire) {
-                assert!(Instant::now() < end, "the snapshot was never asked");
+                assert!(Instant::now() < end && !asking.is_finished(), "the snapshot was never asked");
                 std::thread::sleep(Duration::from_millis(5));
             }
             sess.write_input(b"\n".to_vec()).unwrap();
+            let ended = through(&output, tail);
             let shot = asking.join().unwrap().expect("a snapshot once the sequence ended");
             assert!(text_of(&shot).contains(whole), "its screen isn't the host's: {:?}", text_of(&shot));
             assert!(!text_of(&shot).contains("1m"), "the colour was drawn as text: {:?}", text_of(&shot));
-            while let Ok(ev) = hears.try_recv() {
-                if let PtyEvent::Output { seq, bytes, .. } = ev {
-                    told.push((seq, bytes));
-                }
-            }
-            let ended = told.iter().find(|(_, bytes)| bytes.windows(ends_it.len()).any(|w| w == ends_it)).map(|(seq, _)| *seq);
-            assert_eq!(Some(shot.seq), ended, "the snapshot's number isn't the write that ended its sequence: {told:?}");
+            assert_eq!(shot.seq, ended, "the snapshot's number isn't the write that ended its sequence");
+            sess.write_input(b"\n".to_vec()).unwrap();
         }
-        sess.terminate(Duration::from_millis(300));
+        drop(session);
 
         let gone = mgr.spawn("t1".into(), "gone".into(), &run_of("printf 'end \\033['"), None).expect("spawn pty");
         let end = Instant::now() + Duration::from_secs(10);
@@ -3116,19 +3161,6 @@ mod tests {
         Told,
     }
 
-    static UNREADABLE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-    /// The descriptor the reader of terminal `handle` was given, or none, as where the account
-    /// has no more of them, for the terminal a test names.
-    pub(super) fn reader_descriptor(handle: &str, given: i32) -> i32 {
-        if UNREADABLE.lock().unwrap_or_else(|e| e.into_inner()).as_deref() != Some(handle) {
-            return given;
-        }
-        // SAFETY: the reader's own copy, which nothing has taken yet.
-        unsafe { libc::close(given) };
-        -1
-    }
-
     static READER_END: std::sync::Mutex<(Option<String>, Option<ReaderEnd>)> = std::sync::Mutex::new((None, None));
     static READER_END_MOVED: std::sync::Condvar = std::sync::Condvar::new();
 
@@ -3138,6 +3170,29 @@ mod tests {
             st.1 = Some(end);
             READER_END_MOVED.notify_all();
         }
+    }
+
+    #[test]
+    fn a_live_approval_write_does_not_block_the_monitors_terminal_list() {
+        let mgr = PtyManager::new();
+        let session = mgr.spawn("t1".into(), "waiting".into(), &run_of("exec sleep 90"), None).unwrap();
+        let observed = std::thread::scope(|scope| {
+            let (writing, started) = mpsc::channel();
+            let (listed, done) = mpsc::channel();
+            let manager = &mgr;
+            let id = &session.pty_id;
+            let writer = scope.spawn(move || {
+                manager.with_current_live("t1", "waiting", id, || {
+                    writing.send(()).unwrap();
+                    done.recv_timeout(Duration::from_secs(5)).ok()
+                })
+            });
+            started.recv_timeout(Duration::from_secs(75)).expect("the live approval was never claimed");
+            let _ = listed.send(mgr.all().iter().any(|current| Arc::ptr_eq(current, &session)));
+            writer.join().unwrap()
+        });
+        session.terminate(Duration::from_millis(300));
+        assert_eq!(observed, Some(Some(true)), "the terminal list waited for the approval write");
     }
 
     /// A step taken while a terminal is live (an approval's reminder kept) is done before
@@ -3161,16 +3216,16 @@ mod tests {
         assert_eq!(mgr.with_current_live("t1", "step", &session.pty_id, || ()), None, "a terminal whose end is told was still live");
     }
 
-    /// A terminal whose reader gets no descriptor has ended as far as anyone can tell: whoever
-    /// waits for its end is told, with no code of its program's.
+    /// A program can close its terminal before it exits. Stop must still
+    /// reach that program and wake everyone waiting for its exit.
     #[test]
-    fn a_terminal_that_cannot_be_read_is_told_to_have_ended() {
-        const HANG_GUARD: Duration = Duration::from_secs(75);
-        *UNREADABLE.lock().unwrap() = Some("unread".into());
+    fn a_program_that_closes_its_terminal_can_still_be_stopped() {
+        const HANG_GUARD: Duration = Duration::from_secs(10);
         AT_END.lock().unwrap().insert("unread", AtEnd::default());
         let mgr = PtyManager::new();
         let (told, events) = mpsc::channel();
-        let session = mgr.spawn("t1".into(), "unread".into(), &run_of("exec sleep 3600"), Some(told)).expect("spawn pty");
+        let cfg = run_of("trap '' TERM; exec /bin/sleep 30 </dev/null >/dev/null 2>&1");
+        let session = mgr.spawn("t1".into(), "unread".into(), &cfg, Some(told)).expect("spawn pty");
         // Someone waits for its end before its reader comes to it.
         let (woken, end) = mpsc::channel();
         let waiter = Arc::clone(&session);
@@ -3179,17 +3234,16 @@ mod tests {
         let (ends, late) = AT_END_MOVED.wait_timeout_while(ends, HANG_GUARD, |ends| !(ends["unread"].reached && ends["unread"].waited_for)).unwrap();
         drop(ends);
         at_end("unread", |st| st.let_go = true);
-        let waited = end.recv_timeout(HANG_GUARD);
-        let ended = (session.is_alive(), session.exit_code());
-        let (pid, mut status) = (session.pid as i32, 0);
-        // SAFETY: this test's own child, which nothing else waits for.
-        let reaped = unsafe { (libc::kill(pid, libc::SIGKILL), libc::waitpid(pid, &mut status, 0)) };
-        assert!(!late.timed_out(), "its reader and whoever waits for its end never came there");
-        assert_eq!(waited, Ok(-1), "whoever waits for its end was never woken");
-        assert_eq!(ended, (false, Some(-1)), "it isn't live, and has a code");
-        assert_eq!((reaped, libc::WTERMSIG(status)), ((0, pid), libc::SIGKILL), "its program was left a zombie");
+        // The old reader reported a false exit 500 ms after the terminal closed.
+        let early = end.recv_timeout(Duration::from_secs(1));
+        session.terminate(Duration::from_millis(50));
+        let waited = early.or_else(|_| end.recv_timeout(HANG_GUARD));
         let event = events.recv_timeout(HANG_GUARD).expect("its end is told");
-        assert!(matches!(&event, PtyEvent::Exited { handle, code: -1, .. } if handle == "unread"), "{event:?}");
+        crate::pty::tests::assert_reaped(session.pid);
+        assert!(!late.timed_out(), "its reader and whoever waits for its end never came there");
+        assert_eq!(waited, Ok(128 + libc::SIGKILL));
+        assert_eq!((session.is_alive(), session.exit_code()), (false, Some(128 + libc::SIGKILL)));
+        assert!(matches!(&event, PtyEvent::Exited { handle, code, .. } if handle == "unread" && *code == 128 + libc::SIGKILL), "{event:?}");
     }
 
     /// A run's end is told once, by the build that has it, with its program's own code: one
@@ -3313,8 +3367,7 @@ mod tests {
     #[test]
     fn adopted_pty_applies_first_explicit_8x16_resize_over_non_default_kernel_cell_pixels() {
         use std::os::fd::AsRawFd as _;
-        let dir = std::env::temp_dir().join(format!("armada-adopt-px-{}", new_id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = super::scratch::TestDir::make("olo-pty-adopt-", "", usize::MAX, None);
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()],
             cwd: dir.clone(),
@@ -3352,6 +3405,5 @@ mod tests {
         assert_eq!((ws.ws_col, ws.ws_row, ws.ws_xpixel, ws.ws_ypixel), (80, 24, 640, 384));
 
         adopted.terminate(Duration::from_millis(300));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

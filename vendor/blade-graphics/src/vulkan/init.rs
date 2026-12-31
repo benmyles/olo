@@ -871,7 +871,8 @@ impl super::Context {
                 allocator: gpu_alloc::GpuAllocator::new(config, properties),
                 slab: slab::Slab::new(),
                 valid_ash_memory_types,
-                refuse: false,
+                #[cfg(feature = "test-support")]
+                refuse_after: None,
             }
         };
 

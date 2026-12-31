@@ -23,6 +23,9 @@ use crate::{
     window::WindowCore,
 };
 
+/// No clip at all, in points.
+const ANYWHERE: Bounds<Pixels> = Bounds { origin: Point { x: Pixels(-1.0e7), y: Pixels(-1.0e7) }, size: crate::Size { width: Pixels(2.0e7), height: Pixels(2.0e7) } };
+
 // Hit the center of the device pixel under the pointer. Reversing a
 // scroll can move an exact edge a fraction into the preceding row.
 // The event still carries the original coordinates.
@@ -48,11 +51,12 @@ impl WindowCore {
         if let Some(root) = self.root {
             let at = at.map(|v| hit_coordinate(v, self.gfx.scale_factor));
             let window = Bounds { origin: Point::default(), size: self.size };
-            // (What's raised is over the rest: gathered after it.)
-            let mut raised = Vec::new();
-            self.gather(root, at, window, &mut found, Some(&mut raised));
-            for (id, at) in raised {
-                self.gather(id, at, window, &mut found, None);
+            self.gather(root, at, window, &mut found, false);
+            // (What's raised is over the rest: gathered after it, and by
+            // itself, as it may lie past what cuts everything else there.)
+            for id in self.raised.iter().filter(|id| window.contains(&at) && self.is_shown(**id)) {
+                let shift = self.shift_at(*id);
+                self.gather(*id, crate::point(at.x - shift.x, at.y - shift.y), ANYWHERE, &mut found, true);
             }
         }
         // (Gathered in painting order: what's painted last is on top.)
@@ -63,15 +67,12 @@ impl WindowCore {
         found
     }
 
-    fn gather(&self, id: NodeId, at: Point<Pixels>, clip: Bounds<Pixels>, found: &mut Vec<NodeId>, mut raised: Option<&mut Vec<(NodeId, Point<Pixels>)>>) {
+    fn gather(&self, id: NodeId, at: Point<Pixels>, clip: Bounds<Pixels>, found: &mut Vec<NodeId>, raised: bool) {
         let Some(node) = self.nodes.get(id) else { return };
         if node.style.visibility == crate::Visibility::Hidden || !node.reach.contains(&at) {
             return;
         }
-        if node.inter.as_ref().is_some_and(|i| i.raised)
-            && let Some(raised) = raised.as_deref_mut()
-        {
-            raised.push((id, at));
+        if !raised && node.inter.as_ref().is_some_and(|i| i.raised) {
             return;
         }
         if under_pointer(&node.bounds, at)
@@ -97,12 +98,13 @@ impl WindowCore {
         let (at, inner) = match &node.scroll {
             Some(handle) => {
                 let shown = handle.drawn_offset(self.gfx.scale_factor);
-                (crate::point(at.x - shown.x, at.y - shown.y), Bounds { origin: crate::point(crate::px(-1.0e7), crate::px(-1.0e7)), size: crate::size(crate::px(2.0e7), crate::px(2.0e7)) })
+                (crate::point(at.x - shown.x, at.y - shown.y), ANYWHERE)
             }
             None => (at, inner),
         };
         for child in &node.children {
-            self.gather(*child, at, inner, found, raised.as_deref_mut());
+            // Nested raised elements get their own pass at their own offset.
+            self.gather(*child, at, inner, found, false);
         }
     }
 
@@ -135,6 +137,7 @@ impl WindowCore {
             }
             if style != node.style {
                 let subtree = style.text != node.style.text || style.opacity != node.style.opacity;
+                self.relayout |= style.visibility != node.style.visibility;
                 node.style = style;
                 let layout = node.layout;
                 let (rem, scale) = (self.gfx.rem_size, self.gfx.scale_factor);
@@ -179,6 +182,26 @@ impl WindowCore {
             }
         }
         path
+    }
+
+    /// A group such as one of several independent forms on a page can
+    /// keep Return with its own controls.
+    pub(crate) fn local_return(&self, id: NodeId) -> bool {
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.nodes.get(id)) {
+            if node.inter.as_ref().is_some_and(|i| i.return_to_focused_control) {
+                return true;
+            }
+            at = node.parent;
+        }
+        false
+    }
+
+    pub(crate) fn window_default_button(&self) -> Option<NodeId> {
+        self.window_listeners
+            .iter()
+            .copied()
+            .find(|id| self.nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| i.default_key && !i.disabled) && self.is_shown(*id) && !self.local_return(*id))
     }
 
     /// The path from the window's root down to a node.
@@ -263,6 +286,9 @@ pub(crate) struct Guarding {
     /// That press was let go by. Kept apart from the guard: the next press
     /// of the same quick run goes with it wherever the hand has drifted to.
     let_by: bool,
+    /// A suppressed press still owns its release after the pointer
+    /// moves, leaves the window or passes over another control.
+    suppress_left_release: bool,
 }
 
 impl Guarding {
@@ -391,6 +417,7 @@ impl WindowCx<'_> {
             }
             PlatformInput::MouseExited(_) => self.pointer_left(),
             PlatformInput::KeyDown(event) => self.key_down(event),
+            PlatformInput::CancelPendingKey => self.cancel_pending_key(),
             PlatformInput::KeyUp(event) => {
                 self.core.modifiers = event.keystroke.modifiers;
                 if !self.captured(&event.keystroke, true) {
@@ -432,36 +459,16 @@ impl WindowCx<'_> {
                 self.ask_drop();
             }
             FileDropEvent::Submit { position } => {
-                self.core.mouse = position;
-                self.update_hover();
-                self.end_drop();
-                let Some(paths) = self.core.dropping.take() else { return };
-                self.hand_files(self.core.hovered.clone(), &paths);
+                let target = self.end_file_drop(position);
+                if let (Some(id), Some(paths)) = (target, self.core.dropping.take()) {
+                    self.hand_files(id, &paths);
+                }
             }
-            // A file by its contents, dropped where the view didn't take
-            // it: saved on a worker for what takes files there, and
-            // handed to what takes them where it was dropped once it is
-            // (`crate::dropped`). Nothing is saved for nobody.
             FileDropEvent::Contents { position, name, data } => {
-                self.core.mouse = position;
-                self.update_hover();
-                self.end_drop();
-                self.core.dropping = None;
-                if self.file_taker(&self.core.hovered).is_none() {
-                    return;
-                }
-                let (looper, window) = (self.looper.handle(), self.core.id);
-                let saving = std::thread::Builder::new().name("olo-drop-save".into()).spawn(move || match crate::dropped::save(&name, &data) {
-                    Ok(path) => {
-                        let _ = looper.post(move |looper| {
-                            crate::window::with_window(looper, window, |cx| cx.hand_files(cx.core.nodes_at(position), &[path].into_iter().collect()));
-                        });
-                    }
-                    Err(err) => log::warn!("a file dropped by its contents, “{name}”, couldn't be saved: {err}"),
-                });
-                if let Err(err) = saving {
-                    log::warn!("a file dropped by its contents couldn't be saved: {err}");
-                }
+                self.receive_contents(position, name, async move { Some(std::sync::Arc::new(data)) });
+            }
+            FileDropEvent::Receiving { position, name, data } => {
+                self.receive_contents(position, name, async move { data.await.ok() });
             }
             FileDropEvent::Exited => {
                 self.core.dropping = None;
@@ -471,6 +478,7 @@ impl WindowCx<'_> {
             // What's dragged over it, whatever it is: the window's own
             // view says where it would take it (`View::drop_over`).
             FileDropEvent::Offered { offer, position } => {
+                self.core.dropping = None;
                 self.core.drop_offer = Some(offer);
                 self.core.drop_accept_sent = None;
                 self.core.mouse = position;
@@ -492,10 +500,52 @@ impl WindowCx<'_> {
         under.iter().copied().find(|id| self.core.nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| !i.disabled && !i.file_drop.is_empty()))
     }
 
-    /// `paths` handed to the topmost of `under` that takes files, and to
-    /// nothing under it.
-    fn hand_files(&mut self, under: Vec<NodeId>, paths: &crate::ExternalPaths) {
-        let Some(id) = self.file_taker(&under) else { return };
+    /// The drag ends on release. Clear the receiver's outline even if
+    /// saving the file fails or the receiver declines it.
+    fn end_file_drop(&mut self, position: Point<Pixels>) -> Option<NodeId> {
+        self.core.mouse = position;
+        self.update_hover();
+        let target = self.file_taker(&self.core.hovered);
+        // A release can follow a refusal before the source hears it.
+        let refused = self.core.drop_accept_sent == Some(None);
+        self.end_drop();
+        if let Some(id) = target {
+            self.core.hovered.retain(|&over| over != id);
+            self.set_hovered(id, false);
+        }
+        target.filter(|_| !refused)
+    }
+
+    /// Remember which control took the drop before waiting for the source
+    /// to write its bytes. The pointer may already be on another control
+    /// by the time the cache has a file to hand over.
+    fn receive_contents(&mut self, position: Point<Pixels>, name: String, data: impl std::future::Future<Output = Option<std::sync::Arc<Vec<u8>>>> + 'static) {
+        self.core.dropping = None;
+        let Some(id) = self.end_file_drop(position) else { return };
+        let (looper, window) = (self.looper.handle(), self.core.id);
+        self.looper
+            .spawn_local(async move {
+                let Some(data) = data.await else { return };
+                let saving = std::thread::Builder::new().name("olo-drop-save".into()).spawn(move || match crate::dropped::save(&name, &data) {
+                    Ok(path) => {
+                        let _ = looper.post(move |looper| {
+                            crate::window::with_window(looper, window, |cx| {
+                                if cx.core.is_shown(id) && cx.file_taker(&[id]) == Some(id) {
+                                    cx.hand_files(id, &[path].into_iter().collect());
+                                }
+                            });
+                        });
+                    }
+                    Err(err) => log::warn!("a file dropped by its contents, “{name}”, couldn't be saved: {err}"),
+                });
+                if let Err(err) = saving {
+                    log::warn!("a file dropped by its contents couldn't be saved: {err}");
+                }
+            })
+            .detach();
+    }
+
+    fn hand_files(&mut self, id: NodeId, paths: &crate::ExternalPaths) {
         let listeners: SmallVec<[Listener<crate::ExternalPaths>; 1]> = self.core.nodes.get(id).and_then(|n| n.inter.as_ref()).map(|i| i.file_drop.clone()).unwrap_or_default();
         self.core.current = Some(id);
         for listener in listeners {
@@ -511,7 +561,22 @@ impl WindowCx<'_> {
         let Some(offer) = self.core.drop_offer.clone() else { return };
         let Some(view) = self.core.main_view.or(self.core.root_view) else { return };
         let at = self.core.mouse;
-        let Some(accept) = self.with_any_view(view, |v, id, cx| v.takes_drops().then(|| v.drop_over(id, Some(&offer), at, cx))).flatten() else { return };
+        let Some(accept) = self.with_any_view(view, |v, id, cx| {
+            use crate::platform::DropTarget;
+            if v.takes_drops() {
+                return v.drop_over(id, Some(&offer), at, cx).map(DropTarget::View);
+            }
+            if offer.from_us || !offer.copy || cx.file_taker(&cx.core.hovered).is_none() {
+                return None;
+            }
+            if !offer.paths.is_empty() {
+                return offer.paths.iter().any(|p| v.accepts_file_drop(p)).then(|| DropTarget::Files("text/uri-list".into()));
+            }
+            let mime = offer.types.iter().find(|t| crate::dropped::named_file(t).is_some_and(|name| v.accepts_file_drop(std::path::Path::new(&name))))?;
+            Some(DropTarget::Files(mime.clone()))
+        }) else {
+            return;
+        };
         if self.core.drop_accept_sent.as_ref() != Some(&accept) {
             self.core.drop_accept_sent = Some(accept.clone());
             self.on_display(move |window| window.set_drop_accept(accept));
@@ -738,20 +803,19 @@ impl WindowCx<'_> {
         self.core.mouse = event.position;
         self.core.modifiers = event.modifiers;
         self.update_hover();
-        self.to_window_listeners(|i| &i.window_mouse_down, &event);
-        let hovered = self.core.hovered.clone();
-        // Come under a still pointer since a click there (`ClickGuard`): a
-        // guarded element under it takes the press for itself and does
-        // nothing with it, and nothing behind it gets it either (passed
-        // over, the press went on to a card or a row under the button:
-        // Neon's review, 2026-11-28).
+        // Check before the window's listeners. Even a press that never
+        // reached the button could dismiss a menu or cancel a shortcut.
         if event.button == MouseButton::Left && guarding(self.core.mouse_from, crate::display::display().headless) {
             let nodes = &self.core.nodes;
-            let guarded = hovered.iter().copied().filter(|id| nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| i.guarded));
-            if self.core.guarding.pressed(guarded, event.position, event.click_count, Instant::now()) {
+            let guarded = self.core.hovered.iter().copied().filter(|id| nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| i.guarded));
+            let suppress = self.core.guarding.pressed(guarded, event.position, event.click_count, Instant::now());
+            self.core.guarding.suppress_left_release = suppress;
+            if suppress {
                 return;
             }
         }
+        self.to_window_listeners(|i| &i.window_mouse_down, &event);
+        let hovered = self.core.hovered.clone();
         // What it went down on is held until it's let go: a click is
         // both on the same thing.
         let mut focus = None;
@@ -759,9 +823,10 @@ impl WindowCx<'_> {
         for id in &hovered {
             let Some(node) = self.core.nodes.get_mut(*id) else { continue };
             let Some(inter) = &node.inter else { continue };
-            // (What's in front decides: it keeps the keyboard where it
-            // is, or takes it.)
-            kept |= focus.is_none() && inter.keeps_focus;
+            // A button or check box takes the keyboard by Tab. A
+            // click on it mustn't give the keyboard to its container.
+            // Fields and lists also ask to take focus on a click.
+            kept |= focus.is_none() && (inter.keeps_focus || (inter.tab_stop && !inter.click_focus));
             if focus.is_none() && !kept && inter.click_focus {
                 focus = Some(*id);
             }
@@ -784,22 +849,25 @@ impl WindowCx<'_> {
         self.core.mouse = event.position;
         self.core.modifiers = event.modifiers;
         self.update_hover();
-        self.to_window_listeners(|i| &i.window_mouse_up, &event);
         let button = event.button;
-        // A release anywhere but over them, for those that asked.
-        let outside: Vec<Listener<MouseUpEvent>> = self
-            .core
-            .window_listeners
-            .iter()
-            .filter(|id| !self.core.hovered.contains(id))
-            .filter_map(|id| self.core.nodes.get(*id).and_then(|n| n.inter.as_ref()))
-            .flat_map(|i| i.mouse_up_out.iter().filter(|(b, _)| b.is_none_or(|b| b == button)).map(|(_, l)| l.clone()))
-            .collect();
-        for listener in outside {
-            listener(&event, self);
+        let suppressed = button == MouseButton::Left && self.core.mouse_from != 0 && std::mem::take(&mut self.core.guarding.suppress_left_release);
+        if !suppressed {
+            self.to_window_listeners(|i| &i.window_mouse_up, &event);
+            // A release anywhere but over them, for those that asked.
+            let outside: Vec<Listener<MouseUpEvent>> = self
+                .core
+                .window_listeners
+                .iter()
+                .filter(|id| !self.core.hovered.contains(id) && self.core.is_shown(**id))
+                .filter_map(|id| self.core.nodes.get(*id).and_then(|n| n.inter.as_ref()))
+                .flat_map(|i| i.mouse_up_out.iter().filter(|(b, _)| b.is_none_or(|b| b == button)).map(|(_, l)| l.clone()))
+                .collect();
+            for listener in outside {
+                listener(&event, self);
+            }
+            self.core.propagate = true;
+            self.to_hovered(|i| i.mouse_up.iter().filter(|(b, _)| b.is_none_or(|b| b == button)).map(|(_, l)| l.clone()).collect(), &event);
         }
-        self.core.propagate = true;
-        self.to_hovered(|i| i.mouse_up.iter().filter(|(b, _)| b.is_none_or(|b| b == button)).map(|(_, l)| l.clone()).collect(), &event);
         // Let go: what was held is no longer; pressed and released on
         // the same thing is a click.
         let held: Vec<(NodeId, MouseDownEvent)> = {
@@ -814,7 +882,7 @@ impl WindowCx<'_> {
                 node.pressed = false;
                 self.core.state_changed(id);
             }
-            if !self.core.hovered.contains(&id) || !self.core.propagate {
+            if suppressed || !self.core.hovered.contains(&id) || !self.core.propagate {
                 continue;
             }
             let listeners: SmallVec<[Listener<ClickEvent>; 1]> = self.core.nodes.get(id).and_then(|n| n.inter.as_ref()).map(|i| i.click.clone()).unwrap_or_default();
@@ -828,7 +896,7 @@ impl WindowCx<'_> {
         // (What a guarded element's next press is checked against: what's
         // under the pointer as this click is let go; for the person's
         // clicks, not the looper's own or a headless run's.)
-        if button == MouseButton::Left && guarding(self.core.mouse_from, crate::display::display().headless) {
+        if !suppressed && button == MouseButton::Left && guarding(self.core.mouse_from, crate::display::display().headless) {
             let under = self.core.hovered.clone();
             self.core.guarding.clicked(event.position, under, Instant::now());
         }
@@ -914,23 +982,19 @@ impl WindowCx<'_> {
                 return;
             }
         }
-        // Tab moves the keyboard on; Return clicks the window's default
-        // button.
+        // Tab moves the keyboard on. A group can keep Return local.
         let key = event.keystroke.key.as_str();
         let plain = !event.keystroke.modifiers.control && !event.keystroke.modifiers.alt && !event.keystroke.modifiers.platform;
         if key == "tab" && plain {
             self.focus_next(event.keystroke.modifiers.shift);
             return;
         } else if key == "enter" && !event.keystroke.modifiers.modified() {
-            let default = self
-                .core
-                .window_listeners
-                .iter()
-                .copied()
-                .find(|id| self.core.nodes.get(*id).and_then(|n| n.inter.as_ref()).is_some_and(|i| i.default_key && !i.disabled) && self.core.is_attached(*id));
-            if let Some(default) = default {
+            if let Some(focused) = self.core.focus.filter(|id| self.core.local_return(*id)) {
+                if !event.is_held && self.core.is_shown(focused) {
+                    self.keyboard_click(focused, KeyboardButton::Enter);
+                }
+            } else if let Some(default) = self.core.window_default_button() {
                 self.keyboard_click(default, KeyboardButton::Enter);
-                return;
             }
         }
     }
@@ -988,14 +1052,50 @@ impl WindowCx<'_> {
             (None, false) => 0,
             (None, true) => stops.len() - 1,
         };
-        self.focus_node(Some(stops[next]));
+        let id = stops[next];
+        self.focus_node(Some(id));
+        if self.core.focus == Some(id) {
+            self.reveal_tab_stop(id);
+        }
     }
 
-    /// Hands something to every node that hears the pointer wherever it
-    /// is in the window.
+    /// Start at the innermost scroller. Each outer one needs to show
+    /// only the part of the control visible through the inner one.
+    fn reveal_tab_stop(&mut self, id: NodeId) {
+        let Some(node) = self.core.nodes.get(id) else { return };
+        let (mut target, mut parent) = (node.bounds, node.parent);
+        while let Some(node) = parent.and_then(|id| self.core.nodes.get(id)) {
+            parent = node.parent;
+            let Some(handle) = node.scroll.clone() else { continue };
+            let view = node.bounds;
+            let at = handle.offset();
+            // Keep the nearest offset that shows both edges. When the
+            // control is larger, let its edges span the viewport.
+            let fit = |at: Pixels, start: Pixels, end: Pixels| at.clamp(start.min(end), start.max(end));
+            let x = fit(at.x, view.left() - target.left(), view.right() - target.right());
+            let y = fit(at.y, view.top() - target.top(), view.bottom() - target.bottom());
+            handle.set_offset(self, Point { x, y });
+            target.origin = target.origin + handle.drawn_offset(self.core.gfx.scale_factor);
+            target = target.intersect(&view);
+            if target.is_empty() {
+                break;
+            }
+        }
+    }
+
+    /// A pane can keep its listeners between visits. Only its visible
+    /// controls should hear the pointer elsewhere in the window.
     fn to_window_listeners<E>(&mut self, pick: impl Fn(&Interactivity) -> &SmallVec<[Listener<E>; 1]>, event: &E) {
-        let listeners: Vec<(NodeId, Listener<E>)> =
-            self.core.window_listeners.iter().filter_map(|id| Some((*id, self.core.nodes.get(*id)?.inter.as_ref()?))).flat_map(|(id, i)| pick(i).iter().cloned().map(move |l| (id, l))).collect();
+        let listeners: Vec<(NodeId, Listener<E>)> = self
+            .core
+            .window_listeners
+            .iter()
+            .filter_map(|id| {
+                let listeners = pick(self.core.nodes.get(*id)?.inter.as_ref()?);
+                (!listeners.is_empty() && self.core.is_shown(*id)).then_some((*id, listeners))
+            })
+            .flat_map(|(id, listeners)| listeners.iter().cloned().map(move |l| (id, l)))
+            .collect();
         for (id, listener) in listeners {
             self.core.current = Some(id);
             listener(event, self);
@@ -1028,6 +1128,8 @@ impl WindowCx<'_> {
         if to.is_some() {
             self.core.pending_focus_handle = None;
             self.core.pending_focus = None;
+            // An explicit focus request wins over a moved handle.
+            self.core.moved_focus = None;
         }
         if from == to {
             return;
@@ -1135,7 +1237,7 @@ impl WindowCx<'_> {
 /// What pressing `k` types, if it types: its character, with no modifier
 /// but Shift held (⌘C types nothing; nor do Return, Tab, Escape, the
 /// arrows or Backspace, which have no character of their own).
-fn typed_by(k: &crate::Keystroke) -> Option<String> {
+pub(crate) fn typed_by(k: &crate::Keystroke) -> Option<String> {
     if !k.modifiers.is_subset_of(&crate::Modifiers::shift()) {
         return None;
     }

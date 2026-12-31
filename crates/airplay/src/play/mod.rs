@@ -425,7 +425,7 @@ impl Play {
     pub fn begin(at: SocketAddr, credentials: &Credentials, what: &What, options: &Options) -> Result<Play, Error> {
         // What it is, before anything is said to anyone.
         let file = match what {
-            What::File(path) => Some((path.clone(), media::kind_of_file(path, kind_of)?)),
+            What::File(path) => Some(media::open_file(path, kind_of)?),
             What::Address(a) if a.starts_with("http://") || a.starts_with("https://") => None,
             What::Address(a) => return Err(Error::Address(a.clone())),
         };
@@ -494,9 +494,9 @@ impl Play {
         };
 
         // Where the film is, for the receiver.
-        let (address, served) = match (&file, what) {
-            (Some((path, kind)), _) => {
-                let served = Served::start(path, *kind, local.ip(), "").map_err(|e| Error::File(format!("the film couldn't be served: {e}")))?;
+        let (address, served) = match (file, what) {
+            (Some((file, kind)), _) => {
+                let served = Served::start(file, kind, local.ip(), "").map_err(|e| Error::File(format!("the film couldn't be served: {e}")))?;
                 (served.url.clone(), Some(served))
             }
             (None, What::Address(a)) => (a.clone(), None),
@@ -739,6 +739,7 @@ fn ask_the_older_way(control: &mut Control, address: &str, from: f64, told: &dyn
 fn heard(shared: &Shared, event: Event) {
     let said = match event {
         Event::Said(said) => said,
+        Event::Lost(why) => return shared.over(State::Left, Some(format!("the session was lost: {why}"))),
         Event::Closed => {
             if !shared.stopping() {
                 shared.over(State::Left, Some("the receiver closed the session".into()));
@@ -921,6 +922,20 @@ mod tests {
     /// No keep-alive during the test.
     fn unfed() -> Options {
         Options { feedback: HANG, ..quick() }
+    }
+
+    fn playing(play: &Play) -> Now {
+        let deadline = Instant::now() + HANG;
+        let mut now = play.now();
+        loop {
+            assert!(!play.interrupted() && !now.state.over(), "play stopped before it started: {now:?}");
+            if now.state == State::Playing {
+                return now;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "still waiting for playback: {now:?}");
+            now = play.next(&now, Some(left));
+        }
     }
 
     /// The states it goes through until it's over, the receiver told how
@@ -1113,10 +1128,7 @@ mod tests {
         let (_dir, path, _) = film("long.mp4");
         let play = Play::begin(fake::serve(tv.clone()), &credentials, &What::File(path.clone()), &Options { from: 90.0, ..unfed() }).unwrap();
         let wait = Some(HANG);
-        let mut now = play.now();
-        while now.state != State::Playing {
-            now = play.next(&now, wait);
-        }
+        let now = playing(&play);
         assert_eq!(now.position, Some(90.0));
         // (Where it is by now: on from where it said it was.)
         assert!(now.position_now().unwrap() > 90.0);
@@ -1282,18 +1294,22 @@ mod tests {
         let (tv, credentials) = paired();
         let (_dir, path, _) = film("waited.mp4");
         let play = Play::begin(fake::serve(tv.clone()), &credentials, &What::File(path.clone()), &unfed()).unwrap();
-        let mut now = play.now();
-        while now.state != State::Playing {
-            now = play.next(&now, Some(HANG));
-        }
+        let now = playing(&play);
         assert_eq!(play.next(&now, Some(Duration::from_millis(80))), now);
         assert!(!play.interrupted());
         let remote = play.remote();
-        let waker = std::thread::spawn(move || remote.interrupt());
-        assert_eq!(play.next(&now, None), now);
-        assert!(play.interrupted());
-        waker.join().unwrap();
-        drop(play);
+        // Keep the unbounded wait under test. The test itself must be
+        // able to report a missed wake-up.
+        let (ready, waiting) = mpsc::sync_channel(0);
+        let listener = std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            assert_eq!(play.next(&now, None), now);
+            assert!(play.interrupted());
+        });
+        waiting.recv_timeout(HANG).expect("the listener never started");
+        remote.interrupt();
+        until("the interrupted player to wake", || listener.is_finished());
+        listener.join().unwrap();
         assert_eq!(tv.lock().unwrap().asked.last().map(String::as_str), Some("TEARDOWN"));
     }
 }

@@ -50,6 +50,7 @@ use crate::{
 pub const HEADER_H: f32 = 40.0;
 const COMPACT_HEADER_H: f32 = 28.0;
 const NARROW_HEADER_WRAP_W: f32 = 460.0;
+const INLINE_TABS_W: f32 = 640.0;
 const HEADER_BTN_GAP: f32 = 8.0;
 const COMPACT_WELL_PAD: f32 = 6.0;
 
@@ -91,7 +92,7 @@ fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool, live_only_w
     //    right onto the TabView's top strip and use uniform 6 pt margins around the
     //    Live well so the preview gets nearly double the area (Opus #7 / Neon-look #12).
     if is_live_running && pane_h < 226.0 {
-        return PaneChromeLayout { outer_py: 6.0, outer_gap: 6.0, hide_subtitle: true, hide_footer_caption: true, compact_inline_tabs: pane_w >= 640.0, wrap_buttons: false, live_only: false };
+        return PaneChromeLayout { outer_py: 6.0, outer_gap: 6.0, hide_subtitle: true, hide_footer_caption: true, compact_inline_tabs: pane_w >= INLINE_TABS_W, wrap_buttons: false, live_only: false };
     }
     // 2. Tight height (~226..262 pt): hide subtitle to keep Live well generous.
     if is_live_running && pane_h < 262.0 {
@@ -174,7 +175,31 @@ fn screen_location(info: &ScreenInfo) -> Option<String> {
     }
 }
 
+/// Name the screen and, when needed, which host it runs on.
+pub fn screen_target(title: &str, host: Option<&str>, show_local: bool) -> String {
+    let name = tr!("“{}”", title);
+    match host {
+        Some(host) => tr!("{} on {}", name, host),
+        None if show_local => tr!("{} on this computer", name),
+        None => name,
+    }
+}
+
+/// Keep the question in the alert's heading in Rex and Agent Screens.
+pub fn stop_confirmation(target: &str) -> String {
+    let question = tr!("Stop the screen {}?", target);
+    let consequence = tr!("The agent’s programs close and unsaved work is lost. Start Screen opens the screen again with its history.");
+    format!("{question}\n\n{consequence}")
+}
+
+fn show_restart_limit(info: &ScreenInfo) -> bool {
+    info.capabilities.show_restart_limit && info.state == ScreenState::Stopped && !info.capabilities.host_disconnected
+}
+
 fn screen_state_word(info: &ScreenInfo) -> &'static str {
+    if show_restart_limit(info) {
+        return tr!("Stopped after ending too often");
+    }
     match (info.capabilities.host_disconnected, info.state) {
         (true, ScreenState::Running) => tr!("Last seen running"),
         (true, ScreenState::Stopped) => tr!("Last seen stopped"),
@@ -297,14 +322,14 @@ pub fn capture_stop_expectations_strict(
     verified_empty: bool,
 ) -> Result<(Option<u64>, Option<u64>), String> {
     if !is_local && started.is_none() {
-        return Err("Couldn’t confirm which running session to stop because its start time isn’t known yet.".into());
+        return Err(tr!("{} will keep running because its session start time is unknown.", tr!("This screen")));
     }
     let observed = match (replay_last_used, info_last_used) {
         (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
     };
     let expected_last_used = match observed {
-        Some(ts) => Some(ts),
+        Some(ts) => Some(ts.max(1)),
         None if verified_empty && actions.is_none_or(|n| n == 0) => Some(0),
         None => {
             return Err(olo_kit::words::tr(STOP_HISTORY_UNREADABLE).into());
@@ -314,7 +339,7 @@ pub fn capture_stop_expectations_strict(
 }
 
 fn capture_clear_last_used(checked: Option<u64>) -> Option<u64> {
-    Some(checked.unwrap_or(0))
+    Some(checked.map_or(0, |at| at.max(1)))
 }
 
 /// The field a screen's name is changed in.
@@ -506,7 +531,7 @@ pub enum ScreenPaneEvent {
 }
 
 fn replay_last_used(actions: &[history::Action]) -> Option<u64> {
-    actions.iter().rev().find(|a| !a.is_oversized()).map(|a| a.at.saturating_add(a.ms))
+    actions.iter().rev().find(|a| !a.is_oversized()).map(|a| olo_screen_codec::history_files::action_last_used(a.at, a.ms))
 }
 
 fn replay_activity_event(id: &ScreenId, loaded: bool, actions: &[history::Action]) -> Option<ScreenPaneEvent> {
@@ -606,6 +631,21 @@ enum ControlAcquire {
 
 type DetachedControl = (bool, Option<(Arc<dyn ScreenSource>, Vec<SyntheticEvent>)>);
 
+struct OutputScale {
+    watch: u64,
+    conn_gen: u64,
+    capture: Option<CaptureGeneration>,
+    value: f64,
+}
+
+impl OutputScale {
+    fn applies_to(&self, watch: u64, conn_gen: u64) -> bool {
+        // A local picture can fail while its independent display
+        // subscription stays up. The next picture still uses that scale.
+        self.watch == watch && self.capture.as_ref().map_or(self.conn_gen == conn_gen, CaptureGeneration::is_current)
+    }
+}
+
 /// Pure, Wayland-free state machine driving [`ScreenPane`] — owns screen
 /// selection, tab fallback, Take Control locking, keyboard/modifier/pointer
 /// translation, pane-scoped exports, and header/status text formatting so all
@@ -627,12 +667,16 @@ struct PaneState {
     joined_clipboard: Option<Box<dyn Send>>,
     /// Modifiers held down on the screen while controlling, and keys.
     held: [bool; 3],
-    down: Vec<(String, u32)>,
+    /// Physical key here and the key its press sent to the screen.
+    down: Vec<(Option<u32>, u32)>,
     /// A button held on the screen (a drag goes on outside the picture).
     pressed: HashSet<u32>,
     /// Current pixel size of the live picture (updated on every live frame so
     /// pointer mapping follows remote screen resizes without stale metadata).
     live_pixel_size: Option<(usize, usize)>,
+    /// The compositor reports this independently of the pixel buffer.
+    /// A refresh of the screen list still carries the launch scale.
+    live_scale: Option<OutputScale>,
     /// Whether the pane's host window/container is currently visible (when
     /// false, the live stream is paused so nothing is captured off-screen).
     visible: bool,
@@ -671,6 +715,7 @@ impl PaneState {
             down: Vec::new(),
             pressed: HashSet::new(),
             live_pixel_size: None,
+            live_scale: None,
             visible: true,
             live_status: LiveStatus::Connecting,
             control_note: None,
@@ -738,6 +783,7 @@ impl PaneState {
             self.info_rev = self.info_rev.wrapping_add(1);
             self.stop_controlling();
             self.live_pixel_size = None;
+            self.live_scale = None;
             self.failure = None;
             self.control_note = None;
             self.live_status = LiveStatus::Connecting;
@@ -761,6 +807,13 @@ impl PaneState {
         let lost_control_cap = !info.capabilities.can_control;
         self.info_rev = self.info_rev.wrapping_add(1);
         self.info = Some(info);
+        if !stopped
+            && !disconnected
+            && self.live_scale.is_some()
+            && let Some((w, h)) = self.live_pixel_size
+        {
+            self.on_live_frame_size(w, h);
+        }
         if stopped || disconnected || lost_control_cap {
             self.stop_controlling();
         }
@@ -811,6 +864,13 @@ impl PaneState {
         (self.visible && matches!(self.shown_tab(), Tab::History | Tab::Stats)) || self.is_exporting_current()
     }
 
+    fn on_live_picture(&mut self, watch: u64, conn_gen: u64, width: usize, height: usize) {
+        // The newest picture can replace a queued frame before Reconnecting
+        // reaches the pane. An older host may never send its own scale.
+        self.live_scale = self.live_scale.take().filter(|s| s.applies_to(watch, conn_gen));
+        self.on_live_frame_size(width, height);
+    }
+
     /// Record the latest live picture's pixel dimensions and refresh `info.size`
     /// so pointer coordinate mapping tracks remote screen resizes dynamically.
     fn on_live_frame_size(&mut self, px_w: usize, px_h: usize) {
@@ -819,7 +879,7 @@ impl PaneState {
         }
         self.live_pixel_size = Some((px_w, px_h));
         if let Some(info) = self.info.as_mut() {
-            let scale = info.scale.max(0.5);
+            let scale = self.live_scale.as_ref().map_or(info.scale, |s| s.value).max(0.5);
             info.size = Some(((px_w as f64 / scale).round() as i32, (px_h as f64 / scale).round() as i32));
         }
     }
@@ -828,10 +888,17 @@ impl PaneState {
     /// remote/local screen's input space.
     fn live_logical_size(&self) -> (f64, f64) {
         if let Some((pw, ph)) = self.live_pixel_size {
-            let scale = self.info.as_ref().map_or(1.0, |i| i.scale.max(0.5));
+            let scale = self.live_scale.as_ref().map(|s| s.value).or_else(|| self.info.as_ref().map(|i| i.scale)).unwrap_or(1.0).max(0.5);
             return (pw as f64 / scale, ph as f64 / scale);
         }
         self.info.as_ref().and_then(|i| i.size).map_or((1440.0, 900.0), |(w, h)| (w as f64, h as f64))
+    }
+
+    fn screen_point(&self, pic: Bounds<Pixels>, pos: Point<Pixels>) -> (f64, f64) {
+        let (sw, sh) = self.live_logical_size();
+        let x = (f32::from(pos.x - pic.left()) / f32::from(pic.size.width)).clamp(0.0, 1.0) as f64 * sw;
+        let y = (f32::from(pos.y - pic.top()) / f32::from(pic.size.height)).clamp(0.0, 1.0) as f64 * sh;
+        (x, y)
     }
 
     fn is_exporting_current(&self) -> bool {
@@ -1077,21 +1144,35 @@ impl PaneState {
         }
     }
 
-    fn handle_key(&mut self, k: &Keystroke, pressed: bool, held: bool) -> bool {
+    fn handle_key(&mut self, k: &Keystroke, pressed: bool, held: bool, physical: Option<u32>) -> bool {
         if !self.controlling {
             return false;
         }
+        if !pressed {
+            // The same key can come up with a different name. Punctuation
+            // also omits Shift, which has its own release event.
+            let sent = evdev(&k.key);
+            if let Some(i) = self.down.iter().position(|&(place, code)| place == physical && (place.is_some() || sent == Some(code))) {
+                let (_, key) = self.down.remove(i);
+                self.send_input(vec![SyntheticEvent::Key { key, pressed: false }]);
+            }
+            return true;
+        }
         // (Where a screen takes no text, the key is pressed by its place.)
-        let text = only_as_text(k).filter(|_| pressed).zip(self.source.clone().filter(|s| s.takes_text()));
+        let text = only_as_text(k).zip(self.source.clone().filter(|s| s.takes_text()));
         // The screen repeats a key held itself. The first key of a character
         // that two make (^ and e) types nothing.
         if k.composing || (held && text.is_none()) {
             return true;
         }
         let mut out = Vec::new();
+        let mut modifiers = k.modifiers;
+        if physical.is_some() && self.held[1] && only_char(&k.key).is_some_and(|ch| ch.to_lowercase().eq(ch.to_uppercase())) {
+            modifiers.shift = true;
+        }
         // (A repeat has the modifiers of its press. They may be others now.)
         if !held {
-            self.sync_modifiers(&k.modifiers, &mut out);
+            self.sync_modifiers(&modifiers, &mut out);
         }
         if let Some((ch, source)) = text {
             self.send_input(out);
@@ -1102,23 +1183,16 @@ impl PaneState {
         // keyboard come without it (typed by an input method, a virtual
         // keyboard), and one that two keys make here (^ and Space).
         let at_once = match only_char(&k.key) {
-            Some(ch) => screens::key_for(ch).filter(|(_, shift)| *shift && !k.modifiers.shift),
+            Some(ch) => screens::key_for(ch).filter(|(_, shift)| *shift && !modifiers.shift),
             None => k.key_char.as_deref().and_then(only_char).filter(|_| evdev(&k.key).is_none()).and_then(screens::key_for),
         };
         if let Some((code, shift)) = at_once {
-            if pressed {
-                let other = shift != k.modifiers.shift;
-                let keys = [(42, shift, other), (code, true, true), (code, false, true), (42, !shift, other)];
-                out.extend(keys.into_iter().filter(|(.., needed)| *needed).map(|(key, pressed, _)| SyntheticEvent::Key { key, pressed }));
-            }
-        } else if pressed {
-            if let Some(code) = evdev(&k.key) {
-                self.down.push((k.key.clone(), code));
-                out.push(SyntheticEvent::Key { key: code, pressed: true });
-            }
-        } else if let Some(i) = self.down.iter().position(|(name, _)| *name == k.key).or_else(|| evdev(&k.key).and_then(|code| self.down.iter().position(|(_, c)| *c == code))) {
-            let (_, code) = self.down.remove(i);
-            out.push(SyntheticEvent::Key { key: code, pressed: false });
+            let other = shift != modifiers.shift;
+            let keys = [(42, shift, other), (code, true, true), (code, false, true), (42, !shift, other)];
+            out.extend(keys.into_iter().filter(|(.., needed)| *needed).map(|(key, pressed, _)| SyntheticEvent::Key { key, pressed }));
+        } else if let Some(code) = evdev(&k.key) {
+            self.down.push((physical, code));
+            out.push(SyntheticEvent::Key { key: code, pressed: true });
         }
         self.send_input(out);
         true
@@ -1315,7 +1389,7 @@ impl PaneState {
         }
     }
 
-    fn live_status_line(&self, latest_action: Option<&history::Action>, now_ms: u64) -> (String, bool) {
+    fn live_status_line(&self, replay: Option<&Replay>) -> (String, bool) {
         if self.controlling {
             if let LiveStatus::Warning(msg) = &self.live_status
                 && !msg.is_empty()
@@ -1347,22 +1421,22 @@ impl PaneState {
             LiveStatus::Disconnected(msg) if !msg.is_empty() => return (msg.clone(), false),
             _ => {}
         }
-        match latest_action {
-            Some(a) => {
-                let what = replay::command(a);
-                let mark = if a.error.is_some() { "  ✗" } else { "" };
-                (format!("{} {what}{mark} · {}", tr!("Latest:"), stats::ago(a.at.saturating_add(a.ms), now_ms)), false)
+        // Local screens follow the log even on Live. Never show the reader's
+        // error here. It may include the path to a private recording.
+        if self.info.as_ref().is_some_and(|info| info.id.is_local()) {
+            let Some(replay) = replay.filter(|r| r.loaded()) else {
+                return (tr!("Reading the history…").to_owned(), false);
+            };
+            if replay.unavailable().is_some() {
+                return (tr!("{}: {}", tr!("History"), tr!("Unavailable")), false);
             }
-            None => {
-                // One consistent pattern (Opus 8): "No actions yet" when none exist;
-                // never "Watching.", and never contradict a remote header that says
-                // "N actions" before lazy history has fetched the command text.
-                if self.info.as_ref().is_some_and(|i| !i.id.is_local() && (i.actions.unwrap_or(0) > 0 || i.last_used_ms.is_some())) {
-                    (String::new(), false)
-                } else {
-                    (tr!("No actions yet").to_owned(), false)
-                }
-            }
+        }
+        // A newer action may be known before its command arrives. Remote
+        // screens first fetch their log when History or Stats opens.
+        if self.info.as_ref().is_some_and(|i| i.actions.unwrap_or(0) > 0 || i.last_used_ms.is_some()) || replay.is_some_and(|r| !r.actions().is_empty()) {
+            (String::new(), false)
+        } else {
+            (tr!("No actions yet").to_owned(), false)
         }
     }
 
@@ -1417,6 +1491,12 @@ pub enum PaneMsg {
     LiveFrameReady,
     /// The Live picture well painted at a new drawn width (updates host zoom %).
     LiveSized,
+    LiveScale {
+        watch: u64,
+        conn_gen: u64,
+        capture: Option<CaptureGeneration>,
+        scale: f64,
+    },
     /// A frame shown live: watch `watch`'s, connection generation `conn_gen`.
     LiveDmabuf {
         watch: u64,
@@ -1454,7 +1534,11 @@ pub enum PaneMsg {
         capture: Option<CaptureGeneration>,
         message: String,
     },
-    Started(ScreenId, Box<Result<ScreenInfo, String>>),
+    Started {
+        id: ScreenId,
+        binding: u64,
+        result: Box<Result<ScreenInfo, String>>,
+    },
     Stopped {
         id: ScreenId,
         source: Arc<dyn ScreenSource>,
@@ -2270,6 +2354,9 @@ impl ScreenPane {
         let Some(source) = self.state.source().cloned() else { return };
         let watch = WATCHES.fetch_add(1, Ordering::Relaxed);
         let me = self.me.clone();
+        // A previous watch can still be delivering a picture when its
+        // handle drops. Let it finish in its own slot.
+        self.pending_live = Arc::new(Mutex::new(None));
         let pending_live = self.pending_live.clone();
         let live_frame_queued = self.live_frame_queued.clone();
         // B.1 (#5, #10): monotonic per-watch connection generation stamped on
@@ -2294,6 +2381,9 @@ impl ScreenPane {
                 let queue_failure = |message, capture| {
                     me.send(PaneMsg::LiveFailed { watch, conn_gen: conn_gen.fetch_add(1, Ordering::AcqRel), capture, message });
                 };
+                let queue_scale = |scale, capture| {
+                    me.send(PaneMsg::LiveScale { watch, conn_gen: conn_gen.load(Ordering::Acquire), capture, scale });
+                };
                 match ev {
                     LiveEvent::Capture { generation, event } => match event {
                         CaptureEvent::Dmabuf(mut buffer) => {
@@ -2305,9 +2395,11 @@ impl ScreenPane {
                             me.send(PaneMsg::LiveDmabuf { watch, conn_gen, capture: generation, buffer });
                         }
                         CaptureEvent::Rgba(shot) => queue_picture(shot, Some(generation)),
+                        CaptureEvent::Scale(scale) => queue_scale(scale, Some(generation)),
                         CaptureEvent::Failed(message) => queue_failure(message, Some(generation)),
                     },
                     LiveEvent::Rgba(shot) => queue_picture(shot, None),
+                    LiveEvent::Scale(scale) => queue_scale(scale, None),
                     LiveEvent::Status(status) => {
                         let cg = if matches!(status, LiveStatus::Reconnecting | LiveStatus::Disconnected(_)) { conn_gen.fetch_add(1, Ordering::AcqRel) } else { conn_gen.load(Ordering::Acquire) };
                         me.send(PaneMsg::LiveStatus { watch, conn_gen: cg, status });
@@ -2377,6 +2469,7 @@ impl ScreenPane {
         *self.pending_live.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.live_gen.reset();
         self.state.live_pixel_size = None;
+        self.state.live_scale = None;
         let key = self.live.read(cx).external_key();
         self.live.update(cx, |w, cx| w.clear(None, cx));
         cx.set_external_buffer(key, None);
@@ -2390,6 +2483,7 @@ impl ScreenPane {
         let (clear_displayed, newer_shown) = self.live_gen.retire(&self.pending_live, watch, retired_gen);
         if clear_displayed {
             self.state.live_pixel_size = None;
+            self.state.live_scale = self.state.live_scale.take().filter(|s| s.capture.as_ref().is_some_and(CaptureGeneration::is_current));
             let key = self.live.read(cx).external_key();
             self.live.update(cx, |w, cx| w.clear(None, cx));
             cx.set_external_buffer(key, None);
@@ -2485,10 +2579,11 @@ impl ScreenPane {
             return;
         }
         let Some(source) = self.state.source().cloned() else { return };
-        let orig_id = source.id().clone();
+        let id = source.id().clone();
+        let binding = self.source_binding_gen;
         self.state.set_busy(true);
         let me = self.me.clone();
-        std::thread::spawn(move || me.send(PaneMsg::Started(orig_id, Box::new(source.start()))));
+        std::thread::spawn(move || me.send(PaneMsg::Started { id, binding, result: Box::new(source.start()) }));
         cx.invalidate();
     }
 
@@ -2508,7 +2603,7 @@ impl ScreenPane {
             Some(r) => {
                 let r = r.read(cx);
                 let unreadable = r.unavailable().is_some();
-                let lu = r.actions().iter().rev().find(|a| !a.is_oversized()).map(|a| a.at.saturating_add(a.ms));
+                let lu = replay_last_used(r.actions());
                 let acts = (r.loaded() && !unreadable).then(|| r.actions().len());
                 let empty = r.loaded() && !unreadable && r.actions().is_empty();
                 (lu, acts, empty, unreadable)
@@ -2528,11 +2623,8 @@ impl ScreenPane {
                 return;
             }
         };
-        let where_str = screen_location(&info).map_or_else(String::new, |location| format!(" {location}"));
-        let message = tr!(
-            "Stop “{}”{}? The agent’s programs close and unsaved work is lost. Start Screen opens it again with its history.",
-            info.display_name(), where_str
-        );
+        let target = screen_target(info.display_name(), screen_host_label(&info), info.capabilities.show_location);
+        let message = stop_confirmation(&target);
         let me = cx.view_ref();
         let id = info.id.clone();
         let captured_gen = self.source_binding_gen;
@@ -2893,10 +2985,20 @@ impl ScreenPane {
         });
     }
 
-    /// The chosen screen's name, made a field in the header (Rename…, or
-    /// a click on it): Return keeps what's typed, Escape or an empty
-    /// field puts its own back.
+    fn title_pressed(&mut self, e: &MouseDownEvent, cx: &mut Cx<Self>) {
+        if self.renaming.is_none() && !self.state.info().is_some_and(|i| i.capabilities.host_disconnected) && self.title_at.get().contains(&e.position) {
+            cx.prevent_default();
+            cx.stop_propagation();
+            self.start_rename(cx);
+        }
+    }
+
+    /// Return saves the title. Escape keeps the previous one.
     fn start_rename(&mut self, cx: &mut Cx<Self>) {
+        if let Some(field) = &self.renaming {
+            field.focus(cx);
+            return;
+        }
         let Some(info) = self.state.info() else { return };
         let shown = info.display_name().to_owned();
         let field = olo_kit::widgets::text_field(cx, |f| f.name("Name"));
@@ -3065,6 +3167,9 @@ impl ScreenPane {
     /// shows any exceptional refusal/warning/error note prominently in amber/red,
     /// otherwise compact `Running · <host>` (or `Stopped · <host>`).
     fn compact_inline_status(&self, info: &ScreenInfo) -> (String, CompactStatusTone) {
+        if show_restart_limit(info) {
+            return (screen_state_word(info).to_owned(), CompactStatusTone::Error);
+        }
         if info.capabilities.host_disconnected {
             return (
                 match &info.id.location {
@@ -3132,7 +3237,9 @@ impl ScreenPane {
         let title = SharedString::from(info.display_name().to_owned());
         let (status_label, status_tone) = self.compact_inline_status(info);
         let status_label = SharedString::from(status_label);
+        let title_at = self.title_at.clone();
         let face = canvas(move |g, r| {
+            title_at.set(Default::default());
             olo_kit::review::own_grid(g, r);
             let p = theme::palette();
             let icon_sz = 16.0_f32;
@@ -3148,7 +3255,8 @@ impl ScreenPane {
             let title_w = style::text_width(title.clone(), style::PLAIN_SIZE, title_font.clone());
             let title_room = avail.min(title_w + px(2.0));
             let t = style::label_on_baseline_fit(g, x, baseline, style::Align::Left, title.clone(), style::PLAIN_SIZE, title_font, c(p.panel_text), title_room);
-            agent::record(g, agent::Node { role: "Heading", name: Some(title.clone()), bounds: t, enabled: true, ..Default::default() });
+            title_at.set(t);
+            agent::record(g, agent::Node { role: "Heading", name: Some(title.clone()), bounds: t, enabled: true, clickable: !disconnected, ..Default::default() });
 
             let sx = t.right() + px(10.0);
             let sroom = (r.right() - sx).max(px(0.0));
@@ -3192,14 +3300,16 @@ impl ScreenPane {
         .min_w_0()
         .h_full();
 
+        let control_btn = (self.shown_tab() == Tab::Live).then_some(control_btn);
         div()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(m::SPACING))
             .h(px(olo_kit::widgets::SMALL_BUTTON_HEIGHT))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::title_pressed))
             .child(face)
-            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(HEADER_BTN_GAP)).child(control_btn).child(overflow_btn))
+            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(HEADER_BTN_GAP)).children(control_btn).child(overflow_btn))
             .into_any_element()
     }
 
@@ -3211,7 +3321,7 @@ impl ScreenPane {
         let (actions, last, started) = match &self.replay {
             Some(r) => {
                 let r = r.read(cx);
-                (r.actions().len(), r.actions().iter().rev().find(|a| !a.is_oversized()).map(|a| a.at.saturating_add(a.ms)), r.started())
+                (r.actions().len(), replay_last_used(r.actions()), r.started())
             }
             None => (0, None, None),
         };
@@ -3219,11 +3329,14 @@ impl ScreenPane {
         let disconnected = info.capabilities.host_disconnected;
         let line_parts = self.state.header_subtitle_parts(actions, last, started, now, self.show_header_size);
         let state_word = screen_state_word(&info);
+        let limited = show_restart_limit(&info);
         let has_location = info.capabilities.show_location || screen_host_label(&info).is_some();
         let compact_status = layout.hide_subtitle.then(|| self.compact_inline_status(&info));
         let title = SharedString::from(info.display_name().to_owned());
         let renaming_now = self.renaming.is_some();
         let hide_sub = layout.hide_subtitle;
+        // A short tile puts the reason beside the title with a gap and a status dot.
+        let inline_reason = if limited && hide_sub { px(10.0 + 13.0) + style::text_width(state_word.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::BOLD)) } else { px(0.0) };
         let icon_sz = if hide_sub { 24.0_f32 } else { 32.0_f32 };
         let icon_gap = if hide_sub { 8.0 } else { m::SPACING };
         let title_at = self.title_at.clone();
@@ -3248,8 +3361,9 @@ impl ScreenPane {
                 // Neon-look #8: vertically center the 2-line title+subtitle block
                 // against the 32 pt icon (`4..36`) and 24 pt buttons (`8..32`).
                 let (title_y, title_pt) = if hide_sub { (r.center().y, 14.0) } else { (r.top() + px(13.0), 15.0) };
-                let t = style::label_fit(g, x, title_y, style::Align::Left, title.clone(), title_pt, style::ui_font(FontWeight::BOLD), c(p.panel_text), w);
-                agent::record(g, agent::Node { role: "Heading", name: Some(title.clone()), bounds: t, enabled: true, ..Default::default() });
+                let title_room = (w - inline_reason).max(px(24.0));
+                let t = style::label_fit(g, x, title_y, style::Align::Left, title.clone(), title_pt, style::ui_font(FontWeight::BOLD), c(p.panel_text), title_room);
+                agent::record(g, agent::Node { role: "Heading", name: Some(title.clone()), bounds: t, enabled: true, clickable: !disconnected, ..Default::default() });
                 title_at.set(t);
                 if hide_sub
                     && let Some((ref label, tone)) = compact_status
@@ -3298,7 +3412,13 @@ impl ScreenPane {
             if disconnected {
                 paint_status_ring(g, dot_center, 8.0, tertiary_ink(&p, p.panel_background));
             } else {
-                let dot = if running { c(p.success) } else { style::disabled_text(&p) };
+                let dot = if running {
+                    c(p.success)
+                } else if limited {
+                    c(p.failure)
+                } else {
+                    style::disabled_text(&p)
+                };
                 paint_status_dot(g, dot_center, 8.0, dot);
             }
             let sub_w = (w - px(14.0)).max(px(0.0));
@@ -3315,26 +3435,19 @@ impl ScreenPane {
             if shown.len() == 1 && has_location && style::text_width(text.clone(), style::PLAIN_SIZE, plain.clone()) > sub_w {
                 text = state_word.to_owned();
             }
-            let sub_ink = if disconnected { tertiary_ink(&p, p.panel_background) } else { style::secondary_text(&p) };
+            let sub_ink = if disconnected {
+                tertiary_ink(&p, p.panel_background)
+            } else if limited {
+                c(olo_theme::readable(p.failure, p.panel_background, 4.5))
+            } else {
+                style::secondary_text(&p)
+            };
             let t = style::label_fit(g, x + px(14.0), line_y, style::Align::Left, text.clone(), style::PLAIN_SIZE, plain, sub_ink, sub_w);
             agent::record(g, agent::Node::label(text, t));
         })
         .absolute()
         .inset_0();
-        // A click on the title renames it (as Tracker's names); the field,
-        // over where it was, keeps it with Return and gives up with Escape.
-        let face = div().flex_1().min_w_0().h_full().relative().child(face).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|p: &mut ScreenPane, e: &MouseDownEvent, cx| {
-                if p.renaming.is_none() && !p.state.info().is_some_and(|i| i.capabilities.host_disconnected) && p.title_at.get().contains(&e.position) {
-                    // (The press goes no further: the field has the
-                    // keyboard, not what's under.)
-                    cx.prevent_default();
-                    cx.stop_propagation();
-                    p.start_rename(cx);
-                }
-            }),
-        );
+        let face = div().flex_1().min_w_0().h_full().relative().child(face).on_mouse_down(MouseButton::Left, cx.listener(Self::title_pressed));
         let face = match &self.renaming {
             Some(field) => face.child(
                 div()
@@ -3413,9 +3526,19 @@ impl ScreenPane {
             }))
         });
 
-        // On a shared row, reserve one button's width for the name.
-        // Otherwise a name like “Review notes” can shrink to “R…”.
-        let face_width = if layout.wrap_buttons { 0.0 } else { icon_sz + icon_gap + ACTION_MIN + m::SPACING };
+        // Let the Screen menu take the buttons before they crowd out
+        // the name or the reason the window server stopped.
+        let face_width = if layout.wrap_buttons {
+            0.0
+        } else {
+            let text_width = if limited && !hide_sub {
+                let reason = style::text_width(state_word.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL));
+                ACTION_MIN.max(14.0 + f32::from(reason).ceil())
+            } else {
+                ACTION_MIN + f32::from(inline_reason)
+            };
+            icon_sz + icon_gap + text_width + m::SPACING
+        };
         let room = width - face_width - menu_width;
         let start_width = start_btn.as_ref().map_or(0.0, |start| start.natural_width() + HEADER_BTN_GAP);
         let show_shot = (!layout.wrap_buttons || running) && start_width + shot.natural_width() + HEADER_BTN_GAP <= room;
@@ -3574,12 +3697,6 @@ impl ScreenPane {
         };
         let mut input = div().absolute().inset_0().child(ring);
         if controlling {
-            let (sw, sh) = self.state.live_logical_size();
-            let to_screen = move |pic: Bounds<Pixels>, pos: Point<Pixels>| -> (f64, f64) {
-                let x = (f32::from(pos.x - pic.left()) / f32::from(pic.size.width)).clamp(0.0, 1.0) as f64 * sw;
-                let y = (f32::from(pos.y - pic.top()) / f32::from(pic.size.height)).clamp(0.0, 1.0) as f64 * sh;
-                (x, y)
-            };
             let button = |b: MouseButton| match b {
                 MouseButton::Left => Some(screens::LEFT),
                 MouseButton::Right => Some(screens::RIGHT),
@@ -3594,7 +3711,7 @@ impl ScreenPane {
                     let Some(pic) = p.live_at.get() else { return };
                     let over = pic.contains(&e.position) && p.live_hovered;
                     if over || !p.state.pressed.is_empty() {
-                        let (x, y) = to_screen(pic, e.position);
+                        let (x, y) = p.state.screen_point(pic, e.position);
                         p.state.handle_pointer_move(x, y);
                     }
                 }))
@@ -3602,7 +3719,7 @@ impl ScreenPane {
                 .on_any_mouse_down(cx.listener(move |p: &mut ScreenPane, e: &MouseDownEvent, cx| {
                     let Some(pic) = p.live_at.get().filter(|pic| pic.contains(&e.position)) else { return };
                     let Some(button) = button(e.button) else { return };
-                    let (x, y) = to_screen(pic, e.position);
+                    let (x, y) = p.state.screen_point(pic, e.position);
                     p.live_focus.focus(cx);
                     p.state.handle_pointer_button(x, y, button, true);
                     cx.prevent_default();
@@ -3611,12 +3728,12 @@ impl ScreenPane {
                 .on_window_mouse_up(cx.listener(move |p: &mut ScreenPane, e: &MouseUpEvent, _| {
                     let Some(button) = button(e.button) else { return };
                     let Some(pic) = p.live_at.get() else { return };
-                    let (x, y) = to_screen(pic, e.position);
+                    let (x, y) = p.state.screen_point(pic, e.position);
                     p.state.handle_pointer_button(x, y, button, false);
                 }))
                 .on_scroll_wheel(cx.listener(move |p: &mut ScreenPane, e: &ScrollWheelEvent, cx| {
                     let Some(pic) = p.live_at.get() else { return };
-                    let (x, y) = to_screen(pic, e.position);
+                    let (x, y) = p.state.screen_point(pic, e.position);
                     if p.state.handle_scroll(x, y, e.delta) {
                         cx.stop_propagation();
                     }
@@ -3627,7 +3744,7 @@ impl ScreenPane {
         // have zero dead empty void inside the tab frame.
         // (Tab and ⇧Tab on a screen being controlled go to it, as every
         // key: `key` stops them before the window moves the keyboard on.)
-        let picture = div()
+        let mut picture = div()
             .id("live-picture")
             .track_focus(&self.live_focus)
             .flex_1()
@@ -3644,6 +3761,22 @@ impl ScreenPane {
             .child(&self.live)
             .children(well_overlay)
             .child(input);
+        if controlling && self.state.source().is_some_and(|source| source.takes_text()) {
+            let binding = self.source_binding_gen;
+            // The screen may be asking for a password. Ordinary keys
+            // stop in key(), but a canceled dead key commits its accent
+            // separately, before the next key arrives.
+            picture = picture.text_purpose(olo_kit::TextPurpose::Password).on_text_input(cx.listener(move |p: &mut ScreenPane, event: &olo_kit::TextInputEvent, _| {
+                if let olo_kit::TextInputEvent::Insert(text) = event
+                    && !text.is_empty()
+                    && p.state.controlling()
+                    && p.source_binding_gen == binding
+                    && let Some(source) = p.state.source()
+                {
+                    source.send_text(text.clone());
+                }
+            }));
+        }
 
         // Short horizontal tile (`tile-h-third`, `hide_footer_caption`):
         // Take Control lives on the title/tab row and the well takes the full tab panel height.
@@ -3653,14 +3786,17 @@ impl ScreenPane {
 
         // What is going on, and the control button.
         let now = history::now_ms();
-        let latest = self.replay.as_ref().and_then(|r| {
-            let r = r.read(cx);
+        let replay = self.replay.as_ref().map(|r| r.read(cx));
+        let latest = replay.and_then(|r| {
+            if info.id.is_local() && r.unavailable().is_some() {
+                return None;
+            }
             let acts = r.actions();
             let a = acts.iter().rev().find(|a| !a.is_oversized())?;
-            self.state.latest_action_is_current(a, acts.len()).then(|| a.clone())
+            self.state.latest_action_is_current(a, acts.len()).then_some(a)
         });
-        let latest_runs = self.state.live_latest_runs(latest.as_ref(), now);
-        let (mut status_text, primary_ink) = self.state.live_status_line(latest.as_ref(), now);
+        let latest_runs = self.state.live_latest_runs(latest, now);
+        let (mut status_text, primary_ink) = self.state.live_status_line(replay);
         // State each status once: when the Live well has no picture yet and
         // already displays the disconnected or loading overlay (or identical
         // placeholder sentence), leave the footer line quiet unless there is
@@ -3670,6 +3806,9 @@ impl ScreenPane {
             status_text.clear();
         }
         let color = if primary_ink && !disconnected { c(p.panel_text) } else { style::secondary_text(&p) };
+        // Stop Controlling already says who has control. Preserve warnings
+        // even when the rest of the caption has to be shortened.
+        let control_notice = controlling && !matches!(&self.state.live_status, LiveStatus::Warning(msg) if !msg.is_empty());
         let pane_w_for_caption = self.width.unwrap_or(800.0);
         let status = canvas(move |g, b| {
             if let Some((cmd, suffix)) = &latest_runs {
@@ -3715,7 +3854,7 @@ impl ScreenPane {
                 agent::record(g, agent::Node::label(full_with_prefix, t));
                 return;
             }
-            if status_text.is_empty() {
+            if status_text.is_empty() || (control_notice && style::text_width(status_text.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)) > b.size.width) {
                 return;
             }
             let t = style::label_fit(g, b.left(), b.center().y, style::Align::Left, status_text.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color, b.size.width);
@@ -3772,7 +3911,7 @@ impl ScreenPane {
             return;
         }
         cx.stop_propagation();
-        self.state.handle_key(&k, pressed, held);
+        self.state.handle_key(&k, pressed, held, cx.physical_keycode());
     }
 
     fn told(&mut self, msg: PaneMsg, cx: &mut Cx<Self>) {
@@ -3791,6 +3930,28 @@ impl ScreenPane {
                     cb(cx);
                 }
             }
+            PaneMsg::LiveScale { watch, conn_gen, capture, scale } => {
+                let stale = match &capture {
+                    Some(local) => !local.is_current(),
+                    None => self.live_gen.is_retired(watch, conn_gen) || self.live_gen.shown.is_some_and(|(w, g)| w == watch && g > conn_gen),
+                };
+                if stale
+                    || !self.watching.as_ref().is_some_and(|(_, id, _, _)| *id == watch)
+                    || !(0.5..=8.0).contains(&scale)
+                    || self.state.live_scale.as_ref().is_some_and(|s| s.applies_to(watch, conn_gen) && s.value == scale)
+                {
+                    return;
+                }
+                self.state.live_scale = Some(OutputScale { watch, conn_gen, capture, value: scale });
+                if let Some((w, h)) = self.state.live_pixel_size {
+                    self.state.on_live_frame_size(w, h);
+                    if let Some(cb) = self.live_scale_cb.clone() {
+                        cb(cx);
+                    }
+                    cx.invalidate();
+                }
+                return;
+            }
             PaneMsg::LiveFrameReady => {
                 self.live_frame_queued.store(false, Ordering::Release);
                 let pending = self.pending_live.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -3803,7 +3964,7 @@ impl ScreenPane {
                     let prev_size = self.state.live_pixel_size;
                     self.state.failure = None;
                     self.state.live_status = LiveStatus::Streaming;
-                    self.state.on_live_frame_size(shot.size[0], shot.size[1]);
+                    self.state.on_live_picture(watch, conn_gen, shot.size[0], shot.size[1]);
                     self.live.update(cx, |w, cx| w.set_shot(shot, cx));
                     // B.1 (#5): tell the backend that the pane has accepted and
                     // displayed a live picture from this connection so remote
@@ -3831,7 +3992,7 @@ impl ScreenPane {
                 let prev_size = self.state.live_pixel_size;
                 self.state.failure = None;
                 self.state.live_status = LiveStatus::Streaming;
-                self.state.on_live_frame_size(buffer.width as usize, buffer.height as usize);
+                self.state.on_live_picture(watch, conn_gen, buffer.width as usize, buffer.height as usize);
                 let size = (buffer.width, buffer.height);
                 let key = self.live.update(cx, |w, cx| {
                     w.set_live(size, cx);
@@ -4043,22 +4204,31 @@ impl ScreenPane {
             }
             PaneMsg::Given { id, binding, launch, label, result } => {
                 self.state.giving = false;
+                let icon = if result.is_ok() { "warning" } else { "stop" };
                 if self.matches_binding(&id, binding, launch)
                     && let Some(message) = give_result_alert(label.as_deref(), result)
                 {
-                    self.alert(&message, cx);
+                    open_alert(cx, "Agent Screens", icon, &message, &["OK"], |_, _| {});
                 }
             }
-            PaneMsg::Started(orig_id, r) => match *r {
-                Ok(info) => {
-                    self.state.on_started_reply(&orig_id, Some(info.clone()));
-                    cx.emit(ScreenPaneEvent::Started(info));
+            PaneMsg::Started { id, binding, result } => {
+                // A reconnect can give a different screen the same host key and name.
+                if self.source_binding_gen != binding {
+                    return;
                 }
-                Err(e) => {
-                    self.state.on_started_reply(&orig_id, None);
-                    self.alert(&tr!("The screen couldn’t be started: {}", e), cx);
+                match *result {
+                    Ok(info) => {
+                        if self.state.on_started_reply(&id, Some(info.clone())) {
+                            cx.emit(ScreenPaneEvent::Started(info));
+                        }
+                    }
+                    Err(e) => {
+                        if self.state.on_started_reply(&id, None) {
+                            self.alert(&tr!("The screen couldn’t be started: {}", screens::start_error_message(&e)), cx);
+                        }
+                    }
                 }
-            },
+            }
             PaneMsg::Stopped { id, source, started, launch, binding, result } => {
                 if let Err(e) = result {
                     self.alert(&e, cx);
@@ -4180,60 +4350,95 @@ fn workspace_alerts_keep_the_chosen_place_and_show_each_reason_once() {
         format!("Some windows didn’t reach {}. They are on your desktop.", place.label)
     };
     let report = |failures: &[(u64, &str, bool)], stayed| give_result_alert(Some(&place.label), Ok(workspace_alert_report(failures, stayed)));
-    let all_failed = [(101, "display disconnected", false), (102, "display disconnected", false), (103, "window closed after arrival", true)];
-    assert_eq!(report(&all_failed, false).unwrap(), format!("{all}\n\ndisplay disconnected"));
-    assert_eq!(report(&all_failed[..1], false).unwrap(), format!("{some}\n\ndisplay disconnected"));
+    let missing = "no display \"DP:2\"";
+    let display = if german { "Bildschirm DP:2 ist nicht mehr verfügbar." } else { "Display DP:2 is no longer available." };
+    let timeout = if german { "Fensterserver antwortet nicht." } else { "Window Server isn’t answering." };
+    let all_failed = [(101, missing, false), (102, missing, false), (103, "window closed after arrival", true)];
+    assert_eq!(report(&all_failed, false).unwrap(), format!("{all}\n\n{display}"));
+    assert_eq!(report(&all_failed[..1], false).unwrap(), format!("{some}\n\n{display}"));
     let stayed = tr!("Some windows stayed on the agent screen.");
-    let mixed = [(101, "display disconnected", false), (102, "display disconnected", false), (103, "compositor request timed out", false)];
-    assert_eq!(report(&mixed, true).unwrap(), format!("{stayed}\n\nTracker refused the move\n\n{some}\n\ndisplay disconnected\n\ncompositor request timed out"));
+    let mixed = [(101, missing, false), (102, missing, false), (103, "compositor request timed out", false)];
+    assert_eq!(report(&mixed, true).unwrap(), format!("{stayed} {some}\n\nTracker refused the move\n\n{display}\n\n{timeout}"));
     assert!(report(&all_failed[2..], false).is_none());
     assert!(give_result_alert(None, Ok(workspace_alert_report(&mixed, false))).is_none());
+}
+
+/// Translate the screen and compositor diagnostics at the window. The CLI
+/// keeps the original reasons in its move report.
+fn move_explanation(error: &str) -> String {
+    let reason =
+        error.strip_prefix("the person's display: ").or_else(|| error.strip_prefix("screen ")?.split_once(": ").filter(|(name, _)| screens::valid_name(name)).map(|(_, why)| why)).unwrap_or(error);
+    if let Some(name) = reason.strip_prefix("no display named ").or_else(|| reason.strip_prefix("no display ")) {
+        let name = serde_json::from_str::<String>(name).unwrap_or_else(|_| name.to_owned());
+        return tr!("Display {} is no longer available.", name);
+    }
+    if let Some(name) = reason.strip_prefix("screen ").and_then(|s| s.strip_suffix(" is busy. Try again.")) {
+        return tr!("{} is busy. Try moving its windows again later.", name.trim_matches('"'));
+    }
+    match reason {
+        "" => tr!("Try again.").to_owned(),
+        "window owner could not be verified" => tr!("Agent Screens couldn’t tell which app that window belongs to.").to_owned(),
+        "no such window" => tr!("{} couldn’t find that window.", tr!("Agent Screens")),
+        _ if reason.starts_with("compositor ") => tr!("{} isn’t answering.", tr!("Window Server")),
+        _ if reason.starts_with("invalid compositor reply: ") || reason.starts_with("unexpected reply ") => tr!("The window server sent an unexpected reply.").to_owned(),
+        _ if reason.starts_with("no workspace at index ") || reason.starts_with("workspace ") && reason.contains(" is outside the desktop's ") => {
+            tr!("The selected workspace is no longer available.").to_owned()
+        }
+        _ if reason.starts_with("screen ") && reason.ends_with(" has no windows to give") => tr!("There are no windows to move on this screen.").to_owned(),
+        _ if reason.starts_with("there's no screen ") || reason.starts_with("the session for screen ") || reason.ends_with("refusing to move its windows") => {
+            tr!("The screen or its connection changed. Try again.").to_owned()
+        }
+        _ => error.to_owned(),
+    }
 }
 
 pub(crate) fn give_result_alert(place: Option<&str>, result: Result<moving::Outcome, String>) -> Option<String> {
     let outcome = match result {
         Ok(outcome) => outcome,
-        Err(error) => {
-            let mut message = tr!("The windows couldn’t be moved.").to_owned();
-            let detail = error.trim();
-            if !detail.is_empty() {
-                message.push_str("\n\n");
-                message.push_str(detail);
-            }
-            return Some(message);
-        }
+        Err(error) => return Some(format!("{}\n\n{}", tr!("The windows couldn’t be moved."), move_explanation(error.trim()))),
     };
-    let mut parts = Vec::new();
-    let mut seen = HashSet::new();
+    let mut headings = Vec::new();
+    let mut reasons = Vec::new();
     if !outcome.stayed.is_empty() {
-        parts.push(tr!("Some windows stayed on the agent screen.").to_owned());
-        parts.extend(outcome.stayed.iter().filter(|s| seen.insert(&s.why)).map(|s| s.why.clone()));
+        let heading = if outcome.went.is_empty() { tr!("The windows couldn’t be moved.") } else { tr!("Some windows stayed on the agent screen.") };
+        headings.push(heading.to_owned());
+        // Applications supply their own refusal text.
+        reasons.extend(outcome.stayed.into_iter().map(|s| s.why));
     }
     if let Some(place) = place {
         let mut on_desktop: usize = outcome.went.iter().map(|went| went.windows.len()).sum();
         let mut failed = 0;
-        let mut reasons = Vec::new();
-        seen.clear();
         for failure in outcome.went.iter().flat_map(|went| &went.not_placed) {
             if failure.confirmed_absent {
                 on_desktop -= 1;
             } else {
                 failed += 1;
-                if seen.insert(&failure.why) {
-                    reasons.push(failure.why.clone());
-                }
+                reasons.push(move_explanation(&failure.why));
             }
         }
         if failed != 0 {
-            parts.push(if outcome.stayed.is_empty() && failed == on_desktop {
+            headings.push(if headings.is_empty() && failed == on_desktop {
                 tr!("The windows didn’t reach {}. They are on your desktop.", place)
             } else {
                 tr!("Some windows didn’t reach {}. They are on your desktop.", place)
             });
-            parts.extend(reasons);
         }
     }
-    (!parts.is_empty()).then(|| parts.join("\n\n"))
+    if headings.is_empty() {
+        return None;
+    }
+    // The kit draws the first paragraph in bold. Keep both consequences
+    // together when some windows stayed and others missed their workspace.
+    let mut message = headings.join(" ");
+    let mut seen = HashSet::new();
+    for reason in reasons {
+        if !reason.is_empty() && !seen.contains(&reason) {
+            message.push_str("\n\n");
+            message.push_str(&reason);
+            seen.insert(reason);
+        }
+    }
+    Some(message)
 }
 
 impl View for ScreenPane {
@@ -4254,30 +4459,47 @@ impl View for ScreenPane {
         let shown = self.state.shown_tab();
         let compact_page = pane_h < 260.0;
         let short_shares = compact_page && shown == Tab::Passwords && matches!(info.capabilities.passwords, PasswordsMode::Local(_));
-        let mut layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped);
-        if short_shares {
+        // The title field lives in the header. Keep it there while editing,
+        // even when a horizontal tile would put the title beside the tabs.
+        let editing_title = self.renaming.is_some();
+        let mut layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped && !editing_title);
+        if compact_page && shown != Tab::Live {
             layout.hide_subtitle = true;
             layout.outer_py = m::TIGHT;
             layout.outer_gap = m::TIGHT;
+            layout.wrap_buttons = false;
         }
         let tabs = self.state.tabs();
         let labels: Vec<SharedString> = tabs.iter().map(|t| SharedString::from(t.label())).collect();
         let i = tabs.iter().position(|t| *t == shown).unwrap_or(0);
         let mut tab_view = TabView::new("screen-tabs", labels, i);
         let mut inset = m::WINDOW_INSET;
-        if self.beside_sheet && !running {
+        if self.beside_sheet && !running || pane_w < NARROW_HEADER_WRAP_W {
             let whole = tab_view.whole_width();
             inset = ((pane_w - whole) / 2.0).floor().clamp(0.0, m::WINDOW_INSET);
             if pane_w < whole {
                 tab_view = tab_view.fit_names();
             }
         }
-        // The tab view keeps its own inset inside the pane's margins.
-        let area_w = (pane_w - 2.0 * (inset + m::WINDOW_INSET)).max(120.0);
+        // Only a recording needs room for Search and playback. Keep the
+        // tabs in place as the person switches to Stats or Passwords.
+        let area_h = layout.tab_content_height(pane_h, self.hide_header_actions);
+        let inline_recording = !editing_title
+            && shown != Tab::Live
+            && pane_w >= INLINE_TABS_W
+            && area_h < m::CONTROL_HEIGHT + m::TIGHT + olo_kit::widgets::list_height(1, m::LIST_ROW, false)
+            && self.replay.as_ref().is_some_and(|replay| {
+                let r = replay.read(cx);
+                r.loaded() && r.unavailable().is_none() && (!r.actions().is_empty() || r.has_frames())
+            });
+        let page_inset = if inline_recording { m::WINDOW_INSET - layout.outer_py } else { m::WINDOW_INSET };
+        let area_w = (pane_w - 2.0 * (inset + page_inset)).max(120.0);
         if let Some(replay) = &self.replay {
+            let area_h = if inline_recording { pane_h - 2.0 * m::WINDOW_INSET - olo_kit::widgets::TAB_HEIGHT } else { area_h };
             replay.update(cx, |r, cx| {
-                if r.width != area_w || r.running != running || r.compact_empty != compact_page {
+                if r.width != area_w || r.height != area_h || r.running != running || r.compact_empty != compact_page {
                     r.width = area_w;
+                    r.height = area_h;
                     r.running = running;
                     r.compact_empty = compact_page;
                     cx.invalidate();
@@ -4331,29 +4553,29 @@ impl View for ScreenPane {
                 p.set_tab(*tab, cx);
             }
         }));
-        if layout.compact_inline_tabs && shown == Tab::Live {
-            // Opus #7 / Neon-look #12 / Astra #22 (`tile-h-third`): merge title,
-            // compact inline status (or control refusal note), and `[Take Control] [Screen ▾]`
-            // onto the TabView's top strip right of the tabs, with uniform 6 pt margin on
-            // all four sides of the Live well inside `fill_page`.
+        let tab_body = if inline_recording || layout.hide_footer_caption && shown == Tab::Live {
+            let pad = if inline_recording { olo_kit::widgets::tabs::fill_reach() - layout.outer_py } else { COMPACT_WELL_PAD };
             let mut pages: Vec<Element> = Vec::with_capacity(tab_count);
-            let mut live_el = Some(div().size_full().p(px(COMPACT_WELL_PAD)).child(content).into_any_element());
+            let mut page = Some(div().size_full().p(px(pad)).child(content).into_any_element());
             for idx in 0..tab_count {
                 if idx == i {
-                    pages.push(live_el.take().unwrap());
+                    pages.push(page.take().unwrap());
                 } else {
                     pages.push(div().into_any_element());
                 }
             }
-            let tab_body = tab_view.pages(pages).fill_page(i).into_any_element();
-            let tab_outer_w = (self.width.unwrap_or(960.0) - 2.0 * m::WINDOW_INSET).max(200.0);
+            tab_view.pages(pages).fill_page(i).into_any_element()
+        } else {
+            tab_view.child(content).into_any_element()
+        };
+        if inline_recording || !editing_title && layout.compact_inline_tabs && shown == Tab::Live {
+            let tab_outer_w = pane_w - 2.0 * inset;
             let tabs_right = tab_view_tabs_right_edge(&tab_strs, tab_outer_w);
             let inline_bar = self.compact_inline_bar(&info, cx);
             return div()
                 .size_full()
-                .px(px(m::WINDOW_INSET))
-                .pt(px(6.0))
-                .pb(px(6.0))
+                .px(px(inset))
+                .py(px(layout.outer_py))
                 .flex()
                 .flex_col()
                 .child(
@@ -4369,20 +4591,6 @@ impl View for ScreenPane {
                 .into_any_element();
         }
         let header = self.header(layout, pane_w - 2.0 * inset, cx);
-        let tab_body = if layout.hide_footer_caption && shown == Tab::Live {
-            let mut pages: Vec<Element> = Vec::with_capacity(tab_count);
-            let mut live_el = Some(div().size_full().p(px(COMPACT_WELL_PAD)).child(content).into_any_element());
-            for idx in 0..tab_count {
-                if idx == i {
-                    pages.push(live_el.take().unwrap());
-                } else {
-                    pages.push(div().into_any_element());
-                }
-            }
-            tab_view.pages(pages).fill_page(i).into_any_element()
-        } else {
-            tab_view.child(content).into_any_element()
-        };
         div().size_full().px(px(inset)).py(px(layout.outer_py)).flex().flex_col().gap(px(layout.outer_gap)).child(header).child(div().flex_1().min_h_0().child(tab_body)).into_any_element()
     }
 }
@@ -4909,6 +5117,32 @@ mod tests {
     }
 
     #[test]
+    fn a_late_start_cannot_open_a_replacement_screens_live_tab() {
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Start test", 640.0, 480.0), |cx| ScreenPane::new(Tab::History, cx));
+        change_pane(&window, |pane, cx| {
+            let first = MockSource::remote_running("h1", "old", "qa", false, None);
+            first.stop().unwrap();
+            pane.set_source(Some(first.clone()), cx);
+            pane.set_busy(true, cx);
+            let delayed = PaneMsg::Started { id: first.id().clone(), binding: pane.source_binding_gen, result: Box::new(first.start()) };
+            let replacement = MockSource::remote_running("h1", "new", "qa", false, None);
+            replacement.stop().unwrap();
+            pane.set_source_fresh(Some(replacement), cx);
+            pane.set_busy(true, cx);
+            pane.told(delayed, cx);
+        });
+        let displayed = olo_kit::lint::drawn(&window, |cx| cx.update_main_view(|pane: &mut ScreenPane, cx| pane.menu_state(cx)).unwrap());
+        assert_eq!((displayed.running, displayed.busy, displayed.shown_tab), (false, true, Tab::History));
+        change_pane(&window, |pane, cx| {
+            pane.set_busy(false, cx);
+            pane.run_command("start-screen", cx);
+        });
+        olo_kit::lint::until_drawn(&window, "the replacement screen to start", |pane, cx| pane.shown_tab() == Tab::Live && !pane.menu_state(cx).busy);
+        window.close();
+    }
+
+    #[test]
     fn a_move_menu_cannot_move_windows_from_a_replacement_screen() {
         let _lint = olo_kit::lint::Lint::new();
         let (queries, asked) = mpsc::channel();
@@ -4932,6 +5166,268 @@ mod tests {
     }
 
     #[test]
+    fn live_reports_a_pending_or_failed_local_history_until_it_can_be_read() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (pictures, live) = mpsc::channel();
+        let (events, history) = mpsc::channel();
+        let mut source = MockSource::local_running("work");
+        let mock = Arc::get_mut(&mut source).unwrap();
+        mock.live_callbacks = Some(pictures);
+        mock.history_callbacks = Some(events);
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Live", 1050.0, 680.0), move |cx| {
+            let mut pane = ScreenPane::new(Tab::Live, cx);
+            pane.set_source(Some(source), cx);
+            pane
+        });
+        let live = live.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+        let history = history.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+        let shown = || {
+            let nodes = olo_kit::lint::nodes(&window);
+            nodes.iter().filter_map(|n| n.name.as_deref()).collect::<Vec<_>>().join("\n")
+        };
+        live(LiveEvent::Status(LiveStatus::Streaming));
+        live(LiveEvent::Rgba(Arc::new(Shot { size: [3, 1], rgba: vec![4; 12] })));
+        olo_kit::lint::until_drawn(&window, "the first picture", |pane, _| pane.state.live_pixel_size == Some((3, 1)));
+        let waiting = shown();
+
+        history(HistoryEvent::loaded(vec![history::Action { at: 100, kind: "click".into(), ..Default::default() }], true, Arc::default()));
+        olo_kit::lint::until_drawn(&window, "the first action", |pane, cx| pane.latest_used(cx).is_some_and(|(_, time)| time == 100));
+        let current = shown();
+
+        history(HistoryEvent::Failed("unreadable /private/fixture".into()));
+        olo_kit::lint::until_drawn(&window, "the failed read", |pane, cx| pane.replay.as_ref().is_some_and(|r| r.read(cx).unavailable().is_some()));
+        let failed = shown();
+
+        history(HistoryEvent::loaded(Vec::new(), true, Arc::default()));
+        olo_kit::lint::until_drawn(&window, "the replacement history", |pane, cx| {
+            pane.replay.as_ref().is_some_and(|r| {
+                let r = r.read(cx);
+                r.loaded() && r.actions().is_empty() && r.unavailable().is_none()
+            })
+        });
+        let empty = shown();
+        window.close();
+
+        assert!(waiting.contains(tr!("Reading the history…")) && !waiting.contains(tr!("No actions yet")), "{waiting}");
+        assert!(current.contains(tr!("Latest:")) && current.contains("click"), "{current}");
+        assert!(failed.contains(tr!("Unavailable")) && !failed.contains(tr!("Latest:")) && !failed.contains("/private/") && !failed.contains(tr!("No actions yet")), "{failed}");
+        assert!(empty.contains(tr!("No actions yet")) && !empty.contains(tr!("Unavailable")), "{empty}");
+    }
+
+    #[test]
+    fn result_filter_counts_follow_a_history_replaced_with_the_same_number_of_actions() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (callbacks, history) = mpsc::channel();
+        let mut source = MockSource::local_running("work");
+        Arc::get_mut(&mut source).unwrap().history_callbacks = Some(callbacks);
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("History", 1050.0, 680.0), move |cx| {
+            let mut pane = ScreenPane::new(Tab::History, cx);
+            pane.set_source(Some(source), cx);
+            pane.set_tab(Tab::History, cx);
+            pane
+        });
+        let history = history.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+        for (at, error, expected) in [(100, None, ["0", "1"]), (200, Some("window closed".to_owned()), ["1", "0"])] {
+            history(HistoryEvent::loaded(vec![history::Action { at, kind: "click".into(), error, ..Default::default() }], true, Arc::default()));
+            olo_kit::lint::until_drawn(&window, "replaced action", move |pane, cx| pane.latest_used(cx).is_some_and(|(_, time)| time == at));
+            let result = olo_kit::lint::nodes(&window).into_iter().find(|node| node.role == "ComboBox" && node.name.as_deref() == Some(tr!("Result"))).unwrap();
+            let at = point(px(result.x + result.width / 2.0), px(result.y + result.height / 2.0));
+            for down in [true, false] {
+                olo_kit::lint::drawn(&window, move |cx| cx.headless_clicks(at, olo_kit::MouseButton::Left, down, olo_kit::Modifiers::default(), 1)).recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+            }
+            let menu = olo_kit::lint::drawn(&window, olo_kit::menu::shown).expect("Result menu");
+            let counts = ["v:failed", "v:ok"].map(|cmd| menu.find_action(cmd).and_then(|a| a.detail.as_ref()).map(|d| d.prefix.as_str()));
+            assert_eq!(counts, expected.map(Some));
+            olo_kit::lint::drawn(&window, olo_kit::menu::put_away);
+        }
+        window.close();
+    }
+
+    #[test]
+    fn a_screen_rename_draft_stays_visible_in_a_horizontal_tile() {
+        if crate::private_test_process(concat!(module_path!(), "::a_screen_rename_draft_stays_visible_in_a_horizontal_tile"), "pane-title-") {
+            return;
+        }
+        use olo_kit::lint;
+        let _lint = lint::Lint::new();
+        let source = MockSource::local_running("work");
+        let log = source.log.clone();
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Screens", 800., 460.), move |cx| {
+            let mut pane = ScreenPane::new(Tab::Live, cx);
+            pane.set_source(Some(source), cx);
+            pane
+        });
+        let rename = || {
+            change_pane(&window, |pane, cx| {
+                pane.run_command("rename", cx);
+            })
+        };
+        let visible = |title: &'static str| {
+            lint::drawn(&window, move |cx| {
+                agent::tree(cx).nodes.iter().any(|n| n.role == "TextInput" && n.value.as_deref() == Some(title) && n.focused && !n.offscreen && n.width > 0. && n.height > 0.)
+            })
+        };
+        let resize = |height| {
+            lint::drawn(&window, move |cx| cx.resize_window(size(px(800.), px(height))));
+            lint::settle(&window);
+        };
+        rename();
+        lint::drawn(&window, |cx| cx.headless_text_input(olo_kit::TextInputEvent::Insert("Review 版".into())));
+        assert!(visible("Review 版"), "the full header did not show the draft");
+        resize(198.);
+        assert!(visible("Review 版"), "the compact header hid the draft");
+        rename();
+        assert!(visible("Review 版"), "choosing Rename again replaced the draft");
+        resize(460.);
+        assert!(visible("Review 版"));
+        lint::drawn(&window, |cx| cx.headless_key("escape")).recv_timeout(lint::HANG_GUARD).unwrap();
+        resize(198.);
+        let title = lint::nodes(&window).into_iter().find(|n| n.role == "Heading" && n.name.as_deref() == Some("work")).expect("Escape should restore the original title");
+        let at = point(px(title.x + title.width / 2.), px(title.y + title.height / 2.));
+        lint::drawn(&window, move |cx| cx.headless_click(at)).recv_timeout(lint::HANG_GUARD).unwrap();
+        assert!(visible("work"), "clicking the compact title did not open Rename");
+        assert!(log.lock().unwrap().renames.is_empty());
+        window.close();
+    }
+
+    #[test]
+    fn history_playback_stays_inside_narrow_and_short_tiles() {
+        if crate::private_test_process(concat!(module_path!(), "::history_playback_stays_inside_narrow_and_short_tiles"), "pane-tiles-") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let mut clipped = Vec::new();
+        // The viewer leaves 804 points beside its list. The last two
+        // panes are Armada's horizontal tiles.
+        for (width, height) in [(320., 725.), (320., 224.), (350., 725.), (350., 198.), (548., 224.), (804., 614.), (884., 198.), (716., 178.), (716., 112.)] {
+            let (callbacks, history) = mpsc::channel();
+            let mut source = MockSource::local_running("work");
+            Arc::get_mut(&mut source).unwrap().history_callbacks = Some(callbacks);
+            let window = olo_kit::open_window(olo_kit::WindowOptions::new("History", width, height), move |cx| {
+                let mut pane = ScreenPane::new(Tab::History, cx);
+                pane.set_source(Some(source), cx);
+                pane.set_tab(Tab::History, cx);
+                pane
+            });
+            let history = history.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+            let mut actions = Vec::new();
+            if width == 804. {
+                actions.extend([10, 20, 30].map(|at| history::Action { at, kind: "click".into(), ..Default::default() }));
+            }
+            actions.push(history::Action { at: 100, kind: "run".into(), args: vec!["olo-tracker".into()], ..Default::default() });
+            history(HistoryEvent::loaded(actions, true, Arc::default()));
+            olo_kit::lint::until_drawn(&window, "loaded history", |pane, cx| pane.latest_used(cx).is_some_and(|(_, time)| time == 100));
+            let nodes = olo_kit::lint::nodes(&window);
+            let action = nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|s| s.contains("olo-tracker")));
+            if action.is_none_or(|n| n.offscreen || n.height < m::LIST_ROW || n.y + n.height > height - m::TIGHT) {
+                clipped.push((width, height, "olo-tracker", action.map(|n| (n.x, n.y, n.width, n.height))));
+            }
+            if width == 804. {
+                let label = olo_kit::words::count(4, "1 action", "{n} actions");
+                let count = nodes.iter().find(|n| n.role == "Label" && n.name.as_ref() == Some(&label)).unwrap();
+                assert!(count.x + count.width <= width - 2.0 * m::WINDOW_INSET + 0.5, "{count:?}");
+            }
+            for name in [tr!("Previous Action"), tr!("Play"), tr!("Next Action"), tr!("Follow Live")] {
+                let button = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name));
+                if button.is_none_or(|n| n.offscreen || n.x + n.width > width - m::WINDOW_INSET || n.y + n.height > height - m::WINDOW_INSET) {
+                    clipped.push((width, height, name, button.map(|n| (n.x, n.y, n.width, n.height))));
+                }
+            }
+            window.close();
+        }
+        assert!(clipped.is_empty(), "{clipped:?}");
+    }
+
+    #[test]
+    fn a_short_passwords_tab_keeps_open_passwords_inside_the_tab() {
+        let test = concat!(module_path!(), "::a_short_passwords_tab_keeps_open_passwords_inside_the_tab");
+        if crate::private_test_process_with(test, "pane-passwords-", |cmd| {
+            cmd.env("OLO_KEYCHAIN_SOCKET", "absent.sock");
+        }) {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Screens", 350., 198.), |cx| {
+            let mut pane = ScreenPane::new(Tab::Passwords, cx);
+            pane.set_source(Some(MockSource::local_running("work")), cx);
+            pane.set_tab(Tab::Passwords, cx);
+            pane
+        });
+        let open = tr!("Open Passwords");
+        olo_kit::lint::until_drawn(&window, "the unavailable Passwords service", move |_, cx| olo_kit::agent::tree(cx).nodes.iter().any(|n| n.name.as_deref() == Some(open)));
+        let button = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(open)).unwrap();
+        window.close();
+        assert!(!button.offscreen && button.height >= m::CONTROL_HEIGHT && button.y + button.height <= 198. - m::WINDOW_INSET, "{button:?}");
+    }
+
+    #[test]
+    fn german_history_shows_the_time_filter_and_the_selected_speed_beside_the_screen_list() {
+        let test = concat!(module_path!(), "::german_history_shows_the_time_filter_and_the_selected_speed_beside_the_screen_list");
+        if crate::private_test_process_with(test, "pane-replay-", |cmd| {
+            cmd.env("OLO_LANGUAGE", "de").env("OLO_DATA", concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
+        }) {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let mut missing = Vec::new();
+        // 548 points remain beside both lists in Armada’s 1060-point window.
+        for (width, stopped) in [(1050., false), (548., false), (548., true)] {
+            let (callbacks, history) = mpsc::channel();
+            let mut source = MockSource::local_running("work");
+            if stopped {
+                source.info.lock().unwrap().state = ScreenState::Stopped;
+            }
+            Arc::get_mut(&mut source).unwrap().history_callbacks = Some(callbacks);
+            let window = olo_kit::open_window(olo_kit::WindowOptions::new("History", width, 540.), move |cx| {
+                let mut pane = ScreenPane::new(Tab::History, cx);
+                pane.set_source(Some(source), cx);
+                pane.set_tab(Tab::History, cx);
+                pane
+            });
+            let history = history.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+            history(HistoryEvent::loaded(vec![history::Action { at: 100, kind: "click".into(), ..Default::default() }], true, Arc::default()));
+            olo_kit::lint::until_drawn(&window, "loaded history", |pane, cx| pane.latest_used(cx).is_some_and(|(_, time)| time == 100));
+            window.update(|pane, cx| pane.set_playback_speed(2, cx));
+            let nodes = olo_kit::lint::drawn(&window, |cx| olo_kit::agent::tree(cx).nodes);
+            let menus: Vec<_> = nodes.iter().filter(|n| n.role == "ComboBox" && !n.offscreen).map(|n| (n.name.clone(), n.value.clone())).collect();
+            if !menus.iter().any(|(_, v)| v.as_deref() == Some("4×")) || width == 1050. && !menus.iter().any(|(k, _)| k.as_deref() == Some("Wann")) {
+                missing.push((width, stopped, menus));
+            }
+            window.close();
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
+
+    #[test]
+    fn the_control_notice_fits_beside_the_german_release_button_or_stays_out() {
+        let test = concat!(module_path!(), "::the_control_notice_fits_beside_the_german_release_button_or_stays_out");
+        if crate::private_test_process_with(test, "pane-control-", |cmd| {
+            cmd.env("OLO_LANGUAGE", "de");
+        }) {
+            return;
+        }
+        let mut lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::current().code, "de");
+        let notice = tr!("You have control of this screen’s pointer and keys.");
+        let release = tr!("Stop Controlling");
+        for width in [800.0, 320.0] {
+            let options = olo_kit::WindowOptions::new("Control", width, 540.0);
+            let tree = lint.tree_after(
+                &options,
+                |cx| ScreenPane::new(Tab::Live, cx),
+                move |pane, cx| {
+                    pane.set_size(width, 540.0, cx);
+                    pane.set_source(Some(MockSource::local_running("work")), cx);
+                    pane.live.update(cx, |live, cx| live.set_shot(Arc::new(Shot { size: [1, 1], rgba: vec![255; 4] }), cx));
+                    pane.take_control(cx);
+                },
+            );
+            assert!(tree.iter().any(|node| node.name.as_deref() == Some(release)), "missing release button at {width}");
+            assert_eq!(tree.iter().any(|node| node.name.as_deref() == Some(notice)), width > 320.0, "control notice at {width}");
+        }
+    }
+
+    #[test]
     fn a_give_reply_from_another_screen_does_not_show_an_alert() {
         let _lint = olo_kit::lint::Lint::new();
         let (queries, asked) = mpsc::channel();
@@ -4952,24 +5448,28 @@ mod tests {
         let alerts = || {
             olo_kit::ask_windows(Duration::from_secs(5), move |cx| {
                 let tree = olo_kit::agent::tree(cx);
-                (tree.title == alert_title).then_some(tree.nodes)
+                if tree.title != alert_title {
+                    return None;
+                }
+                cx.close_window();
+                Some(tree.nodes)
             })
         };
         let stale = alerts();
         change_pane(&window, |pane, cx| pane.give(None, cx));
-        asked.recv_timeout(Duration::from_secs(5)).unwrap().send(Err("second screen refused the move".into())).unwrap();
+        asked.recv_timeout(Duration::from_secs(5)).unwrap().send(Err("screen second: compositor request timed out".into())).unwrap();
         olo_kit::lint::until_drawn(&window, "the second move reply", |pane, _| !pane.state.giving);
         let current = alerts();
-        olo_kit::ask_windows(Duration::from_secs(5), move |cx| {
-            let tree = olo_kit::agent::tree(cx);
-            if tree.title == alert_title {
-                cx.close_window();
-            }
-            Some(())
-        });
+        change_pane(&window, |pane, cx| pane.give(None, cx));
+        asked.recv_timeout(Duration::from_secs(5)).unwrap().send(Ok(workspace_alert_report(&[], true))).unwrap();
+        olo_kit::lint::until_drawn(&window, "the partial move reply", |pane, _| !pane.state.giving);
+        let partial = alerts();
         window.close();
         assert!(stale.is_empty(), "a move on the previous screen opened an alert");
-        assert!(current.iter().flatten().any(|node| node.name.as_deref().is_some_and(|name| name.contains("second screen refused the move"))));
+        let timed_out = tr!("{} isn’t answering.", tr!("Window Server"));
+        assert!(current.iter().flatten().any(|node| node.name.as_ref() == Some(&timed_out)));
+        assert!(partial.iter().flatten().any(|node| node.name.as_deref() == Some(tr!("Some windows stayed on the agent screen."))));
+        assert_eq!(partial.iter().flatten().filter(|node| node.name.as_deref() == Some("Tracker refused the move")).count(), 1);
     }
 
     #[test]
@@ -5041,6 +5541,101 @@ mod tests {
         });
         window.close();
         assert_eq!(result.recv().unwrap(), [true; 6], "the pane mishandled a stale, current or terminal capture event");
+    }
+
+    #[test]
+    fn a_click_follows_a_live_scale_change_without_a_new_picture() {
+        use olo_kit::lint::{HANG_GUARD, drawn, until_drawn};
+        let _lint = olo_kit::lint::Lint::new();
+        for local in [true, false] {
+            let mut source = if local { MockSource::local_running("desk") } else { MockSource::remote_running("machine", "host", "desk", true, None) };
+            let (callbacks, watched) = mpsc::channel();
+            Arc::get_mut(&mut source).unwrap().live_callbacks = Some(callbacks);
+            let log = source.log.clone();
+            let descriptor = source.info();
+            let window = olo_kit::open_window(olo_kit::WindowOptions::new("Live", 800., 600.), |cx| ScreenPane::new(Tab::Live, cx));
+            change_pane(&window, move |pane, cx| pane.set_source(Some(source), cx));
+            let post = Arc::new(watched.recv_timeout(HANG_GUARD).unwrap());
+            let generation = CaptureGeneration::default();
+            let frame = Arc::new(Shot { size: [120, 60], rgba: vec![255; 120 * 60 * 4] });
+            post(if local { LiveEvent::Capture { generation: generation.clone(), event: CaptureEvent::Rgba(frame) } } else { LiveEvent::Rgba(frame) });
+            until_drawn(&window, "the live picture", |pane, cx| pane.live_has_shot(cx) && pane.live_at.get().is_some());
+            change_pane(&window, |pane, cx| pane.take_control(cx));
+            let recovered = if local { (40., 20.) } else { (60., 30.) };
+            for (scale, expected) in [(Some(1.0), (60., 30.)), (Some(1.5), (40., 20.)), (None, recovered)] {
+                if let Some(scale) = scale {
+                    post(if local { LiveEvent::Capture { generation: generation.clone(), event: CaptureEvent::Scale(scale) } } else { LiveEvent::Scale(scale) });
+                    if local {
+                        let expired = CaptureGeneration::default();
+                        expired.cancel();
+                        post(LiveEvent::Capture { generation: expired, event: CaptureEvent::Scale(2.0) });
+                    }
+                } else if !local {
+                    // Hold the UI for one turn. The old picture is dropped.
+                    // Its scale message and Reconnecting arrive after the
+                    // first keyframe from a host without scale updates.
+                    let send = post.clone();
+                    change_pane(&window, move |pane, cx| {
+                        pane.stop_controlling(cx);
+                        send(LiveEvent::Rgba(Arc::new(Shot { size: [80, 40], rgba: vec![0; 80 * 40 * 4] })));
+                        send(LiveEvent::Scale(2.0));
+                        send(LiveEvent::Status(LiveStatus::Reconnecting));
+                        send(LiveEvent::Status(LiveStatus::Streaming));
+                        send(LiveEvent::Rgba(Arc::new(Shot { size: [120, 60], rgba: vec![255; 120 * 60 * 4] })));
+                    });
+                    change_pane(&window, |pane, cx| pane.take_control(cx));
+                } else {
+                    // A single failed screenshot leaves the subscription
+                    // running. No fresh scale arrives with the next shot.
+                    post(LiveEvent::Capture { generation: generation.clone(), event: CaptureEvent::Failed("fixture capture lost".into()) });
+                    until_drawn(&window, "the interrupted capture", |pane, _| pane.state.failure.is_some());
+                    let shot = Arc::new(Shot { size: [120, 60], rgba: vec![255; 120 * 60 * 4] });
+                    post(LiveEvent::Capture { generation: generation.clone(), event: CaptureEvent::Rgba(shot) });
+                    until_drawn(&window, "the next local picture", |pane, cx| pane.live_has_shot(cx) && pane.live_at.get().is_some());
+                    change_pane(&window, |pane, cx| pane.take_control(cx));
+                }
+                let inventory = descriptor.clone();
+                change_pane(&window, move |pane, cx| pane.update_info(inventory, cx));
+                let at = drawn(&window, |cx| cx.update_main_view(|pane: &mut ScreenPane, _| pane.live_at.get().unwrap().center()).unwrap());
+                drawn(&window, move |cx| cx.headless_move(at, None, Default::default())).recv_timeout(HANG_GUARD).unwrap();
+                for down in [true, false] {
+                    drawn(&window, move |cx| cx.headless_button(at, MouseButton::Left, down)).recv_timeout(HANG_GUARD).unwrap();
+                }
+                let pressed = log.lock().unwrap().inputs.drain(..).find_map(|batch| match batch.as_slice() {
+                    [SyntheticEvent::Move { x, y }, SyntheticEvent::Button { pressed: true, .. }] => Some((*x, *y)),
+                    _ => None,
+                });
+                assert_eq!(pressed, Some(expected), "local {local}, scale {scale:?}");
+            }
+            window.close();
+        }
+    }
+
+    #[test]
+    fn a_retired_watch_cannot_replace_the_next_screens_only_picture() {
+        use olo_kit::lint::{HANG_GUARD, drawn};
+        let _lint = olo_kit::lint::Lint::new();
+        let (callbacks, watched) = mpsc::channel();
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Live", 800., 600.), |cx| ScreenPane::new(Tab::Live, cx));
+        let select = |name: &str| {
+            let mut source = MockSource::remote_running("machine", "host", name, true, None);
+            Arc::get_mut(&mut source).unwrap().live_callbacks = Some(callbacks.clone());
+            change_pane(&window, move |pane, cx| pane.set_source(Some(source), cx));
+            watched.recv_timeout(HANG_GUARD).unwrap()
+        };
+        let old = select("previous");
+        let next = select("current");
+        // The old worker took its last frame out of the delivery queue
+        // before Stop. Its callback finishes after the new keyframe.
+        change_pane(&window, move |_, _| {
+            next(LiveEvent::Scale(1.5));
+            next(LiveEvent::Rgba(Arc::new(Shot { size: [120, 60], rgba: vec![255; 120 * 60 * 4] })));
+            old(LiveEvent::Scale(2.0));
+            old(LiveEvent::Rgba(Arc::new(Shot { size: [80, 40], rgba: vec![0; 80 * 40 * 4] })));
+        });
+        let view = drawn(&window, |cx| cx.update_main_view(|pane: &mut ScreenPane, cx| (pane.live_has_shot(cx), pane.state.live_logical_size())).unwrap());
+        window.close();
+        assert_eq!(view, (true, (80., 40.)));
     }
 
     /// The desktop can move to another GPU while a screen is watched. The
@@ -5210,7 +5805,7 @@ mod tests {
         assert_eq!(pane.should_watch_live(), Some(ScreenId::local("agent")));
 
         // Input is ignored while not controlling.
-        assert!(!pane.handle_key(&keystroke("a", Modifiers::default()), true, false));
+        assert!(!pane.handle_key(&keystroke("a", Modifiers::default()), true, false, None));
         assert!(!pane.handle_pointer_button(10.0, 20.0, screens::LEFT, true));
         assert!(src.log.lock().unwrap().inputs.is_empty());
 
@@ -5222,14 +5817,14 @@ mod tests {
 
         // Press Ctrl+A and mouse button down, plus a wheel scroll.
         let ctrl = Modifiers { control: true, ..Default::default() };
-        assert!(pane.handle_key(&keystroke("a", ctrl), true, false));
+        assert!(pane.handle_key(&keystroke("a", ctrl), true, false, None));
         // Held repeat is suppressed (screen repeats keys itself).
-        assert!(pane.handle_key(&keystroke("a", ctrl), true, true));
+        assert!(pane.handle_key(&keystroke("a", ctrl), true, true, None));
         assert!(pane.handle_pointer_button(50.0, 60.0, screens::LEFT, true));
         assert!(pane.handle_scroll(50.0, 60.0, ScrollDelta::Lines(Point { x: 0.0, y: -2.0 })));
 
         // Virtual-keyboard shifted character without Shift modifier presses & releases Shift around key.
-        assert!(pane.handle_key(&keystroke("!", Modifiers::default()), true, false));
+        assert!(pane.handle_key(&keystroke("!", Modifiers::default()), true, false, None));
 
         // Switching tab away from Live releases control, drops clipboard, and sends up events for held key/button.
         assert!(pane.set_tab(Tab::History));
@@ -5257,11 +5852,11 @@ mod tests {
             pane.set_source(Some(source.clone()));
             assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
             for (key, held) in [(&a, false), (&umlaut, false), (&umlaut, true), (&a, false), (&russian, false)] {
-                pane.handle_key(key, true, held);
-                pane.handle_key(key, false, false);
+                pane.handle_key(key, true, held, None);
+                pane.handle_key(key, false, false, None);
             }
             // With Ctrl it is a shortcut, by its key.
-            pane.handle_key(&Keystroke { modifiers: Modifiers { control: true, ..Default::default() }, ..umlaut.clone() }, true, false);
+            pane.handle_key(&Keystroke { modifiers: Modifiers { control: true, ..Default::default() }, ..umlaut.clone() }, true, false, None);
         }
         let pressed = |source: &MockSource| {
             source.log.lock().unwrap().inputs.iter().flatten().filter_map(|e| if let SyntheticEvent::Key { key, pressed: true } = e { Some(*key) } else { None }).collect::<Vec<_>>()
@@ -5271,6 +5866,46 @@ mod tests {
         // (Another computer's screen takes no text.)
         assert_eq!(pressed(&remote), [30, 26, 30, 38, 29, 26]);
         assert!(remote.log.lock().unwrap().texts.is_empty());
+    }
+
+    #[test]
+    fn a_canceled_dead_key_reaches_the_screen_before_the_next_key() {
+        let test = concat!(module_path!(), "::a_canceled_dead_key_reaches_the_screen_before_the_next_key");
+        if crate::private_test_process(test, "pane-compose-") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let source = MockSource::local_running("work");
+        let log = source.log.clone();
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Control", 800.0, 540.0), |cx| ScreenPane::new(Tab::Live, cx));
+        change_pane(&window, move |pane, cx| {
+            pane.set_source(Some(source), cx);
+            pane.live.update(cx, |live, cx| live.set_shot(Arc::new(Shot { size: [1, 1], rgba: vec![255; 4] }), cx));
+            pane.take_control(cx);
+        });
+        // A German keyboard cannot combine ^ with Q. Wayland commits
+        // the accent on its own before delivering the Q key.
+        let queued = olo_kit::lint::drawn(&window, |cx| {
+            cx.headless_text_input(olo_kit::TextInputEvent::Mark("^".into()));
+            cx.headless_text_input(olo_kit::TextInputEvent::Insert("^".into()));
+            cx.headless_key("q")
+        });
+        queued.recv_timeout(olo_kit::lint::HANG_GUARD).unwrap();
+        let purpose = olo_kit::lint::drawn(&window, |cx| cx.input_method_told());
+        change_pane(&window, |pane, cx| pane.stop_controlling(cx));
+        let after = olo_kit::lint::drawn(&window, |cx| {
+            cx.headless_text_input(olo_kit::TextInputEvent::Insert("late".into()));
+            cx.input_method_told()
+        });
+        window.close();
+        let (keys, texts) = {
+            let log = log.lock().unwrap();
+            (log.inputs.iter().flatten().cloned().collect::<Vec<_>>(), log.texts.clone())
+        };
+        assert_eq!(keys, [SyntheticEvent::Key { key: 16, pressed: true }, SyntheticEvent::Key { key: 16, pressed: false }]);
+        assert_eq!(texts, [(0, "^".into())]);
+        assert_eq!(purpose, (Some(olo_kit::TextPurpose::Password), None));
+        assert_eq!(after, (None, None));
     }
 
     /// ^ and E on a German keyboard make ê, and ^ and Space make ^. The
@@ -5286,9 +5921,9 @@ mod tests {
         assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
         let mut sent = |last: &Keystroke, key: &str| {
             for (key, held) in [(&began, false), (&began, true), (last, false)] {
-                pane.handle_key(key, true, held);
+                pane.handle_key(key, true, held, None);
             }
-            pane.handle_key(&keystroke(key, last.modifiers), false, false);
+            pane.handle_key(&keystroke(key, last.modifiers), false, false, None);
             pane.handle_modifiers(&shift(false));
             let mut log = source.log.lock().unwrap();
             let keys: Vec<_> = std::mem::take(&mut log.inputs).into_iter().flatten().filter_map(|e| if let SyntheticEvent::Key { key, pressed } = e { Some((key, pressed)) } else { None }).collect();
@@ -5299,6 +5934,25 @@ mod tests {
         assert_eq!(sent(&made("asciicircum", "^", false), "space"), (vec![shift_down, (7, true), (7, false), shift_up], vec![]));
         // (^ is still held as Shift for ` is.)
         assert_eq!(sent(&made("grave", "`", true), "space"), (vec![shift_down, shift_up, (41, true), (41, false), shift_down, shift_up], vec![]));
+    }
+
+    /// A press on 1 can come up as ! after the person presses Shift.
+    /// The kit omits Shift from the punctuation key's modifiers.
+    #[test]
+    fn take_control_releases_a_key_even_when_shift_changed_its_name() {
+        for source in [MockSource::local_running("agent"), MockSource::remote_running("h1", "build-box", "web", true, None)] {
+            let mut pane = PaneState::new(Tab::Live);
+            pane.set_source(Some(source.clone()));
+            assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
+            pane.handle_key(&keystroke("1", Modifiers::default()), true, false, None);
+            // On a British keyboard 2 comes up as a double quote.
+            pane.handle_key(&keystroke("2", Modifiers::default()), true, false, Some(3));
+            pane.handle_modifiers(&Modifiers { shift: true, ..Default::default() });
+            pane.handle_key(&keystroke("!", Modifiers::default()), false, false, None);
+            pane.handle_key(&keystroke("\"", Modifiers::default()), false, false, Some(3));
+            let sent: Vec<_> = source.log.lock().unwrap().inputs.iter().flatten().filter_map(|e| if let SyntheticEvent::Key { key, pressed } = e { Some((*key, *pressed)) } else { None }).collect();
+            assert_eq!(sent, [(2, true), (3, true), (42, true), (2, false), (3, false)]);
+        }
     }
 
     /// The kit repeats a held key with the modifiers of its press. Shift let
@@ -5315,11 +5969,11 @@ mod tests {
                     assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
                     let held = Keystroke { key_char: Some(types.into()), ..keystroke(key, shift(at_press)) };
                     pane.handle_modifiers(&shift(at_press));
-                    pane.handle_key(&held, true, false);
+                    pane.handle_key(&held, true, false, None);
                     for now in [!at_press, at_press] {
                         source.log.lock().unwrap().inputs.clear();
                         pane.handle_modifiers(&shift(now));
-                        pane.handle_key(&held, true, true);
+                        pane.handle_key(&held, true, true, None);
                         let sent: Vec<_> =
                             source.log.lock().unwrap().inputs.iter().flatten().filter_map(|e| if let SyntheticEvent::Key { key, pressed } = e { Some((*key, *pressed)) } else { None }).collect();
                         assert_eq!(sent, [(42, now)], "{types} pressed with Shift {at_press}, and Shift {now} since");
@@ -5390,7 +6044,7 @@ mod tests {
         assert!(skewed.log.lock().unwrap().controlled_calls.is_empty());
         assert_eq!(skewed.log.lock().unwrap().clipboard_joins, 0);
 
-        let (status, primary) = pane.live_status_line(None, 10_000);
+        let (status, primary) = pane.live_status_line(None);
         assert_eq!(status, "Update Olo on this host to take control.");
         assert!(!primary);
         let ms = pane.menu_state(true, false, false, false, false, false);
@@ -5409,12 +6063,12 @@ mod tests {
         let mut pane_acts = PaneState::new(Tab::Live);
         pane_acts.set_source(Some(MockSource::remote_running("h1", "build-box", "qa-acts", true, None)));
         pane_acts.update_info(with_acts);
-        assert_eq!(pane_acts.live_status_line(None, 10_000).0, "");
+        assert_eq!(pane_acts.live_status_line(None).0, "");
 
         // Zero-action screen shows "No actions yet" uniformly on local and remote.
         let mut pane_empty = PaneState::new(Tab::Live);
         pane_empty.set_source(Some(MockSource::remote_running("h1", "build-box", "qa-empty", true, None)));
-        assert_eq!(pane_empty.live_status_line(None, 10_000).0, "No actions yet");
+        assert_eq!(pane_empty.live_status_line(None).0, "No actions yet");
 
         // Finding 24: local screen allows Take Control from History before Live opens,
         // while remote screen still gates on first live frame.
@@ -5494,7 +6148,7 @@ mod tests {
         assert_eq!(pane.on_remote_control(false, Some("Someone else is controlling this screen.".into())), Some(false));
         assert!(!pane.controlling());
         assert_eq!(remote.log.lock().unwrap().controlled_calls, vec![true]);
-        let (status, primary) = pane.live_status_line(None, 10_000);
+        let (status, primary) = pane.live_status_line(None);
         assert_eq!(status, "Someone else is controlling this screen.");
         assert!(!primary);
     }
@@ -5596,14 +6250,14 @@ mod tests {
         assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
         assert!(pane.on_live_status(LiveStatus::Disconnected("Connection lost.".into())));
         assert!(!pane.controlling());
-        let (status, primary) = pane.live_status_line(None, 10_000);
+        let (status, primary) = pane.live_status_line(None);
         assert_eq!(status, "Connection lost.");
         assert!(!primary);
 
         assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
         assert!(pane.on_live_failed("Stream closed: bad tile".into()));
         assert!(!pane.controlling());
-        let (status, _) = pane.live_status_line(None, 10_000);
+        let (status, _) = pane.live_status_line(None);
         assert_eq!(status, "Stream closed: bad tile");
         assert_eq!(ok_src.log.lock().unwrap().controlled_calls, vec![true, false, true, false]);
     }
@@ -5735,7 +6389,7 @@ mod tests {
         assert_eq!(pane.take_control(), Ok(ControlAcquire::Pending));
         assert!(!pane.controlling());
         assert_eq!(pane.tab(), Tab::History);
-        assert!(!pane.handle_key(&keystroke("a", Modifiers::default()), true, false));
+        assert!(!pane.handle_key(&keystroke("a", Modifiers::default()), true, false, None));
         assert!(log.lock().unwrap().inputs.is_empty());
 
         // Host grants control -> pane commits Tab::Live & controlling.
@@ -5861,7 +6515,7 @@ mod tests {
 
         // Warning while watching shows message and never revokes control.
         assert!(!pane.on_live_status(LiveStatus::Warning("Couldn't capture the screen: busy".into())));
-        let (status, primary) = pane.live_status_line(None, 10_000);
+        let (status, primary) = pane.live_status_line(None);
         assert_eq!(status, "Couldn't capture the screen: busy");
         assert!(!primary);
         assert_eq!(pane.live_placeholder(), "Couldn't capture the screen: busy");
@@ -5871,7 +6525,7 @@ mod tests {
         assert!(pane.controlling());
         assert!(!pane.on_live_status(LiveStatus::Warning("Screen picture exceeds limit.".into())));
         assert!(pane.controlling(), "Warning must never drop control");
-        let (status, primary) = pane.live_status_line(None, 10_000);
+        let (status, primary) = pane.live_status_line(None);
         assert_eq!(status, "You have control — Screen picture exceeds limit.");
         assert!(primary);
 

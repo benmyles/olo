@@ -58,6 +58,8 @@ pub trait View: Sized + 'static {
 
     /// The person asked to close the window (for the window's own view):
     /// whether it may go now. BeOS's `QuitRequested`.
+    /// Return false to refuse. While waiting for a worker or a reply,
+    /// call [`WindowCx::defer_close`] before returning false.
     fn close_requested(&mut self, _cx: &mut Cx<Self>) -> bool {
         true
     }
@@ -89,6 +91,12 @@ pub trait View: Sized + 'static {
     /// (`InteractiveElement::on_drop`).
     fn takes_drops(&self) -> bool {
         false
+    }
+
+    /// Whether a file is useful to this window's `on_drop` handlers.
+    /// A browser may supply only the name. Decide without opening it.
+    fn accepts_file_drop(&self, _path: &std::path::Path) -> bool {
+        true
     }
 
     /// Something is dragged over the window, at `at` (asked as it comes,
@@ -157,6 +165,7 @@ pub(crate) trait AnyView: 'static {
     fn displays_changed(&mut self, id: ViewId, cx: &mut WindowCx);
     fn save_state(&mut self, id: ViewId, cx: &mut WindowCx) -> Option<String>;
     fn takes_drops(&self) -> bool;
+    fn accepts_file_drop(&self, path: &std::path::Path) -> bool;
     fn drop_over(&mut self, id: ViewId, offer: Option<&crate::DropOffer>, at: crate::Point<crate::Pixels>, cx: &mut WindowCx) -> Option<crate::DropAccept>;
     fn dropped(&mut self, id: ViewId, dropped: crate::Dropped, cx: &mut WindowCx);
     fn type_name(&self) -> &'static str;
@@ -203,6 +212,10 @@ impl<V: View> AnyView for V {
         View::takes_drops(self)
     }
 
+    fn accepts_file_drop(&self, path: &std::path::Path) -> bool {
+        View::accepts_file_drop(self, path)
+    }
+
     fn drop_over(&mut self, id: ViewId, offer: Option<&crate::DropOffer>, at: crate::Point<crate::Pixels>, cx: &mut WindowCx) -> Option<crate::DropAccept> {
         View::drop_over(self, offer, at, &mut Cx::new(cx, id))
     }
@@ -237,6 +250,9 @@ pub(crate) struct ViewSlot {
     pub(crate) root: Option<crate::tree::NodeId>,
     /// Its `body` is to run again.
     pub(crate) dirty: bool,
+    /// A detached view skipped its last `body`. Rebuild it when it returns,
+    /// even if an ancestor is the view that rejoins the window.
+    pub(crate) missed: bool,
     /// Its `body` asked the window's size: it runs again when that
     /// changes.
     pub(crate) reads_size: bool,
@@ -554,6 +570,13 @@ impl<'a, 'b, V: View> Cx<'a, 'b, V> {
     /// worker).
     pub fn view_ref(&self) -> ViewRef<V> {
         ViewRef { id: self.view, window: self.window.core.id, _view: PhantomData }
+    }
+
+    /// Address this view from another thread, even when embedded in a larger
+    /// window. Removing the view retires its messages and updates. Window
+    /// operations such as closing still apply to the whole window.
+    pub fn view_handle(&self) -> crate::WindowHandle<V> {
+        crate::WindowHandle::for_view(self.window.core.id, self.window.looper.handle(), self.view)
     }
 
     /// A messenger to this view, for other threads.

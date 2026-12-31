@@ -63,6 +63,7 @@ pub fn list_height(rows: usize, row_height: f32, header: bool) -> f32 {
 #[derive(Clone, Debug)]
 pub struct Column {
     pub title: SharedString,
+    source: SharedString,
     pub width: f32,
     pub align: style::Align,
     pub min_width: f32,
@@ -73,7 +74,8 @@ pub struct Column {
 
 impl Column {
     pub fn new(title: impl Into<SharedString>, width: f32) -> Column {
-        Column { title: crate::words::of(title), width, align: style::Align::Left, min_width: 24.0, sorts: true }
+        let source = title.into();
+        Column { title: crate::words::of(source.clone()), source, width, align: style::Align::Left, min_width: 24.0, sorts: true }
     }
 
     /// Its title takes no press, in a list that sorts by the others: a
@@ -235,14 +237,17 @@ struct Model {
     /// creates another Tab stop.
     header_cursor: Option<usize>,
     sortable: Option<Rc<[Column]>>,
-    /// The widths the person dragged columns to, by their titles (a
+    /// The widths the person dragged columns to, by their keys (a
     /// table whose columns come and go, as Activity's GPUs', keeps them).
     widths: HashMap<SharedString, f32>,
-    /// The columns left to right, by their titles, as the person moved
+    fit_columns: bool,
+    /// The columns left to right, by their keys, as the person moved
     /// them (empty: as given; a column not in it where it was given).
     order: Vec<SharedString>,
     /// The order and widths kept for the list's id were read.
     arranged: bool,
+    /// Old headings that haven't appeared yet, as on a narrow screen.
+    old_headings: bool,
     /// Where something dragged over the list would go
     /// ([`ListModel::mark_drop`]).
     mark: Option<Option<usize>>,
@@ -342,8 +347,10 @@ impl ListModel {
             header_cursor: None,
             sortable: None,
             widths: HashMap::new(),
+            fit_columns: false,
             order: Vec::new(),
             arranged: false,
+            old_headings: false,
             mark: None,
             typing: TypeSelect::default(),
             drag: None,
@@ -406,6 +413,15 @@ impl ListModel {
         let at = order.iter().position(|&c| c == column).unwrap_or(0);
         let (x0, x1) = spans(&widths, px(0.0), right, sideways).get(at).copied().unwrap_or_default();
         Bounds::from_corners(point(x0, px(row as f32 * m.row_height)), point(x1, px((row + 1) as f32 * m.row_height)))
+    }
+
+    /// The cell in window coordinates at the current scroll position.
+    /// For [`ColumnListView::on_press`], use the row as shown and the
+    /// column's original index. The cell can extend past [`Self::rows_bounds`].
+    pub fn cell_window_bounds(&self, columns: &[Column], row: usize, column: usize) -> Bounds<Pixels> {
+        let cell = self.cell_bounds(columns, row, column);
+        let scroll = &self.0.borrow().scroll;
+        cell + (scroll.bounds().origin + scroll.offset())
     }
 
     /// What's selected, and how it's sorted.
@@ -495,7 +511,7 @@ impl ListModel {
     /// Show `columns` in `order` (their own indices, left to right): an
     /// app's arrangement.
     pub fn set_column_order(&self, columns: &[Column], order: &[usize]) {
-        self.0.borrow_mut().order = order.iter().filter_map(|&c| columns.get(c)).map(|c| c.title.clone()).collect();
+        self.0.borrow_mut().order = order.iter().copied().filter(|&i| i < columns.len()).map(|i| column_key(columns, i)).collect();
     }
 
     /// Show where something dragged over the list would go: `Some(row)`
@@ -576,6 +592,9 @@ impl ListModel {
                 shown_of.get(row).copied().filter(|&s| s != usize::MAX)
             };
             m.state.remap_rows(follow);
+            // The first click may already have ended. Its position
+            // counts toward a double click only while it names that row.
+            m.pressed = m.pressed.filter(|&row| follow(row) == Some(row));
             if let Some(Drag::Press { row, base: selection, .. }) = &mut m.drag {
                 if row.is_some_and(|r| follow(r) != Some(r)) {
                     m.cancel_row_press();
@@ -930,14 +949,14 @@ impl Cell<'_> {
 }
 
 /// Text in a cell `b`: inset, kept to `align`'s side, cut short to fit.
-fn cell_text(g: &mut Painter, b: Bounds<Pixels>, align: style::Align, text: SharedString, font: Font, color: Hsla) {
+fn cell_text(g: &mut Painter, b: Bounds<Pixels>, align: style::Align, text: SharedString, font: Font, color: Hsla) -> Bounds<Pixels> {
     let inset = px(m::CELL_INSET);
     let x = match align {
         style::Align::Left => b.left() + inset,
         style::Align::Center => b.center().x,
         style::Align::Right => b.right() - inset,
     };
-    style::label_fit(g, x, b.center().y, align, text, style::PLAIN_SIZE, font, color, b.size.width - inset * 2.0);
+    style::label_fit(g, x, b.center().y, align, text, style::PLAIN_SIZE, font, color, b.size.width - inset * 2.0)
 }
 
 type RowFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -1018,6 +1037,7 @@ pub struct ColumnListView<V> {
     keyboard: bool,
     /// What moves its selection has it ([`ColumnListView::driven`]).
     driven: bool,
+    fit_columns: bool,
 }
 
 impl<V: View> ColumnListView<V> {
@@ -1043,7 +1063,17 @@ impl<V: View> ColumnListView<V> {
             framed: true,
             keyboard: true,
             driven: false,
+            fit_columns: false,
         }
+    }
+
+    /// Keep the columns in view as the window or a divider moves.
+    /// Later columns yield space down to [`Column::min_width`]. The list
+    /// scrolls sideways only when even those widths don't fit. A wider
+    /// window restores the widths the person chose.
+    pub fn fit_columns(mut self) -> Self {
+        self.fit_columns = true;
+        self
     }
 
     /// What row `row` shows, as a number that changes when it does (its
@@ -1248,9 +1278,48 @@ impl<V: View> ColumnListView<V> {
     }
 }
 
+/// A title as written, before translation, and its occurrence in the
+/// declared columns. Two columns can both have blank headings. The NUL
+/// separates these keys from the headings saved by older versions.
+fn column_key(columns: &[Column], i: usize) -> SharedString {
+    let source = &columns[i].source;
+    let n = columns[..i].iter().filter(|c| &c.source == source).count();
+    format!("\0{n}:{source}").into()
+}
+
+fn column_for(columns: &[Column], key: &str) -> Option<usize> {
+    let (n, source) = key.strip_prefix('\0')?.split_once(':')?;
+    columns.iter().enumerate().filter(|(_, c)| c.source.as_str() == source).nth(n.parse().ok()?).map(|(i, _)| i)
+}
+
 /// The columns' widths, by their own indices: as dragged, else as given.
 fn widths(model: &Model, columns: &[Column]) -> Vec<f32> {
-    columns.iter().map(|c| model.widths.get(&c.title).copied().unwrap_or(c.width)).collect()
+    let mut wanted: Vec<f32> = columns.iter().map(|c| c.width).collect();
+    for (key, &width) in &model.widths {
+        if let Some(i) = column_for(columns, key) {
+            wanted[i] = width.max(columns[i].min_width);
+        }
+    }
+    if model.fit_columns {
+        let room = f32::from(model.scroll.bounds().size.width);
+        for (w, column) in wanted.iter_mut().zip(columns) {
+            *w = w.max(column.min_width);
+        }
+        let mut over = wanted.iter().sum::<f32>() - room;
+        if room > 0.0 && over > 0.0 {
+            // Work from the trailing edge so the divider under the
+            // pointer moves until the columns after it reach their limits.
+            for i in order(model, columns).into_iter().rev() {
+                let give = over.min(wanted[i] - columns[i].min_width);
+                wanted[i] -= give;
+                over -= give;
+                if over <= 0.0 {
+                    break;
+                }
+            }
+        }
+    }
+    wanted
 }
 
 /// The columns left to right, by their own indices: as moved, those
@@ -1264,7 +1333,10 @@ fn order(model: &Model, columns: &[Column]) -> Vec<usize> {
         .order
         .iter()
         .filter_map(|t| {
-            let c = columns.iter().enumerate().position(|(i, c)| !used[i] && &c.title == t)?;
+            let c = column_for(columns, t)?;
+            if used[c] {
+                return None;
+            }
             used[c] = true;
             Some(c)
         })
@@ -1286,33 +1358,71 @@ fn shown_widths(model: &Model, columns: &[Column]) -> Vec<f32> {
     order(model, columns).into_iter().map(|c| w[c]).collect()
 }
 
-/// The order and widths kept for list `id` (by the columns' titles), put
-/// in `model` as it's first shown.
+/// Older tables saved the headings as shown. Recognize those in English
+/// or in the current language. Leave an unmatched heading in place until
+/// its column is visible in a language we can match.
 fn arrange(model: &mut Model, id: &str, columns: &[Column]) {
-    model.arranged = true;
-    let Some(kept) = crate::kept::table(id) else { return };
-    model.order = kept.order.into_iter().map(SharedString::from).collect();
-    model.widths = kept
-        .widths
-        .into_iter()
-        .map(|(t, w)| {
-            let least = columns.iter().find(|c| c.title.as_ref() == t).map_or(0.0, |c| c.min_width);
-            (SharedString::from(t), w.max(least))
-        })
-        .collect();
+    if !model.arranged {
+        model.arranged = true;
+        let Some(kept) = crate::kept::table(id) else { return };
+        model.order = kept.order.into_iter().map(SharedString::from).collect();
+        model.widths = kept.widths.into_iter().map(|(k, w)| (SharedString::from(k), w)).collect();
+        model.old_headings = model.order.iter().any(|k| !k.starts_with('\0'));
+    }
+    if !model.old_headings {
+        return;
+    }
+
+    let mut changed = false;
+    for (i, c) in columns.iter().enumerate() {
+        let old = |title: &SharedString| model.order.iter().position(|t| !t.starts_with('\0') && t == title);
+        let Some(at) = old(&c.title).or_else(|| old(&c.source)) else { continue };
+        let key = column_key(columns, i);
+        let old = if model.order.contains(&key) {
+            // A repeated heading still belongs to the next column with that
+            // name. A translation we can read now may predate a later drag.
+            // Keep the newer position and any width chosen in the meantime.
+            if model.order[at] == c.source {
+                continue;
+            }
+            model.order.remove(at)
+        } else {
+            std::mem::replace(&mut model.order[at], key.clone())
+        };
+        // The old width belonged to every occurrence of this heading.
+        if let Some(&width) = model.widths.get(&old) {
+            model.widths.entry(key).or_insert(width);
+            if !model.order.contains(&old) {
+                model.widths.remove(&old);
+            }
+        }
+        changed = true;
+    }
+    if changed {
+        model.old_headings = model.order.iter().any(|k| !k.starts_with('\0'));
+        save_layout(model, id);
+    }
 }
 
-/// List `id`'s columns as arranged now, kept (by their titles).
-fn note_arranged(model: &Model, id: &str, columns: &[Column]) {
-    // (Titles kept but not shown now, as a GPU's column without the GPU,
-    // keep their places: after the column before them.)
-    let mut order: Vec<String> = order(model, columns).into_iter().map(|c| columns[c].title.to_string()).collect();
-    for (i, t) in model.order.iter().enumerate() {
-        if !order.iter().any(|o| o == t.as_ref()) {
-            let at = i.checked_sub(1).and_then(|p| order.iter().position(|o| o == model.order[p].as_ref())).map_or(order.len(), |p| p + 1);
-            order.insert(at, t.to_string());
+/// A temporarily hidden column keeps its place after its neighbor.
+fn with_hidden(model: &Model, columns: &[Column], visible: &[usize]) -> Vec<SharedString> {
+    let mut order: Vec<_> = visible.iter().map(|&i| column_key(columns, i)).collect();
+    let mut after = 0;
+    for key in &model.order {
+        if key.starts_with('\0')
+            && let Some(i) = order.iter().position(|o| o == key)
+        {
+            after = i + 1;
+        } else {
+            order.insert(after, key.clone());
+            after += 1;
         }
     }
+    order
+}
+
+fn save_layout(model: &Model, id: &str) {
+    let order = model.order.iter().map(ToString::to_string).collect();
     let widths = model.widths.iter().map(|(t, w)| (t.to_string(), *w)).collect();
     crate::kept::note_table(id, crate::kept::TableLayout { order, widths });
 }
@@ -1334,9 +1444,30 @@ fn spans(widths: &[f32], left: Pixels, right: Pixels, sideways: bool) -> Vec<(Pi
         .collect()
 }
 
-/// The room a title keeps at its right for the sort arrow, where its list
-/// is sorted by it.
+/// Space beside the sorted column's title.
 const SORT_ARROW_ROOM: f32 = 12.0;
+
+/// Draw the sorted title and return the arrow's center. A right-aligned
+/// title keeps its edge over the numbers. Put the arrow just before
+/// the first letter of the title that actually fits.
+fn sort_arrow_place(g: &mut Painter, mut b: Bounds<Pixels>, col: &Column, color: Hsla) -> Option<Pixels> {
+    let font = style::ui_font(FontWeight::BOLD);
+    let room = b.size.width - px(SORT_ARROW_ROOM + 2.0 * m::CELL_INSET);
+    if col.title.is_empty() || (room < style::text_width("…", style::PLAIN_SIZE, font.clone()) && room < style::text_width(col.title.clone(), style::PLAIN_SIZE, font.clone())) {
+        // Even an ellipsis would overlap the arrow. Keep the title in
+        // the tip and leave a point on either side of the 7-point arrow.
+        g.note_cut(col.title.clone(), b);
+        return (b.size.width >= px(9.0)).then(|| b.center().x);
+    }
+    let right = b.right();
+    let before = col.align == style::Align::Right;
+    b.size.width -= px(SORT_ARROW_ROOM);
+    if before {
+        b.origin.x += px(SORT_ARROW_ROOM);
+    }
+    let label = cell_text(g, b, col.align, col.title.clone(), font, color);
+    Some(if before { label.left() - px(8.0) } else { right - px(10.0) })
+}
 
 /// The sort arrow, centred on (`x`, `y`): its point up when ascending.
 pub fn sort_arrow(g: &mut Painter, x: Pixels, y: Pixels, ascending: bool, color: Hsla) {
@@ -1379,13 +1510,21 @@ impl<V: View> IntoElement for ColumnListView<V> {
     fn into_element(self) -> Element {
         let model = self.model.clone();
         // (The person's arrangement of its columns, as they left it.)
-        if self.header && !model.0.borrow().arranged {
-            arrange(&mut model.0.borrow_mut(), &self.id, &self.columns);
-        }
         {
             let mut m = model.0.borrow_mut();
+            if self.header && (!m.arranged || m.old_headings) {
+                arrange(&mut m, &self.id, &self.columns);
+            }
+            if self.rows < m.rows && m.sorted.is_none() {
+                // sort_rows follows the selected and pressed items when
+                // the order changes. A plain list has only row numbers.
+                m.state.remap_rows(|r| (r < self.rows).then_some(r));
+                m.cancel_row_press();
+                m.rows_revision += 1;
+            }
             m.rows = self.rows;
             m.row_height = self.row_height;
+            m.fit_columns = self.fit_columns;
             m.keyboard = self.keyboard;
             m.sortable = (self.header && self.handlers.sort.is_some() && self.columns.iter().any(|c| c.sorts)).then(|| self.columns.clone());
             if !self.focused || m.sortable.is_none() {
@@ -1499,7 +1638,7 @@ impl<V: View> IntoElement for ColumnListView<V> {
         // The last column stretches to the right edge. Place its controls
         // again before paint if layout changed that edge, even when the
         // list still fits without a horizontal bar.
-        let placed_at = (!over.is_empty()).then_some(view.width);
+        let placed_at = (self.fit_columns || !over.is_empty()).then_some(view.width);
         let (near_scroll, near_columns, near_model) = (scroll.clone(), columns.clone(), model.clone());
         list = list.on_scroll(move |offset, cx| {
             let view = near_scroll.bounds().size;
@@ -1660,10 +1799,13 @@ impl<V: View> IntoElement for ColumnListView<V> {
                     }
                 }
                 if let Some(text) = &empty {
-                    let (ink, under) = if bare { (p.panel_text, p.panel_background) } else { (p.list_item_text, p.list_background) };
-                    let dim = style::c(olo_theme::mix(ink, under, 0.5));
+                    let under = if bare { super::sidebar::row_behind(&p, false, false) } else { p.list_background };
+                    let dim = style::secondary_on(&p, under);
                     let font = style::ui_font(FontWeight::NORMAL);
-                    style::label_fit(g, b.center().x, b.center().y, style::Align::Center, text.clone(), style::PLAIN_SIZE, font, dim, b.size.width - px(2.0 * m::SPACING));
+                    let at = style::label_fit(g, b.center().x, b.center().y, style::Align::Center, text.clone(), style::PLAIN_SIZE, font, dim, b.size.width - px(2.0 * m::SPACING));
+                    if !text.is_empty() {
+                        g.agent(agent::Node::label(text.clone(), at));
+                    }
                 }
             }
         })
@@ -2319,12 +2461,14 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
                     style::vline_left_of(g, r.right(), r.top() + px(2.0), r.bottom() - px(2.0), style::c(colors.divider));
                 }
                 let sorted = sort.filter(|(c, _)| *c == i);
-                let font = style::ui_font(if sorted.is_some() { FontWeight::BOLD } else { FontWeight::NORMAL });
-                let text = Bounds::from_corners(r.origin, point(r.right() - px(if sorted.is_some() { SORT_ARROW_ROOM } else { 0.0 }), r.bottom()));
-                cell_text(g, text, col.align, col.title.clone(), font, style::c(p.panel_text));
+                let ink = style::c(p.panel_text);
                 if let Some((_, ascending)) = sorted {
-                    let y = style::snap_coord(g, r.center().y);
-                    sort_arrow(g, r.right() - px(10.0), y, ascending, style::c(p.panel_text));
+                    if let Some(x) = sort_arrow_place(g, r, col, ink) {
+                        let y = style::snap_coord(g, r.center().y);
+                        sort_arrow(g, x, y, ascending, ink);
+                    }
+                } else {
+                    cell_text(g, r, col.align, col.title.clone(), style::ui_font(FontWeight::NORMAL), ink);
                 }
                 // (One scrolled out of view is there, none wide, at the
                 // view's edge: not to be clicked.)
@@ -2397,7 +2541,7 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
             Some(Drag::Divider { column, x, width }) => {
                 let Some(dragged) = move_columns.get(column) else { return };
                 let w = (width + f32::from(e.position.x - x)).max(dragged.min_width);
-                move_model.0.borrow_mut().widths.insert(dragged.title.clone(), w);
+                move_model.0.borrow_mut().widths.insert(column_key(&move_columns, column), w);
                 cx.invalidate_owner();
             }
             // A title dragged sideways: its column moves past a neighbour
@@ -2417,7 +2561,7 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
                     }
                 }
                 let mut m = move_model.0.borrow_mut();
-                m.order = ord.iter().map(|&c| move_columns[c].title.clone()).collect();
+                m.order = with_hidden(&m, &move_columns, &ord);
                 m.drag = Some(Drag::Title { column, x, moved: true });
                 drop(m);
                 cx.invalidate_owner();
@@ -2434,7 +2578,8 @@ fn header(id: &SharedString, model: &ListModel, columns: &Rc<[Column]>, handlers
             Some(Drag::Title { moved: true, .. }) | Some(Drag::Divider { .. }) => {
                 let mut m = up_model.0.borrow_mut();
                 m.drag = None;
-                note_arranged(&m, &up_id, &up_columns);
+                m.order = with_hidden(&m, &up_columns, &order(&m, &up_columns));
+                save_layout(&m, &up_id);
                 drop(m);
                 cx.invalidate_owner();
             }

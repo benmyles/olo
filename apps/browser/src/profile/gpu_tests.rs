@@ -122,9 +122,11 @@ impl Dispatch<ZwpLinuxDmabufV1, ()> for Desktop {
             zwp_linux_dmabuf_v1::Request::CreateParams { params_id } => drop(init.init(params_id, ())),
             zwp_linux_dmabuf_v1::Request::GetDefaultFeedback { id } => {
                 let feedback = init.init(id, ());
-                let entry = |modifier: u64| [&XR24.to_ne_bytes()[..], &[0; 4], &modifier.to_ne_bytes()].concat();
-                let table = [NVIDIAS_OWN].iter().chain(&desktop.layouts).flat_map(|&modifier| entry(modifier)).collect::<Vec<_>>();
-                let intels = (1..=desktop.layouts.len() as u16).collect::<Vec<_>>();
+                let entry = |code: &[u8; 4], modifier: u64| [&code[..], &[0; 4], &modifier.to_ne_bytes()].concat();
+                let mut table = [NVIDIAS_OWN].iter().chain(&desktop.layouts).flat_map(|&modifier| entry(b"XR24", modifier)).collect::<Vec<_>>();
+                // A valid main tranche even when only the other GPU reads XR24.
+                table.extend(entry(b"AR24", TILED));
+                let intels = (1..=desktop.layouts.len() as u16 + 1).collect::<Vec<_>>();
                 let mut file = tempfile::tempfile().unwrap();
                 file.write_all(&table).unwrap();
                 feedback.format_table(file.as_fd(), table.len() as u32);
@@ -204,20 +206,30 @@ fn launched(test: &str, dmabuf_version: u32, layouts: Vec<u64>) -> Option<Launch
     Some(profile.launch("/engine".into(), false))
 }
 
-/// Without a GPU named, the engine paints on the discrete one, and every
-/// frame crosses from there to the desktop's by way of the processor.
+/// On a laptop, using the discrete GPU for an integrated display can
+/// cause a copy through main memory for every frame.
 #[test]
 fn the_engine_is_told_the_desktops_gpu_and_the_layouts_that_gpu_reads() {
     let Some(launch) = launched("profile::gpu_tests::the_engine_is_told_the_desktops_gpu_and_the_layouts_that_gpu_reads", 4, vec![0, TILED]) else { return };
+    assert_eq!(launch.software, Some(false));
     assert_eq!((launch.gpu, launch.modifiers), (Some(INTEL), vec![0, TILED]));
 }
 
-/// A compositor with version 3 lists the layouts another way and never
-/// says which GPU it draws with. Pages still come as GPU buffers there.
 #[test]
-fn a_desktop_that_names_no_gpu_still_takes_pages_from_the_gpu() {
-    let Some(launch) = launched("profile::gpu_tests::a_desktop_that_names_no_gpu_still_takes_pages_from_the_gpu", 3, vec![0, TILED]) else { return };
-    assert_eq!((launch.gpu, launch.modifiers), (None, vec![0, TILED]));
+fn a_software_launch_keeps_the_desktop_device_for_ladybirds_driver_filter() {
+    let Some(launch) = launched("profile::gpu_tests::a_software_launch_keeps_the_desktop_device_for_ladybirds_driver_filter", 4, vec![]) else { return };
+    assert_eq!(launch.backend, Backend::Ladybird);
+    assert_eq!(launch.software, Some(true));
+    assert_eq!((launch.gpu, launch.modifiers), (Some(INTEL), vec![]));
+}
+
+/// A compositor with version 3 lists the layouts another way and never
+/// says which GPU it draws with. Browser must not guess on a hybrid system.
+#[test]
+fn a_desktop_that_names_no_gpu_gets_software_frames() {
+    let Some(launch) = launched("profile::gpu_tests::a_desktop_that_names_no_gpu_gets_software_frames", 3, vec![0, TILED]) else { return };
+    assert_eq!(launch.software, Some(true));
+    assert_eq!((launch.gpu, launch.modifiers), (None, vec![]));
 }
 
 /// The engine worker refuses a launch with more layouts than it can hold,

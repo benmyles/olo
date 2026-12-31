@@ -14,17 +14,19 @@ days, which goes; and in another profile, one unused that a "build"
 holds the locks of, which stays until the build ends. (2026-11-19: the
 sweep took the stamp for a unit's last use and held no lock; at 00:37 on
 2026-11-18 it removed 4,284 live release units under a build that then
-failed to link.) Scratch in a folder of its own under /var/tmp, removed
+failed to link.) Scratch in a folder of its own under TMPDIR or /var/tmp, removed
 at the end. Exits 1 if anything's wrong.
 """
-import fcntl, os, shutil, subprocess, sys, time
+import fcntl, os, runpy, shutil, subprocess, sys, time
+from pathlib import Path
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SWEEP = os.path.join(HERE, "sweep")
 DAY = 86400
 
 
-def unit(target, profile, package, h, compiled, read):
+def unit(target, profile, package, h, compiled, read, compiler=1):
     """A unit of PACKAGE in PROFILE: compiled (written) at COMPILED, its
     fingerprint's files last read by a build at READ."""
     d = os.path.join(target, profile, "build", package, h)
@@ -33,7 +35,7 @@ def unit(target, profile, package, h, compiled, read):
     os.makedirs(os.path.join(d, "out"))
     for name in ("invoked.timestamp", f"lib-{package}", f"dep-lib-{package}", f"output-lib-{package}", f"lib-{package}.json"):
         with open(os.path.join(fp, name), "w") as f:
-            f.write('{"rustc": 1}' if name.endswith(".json") else "x")
+            f.write(f'{{"rustc": {compiler}}}' if name.endswith(".json") else "x")
     with open(os.path.join(d, "out", f"lib{package}-{h}.rlib"), "w") as f:
         f.write("x" * 1000)
     for name in os.listdir(fp):
@@ -52,10 +54,77 @@ def run(target):
     return out.stdout + out.stderr
 
 
+def tagged_target(path):
+    path.mkdir(parents=True)
+    (path / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
+    return path
+
+
+def target_boundaries(scratch, now, check):
+    old = now - 5 * DAY
+    chosen = tagged_target(scratch / "chosen")
+    analyzer = tagged_target(chosen / "rust-analyzer")
+    cross = "aarch64-unknown-linux-gnu/debug"
+    live = unit(chosen, "release", "parent", "a" * 16, old, now - 3600)
+    stale = unit(chosen, cross, "cross", "b" * 16, old, old)
+    active = unit(analyzer, "debug", "analysis", "c" * 16, now - 60, now - 60, compiler=2)
+    extra = unit(analyzer, "debug", "previous", "d" * 16, old, old, compiler=3)
+    nested = unit(analyzer, cross, "nested", "e" * 16, old, old, compiler=2)
+
+    # A build folder moved to its own target uses that target's locks.
+    moved = tagged_target(scratch / "moved")
+    other = unit(moved, "debug", "other", "f" * 16, old, old)
+    (chosen / "debug").mkdir()
+    (chosen / "debug/build").symlink_to(moved / "debug/build", target_is_directory=True)
+    with (moved / "debug/.cargo-build-lock").open() as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run(chosen)
+        check("a linked build folder stays under its own profile lock", os.path.isdir(other))
+    check("a nested compiler cannot retire the parent target's recent units", os.path.isdir(live))
+    check("an explicit target includes triples and leaves other targets alone", not os.path.exists(stale) and os.path.isdir(extra))
+
+    # A private copy gives even the old default a disposable target.
+    repo = scratch / "checkout"
+    script = repo / "tools/dev/sweep"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(SWEEP, script)
+    default = tagged_target(repo / "target/rust-analyzer")
+    keep = unit(default, "debug", "old-target", "0" * 16, old, old)
+    subprocess.run([sys.executable, script, "--wait", "0"], check=True, capture_output=True,
+                   timeout=10, env=dict(os.environ, CARGO_TARGET_DIR=str(chosen)))
+    check("the selected analyzer target includes its triples", os.path.isdir(active) and not any(map(os.path.exists, (extra, nested))))
+    check("a custom target leaves the checkout's old analyzer alone", os.path.isdir(keep))
+
+
+def moved_during_wait(scratch, now, check):
+    repo = scratch / "waiting"
+    script = repo / "tools/dev/sweep"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(SWEEP, script)
+    original = tagged_target(repo / "target")
+    old = now - 5 * DAY
+    unit(original, "release", "old", "0" * 16, old, old)
+    tagged_target(original / "rust-analyzer")
+    replacement = scratch / "replacement"
+    kept = Path(unit(replacement, "release", "new", "1" * 16, old, old)).relative_to(replacement)
+    analyzer = tagged_target(replacement / "rust-analyzer")
+    nested = Path(unit(analyzer, "debug", "extra", "2" * 16, old, old)).relative_to(replacement)
+    with (original / "release/.cargo-build-lock").open() as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def move(_delay):
+            original.rename(scratch / "retired")
+            replacement.rename(original)
+
+        with patch.dict(os.environ, CARGO_TARGET_DIR=str(original)), patch.object(sys, "argv", [str(script), "--wait", "2"]), patch.object(time, "sleep", move):
+            runpy.run_path(str(script), run_name="__main__")
+    check("a move while waiting cannot redirect the sweep", (original / kept).is_dir())
+    check("a move also protects the replacement's analyzer", (original / nested).is_dir())
+
+
 def main():
-    scratch = os.path.join("/var/tmp", f"olo-sweep-check-{os.getpid()}")
+    scratch = runpy.run_path(os.path.join(HERE, "tsession-paths"))["check_root"]("sweep")
     target = os.path.join(scratch, "target")
-    os.makedirs(target)
     failed = []
 
     def check(what, ok):
@@ -64,10 +133,21 @@ def main():
             failed.append(what)
 
     try:
+        os.makedirs(target)
         with open(os.path.join(target, "CACHEDIR.TAG"), "w") as f:
             f.write("Signature: 8a477f597d28d172789f06886806bc55\n")
         now = time.time()
         live = unit(target, "release", "serde", "2c2a059026367121", now - 5 * DAY, now - 3600)
+        # A profile can contain both Cargo layouts after an upgrade.
+        # The old fingerprint looks stale, but the same unit is in use.
+        h = os.path.basename(live)
+        legacy = os.path.join(target, "release", ".fingerprint", f"serde-{h}")
+        os.makedirs(legacy)
+        os.utime(legacy, (now - 5 * DAY, now - 5 * DAY))
+        output = os.path.join(target, "release", "deps", f"libserde-{h}.rlib")
+        os.makedirs(os.path.dirname(output))
+        with open(output, "w") as f:
+            f.write("shared")
         unused = unit(target, "release", "oldcrate", "1111111111111111", now - 5 * DAY, now - 5 * DAY)
         under_build = unit(target, "debug", "oldcrate", "2222222222222222", now - 5 * DAY, now - 5 * DAY)
         # A build: debug's lock held.
@@ -75,12 +155,18 @@ def main():
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         said = run(target)
         check("a unit a build read an hour ago stays, compiled five days ago", os.path.isdir(live))
+        check("both layouts keep a hash the build used", os.path.isdir(legacy) and os.path.isfile(output))
         check("a unit no build has used for five days goes", not os.path.isdir(unused))
         check("nothing goes from a profile a build holds", os.path.isdir(under_build))
         check("it says the held profile is left for the next sweep", "left for the next sweep" in said)
         held.close()
+        for entry in os.scandir(os.path.join(live, "fingerprint")):
+            os.utime(entry.path, (now - 5 * DAY, now - 5 * DAY))
         run(target)
+        check("both layouts release the hash once it is idle", not any(os.path.exists(p) for p in (live, legacy, output)))
         check("once the build's over, its unused unit goes", not os.path.isdir(under_build))
+        target_boundaries(Path(scratch), now, check)
+        moved_during_wait(Path(scratch), now, check)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     if failed:

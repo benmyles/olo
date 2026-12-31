@@ -329,6 +329,8 @@ struct Signal {
 pub struct Fleet {
     hover: Option<Spot>,
     flows: Vec<Flow>,
+    #[cfg(test)]
+    pub(crate) message_path: RefCell<Vec<Point<Pixels>>>,
     tick: Option<olo_kit::TimerId>,
     /// The latest of what passed, the newest first: when, and what.
     signals: VecDeque<Signal>,
@@ -747,7 +749,7 @@ impl ArmadaApp {
                     // (Each end its own sentence, in the person's language.)
                     let how = match ev.payload.get("status").and_then(|s| s.as_str()) {
                         Some("succeeded") => olo_kit::tr!("Job {} passed", name),
-                        Some("cancelled") => olo_kit::tr!("Job {} was cancelled", name),
+                        Some("cancelled") => olo_kit::tr!("Job {} was canceled", name),
                         _ => match ev.payload.get("exit_code").and_then(|c| c.as_i64()) {
                             Some(code) => olo_kit::tr!("Job {} failed (exit {})", name, code),
                             None => olo_kit::tr!("Job {} failed", name),
@@ -1083,30 +1085,24 @@ impl ArmadaApp {
         // own astern of it; siblings abreast, a lane each.
         let ships: Vec<&AgentView> = self.agents.iter().filter(|a| a.role.as_deref() != Some(TERMINAL_ROLE)).collect();
         let launches: Vec<&AgentView> = self.agents.iter().filter(|a| a.role.as_deref() == Some(TERMINAL_ROLE)).collect();
-        let is_root = |a: &AgentView| a.parent_handle.as_ref().is_none_or(|p| !ships.iter().any(|s| &s.handle == p));
-        let mut slots: Vec<(usize, f32, &AgentView)> = Vec::new();
+        let mut tree = crate::sidebar_filter::TreeLinks::new(&ships, |a| (&a.handle, a.parent_handle.as_ref()), |a, b| olo_kit_base::files::natural_cmp(&a.handle, &b.handle));
+        // The lead goes first. Other roots keep their natural order.
+        tree.roots.sort_by_key(|&i| ships[i].role.as_deref() != Some("lead"));
+        let mut slots = Vec::with_capacity(ships.len());
         let mut next_lane = 0.0f32;
-        fn place<'a>(agent: &'a AgentView, depth: usize, ships: &[&'a AgentView], next_lane: &mut f32, slots: &mut Vec<(usize, f32, &'a AgentView)>) -> f32 {
-            let mut children: Vec<&AgentView> = ships.iter().copied().filter(|s| s.parent_handle.as_deref() == Some(agent.handle.as_str()) && s.handle != agent.handle).collect();
-            // (In natural order, as the sidebar beside it: w2 before w10.)
-            children.sort_by(|a, b| olo_kit_base::files::natural_cmp(&a.handle, &b.handle));
-            // (No deeper than the tree could be: a loop of parents ends here.)
-            let lane = if children.is_empty() || depth > ships.len() {
-                let lane = *next_lane;
-                *next_lane += 1.0;
-                lane
-            } else {
-                let lanes: Vec<f32> = children.iter().map(|c| place(c, depth + 1, ships, next_lane, slots)).collect();
-                (lanes[0] + lanes[lanes.len() - 1]) / 2.0
+        let mut centres = vec![0.0f32; ships.len()];
+        for (i, depth) in tree.post_order() {
+            let children = &tree.children[i];
+            let lane = match (children.first(), children.last()) {
+                (Some(&first), Some(&last)) => (centres[first] + centres[last]) / 2.0,
+                _ => {
+                    let lane = next_lane;
+                    next_lane += 1.0;
+                    lane
+                }
             };
-            slots.push((depth, lane, agent));
-            lane
-        }
-        let mut roots: Vec<&AgentView> = ships.iter().copied().filter(|a| is_root(a)).collect();
-        // (The lead first, then by name in natural order: w2 before w10.)
-        roots.sort_by(|a, b| (a.role.as_deref() != Some("lead")).cmp(&(b.role.as_deref() != Some("lead"))).then_with(|| olo_kit_base::files::natural_cmp(&a.handle, &b.handle)));
-        for root in roots {
-            place(root, 0, &ships, &mut next_lane, &mut slots);
+            centres[i] = lane;
+            slots.push((depth, lane, ships[i]));
         }
         let gens = slots.iter().map(|(depth, _, _)| depth + 1).max().unwrap_or(0) as f32;
         let lanes = slots.iter().map(|(_, lane, _)| lane + 1.0).fold(0.0f32, f32::max);
@@ -1170,13 +1166,12 @@ impl ArmadaApp {
             let own = |section: BoardSection| self.board.iter().find(|e| e.section == section && e.owner.as_deref() == Some(agent.handle.as_str())).map(|e| e.text.clone());
             let (doing, decision, blocked) = (own(BoardSection::Doing), own(BoardSection::DecisionsForOwner), own(BoardSection::BlockedOn).is_some());
             // (What its row in the tree says in amber or red is said first, whatever its note.
-            // Then what needs the person: its decision for them. Paused, or its box about to
-            // be answered for it, comes before what auto mode refused it this turn and its
-            // note, as its row has it.)
+            // A decision for the person comes next. Show a pause, a drain or an automatic
+            // answer before the agent's own note, as in the tree.)
             let under = match (&agent.status_note, doing, &decision) {
                 _ if row_attention(agent) != AttentionSeverity::None => agent_subline_in(agent, project_root),
                 (_, _, Some(decision)) => decision.clone(),
-                _ if matches!(agent.state, AgentState::Paused { .. }) || auto_approving(agent) => agent_subline_in(agent, project_root),
+                _ if matches!(agent.state, AgentState::Paused { .. } | AgentState::Draining { .. }) || auto_approving(agent) => agent_subline_in(agent, project_root),
                 _ if live && agent.refused.is_some() => agent.refused.as_ref().map(crate::refused_line).unwrap_or_default(),
                 (Some(note), _, _) if !note.trim().is_empty() && live => note.trim().to_owned(),
                 (_, Some(doing), _) if live => doing,
@@ -1784,12 +1779,24 @@ impl ArmadaApp {
                     // Where there is no room under the words, over the row, half way between
                     // the rings and what is above them (5 points over the rings, it was set
                     // against the chosen one's).
-                    let x0 = f32::from(shore.x);
+                    // The crane stands last on the strip. Where its jib or crate reaches
+                    // across this passage, leave room for the lamp and the outline.
+                    let start = |y: f32| {
+                        if let Some(crane) = placed.last()
+                            && let Look::Crane { busy, jib } = crane.look
+                        {
+                            let clearance = crane.len * if busy { 0.15 } else { 0.08 } + 6.0;
+                            if (f32::from(crane.at.y) - y).abs() < clearance {
+                                return f32::from(crane.at.x) + jib + clearance;
+                            }
+                        }
+                        f32::from(shore.x)
+                    };
                     // (What is on the water: the harbour strip's vault, pool and crane stand
                     // at heights of their own, and counted as a row below, sent this over.)
                     let same_row = |p: &&Placed| !p.on_land() && (p.at.y - to.at.y).abs() < px(1.0);
                     if !placed.iter().filter(same_row).any(|p| p.at.x < to.at.x) {
-                        return Some((vec![straight(pt(x0, ty), stern)], fade));
+                        return Some((vec![straight(pt(start(ty), ty), stern)], fade));
                     }
                     let bottom_of = |j: usize| captions[j].as_ref().map_or(f32::from(placed[j].at.y) + placed[j].ring().1 + RING_OUT, |c| f32::from(c.bounds.bottom()));
                     let row_words = (0..placed.len()).filter(|&j| same_row(&&placed[j])).map(bottom_of).fold(ty, f32::max);
@@ -1803,6 +1810,7 @@ impl ArmadaApp {
                         let ceiling = (0..placed.len()).filter(|&j| !placed[j].on_land() && placed[j].at.y < to.at.y - px(1.0)).map(bottom_of).fold(f32::from(inner.top()), f32::max);
                         ((ceiling + placed.iter().filter(same_row).map(ring_top).fold(ty, f32::min)) / 2.0, 1.0)
                     };
+                    let x0 = start(band);
                     let r = 10.0f32.min((ty - band).abs() / 2.0).min((x - x0) / 2.0).min((f32::from(stern.x) - x) / 2.0).max(0.0);
                     let turn = pt(x - r, band);
                     let rise_end = pt(x, ty - turn_dir * r);
@@ -1835,6 +1843,10 @@ impl ArmadaApp {
             for (flow, computed) in fleet.flows.iter().zip(&flow_ways) {
                 if let Some((pieces, fade, _)) = computed {
                     let ends: Vec<&Spot> = [&flow.from, &flow.to].into_iter().filter_map(|e| if let End::Spot(s) = e { Some(s) } else { None }).collect();
+                    #[cfg(test)]
+                    if flow.from == End::Shore {
+                        fleet.message_path.replace(flattened(pieces));
+                    }
                     dashed_way(g, pieces, tie.opacity(0.9 * *fade), 1.5, &keep(&ends));
                 }
             }

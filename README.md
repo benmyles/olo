@@ -33,6 +33,35 @@ Olo is a Wayland window server and more than two dozen native Rust apps built on
 The last five releases, newest first. See [GitHub Releases](https://github.com/benmyles/olo/releases) for full notes and older builds.
 
 <!-- visual-changelog:start -->
+<!-- release:start {"tag": "v2026.12.29", "date": "2026-12-29", "title": "Edit a running OTalk app"} -->
+### `v2026.12.29` (2026-12-29)
+
+Turn on OTalk in Preferences ▸ Experimental to try the new Rex client and apps alongside the originals. Right-click an OTalk window’s title tab and choose Change App ▸ Ask for a Change… to preview an edit while the app runs.
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2026.12.29/find-a-waiting-pane.webp" alt="Find a waiting pane"><br>
+<sub><b>Find a waiting pane</b><br>In Olo Rex Client (otalk), the Activity tab shows which task needs you and where it stopped.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2026.12.29/watch-a-build-in-rex.webp" alt="Watch a build in Rex"><br>
+<sub><b>Watch a build in Rex</b><br>A program can update a native checklist and show its latest screenshot. The header tells you which program receives your reply.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2026.12.29/browse-in-columns.webp" alt="Browse in columns"><br>
+<sub><b>Browse in columns</b><br>The OTalk file manager remembers the selected file and shows its details beside the folder.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2026.12.29/sam-and-the-o-rings.webp" alt="Sam and the O Rings"><br>
+<sub><b>Sam and the O Rings</b><br>Help Sam past the flying toasters in Sunset Run. Choose Change Game to make a course of your own.</sub>
+</td>
+</tr>
+</table>
+<!-- release:end v2026.12.29 -->
+
 <!-- release:start {"tag": "v2026.12.25", "date": "2026-12-25", "title": "Armada File Manager, Pins v2, Activity search, Remote Desktop and xkb layouts"} -->
 ### `v2026.12.25` (2026-12-25)
 
@@ -63,7 +92,10 @@ Olo Agent Armada gains full host file operations, Quick Look, Find, whole-histor
 <!-- release:end v2026.12.25 -->
 
 <!-- release:start {"tag": "v2026.12.23", "date": "2026-12-23", "title": "Save All expands to Viewer, Mail and Screenshot, and session end asks first"} -->
-### `v2026.12.23` (2026-12-23)
+<details>
+<summary><strong><code>v2026.12.23</code></strong> (2026-12-23): Save All expands to Viewer, Mail and Screenshot, and session end asks first</summary>
+
+<br>
 
 Save All expands to Viewer, Mail and Screenshot, and session end asks first. Log Out, Restart and Shut Down now ask every open app about unsaved work, while Olo Agent Armada raises terminal scrollback to 10,000 lines by default (up to 50,000 per host), fixes reconnect loops after network changes, stabilizes its Agents sidebar and Helm colours, speeds up daemon and remote bridge traffic and makes Agent Screens more reliable. Voice recovers automatically from PipeWire restarts and Bluetooth headset profile switches, alongside reliability and security fixes across Backup, Passwords, StyledEdit, Viewer, Tracker and the desktop.
 
@@ -89,6 +121,8 @@ Save All expands to Viewer, Mail and Screenshot, and session end asks first. Log
 </td>
 </tr>
 </table>
+
+</details>
 <!-- release:end v2026.12.23 -->
 
 <!-- release:start {"tag": "v2026.12.20", "date": "2026-12-20", "title": "Armada sidebar, project colours and StyledEdit Save All"} -->
@@ -158,40 +192,6 @@ This release adds Olo Browser, a web browser built on the Ladybird engine that f
 
 </details>
 <!-- release:end v2026.12.17 -->
-
-<!-- release:start {"tag": "v2026.12.16.2", "date": "2026-12-16", "title": "Approve Without Asking works again with Put the Desktop First"} -->
-<details>
-<summary><strong><code>v2026.12.16.2</code></strong> (2026-12-16): Approve Without Asking works again with Put the Desktop First</summary>
-
-<br>
-
-Approve Without Asking works again with Put the Desktop First. You can keep GPU priority on and upgrade without restarting or logging out. This update also brings three screen savers, an optional clock and full terminal previews in Armada.
-
-<table>
-<tr>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.16.2/a-clock-for-every-screen-saver.webp" alt="A clock for every screen saver"><br>
-<sub><b>A clock for every screen saver</b>: Turn on Show the time in Screen Saver preferences. Try another module and the clock stays on. Test shows the same picture full screen.</sub>
-</td>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.16.2/night-shift-takes-flight.webp" alt="Night Shift takes flight"><br>
-<sub><b>Night Shift takes flight</b>: Three winged windows weave through Olo’s ring. Night Shift is the default on a new desktop. An upgrade keeps your choice.</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.16.2/wind-over-the-dunes-in-slipstream.webp" alt="Wind over the dunes in Slipstream"><br>
-<sub><b>Wind over the dunes in Slipstream</b>: A gust lifts a broken O of sand above the ridges. The screen saver draws the dunes and grains at the size of your display.</sub>
-</td>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.16.2/show-the-time-on-orrery.webp" alt="Show the time on Orrery"><br>
-<sub><b>Show the time on Orrery</b>: The main ring floats lower to make room for the date and time. The clock follows your choice of screen saver.</sub>
-</td>
-</tr>
-</table>
-
-</details>
-<!-- release:end v2026.12.16.2 -->
 <!-- visual-changelog:end -->
 
 ## Desktop and Windowing
@@ -218,7 +218,7 @@ Every window carries a yellow tab when active, rolls up on double-click, stacks 
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/themes-dark.webp">
   <img src="docs/readme/themes-light.webp" alt="Preferences Themes">
 </picture><br>
-<sub><b>28 Themes and 6 Icon Sets</b>: Switch live between Classic, Platinum, BeOS, AmigaOS, Aqua, and 23 colour schemes.</sub>
+<sub><b>28 Themes and 6 Icon Sets</b>: Switch live between Classic, Platinum, BeOS, AmigaOS, Aqua, and 23 color schemes.</sub>
 </td>
 <td width="50%" align="center" valign="top">
 <picture>
@@ -281,7 +281,7 @@ Every app shares the same Rust widget kit, keyboard profiles, light, dark, and n
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/img/app-terminal-dark-2x.webp">
   <img src="website/assets/img/app-terminal-light-2x.webp" alt="Terminal">
 </picture><br>
-<sub><b>Terminal</b>: Coloured tab groups, git worktrees, and live agent tab titles.</sub>
+<sub><b>Terminal</b>: Colored tab groups, git worktrees, and live agent tab titles.</sub>
 </td>
 <td width="33%" align="center" valign="top">
 <picture>
@@ -358,11 +358,20 @@ The interactive [User’s Guide to Olo](https://olo-desktop.com/assets/manual.ht
 Olo requires **Fedora Workstation 44+** or **Arch Linux / CachyOS** on `x86_64`, **9 GiB free** in your home folder, a **3D-capable GPU**, and a regular user account (do not run as `root`). Olo installs beside GNOME or SDDM without replacing them, and upgrades in place from Deskbar’s tray.
 
 ```sh
-curl -LO https://github.com/benmyles/olo/releases/latest/download/olo-installer-x86_64
-chmod +x olo-installer-x86_64 && ./olo-installer-x86_64
+curl -fLO https://github.com/benmyles/olo/releases/latest/download/olo-installer-x86_64 &&
+    chmod +x olo-installer-x86_64 && ./olo-installer-x86_64
 ```
 
 Pass `--console` on minimal or headless installs, or `--login-screen` and `--boot-splash` to add Olo’s login screen and Plymouth theme. Log out and choose **Olo Desktop** at the login screen to start.
+
+**Fedora 44.** If the installer closes before the license screen and
+the terminal shows `LLVM ERROR` with `X86ISD::MGATHER`, update the
+graphics packages. Then run the installer again as your regular user.
+
+```sh
+sudo dnf upgrade mesa-vulkan-drivers mesa-dri-drivers llvm-libs &&
+    ./olo-installer-x86_64
+```
 
 **Standalone Olo Agent Armada** runs on any `x86_64` Wayland Linux desktop (glibc 2.39+):
 

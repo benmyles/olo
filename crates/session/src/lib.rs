@@ -35,6 +35,7 @@ mod keyd;
 mod os_updates;
 mod own_bus;
 mod passwords;
+mod screen_record;
 mod services;
 mod skills;
 mod upgrade;
@@ -210,6 +211,8 @@ static FOR_THE_COMPOSITOR: std::sync::atomic::AtomicBool = std::sync::atomic::At
 
 pub fn run() {
     // Claim the private reader before a thread or child can start.
+    // A named screen and a login use this slot for different files.
+    let screen_file = screen_record::take_reader();
     let links = std::env::var_os("OLO_UPGRADE_FD")
         .map(|number| {
             // SAFETY: the old session left its one reader to this process.
@@ -258,14 +261,20 @@ pub fn run() {
             // to one of them and end the session during a reload.
             block_signals();
             take_tmpdir();
-            let resume = take_resume();
+            let mut resume = take_resume();
+            if let Some(r) = &mut resume {
+                r.screen_file = screen_file;
+            }
             let remote = take_remote();
+            let draft = std::env::var_os("OLO_SCREEN_DRAFT");
+            // SAFETY: still in the session's single-threaded startup.
+            unsafe { std::env::remove_var("OLO_SCREEN_DRAFT") };
             take_runtime_dir(resume.is_some());
             take_socket(resume.as_ref().map(|r| r.display.as_str()));
             // The session runs the shell: above apps and background work
             // (olo_protocol::performance::tier; -5, the shell's).
             let _ = olo_system::priority::raise_self(-5);
-            Session::start(args, links, resume, remote).run()
+            Session::start(args, links, resume, remote, draft).run()
         }
     }
 }
@@ -429,6 +438,17 @@ impl Child {
     }
 }
 
+/// Keep the identities observed when these names were bound. After
+/// exec a name may lead to another listener, even on the same display.
+#[derive(Debug, Serialize, Deserialize)]
+struct SessionFiles {
+    wayland: Option<(u64, u64)>,
+    lock: Option<(u64, u64)>,
+    ipc: Option<(u64, u64)>,
+    direct: Option<(u64, u64)>,
+    proxied: Option<(u64, u64)>,
+}
+
 /// Everything needed to carry on after re-executing ourselves.
 #[derive(Debug, Serialize, Deserialize)]
 struct Resume {
@@ -437,12 +457,20 @@ struct Resume {
     ipc_fd: RawFd,
     lock_fd: RawFd,
     #[serde(default)]
+    files: Option<SessionFiles>,
+    #[serde(default)]
+    screen_record: Option<screen_record::Receipt>,
+    #[serde(skip)]
+    screen_file: Option<std::fs::File>,
+    #[serde(default)]
     services_fd: Option<RawFd>,
     #[serde(default)]
     services_clients: Option<services::Inherited>,
     backend: Vec<String>,
     server: Child,
     shell: Vec<Child>,
+    #[serde(default)]
+    ending_services: Vec<i32>,
     /// Re-executed in the middle of a reload, which the new self finishes.
     #[serde(default)]
     reloading: bool,
@@ -490,6 +518,10 @@ struct Proxy {
     /// noted, so another version).
     #[serde(default)]
     binary: Option<(u64, i64, i64)>,
+    /// app_server has the public socket. The private upstream is still
+    /// open for programs served by older proxies.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    server_listens: bool,
     /// Older proxies still serving the programs they had (`renew_proxy`).
     #[serde(default)]
     retired: Vec<i32>,
@@ -551,6 +583,7 @@ struct Session {
     /// end only while still ours, and made again if they vanish.
     files: Vec<(PathBuf, Option<(u64, u64)>)>,
     watchdog: watchdog::Watchdog,
+    record: Option<screen_record::Record>,
     /// When to check that Deskbar is on the app_server started last
     /// (`check_shell`).
     shell_check_at: Option<Instant>,
@@ -562,7 +595,11 @@ struct Session {
     /// Proxies that gave the socket to a newer one and serve the programs
     /// they had until those close (those this version started then exit).
     retired: Vec<i32>,
-    /// The proxy kept crashing: app_server takes the socket itself.
+    /// Services an upgrade removed. They still belong to this session
+    /// until waitpid collects them, even across another upgrade.
+    ending_services: Vec<i32>,
+    /// The proxy was disabled, failed to start or kept crashing.
+    /// app_server takes the public socket itself.
     no_proxy: bool,
     /// The session is starting: its first app_server shows Olo's
     /// start-up screen (`OLO_STARTING`; app_server's `veil.rs`).
@@ -625,7 +662,7 @@ fn take_resume() -> Option<Resume> {
 }
 
 impl Session {
-    fn start(args: Vec<String>, links: passwords::Reader, resume: Option<Resume>, remote: Remote) -> Session {
+    fn start(args: Vec<String>, links: passwords::Reader, resume: Option<Resume>, remote: Remote, draft: Option<OsString>) -> Session {
         if let Some(r) = resume {
             log(format!("upgraded in place; resuming session on {}", r.display));
             return Session::resume(r, links);
@@ -678,6 +715,7 @@ impl Session {
         let mut s = Session {
             links: passwords::Links::default(),
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
+            record: None,
             shell_check_at: None,
             display,
             wayland,
@@ -703,6 +741,7 @@ impl Session {
             proxy: None,
             proxy_binary: None,
             retired: Vec::new(),
+            ending_services: Vec::new(),
             no_proxy: std::env::var_os("OLO_NO_WAYLAND_PROXY").is_some(),
             // (A real session's start; a test's when asked.)
             starting: (real_start && !greeter) || std::env::var_os("OLO_STARTUP_VEIL").is_some(),
@@ -732,6 +771,7 @@ impl Session {
             }
         }
         s.real = real;
+        s.record = draft.as_deref().and_then(|name| screen_record::Record::launch(&s, name));
         if real {
             graphical::take_over(&s.display);
         }
@@ -791,6 +831,7 @@ impl Session {
             if c.pid > 0 {
                 // SAFETY: a signal to our own child; nothing else.
                 unsafe { libc::kill(c.pid, libc::SIGTERM) };
+                self.ending_services.push(c.pid);
             }
         }
     }
@@ -820,6 +861,7 @@ impl Session {
             }
             None => services::Control::bind(&path),
         };
+        let server_listens = r.proxy.as_ref().is_some_and(|p| p.server_listens && p.child.pid == 0);
         let (proxy_binary, retired) = r.proxy.as_ref().map_or((None, Vec::new()), |p| (p.binary, p.retired.clone()));
         // SAFETY: as above.
         let proxy = r.proxy.map(|p| unsafe {
@@ -837,6 +879,7 @@ impl Session {
         let mut s = Session {
             links,
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
+            record: None,
             shell_check_at: None,
             display: r.display,
             wayland,
@@ -862,7 +905,8 @@ impl Session {
             proxy,
             proxy_binary,
             retired,
-            no_proxy: std::env::var_os("OLO_NO_WAYLAND_PROXY").is_some(),
+            ending_services: r.ending_services,
+            no_proxy: server_listens || std::env::var_os("OLO_NO_WAYLAND_PROXY").is_some(),
             starting: false,
             greeter,
             control,
@@ -870,7 +914,16 @@ impl Session {
             remote_held: false,
             remote_note_owed: r.remote_note_owed,
         };
-        s.own_files();
+        if let Some(held) = r.files {
+            s.files = vec![(s.wayland_path(), held.wayland), (s.display_lock_path(), held.lock), (s.ipc_path.clone(), held.ipc)];
+            if s.proxy.is_some() {
+                s.files.extend([(s.direct_path(), held.direct), (s.proxied_path(), held.proxied)]);
+            }
+        } else {
+            // A session from before listener names were carried.
+            s.own_files();
+        }
+        s.record = r.screen_record.and_then(|receipt| screen_record::Record::resume(&s, receipt, r.screen_file));
         // (A session from before the mark says so from this upgrade on:
         // programs it started without the variable are at the computer
         // from now.)
@@ -936,6 +989,13 @@ impl Session {
         if exe().file_name().is_some_and(|n| n == "tabula-session") {
             s.bridge();
         }
+        // Older sessions could leave app_server on its private sockets
+        // after failing to start the proxy. If the upgrade restored the
+        // proxy, it can take queued connections without disturbing apps.
+        if !r.reloading && !server_listens && s.proxy.as_ref().is_some_and(|p| p.2.pid == 0) {
+            s.start_proxy();
+            r.reloading = s.no_proxy;
+        }
         // The outgoing session may have nudged the apps before this
         // exec, without changing app_server. Reconcile the controls even
         // when that session already used its legacy offer.
@@ -987,8 +1047,12 @@ impl Session {
         argv.extend(self.backend.iter().cloned());
         self.start_proxy();
         let mut fds = vec![self.wayland.as_raw_fd(), self.ipc.as_raw_fd()];
-        if let Some((direct, proxied, _)) = &self.proxy {
-            fds[0] = direct.as_raw_fd();
+        if let Some((direct, proxied, child)) = &self.proxy {
+            if child.pid > 0 {
+                fds[0] = direct.as_raw_fd();
+            }
+            // Older proxies still need their upstream when app_server
+            // takes new connections itself.
             fds.push(proxied.as_raw_fd());
         }
         let mut env: Vec<(&str, OsString)> = vec![("OLO_WAYLAND_FD", fds[0].to_string().into()), ("OLO_IPC_FD", fds[1].to_string().into())];
@@ -1094,12 +1158,7 @@ impl Session {
     /// Put olo-wlproxy on the session's socket, if it isn't there.
     fn start_proxy(&mut self) {
         if self.no_proxy {
-            if let Some((_, _, child)) = self.proxy.take()
-                && child.pid > 0
-            {
-                // SAFETY: signalling our own child.
-                unsafe { libc::kill(child.pid, libc::SIGTERM) };
-            }
+            self.use_public_socket();
             return;
         }
         if self.proxy.is_none() {
@@ -1110,7 +1169,8 @@ impl Session {
             match (bind(&self.direct_path()), bind(&self.proxied_path())) {
                 (Ok(direct), Ok(proxied)) => {
                     self.proxy = Some((direct, proxied, Child::started(vec!["olo-wlproxy".into()], 0)));
-                    self.own_files();
+                    self.own_file(self.direct_path());
+                    self.own_file(self.proxied_path());
                 }
                 (Err(e), _) | (_, Err(e)) => {
                     log(format!("could not make the proxy's sockets ({e}); programs connect to app_server directly"));
@@ -1119,17 +1179,52 @@ impl Session {
                 }
             }
         }
-        let upstream = self.proxied_path();
-        let fd = self.wayland.as_raw_fd();
-        let Some((_, _, child)) = &mut self.proxy else { return };
-        if child.pid > 0 {
+        if self.proxy.as_ref().is_some_and(|p| p.2.pid > 0) {
             return;
         }
-        set_cloexec(fd, false);
-        child.pid = spawn(&child.argv, &[("OLO_WAYLAND_FD", fd.to_string().into()), ("OLO_WAYLAND_UPSTREAM", upstream.into_os_string())]).unwrap_or(0);
-        set_cloexec(fd, true);
+        let Some(pid) = self.spawn_proxy_on(&self.wayland) else {
+            log("olo-wlproxy could not start; app_server takes the public socket");
+            self.no_proxy = true;
+            self.use_public_socket();
+            return;
+        };
+        if let Some((_, _, child)) = &mut self.proxy {
+            child.pid = pid;
+        }
         self.proxy_binary = proxy_binary();
-        log(format!("olo-wlproxy started (pid {})", child.pid));
+        log(format!("olo-wlproxy started (pid {pid})"));
+    }
+
+    fn spawn_proxy_on(&self, listener: &UnixListener) -> Option<i32> {
+        let (_, _, child) = self.proxy.as_ref()?;
+        let fd = listener.as_raw_fd();
+        let upstream = self.proxied_path();
+        set_cloexec(fd, false);
+        let pid = spawn(&child.argv, &[("OLO_WAYLAND_FD", fd.to_string().into()), ("OLO_WAYLAND_UPSTREAM", upstream.into_os_string())]);
+        set_cloexec(fd, true);
+        pid
+    }
+
+    fn use_public_socket(&mut self) {
+        let Some((_, _, child)) = &mut self.proxy else { return };
+        if child.pid > 0 {
+            // SAFETY: signalling our own child.
+            unsafe { libc::kill(child.pid, libc::SIGTERM) };
+            child.pid = 0;
+        }
+        self.proxy_binary = None;
+        if self.retired.is_empty() {
+            self.proxy = None;
+        }
+        // Olo apps try the private socket first. Never leave them queued
+        // there when only a retired proxy still needs its upstream.
+        let direct = self.direct_path();
+        let proxied = self.proxied_path();
+        for (path, id) in &self.files {
+            if (*path == direct || (self.proxy.is_none() && *path == proxied)) && id.is_some() && identity(path) == *id {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
 
     /// Renew the proxy if its program was upgraded since it started.
@@ -1150,7 +1245,7 @@ impl Session {
         let path = self.wayland_path();
         let fresh = path.with_extension("new");
         let _ = std::fs::remove_file(&fresh);
-        let listener = match UnixListener::bind(&fresh).and_then(|l| std::fs::rename(&fresh, &path).map(|()| l)) {
+        let listener = match UnixListener::bind(&fresh) {
             Ok(l) => l,
             Err(e) => {
                 log(format!("{why}, but its new socket couldn't be made ({e}); keeping the old proxy"));
@@ -1158,30 +1253,50 @@ impl Session {
                 return;
             }
         };
+        // Check that the replacement can actually start before switching
+        // the public name or asking the old proxy to stop accepting.
+        let Some(pid) = self.spawn_proxy_on(&listener) else {
+            log(format!("{why}, but the new proxy couldn't start; keeping the old proxy"));
+            let _ = std::fs::remove_file(&fresh);
+            return;
+        };
+        if let Err(e) = std::fs::rename(&fresh, &path) {
+            log(format!("{why}, but its new socket couldn't be installed ({e}); keeping the old proxy"));
+            let _ = end_children(&[pid], Duration::ZERO, KILLED_WAIT);
+            let _ = std::fs::remove_file(&fresh);
+            return;
+        }
         self.wayland = listener;
-        self.hand_over_proxy(why);
-        self.own_files();
+        self.hand_over_proxy(why, pid);
+        self.proxy_binary = proxy_binary();
+        self.own_file(path);
     }
 
-    /// Start a new proxy on the session's socket (`self.wayland`, made
-    /// again), retiring the running one.
-    fn hand_over_proxy(&mut self, why: &str) {
+    /// Retire the previous listener. When repairing a missing socket
+    /// during a reload, start_server will start the next proxy.
+    fn hand_over_proxy(&mut self, why: &str, next: i32) {
         let Some((_, _, child)) = &mut self.proxy else { return };
-        let old = std::mem::replace(&mut child.pid, 0);
+        let old = std::mem::replace(&mut child.pid, next);
         if old > 0 {
             // SAFETY: signalling our own child (ignored by one too old to know it).
             unsafe { libc::kill(old, libc::SIGWINCH) };
             self.retired.push(old);
+            log(format!("{why}: the old olo-wlproxy (pid {old}) keeps the programs it has"));
         }
-        log(format!("{why}: a new olo-wlproxy takes new programs; the old one (pid {old}) keeps those it has"));
-        self.start_proxy();
     }
 
     fn run(mut self) -> ! {
+        let screen = self.agent_screen();
         loop {
             let maintenance = Duration::from_secs(2);
             let timeout = self.deskbar_retry.map_or(maintenance, |at| maintenance.min(at.saturating_duration_since(Instant::now())));
-            match wait_signal(timeout) {
+            let signal = wait_signal(timeout);
+            // Another session on this display could even answer our pings.
+            if screen && !self.holds_display() {
+                log("the Agent Screen lost its display lock");
+                self.shutdown(1);
+            }
+            match signal {
                 Some(libc::SIGHUP | libc::SIGUSR1) => self.reload(),
                 Some(libc::SIGUSR2) => {
                     if let Some(choice) = upgrade::chosen(&self.display) {
@@ -1198,7 +1313,7 @@ impl Session {
             }
             self.links.collect(Instant::now);
             if !self.stopping {
-                self.watchdog.check(self.server.pid);
+                self.check_server();
                 self.check_shell();
                 self.follow_install();
                 self.check_stale();
@@ -1461,7 +1576,7 @@ impl Session {
     /// the build tree (tests, development) never follows a build.
     fn follow_install(&mut self) {
         let Some(w) = self.upgrades.as_ref().filter(|_| !self.real) else { return };
-        let server = self.server.pid > 0 && std::fs::read_link(format!("/proc/{}/exe", self.server.pid)).is_ok_and(|exe| w.replaced_here(&exe));
+        let server = self.server.pid > 0 && w.replaced_here(self.server.pid).is_some();
         let me = own_binary().is_some() && own_binary() != self.binary;
         let proxy = self.proxy.as_ref().is_some_and(|p| p.2.pid > 0) && proxy_binary().is_some() && proxy_binary() != self.proxy_binary;
         if !server && !me && !proxy {
@@ -1493,9 +1608,13 @@ impl Session {
     /// upgrade: asked to end (SIGTERM) at the first look, killed at the
     /// second if they're still there.
     fn sweep_leftovers(&mut self, stage: u8, skip: &[i32]) {
+        let runtime = runtime_dir();
         if stage == 0 {
             self.leftovers.clear();
-            for (pid, started, why) in upgrade::leftovers(&runtime_dir(), skip) {
+            for (pid, started, why) in upgrade::leftovers(&runtime, skip) {
+                if upgrade::leftover(&runtime, pid).is_none_or(|(now, _)| now != started) {
+                    continue;
+                }
                 log(format!("left from a session that has gone: {why}; asking it to end"));
                 // SAFETY: SIGTERM to our own program.
                 unsafe { libc::kill(pid, libc::SIGTERM) };
@@ -1503,7 +1622,7 @@ impl Session {
             }
         } else {
             for (pid, started) in std::mem::take(&mut self.leftovers) {
-                if upgrade::start_time(pid) == Some(started) {
+                if !skip.contains(&pid) && upgrade::leftover(&runtime, pid).is_some_and(|(now, _)| now == started) {
                     log(format!("pid {pid}, left from a session that has gone, didn't end; killing it"));
                     // SAFETY: SIGKILL to our own program, the same process.
                     unsafe { libc::kill(pid, libc::SIGKILL) };
@@ -1533,6 +1652,7 @@ impl Session {
         let mut skip: Vec<i32> = vec![std::process::id() as i32, self.server.pid];
         skip.extend(self.proxy.as_ref().map(|p| p.2.pid));
         skip.extend(self.retired.iter().copied());
+        skip.extend(self.ending_services.iter().copied());
         // (The person's session sweeps them; a screen following its
         // upgrade would only do it again.)
         if self.real {
@@ -1552,7 +1672,7 @@ impl Session {
             }
         }
         let Some(w) = &self.upgrades else { return };
-        let mut stale = w.stale(&skip, &self.display);
+        let mut stale = w.stale(&skip, &self.wayland_path());
         // An agent screen's own bus stays as it is until the screen
         // restarts: it can't become the new version in place, and a new one
         // cuts off every program on the screen (Chrome and every GTK
@@ -1570,7 +1690,9 @@ impl Session {
         // new version (olo_kit_base::restore::mark_waiting: Token Manager
         // streaming an answer) is left to it.
         stale.retain(|(pid, name)| {
-            let waits = runtime_dir().join("olo-upgrade-waits").join(pid.to_string()).exists();
+            let path = runtime_dir().join("olo-upgrade-waits").join(pid.to_string());
+            // Leave the program running if we cannot check its marker.
+            let waits = !matches!(olo_kit_base::restore::UpgradeMarker::modified(&path), Ok(None));
             if waits && stage == 1 {
                 log(format!("{name} (pid {pid}) is still the old version; left to finish what it has under way"));
             }
@@ -1580,7 +1702,7 @@ impl Session {
             if stage == 0 {
                 log("every program is the new version");
             }
-            self.stale_check = None;
+            self.stale_check = (stage == 0 && !self.leftovers.is_empty()).then_some((since, 1));
             return;
         }
         for (pid, name) in stale {
@@ -1616,9 +1738,17 @@ impl Session {
         runtime_dir().join(&self.display)
     }
 
+    fn display_lock_path(&self) -> PathBuf {
+        runtime_dir().join(format!("{}.lock", self.display))
+    }
+
+    fn held_files(&self) -> SessionFiles {
+        let held = |path: &Path| self.files.iter().find(|(p, _)| p == path).and_then(|(_, id)| *id);
+        SessionFiles { wayland: held(&self.wayland_path()), lock: held(&self.display_lock_path()), ipc: held(&self.ipc_path), direct: held(&self.direct_path()), proxied: held(&self.proxied_path()) }
+    }
+
     fn own_files(&mut self) {
-        let lock = runtime_dir().join(format!("{}.lock", self.display));
-        let mut paths = vec![self.wayland_path(), lock, self.ipc_path.clone()];
+        let mut paths = vec![self.wayland_path(), self.display_lock_path(), self.ipc_path.clone()];
         if self.proxy.is_some() {
             paths.extend([self.direct_path(), self.proxied_path()]);
         }
@@ -1631,13 +1761,24 @@ impl Session {
             .collect();
     }
 
+    // Record only the name we bound. Another listener may have taken
+    // one of the other names since startup. Cleanup must leave it alone.
+    fn own_file(&mut self, path: PathBuf) {
+        let id = identity(&path);
+        if let Some((_, held)) = self.files.iter_mut().find(|(p, _)| *p == path) {
+            *held = id;
+        } else {
+            self.files.push((path, id));
+        }
+    }
+
     /// Make our socket files again if they've gone (something removed
     /// them: the runtime directory emptied, or a careless program), so new
     /// programs can reach us; app_server gets the new sockets when it next
     /// starts.
     fn mend_sockets(&mut self) {
         let wayland = self.wayland_path();
-        let lock_path = runtime_dir().join(format!("{}.lock", self.display));
+        let lock_path = self.display_lock_path();
         let mut mended = false;
         if !lock_path.exists()
             && let Ok(lock) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)
@@ -1645,6 +1786,7 @@ impl Session {
             // SAFETY: flock on an fd we own.
             if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
                 self.lock = lock;
+                self.own_file(lock_path);
                 mended = true;
             }
         }
@@ -1652,9 +1794,10 @@ impl Session {
             match UnixListener::bind(&wayland) {
                 Ok(l) => {
                     self.wayland = l;
+                    self.own_file(wayland);
                     mended = true;
                     // The proxy listens on the socket that went.
-                    self.hand_over_proxy("the Wayland socket was made again");
+                    self.hand_over_proxy("the Wayland socket was made again", 0);
                 }
                 Err(e) => log(format!("could not make {} again: {e}", wayland.display())),
             }
@@ -1663,6 +1806,7 @@ impl Session {
             match UnixListener::bind(&self.ipc_path) {
                 Ok(l) => {
                     self.ipc = l;
+                    self.own_file(self.ipc_path.clone());
                     mended = true;
                 }
                 Err(e) => log(format!("could not make {} again: {e}", self.ipc_path.display())),
@@ -1670,7 +1814,6 @@ impl Session {
         }
         if mended {
             log("our sockets had been removed; made them again");
-            self.own_files();
         }
     }
 
@@ -1777,6 +1920,7 @@ impl Session {
             proxied_fd: proxied.as_raw_fd(),
             child: child.clone(),
             binary: self.proxy_binary,
+            server_listens: self.no_proxy && child.pid == 0,
             retired: self.retired.clone(),
         });
         if let Some(p) = &proxy {
@@ -1792,16 +1936,22 @@ impl Session {
             fds.extend(clients.descriptors());
         }
         let reader = (self.real && services::supports(exe(), passwords::READER)).then(|| self.links.save().ok()).flatten();
+        let screen = self.record.as_ref().and_then(|record| record.handoff(self));
+        let screen_reader = screen.filter(|_| services::supports(exe(), screen_record::READER)).map(|(_, file)| file);
         let resume = Resume {
             display: self.display.clone(),
             wayland_fd: fds[0],
             ipc_fd: fds[1],
             lock_fd: fds[2],
+            files: Some(self.held_files()),
+            screen_record: screen.map(|(proof, _)| proof),
+            screen_file: None,
             services_fd,
             services_clients,
             backend: self.backend.clone(),
             server: self.server.clone(),
             shell: self.shell.clone(),
+            ending_services: self.ending_services.clone(),
             stale: self.stale_check.map(|(at, stage)| (now_secs().saturating_sub(at.elapsed().as_secs()), stage)),
             nudge_in_ms: self.nudge_at.map(|t| t.saturating_duration_since(Instant::now()).as_millis() as u64),
             reloading,
@@ -1835,9 +1985,13 @@ impl Session {
         let cap = FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed).then_some(olo_system::caps::SYS_NICE);
         cmd.env(RESUME_ENV, state);
         let e = match cap.map(olo_system::caps::for_exec).transpose() {
-            Ok(_) => match reader {
-                Some(reader) => olo_xdg::exec_private(&mut cmd, reader.as_fd()),
-                None => olo_xdg::exec_self(&cmd),
+            Ok(_) => match (reader, screen_reader) {
+                (Some(reader), _) => olo_xdg::exec_private(&mut cmd, reader.as_fd()),
+                (None, Some(file)) => {
+                    cmd.env(screen_record::READER_ENV, file.as_raw_fd().to_string());
+                    olo_xdg::exec_private(&mut cmd, file.as_fd())
+                }
+                (None, None) => olo_xdg::exec_self(&cmd),
             },
             Err(e) => e,
         };
@@ -1858,11 +2012,62 @@ impl Session {
         self.reap_matching(-1);
     }
 
+    fn agent_screen(&self) -> bool {
+        !self.real && !self.greeter && self.backend.iter().any(|arg| arg == "--headless") && olo_xdg::screen().is_some()
+    }
+
+    fn holds_display(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let path = self.display_lock_path();
+        self.lock.metadata().is_ok_and(|held| identity(&path) == Some((held.dev(), held.ino())))
+    }
+
+    fn check_server(&mut self) {
+        if let Some(quiet) = self.watchdog.timeout(self.server.pid) {
+            self.server_timeout(quiet);
+        } else if let Some(mut record) = self.record.take()
+            && record.check(self).is_some()
+        {
+            self.record = Some(record);
+        }
+    }
+
+    fn server_timeout(&mut self, quiet: Duration) {
+        let ours = |path: &Path| self.files.iter().any(|(p, id)| p == path && id.is_some() && *id == identity(path));
+        if !self.agent_screen() || ours(&self.ipc_path) {
+            self.watchdog.abort(quiet);
+            return;
+        }
+        // Ping connects by name. A healthy app_server cannot answer on
+        // an unlinked socket, even if we pass it on at every restart.
+        if !self.holds_display() || !ours(&self.wayland_path()) {
+            log("the Agent Screen lost its display");
+            self.shutdown(1);
+        }
+        if self.automatic_restart(Instant::now()) == ServerExit::GiveUp {
+            log("the Agent Screen lost its IPC socket too often");
+            self.shutdown(1);
+        }
+        // Bind exclusively. Never remove a replacement's socket.
+        self.ipc = UnixListener::bind(&self.ipc_path).unwrap_or_else(|e| {
+            log(format!("the Agent Screen cannot restore its IPC socket: {e}"));
+            self.shutdown(1)
+        });
+        self.own_file(self.ipc_path.clone());
+        log("the Agent Screen lost its IPC socket, reloading app_server with a new listener");
+        self.reload();
+    }
+
     fn server_exit(&mut self, status: i32, now: Instant) -> ServerExit {
         if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0 {
             return ServerExit::LogOut;
         }
-        if !note_crash(&mut self.server, now) {
+        self.automatic_restart(now)
+    }
+
+    fn automatic_restart(&mut self, now: Instant) -> ServerExit {
+        let retry = if self.agent_screen() { note_screen_crash(&mut self.server, now) } else { note_crash(&mut self.server, now) };
+        if !retry {
             return ServerExit::GiveUp;
         }
         self.rescue_next |= self.server.crashes.len() >= RESCUE_AFTER;
@@ -1899,6 +2104,8 @@ impl Session {
                 }
                 self.start_server();
                 self.repair_passwords();
+            } else if let Some(i) = self.ending_services.iter().position(|&p| p == pid) {
+                self.ending_services.swap_remove(i);
             } else if let Some(i) = self.retired.iter().position(|&p| p == pid) {
                 self.retired.remove(i);
                 log(format!("the old olo-wlproxy (pid {pid}) is done: its programs have all closed"));
@@ -1910,6 +2117,9 @@ impl Session {
                 log(format!("olo-wlproxy exited ({}); other programs lost their windows", describe(status)));
                 if note_crash(c, Instant::now()) {
                     self.start_proxy();
+                    if self.no_proxy {
+                        self.reload();
+                    }
                 } else {
                     log("olo-wlproxy keeps exiting; app_server takes the socket itself from now on");
                     self.no_proxy = true;
@@ -2067,16 +2277,32 @@ impl Session {
         }
     }
 
+    fn end_programs(&self, grace: Duration, killed_wait: Duration) -> Vec<i32> {
+        let proxy = self.proxy.as_ref().map_or(0, |p| p.2.pid);
+        let pids: Vec<i32> = self.shell.iter().map(|c| c.pid).chain([self.server.pid, proxy]).chain(self.retired.iter().copied()).chain(self.ending_services.iter().copied()).collect();
+        end_children(&pids, grace, killed_wait)
+    }
+
     fn shutdown(&mut self, code: i32) -> ! {
         self.stopping = true;
         log("ending the session");
-        if let Some(control) = self.control.take() {
+        let screen = self.agent_screen();
+        if let Some(control) = self.control.take()
+            && (!screen || self.holds_display())
+        {
             control.remove();
         }
-        let proxy = self.proxy.as_ref().map_or(0, |p| p.2.pid);
-        let pids: Vec<i32> = self.shell.iter().map(|c| c.pid).chain([self.server.pid, proxy]).chain(self.retired.iter().copied()).collect();
-        for pid in end_children(&pids, Duration::from_secs(3), KILLED_WAIT) {
+        for pid in self.end_programs(Duration::from_secs(3), KILLED_WAIT) {
             log(format!("pid {pid} was killed but hasn't ended yet"));
+        }
+        if screen {
+            use std::io::Write as _;
+            let status: &[u8] = if self.server.crashes.len() > CRASH_LIMIT { olo_xdg::session::SCREEN_RESTART_LIMIT } else { b"\nolo-session: screen ended\n" };
+            let _ = std::io::stderr().write_all(status);
+        }
+        // A new session can have taken this name while our children ended.
+        if screen && !self.holds_display() {
+            std::process::exit(code);
         }
         if let Some(w) = &self.upgrades {
             w.forget();
@@ -2121,6 +2347,17 @@ fn closing_passwords_repeatedly_keeps_the_private_receiver_available() {
         assert!(restart_service(&mut service, true, 0, now), "ordinary closes spent the crash budget");
     }
     assert!(!restart_service(&mut service, true, 0, now), "repeated exits with status zero kept restarting Passwords");
+}
+
+/// An Agent Screen that aborts every 13 seconds never exceeds five
+/// crashes in a minute. Give it a fresh budget only after a full minute
+/// without another crash.
+fn note_screen_crash(c: &mut Child, now: Instant) -> bool {
+    if c.crashes.back().copied().flatten().is_some_and(|last| now.duration_since(last) >= CRASH_WINDOW) {
+        c.crashes.clear();
+    }
+    c.crashes.push_back(Some(now));
+    c.crashes.len() <= CRASH_LIMIT
 }
 
 /// Record a crash; false once it has crashed too often recently.
@@ -2466,7 +2703,9 @@ fn export_environment() {
         // The portals and the environment are there: the person's login
         // items now (once: a session resumed after an upgrade doesn't
         // come this way).
-        autostart::start();
+        if !graphical::ending() {
+            autostart::start();
+        }
     });
 }
 
@@ -2481,6 +2720,9 @@ mod test_dir;
 
 #[cfg(test)]
 mod children_tests;
+
+#[cfg(test)]
+mod proxy_tests;
 
 #[cfg(test)]
 /// Starts `c`, a program just copied: another test forking while the
@@ -2696,9 +2938,9 @@ mod shutdown_tests {
     #[test]
     fn a_child_that_ignores_sigterm_is_killed_as_the_session_ends() {
         crate::children_tests::in_children(
-            &["ignores SIGTERM"],
+            &["ignores SIGTERM", "removed on upgrade"],
             |_, _| Vec::new(),
-            |_, _| {
+            |case, _| {
                 use std::os::unix::process::CommandExt as _;
                 let mut command = std::process::Command::new("/bin/sh");
                 // (It reads a line that never comes: the pipe is held open.)
@@ -2712,7 +2954,12 @@ mod shutdown_tests {
                 };
                 let mut child = command.spawn().unwrap();
                 let pid = child.id() as i32;
-                let left = super::end_children(&[pid], std::time::Duration::ZERO, crate::children_tests::HANG_GUARD);
+                let service = super::Child::started(vec!["xdg-desktop-portal-gtk".into()], pid);
+                let mut session = super::service_restart_tests::with_service(std::path::Path::new("."), service);
+                if case == "removed on upgrade" {
+                    session.retire_dropped();
+                }
+                let left = session.end_programs(std::time::Duration::ZERO, crate::children_tests::HANG_GUARD);
                 let running = super::unreaped(pid);
                 if running {
                     // (Not reaped yet: its id is still its own.)
@@ -2758,10 +3005,12 @@ mod service_restart_tests {
             keyd_at: Instant::now(),
             files: Vec::new(),
             watchdog: watchdog::Watchdog::idle(),
+            record: None,
             shell_check_at: None,
             proxy: None,
             proxy_binary: None,
             retired: Vec::new(),
+            ending_services: Vec::new(),
             no_proxy: true,
             starting: false,
             greeter: false,
@@ -2770,6 +3019,37 @@ mod service_restart_tests {
             remote_held: false,
             remote_note_owed: false,
         }
+    }
+
+    #[test]
+    fn an_agent_screen_stops_after_repeated_thirteen_second_server_crashes() {
+        children_tests::in_children(
+            &["screen", "headless", "desktop"],
+            |case, _| if case == "headless" { Vec::new() } else { vec![("OLO_SCREEN", "private".into())] },
+            |case, _| {
+                let bar = Child::started(vec!["olo-deskbar".into()], 0);
+                let mut session = with_service(Path::new("."), bar);
+                session.real = case == "desktop";
+                session.backend = if session.real { vec!["--tty-udev".into()] } else { vec!["--headless".into(), "1280x800".into()] };
+
+                let mut now = Instant::now();
+                assert_eq!(session.server_exit(libc::SIGABRT, now), ServerExit::Restart);
+                assert!(!session.rescue_next);
+                // A full minute of healthy service earns all five attempts again.
+                now += CRASH_WINDOW;
+                for count in 1..=CRASH_LIMIT {
+                    assert_eq!(session.server_exit(libc::SIGABRT, now), ServerExit::Restart);
+                    assert_eq!(std::mem::take(&mut session.rescue_next), count >= RESCUE_AFTER);
+                    assert!(restart_service(&mut session.shell[0], session.real, libc::SIGABRT, now));
+                    now += Duration::from_secs(13);
+                }
+                // The sixth crash is 65 seconds after the first. Other sessions
+                // and shell programs still count only the last minute.
+                assert!(restart_service(&mut session.shell[0], session.real, libc::SIGABRT, now));
+                let expected = if case == "screen" { ServerExit::GiveUp } else { ServerExit::Restart };
+                assert_eq!(session.server_exit(libc::SIGABRT, now), expected);
+            },
+        );
     }
 
     fn missing_bar(dir: &Path) -> Session {

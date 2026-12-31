@@ -90,6 +90,10 @@ pub struct TargetSelector {
     pub tree_id: String,
     #[serde(default)]
     pub handles: Vec<String>,
+    /// A single recipient of [`Request::Send`], as the sender saw it.
+    /// Older clients select by handle alone. Older hosts ignore this ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
     #[serde(default)]
     pub tag: Option<String>,
     #[serde(default)]
@@ -141,7 +145,8 @@ pub struct DirListing {
     pub home: String,
     /// Its folders (and files, when asked for), by name; hidden ones only when asked for.
     pub entries: Vec<DirEntryInfo>,
-    /// True when it holds more than [`DirListing::MAX`] and the rest was left out.
+    /// True when the host left entries out because there were more than
+    /// [`DirListing::MAX`] or a name wasn’t UTF-8.
     #[serde(default)]
     pub truncated: bool,
 }
@@ -630,6 +635,9 @@ pub struct HostPiecesStatus {
     /// Whether the installed `olo-screen` isolates each agent's screens (`OLO_SCREENS_STATE`).
     #[serde(default)]
     pub screens_isolate: bool,
+    /// Olo Desktop supplies and updates these tools independently of Armada.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screens_desktop_managed: bool,
     /// Token Manager under `~/.local/share/olo/pool`.
     pub pool: HostPieceInfo,
     /// Host helper (`olo-rex-link`) under `~/.local/share/olo/rex-link`.
@@ -653,6 +661,10 @@ pub struct ScreenInventory {
     pub screens: Vec<RemoteScreenInfo>,
     pub complete: bool,
     pub account_complete: bool,
+    /// The daemon numbers reads in the same order for replies and pushes.
+    /// Compare these numbers only within one connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
     /// Run folder names whose list did not answer. Older daemons omit this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable_runs: Option<Vec<String>>,
@@ -1001,6 +1013,11 @@ pub struct CallerContext {
     /// checks and version probes can skip the extra socket request.
     #[serde(default, skip_serializing_if = "is_false")]
     pub include_token_pool: bool,
+    /// On a persistent stream an empty list asks Hello to reserve the
+    /// notices. Send their IDs in order with the next DaemonStatus on
+    /// the same stream to confirm receipt. Older daemons ignore this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice_receipt: Option<Vec<u64>>,
     #[serde(default)]
     pub user: Option<UserIdentity>,
     /// Live harness session ID inspected by `oa` from the calling process/harness.
@@ -1302,6 +1319,11 @@ pub enum Request {
     /// (0: kept), and it is cleaned now: a person's to ask. Answered [`ResponseData::Temp`],
     /// with what went. (A daemon from before refuses it.)
     TempClean {
+        days: u32,
+    },
+    /// Host Setup supplies a default only when no choice exists.
+    /// An older daemon must reject it instead of replacing a choice.
+    TempCleanIfUnset {
         days: u32,
     },
     /// Resolve which logical agent owns a live harness session ID (replaces stale env vars).
@@ -2163,6 +2185,12 @@ pub enum Request {
         tree_id: String,
         name: String,
         ask: crate::pin_source::SourceAsk,
+        /// The menu or confirmation showed this pin and command. Earlier
+        /// clients and commands entered by name omit both checks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_created_at: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_set_at: Option<i64>,
     },
     /// Files taken off pin `name` (by their keys, [`crate::PinFile::key`]): every one there,
     /// or none goes. By its owner, the project's lead or a person.
@@ -2322,6 +2350,11 @@ pub enum Request {
     PinAction {
         tree_id: String,
         name: String,
+        /// The owner and pin the sender saw. An older host ignores both.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_created_at: Option<i64>,
         action: String,
         #[serde(default)]
         values: serde_json::Value,
@@ -2367,6 +2400,11 @@ pub enum Request {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         why: Option<String>,
+        /// Got It answers the question that was on screen at the click.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_created_at: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_ask_id: Option<String>,
     },
 
     // --- Tree Status Board ---
@@ -2898,7 +2936,11 @@ pub struct RpcEnvelope {
 /// in addition to legacy JSON integer arrays.
 /// Level 6 shows Antigravity and Pi for a managed MCP server ([`MCP_PROGRAMS_WIRE`]).
 /// Level 7 reads Activity's messages ([`crate::replies::REPLIES_WIRE`]).
-pub const WIRE_LEVEL: u32 = 7;
+/// Level 8 reads numbered screen inventories ([`ORDERED_SCREENS_WIRE`]).
+pub const WIRE_LEVEL: u32 = 8;
+
+/// Earlier readers expect a bare list when every screen source answered.
+pub const ORDERED_SCREENS_WIRE: u32 = 8;
 
 /// The least level of the wire whose MCP server edits name every program. A sender below
 /// it shows only Claude Code and Codex, so its edit keeps a server's Antigravity and Pi.
@@ -3282,6 +3324,11 @@ impl RpcReply {
     /// events of kinds it doesn't know left out ([`EventKind::read_by_every_build`]),
     /// its cursor past them all the same.
     pub fn for_wire(mut self, level: u32) -> Self {
+        if level < ORDERED_SCREENS_WIRE
+            && let Some(ResponseData::ScreenInventory(view)) = &mut self.data
+        {
+            view.revision = None;
+        }
         if level == 0
             && let Some(ResponseData::Events { events, .. }) = &mut self.data
         {
@@ -3516,6 +3563,14 @@ pub enum ServerPush {
 impl ServerPush {
     /// A presence connection names its reader. Raw subscriptions predate wire levels.
     pub fn for_wire(mut self, level: u32) -> Self {
+        if level < ORDERED_SCREENS_WIRE
+            && let Self::ScreenInventoryUpdated(view) = &mut self
+        {
+            if view.complete {
+                return Self::ScreensUpdated(std::mem::take(&mut view.screens));
+            }
+            view.revision = None;
+        }
         if level < ASTRA_EFFORTS_WIRE
             && let Self::AgentUpdated(agent) = &mut self
         {
@@ -3718,8 +3773,8 @@ mod pty_output_wire_tests {
             Request::Wait { tree_id: "t".into(), handles: vec!["a".into()], waits_for: Vec::new(), timeout_secs: 0, peek: false },
             Request::Wait { tree_id: "t".into(), handles: vec!["a".into()], waits_for: Vec::new(), timeout_secs: 300, peek: false },
             Request::Wait { tree_id: "t".into(), handles: vec!["a".into()], waits_for: Vec::new(), timeout_secs: 300, peek: true },
-            Request::PinSource { tree_id: "t".into(), name: "p".into(), ask: crate::pin_source::SourceAsk::Run },
-            Request::PinSource { tree_id: "t".into(), name: "p".into(), ask: crate::pin_source::SourceAsk::Pause },
+            Request::PinSource { expected_created_at: None, expected_set_at: None, tree_id: "t".into(), name: "p".into(), ask: crate::pin_source::SourceAsk::Run },
+            Request::PinSource { expected_created_at: None, expected_set_at: None, tree_id: "t".into(), name: "p".into(), ask: crate::pin_source::SourceAsk::Pause },
             Request::AgentHarnessChange {
                 tree_id: "t".into(),
                 handle: "a".into(),

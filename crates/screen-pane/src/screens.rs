@@ -16,6 +16,7 @@ use std::{
 };
 
 use olo_protocol::{Chord, Client, ImageFormat, Reply, Request, Settings, SyntheticEvent, WindowInfo};
+pub use olo_rex_link::screen_process;
 use serde::{Deserialize, Serialize};
 
 /// evdev button codes.
@@ -84,14 +85,18 @@ pub fn chrome_home(name: &str) -> PathBuf {
 /// prefers the standard owned `/run/user/<uid>` if present and owned by this
 /// account, else private `0700` `/var/tmp/olo-runtime-<uid>` (never `/tmp`).
 pub(crate) fn fallback_runtime_dir() -> PathBuf {
+    private_runtime_dir().unwrap_or_else(|| fallback_runtime_under(Path::new("/")))
+}
+
+fn fallback_runtime_under(root: &Path) -> PathBuf {
     use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
     // SAFETY: `geteuid()` has no preconditions.
     let uid = unsafe { libc::geteuid() };
-    let std_run = PathBuf::from(format!("/run/user/{uid}"));
+    let std_run = root.join(format!("run/user/{uid}"));
     if std::fs::symlink_metadata(&std_run).is_ok_and(|m| m.file_type().is_dir() && m.uid() == uid && (m.mode() & 0o077) == 0) {
         return std_run;
     }
-    let fallback = PathBuf::from(format!("/var/tmp/olo-runtime-{uid}"));
+    let fallback = root.join(format!("var/tmp/olo-runtime-{uid}"));
     if std::fs::symlink_metadata(&fallback).is_err() {
         let mut b = std::fs::DirBuilder::new();
         b.mode(0o700);
@@ -100,9 +105,13 @@ pub(crate) fn fallback_runtime_dir() -> PathBuf {
     fallback
 }
 
+pub(crate) fn private_runtime_dir() -> Option<PathBuf> {
+    own_folders().map(|root| root.join("runtime"))
+}
+
 pub(crate) fn runtime_dir() -> PathBuf {
-    if let Some(root) = own_folders() {
-        return root.join("runtime");
+    if let Some(runtime) = private_runtime_dir() {
+        return runtime;
     }
     std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(fallback_runtime_dir)
 }
@@ -110,7 +119,7 @@ pub(crate) fn runtime_dir() -> PathBuf {
 /// The runtime folder as `olo_xdg` gives it (the proxies' sockets, the
 /// Rex screens' folder), or this process's own.
 pub(crate) fn xdg_runtime_dir() -> PathBuf {
-    own_folders().map_or_else(olo_xdg::runtime_dir, |root| root.join("runtime"))
+    private_runtime_dir().unwrap_or_else(olo_xdg::runtime_dir)
 }
 
 /// The state folder the screens' histories are under, or this process's own.
@@ -192,7 +201,7 @@ pub(crate) fn keep_in_test_folders(root: PathBuf) {
 
 /// Where screens are listed (and their logs and settings kept).
 pub fn dir() -> PathBuf {
-    olo_xdg::legacy::runtime_file(&runtime_dir(), "olo-screens")
+    olo_xdg::screens_runtime_dir(&runtime_dir())
 }
 
 /// Read at most `max_bytes` from a verified regular file without following
@@ -289,6 +298,10 @@ fn control_lock_file(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.control.lock"))
 }
 
+fn control_request_file(dir: &Path, name: &str) -> PathBuf {
+    dir.join(olo_rex_link::ScreenControlRequest::file_name(name))
+}
+
 /// Stable per-screen flock inode serializing lifecycle transitions (`start`,
 /// `stop`, `clear`, `archive`, `delete`) so generation checks are atomic.
 fn lifecycle_lock_file(dir: &Path, name: &str) -> PathBuf {
@@ -315,24 +328,45 @@ fn open_stable_lock(path: &Path) -> Result<std::fs::File, String> {
     Ok(file)
 }
 
-fn lock_lifecycle_in(dir: &Path, name: &str) -> Result<std::fs::File, String> {
+pub(crate) struct LifecycleLock(std::fs::File);
+
+impl Drop for LifecycleLock {
+    fn drop(&mut self) {
+        // A child between fork and exec can still hold this file open.
+        // Release the lock now so the next Take Control can check the launch.
+        let _ = self.0.unlock();
+    }
+}
+
+#[cfg(test)]
+impl LifecycleLock {
+    pub(crate) fn try_clone(&self) -> std::io::Result<std::fs::File> {
+        self.0.try_clone()
+    }
+}
+
+fn lock_lifecycle_in(dir: &Path, name: &str) -> Result<LifecycleLock, String> {
     lifecycle_lock_in(dir, name, libc::LOCK_EX)
 }
 
-pub(crate) fn try_lock_lifecycle_in(dir: &Path, name: &str) -> Result<std::fs::File, String> {
+pub(crate) fn try_lock_lifecycle_in(dir: &Path, name: &str) -> Result<LifecycleLock, String> {
     lifecycle_lock_in(dir, name, libc::LOCK_EX | libc::LOCK_NB)
 }
 
-fn lifecycle_lock_in(dir: &Path, name: &str, mode: libc::c_int) -> Result<std::fs::File, String> {
+fn lifecycle_lock_in(dir: &Path, name: &str, mode: libc::c_int) -> Result<LifecycleLock, String> {
     use std::os::fd::AsRawFd as _;
     require_valid_name(name)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create runtime folder: {e}"))?;
     let file = open_stable_lock(&lifecycle_lock_file(dir, name))?;
     // SAFETY: valid owned fd.
     if unsafe { libc::flock(file.as_raw_fd(), mode) } != 0 {
-        return Err(format!("couldn't lock lifecycle for {name}: {}", std::io::Error::last_os_error()));
+        let error = std::io::Error::last_os_error();
+        if error.kind() == std::io::ErrorKind::WouldBlock {
+            return Err(format!("screen {name:?} is busy. Try again."));
+        }
+        return Err(format!("couldn't lock lifecycle for {name}: {error}"));
     }
-    Ok(file)
+    Ok(LifecycleLock(file))
 }
 
 /// Read `/proc/{pid}/stat`'s 22nd field (process start time in clock ticks) to
@@ -440,8 +474,7 @@ impl Drop for ActionLease {
     }
 }
 
-/// Acquire a shared action lease for screen `name` (waiting while the person
-/// controls it, matching `controlled(name)` semantics).
+/// Acquire a shared action lease unless a person has or is waiting for control.
 pub fn acquire_action_lease(name: &str) -> Result<ActionLease, String> {
     acquire_action_lease_in(&dir(), name)
 }
@@ -450,6 +483,11 @@ pub(crate) fn acquire_action_lease_in(dir: &Path, name: &str) -> Result<ActionLe
     use std::os::fd::AsRawFd as _;
     require_valid_name(name)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create runtime folder: {e}"))?;
+    // Only a new action takes this lock. An existing action can finish
+    // and record its history while a person's request holds it exclusively.
+    let request = open_stable_lock(&control_request_file(dir, name))?;
+    request.try_lock_shared().map_err(|_| format!("someone is controlling screen {name} right now"))?;
+    let _starting = LifecycleLock(request);
     let stable = open_stable_lock(&control_lock_file(dir, name))?;
     // First try non-blocking so we can check if someone else holds Take Control.
     // SAFETY: valid owned fd.
@@ -465,6 +503,22 @@ pub(crate) fn acquire_action_lease_in(dir: &Path, name: &str) -> Result<ActionLe
         return Err(format!("someone is controlling screen {name} right now"));
     }
     Ok(ActionLease { stable_lock: Some(stable) })
+}
+
+pub(crate) const CONTROL_WAIT: Duration = Duration::from_secs(5);
+
+/// The worker handling Take Control or a confirmed Stop waits here. Let
+/// the current action take the lifecycle lock to finish recording before
+/// we take it to check the launch and acquire control.
+pub(crate) fn control_turn(dir: &Path, name: &str, wanted: impl Fn() -> bool) -> Result<(olo_rex_link::ScreenControlRequest, LifecycleLock), String> {
+    require_valid_name(name)?;
+    let until = Instant::now() + CONTROL_WAIT;
+    let request = open_stable_lock(&control_request_file(dir, name))?;
+    let actions = open_stable_lock(&control_lock_file(dir, name))?;
+    let pending = olo_rex_link::ScreenControlRequest::wait(request, &actions, until, &wanted)?;
+    let life = open_stable_lock(&lifecycle_lock_file(dir, name))?;
+    pending.lock_lifecycle(&life, until, &wanted)?;
+    Ok((pending, LifecycleLock(life)))
 }
 
 /// Acquire exclusive Take Control lock for screen `name`, failing without
@@ -608,13 +662,20 @@ pub fn controlled_in(dir: &Path, name: &str) -> bool {
     is_controller_alive(pid, expected_ticks)
 }
 
-/// Forget the screens this process said the person controls (a viewer
-/// starting: an upgrade re-executes it with the same pid).
+/// After an upgrade the viewer has the same PID. Clean up old markers
+/// off the UI thread. A new Take Control holds the stable lock, so
+/// cleanup leaves that marker alone even if the window is already up.
 pub fn clear_controlled_by_me() {
-    clear_controlled_in(&dir());
+    if let Err(error) = std::thread::Builder::new().name("screen-control-reset".into()).spawn(|| clear_controlled_in(&dir())) {
+        tracing::warn!("couldn't start screen control cleanup: {error}");
+    }
 }
 
 fn clear_controlled_in(dir: &Path) {
+    clear_controlled_with_lock(dir, open_stable_lock);
+}
+
+fn clear_controlled_with_lock(dir: &Path, open_lock: impl Fn(&Path) -> Result<std::fs::File, String>) {
     use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
     let me = std::process::id() as i32;
@@ -629,7 +690,7 @@ fn clear_controlled_in(dir: &Path) {
             continue;
         }
         // Serialize with `NAME.control.lock` and verify `(dev, ino)` before unlinking.
-        let Ok(stable) = open_stable_lock(&control_lock_file(dir, name)) else { continue };
+        let Ok(stable) = open_lock(&control_lock_file(dir, name)) else { continue };
         if unsafe { libc::flock(stable.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             continue;
         }
@@ -641,6 +702,7 @@ fn clear_controlled_in(dir: &Path) {
             continue;
         }
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0
+            && file.try_clone().ok().and_then(|locked| read_bounded_file(locked, 64)).as_deref() == Some(bytes.as_slice())
             && std::fs::symlink_metadata(&path).is_ok_and(|pm| pm.file_type().is_file() && pm.dev() == fm.dev() && pm.ino() == fm.ino())
         {
             let _ = std::fs::remove_file(&path);
@@ -672,9 +734,9 @@ fn is_session_of(cmdline: &[u8], environ: &[u8], name: &str) -> bool {
 }
 
 /// Whether a session with this environment is one of the screens listed
-/// in `here` (this olo-screen's runtime folder): it was started under
-/// that folder (`XDG_RUNTIME_DIR`, which a screen's session takes from
-/// the olo-screen that starts it and keeps). One started under another
+/// in `here` (this olo-screen's runtime folder). The session keeps
+/// `XDG_RUNTIME_DIR` and any private registry a test desktop gave it
+/// when olo-screen started it. One started under another
 /// folder is listed there, and nothing here can call it a stray: a tool
 /// that keeps its screens in a runtime folder of its own
 /// (tools/dev/readme-shots) saw every other running screen as one, and
@@ -688,21 +750,15 @@ fn listed_in(environ: &[u8], here: &Path) -> bool {
 
 fn runtime_from_environ(environ: &[u8]) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt as _;
-    environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(b"XDG_RUNTIME_DIR=")).filter(|d| !d.is_empty()).map(|d| PathBuf::from(std::ffi::OsStr::from_bytes(d)))
-}
-
-/// The screen a process is the session of, if it's a screen's session
-/// (the name from its launch environment).
-fn screen_of(pid: i32) -> Option<String> {
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let name = std::str::from_utf8(olo_rex_link::screen_session_name(&cmdline, &environ)?).ok()?;
-    valid_name(name).then(|| name.to_owned())
+    let path = |key: &[u8]| environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(key)).filter(|d| !d.is_empty()).map(|d| Path::new(std::ffi::OsStr::from_bytes(d)));
+    let runtime = path(b"XDG_RUNTIME_DIR=")?;
+    let test = path(b"OLO_TEST_SCREENS_RUNTIME=").filter(|p| p.is_absolute() && path(b"OLO_TEST_SCREENS_RUNTIME_FOR=") == Some(runtime));
+    Some(test.unwrap_or(runtime).to_owned())
 }
 
 /// Shared session identity check scoped to `rt_screens_dir`: true iff `pid` is
 /// a live `olo-session` (or `tabula-session`) process whose environment
-/// declares the screen name and an `XDG_RUNTIME_DIR` matching `rt_screens_dir`'s
+/// declares the screen name and a registry matching `rt_screens_dir`'s
 /// runtime root, and whose `/proc/PID/stat` start ticks match `expected_start_ticks`
 /// when supplied (Astra #2: prevents cross-runtime and same-runtime PID reuse).
 pub fn is_screen_session_alive_in(rt_screens_dir: &Path, pid: i32, name: &str, expected_start_ticks: Option<u64>) -> bool {
@@ -724,41 +780,59 @@ pub fn screen_session_presence_in(rt_screens_dir: &Path, pid: i32, name: &str, e
 }
 
 fn session_presence(rt_screens_dir: &Path, pid: i32, name: &str, expected_start_ticks: Option<u64>) -> SessionPresence {
-    use SessionPresence::*;
-    if pid <= 0 || !valid_name(name) {
-        return Gone;
+    match session_ticks(rt_screens_dir, pid, name, expected_start_ticks) {
+        Ok(Some(_)) => SessionPresence::Running,
+        Ok(None) => SessionPresence::Gone,
+        Err(()) => SessionPresence::Unverified,
+    }
+}
+
+/// Keep the start ticks read with this session's identity. A later read of
+/// the PID could already belong to another process.
+fn session_ticks(rt_screens_dir: &Path, pid: i32, name: &str, expected_start_ticks: Option<u64>) -> Result<Option<u64>, ()> {
+    if pid <= 0 {
+        return Err(());
+    }
+    if !valid_name(name) {
+        return Ok(None);
     }
     match read_session_process(pid, expected_start_ticks) {
         Ok(Some(process)) => {
             let Some(observed) = olo_rex_link::screen_session_name(&process.cmdline, &process.environ).filter(|name| !name.is_empty()) else {
-                return if process.environ_complete { Gone } else { Unverified };
+                return if process.environ_complete { Ok(None) } else { Err(()) };
             };
             if !process.environ_complete && (!process.has_preferred_screen_name() || runtime_from_environ(&process.environ).is_none()) {
-                return Unverified;
+                return Err(());
             }
             let here = rt_screens_dir.parent().unwrap_or(rt_screens_dir);
             let matches = observed == name.as_bytes() && listed_in(&process.environ, here);
             if matches {
-                Running
+                Ok(Some(process.start_ticks))
             } else if process.environ_complete {
-                Gone
+                Ok(None)
             } else {
-                Unverified
+                Err(())
             }
         }
-        Ok(None) => Gone,
-        Err(_) if process_exited(pid) => Gone,
-        Err(_) => Unverified,
+        Ok(None) => Ok(None),
+        Err(_) if process_exited(pid) => Ok(None),
+        Err(_) => Err(()),
     }
 }
 
 struct SessionProcess {
+    start_ticks: u64,
     cmdline: Vec<u8>,
     environ: Vec<u8>,
     environ_complete: bool,
 }
 
 impl SessionProcess {
+    fn screen_name(&self) -> Option<&str> {
+        let name = std::str::from_utf8(olo_rex_link::screen_session_name(&self.cmdline, &self.environ)?).ok()?;
+        valid_name(name).then_some(name)
+    }
+
     fn has_preferred_screen_name(&self) -> bool {
         let arg0 = self.cmdline.split(|&byte| byte == 0).next().unwrap_or_default();
         let executable = arg0.rsplit(|&byte| byte == b'/').next().unwrap_or_default();
@@ -808,7 +882,7 @@ fn read_session_process(pid: i32, expected_start_ticks: Option<u64>) -> std::io:
     let environ_complete = !may_be_cut && environ.ends_with(&[0]);
     // The trailing fragment cannot establish either a name or a runtime.
     environ.truncate(environ.iter().rposition(|&byte| byte == 0).map_or(0, |end| end + 1));
-    Ok(Some(SessionProcess { cmdline, environ, environ_complete }))
+    Ok(Some(SessionProcess { start_ticks: ticks, cmdline, environ, environ_complete }))
 }
 
 /// Whether the session that began at `started` is the desktop on the
@@ -824,10 +898,7 @@ fn read_session_process(pid: i32, expected_start_ticks: Option<u64>) -> std::io:
 /// version restarted without its arguments has neither, so one whose
 /// environment can't be read is still unverified.
 fn is_desktop_session(pid: i32, started: u64, cmdline: &[u8], environ_refused: bool) -> bool {
-    // The last argument is known whole by its NUL.
-    let Some(arguments) = cmdline.strip_suffix(&[0]) else { return false };
-    let named = |argument: &[u8]| arguments.split(|&byte| byte == 0).skip(1).any(|given| given == argument);
-    if named(b"--headless") || !(named(b"--tty-udev") || (environ_refused && may_set_priorities(pid))) {
+    if !screen_process::desktop_session_command(cmdline, environ_refused && may_set_priorities(pid)) {
         return false;
     }
     // What was read is this session's only if the PID is still its own.
@@ -962,47 +1033,67 @@ struct PinnedStray {
     fd: std::os::fd::OwnedFd,
 }
 
+/// Session discovery and the check for a legacy settings owner must see
+/// the same processes. The settings check needs directory errors too.
+fn session_pids() -> std::io::Result<impl Iterator<Item = std::io::Result<i32>>> {
+    // CLI tests link the normal library. They also use a private
+    // registry and can only have started their own children.
+    let mut children = Vec::new();
+    let processes = if own_folders().is_some() {
+        let list = std::fs::read_to_string("/proc/thread-self/children")?;
+        for child in list.split_ascii_whitespace() {
+            children.push(child.parse::<i32>().map_err(std::io::Error::other));
+        }
+        None
+    } else {
+        Some(std::fs::read_dir("/proc")?)
+    };
+    Ok(children.into_iter().chain(processes.into_iter().flatten().filter_map(|entry| match entry {
+        Ok(entry) => entry.file_name().to_string_lossy().parse().ok().map(Ok),
+        Err(error) => Some(Err(error)),
+    })))
+}
+
 /// Look for sessions left behind before publishing a descriptor. Check
 /// the requested name at any age and give other launches two minutes
 /// to start. Skip nested screens and sessions listed in another runtime.
-fn strays(rt_dir: &Path, name: &str) -> Vec<StrayCandidate> {
+fn strays(rt_dir: &Path, name: &str) -> Result<Vec<StrayCandidate>, String> {
     #[cfg(test)]
     if let Some(candidates) = tests::stray_candidates() {
-        return candidates;
+        return Ok(candidates);
     }
     let here = rt_dir.parent().unwrap_or(rt_dir);
-    let in_a_screen = |pid: i32| {
+    let unverifiable = || format!("couldn't verify the previous sessions for screen {name:?}");
+    let in_a_screen = |pid: i32| -> Result<bool, String> {
         let mut p = parent(pid);
         for _ in 0..64 {
             match p {
+                Some(q) if q == std::process::id() as i32 && own_folders().is_some() => return Ok(false),
                 Some(q) if q > 1 => {
-                    if screen_of(q).is_some() {
-                        return true;
+                    if settled_session_process(q, None).map_err(|_| unverifiable())?.is_some_and(|process| process.screen_name().is_some()) {
+                        return Ok(true);
                     }
                     p = parent(q);
                 }
-                _ => return false,
+                Some(_) => return Ok(false),
+                None => return Err(unverifiable()),
             }
         }
-        false
+        Err(unverifiable())
     };
     let mut out = Vec::new();
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else { continue };
-        if std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(true, |c| !c.trim().ends_with("-session")) {
-            continue;
-        }
-        let start_ticks = proc_start_ticks(pid);
-        let Some(screen) = screen_of(pid) else { continue };
-        if !std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|e| listed_in(&e, here)) {
+    for pid in owned_session_pids(unverifiable)? {
+        let Some(process) = settled_session_process(pid, None).map_err(|_| unverifiable())? else { continue };
+        let Some(screen) = process.screen_name() else { continue };
+        if !listed_in(&process.environ, here) {
             continue;
         }
         let old = age(pid).is_some_and(|a| a > Duration::from_secs(120));
-        if (screen == name || old) && !in_a_screen(pid) {
-            out.push(StrayCandidate { pid, name: screen, start_ticks });
+        if (screen == name || old) && !in_a_screen(pid)? {
+            out.push(StrayCandidate { pid, name: screen.to_owned(), start_ticks: Some(process.start_ticks) });
         }
     }
-    out
+    Ok(out)
 }
 
 /// End sessions `pids` (each a screen's, in a process group of its own):
@@ -1042,7 +1133,7 @@ fn end_strays(rt_dir: &Path, held_name: &str) -> Result<(), String> {
         return Ok(());
     }
     let mut by_name = std::collections::BTreeMap::<String, Vec<StrayCandidate>>::new();
-    for candidate in strays(rt_dir, held_name) {
+    for candidate in strays(rt_dir, held_name)? {
         by_name.entry(candidate.name.clone()).or_default().push(candidate);
     }
     let mut locks = Vec::new();
@@ -1102,6 +1193,14 @@ fn pin_stray(rt_dir: &Path, candidate: &StrayCandidate, same_name: bool) -> Resu
         SessionPresence::Unverified => Err(unverifiable()),
         SessionPresence::Running if pidfd_is_exited(&fd) => Ok(None),
         SessionPresence::Running => Ok(Some(PinnedStray { pid: candidate.pid, same_name, fd })),
+    }
+}
+
+pub(crate) fn picture_request(path: &Path, window: Option<u64>, pointer: bool, format: ImageFormat) -> Request {
+    use std::os::unix::ffi::OsStrExt as _;
+    match path.to_str() {
+        Some(text) => Request::Screenshot { path: text.to_owned(), output: None, window, border: true, pointer, format, as_shown: false },
+        None => Request::ScreenshotBytes { path: path.as_os_str().as_bytes().to_vec(), output: None, window, border: true, pointer, format, as_shown: false },
     }
 }
 
@@ -1234,18 +1333,22 @@ impl Screen {
         self.request(&Request::Synthetic { events }).map(drop)
     }
 
-    /// Type `text`: what a US keyboard types as keys, anything else (é,
-    /// emoji, CJK) put in whole as an input method would
-    /// (`Request::InsertText`), in order.
-    pub fn type_text(&self, text: &str) -> Result<(), String> {
-        for (keys, run) in runs(text) {
-            if keys {
-                self.input(type_text(run)?)?;
-            } else {
-                if let Reply::Error { message } = self.request(&Request::InsertText { text: run.to_owned() })? {
-                    return Err(format!("{run:?} couldn't be put in: {message}"));
-                }
+    /// Type what a US keyboard can as keys. Send other characters to
+    /// the input method in the same order, on the same connection.
+    pub fn type_text(&self, mut text: &str) -> Result<(), String> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let mut client = self.client()?;
+        while !text.is_empty() {
+            // A shifted character takes four events. Split the text before
+            // expanding it so every batch ends with all its keys released.
+            let (batch, rest) = text.split_at(text.floor_char_boundary(1024));
+            for (keys, run) in runs(batch) {
+                let request = if keys { Request::Synthetic { events: type_text(run)? } } else { Request::InsertText { text: run.to_owned() } };
+                client.request(&request).map_err(|e| e.to_string())?;
             }
+            text = rest;
         }
         Ok(())
     }
@@ -1265,7 +1368,7 @@ impl Screen {
     /// A picture of the whole screen (or one window) at `path`, once it
     /// is written.
     pub fn picture(&self, path: &Path, window: Option<u64>, pointer: bool, format: ImageFormat) -> Result<(), String> {
-        let request = Request::Screenshot { path: path.display().to_string(), output: None, window, border: true, pointer, format, as_shown: false };
+        let request = picture_request(path, window, pointer, format);
         self.request(&request).map(drop)
     }
 
@@ -1275,7 +1378,9 @@ impl Screen {
     /// unless the screen has sound.
     pub fn env(&self) -> Vec<(String, String)> {
         // (The kit's, which moves to a screen use too.)
-        let mut env = olo_kit::moving::screen_env(&self.name, &self.wayland_display, &self.olo_socket, self.pid, self.sound);
+        let mut env = olo_kit::moving::screen_env_in(
+            &self.name, &self.wayland_display, &self.olo_socket, self.pid, &state_screens_dir(), (!self.sound).then(xdg_runtime_dir).as_deref(),
+        );
         env.extend(olo_kit::moving::bus_env(self.bus.as_deref(), self.a11y.as_deref()));
         env
     }
@@ -1318,33 +1423,66 @@ pub fn list() -> Vec<Screen> {
     list_in(&dir())
 }
 
+/// The running screens and their session start ticks for the viewer's pidfds.
+pub fn list_with_start_ticks() -> Vec<(Screen, u64)> {
+    running_in(&dir(), false).unwrap_or_default()
+}
+
 pub(crate) fn list_in(runtime_screens_dir: &Path) -> Vec<Screen> {
+    running_in(runtime_screens_dir, false).unwrap_or_default().into_iter().map(|(screen, _)| screen).collect()
+}
+
+/// A command reporting the inventory must distinguish an empty runtime
+/// folder from one it couldn't read.
+pub fn list_checked() -> Result<Vec<Screen>, String> {
+    Ok(running_in(&dir(), true)?.into_iter().map(|(screen, _)| screen).collect())
+}
+
+fn running_in(runtime_screens_dir: &Path, checked: bool) -> Result<Vec<(Screen, u64)>, String> {
     let mut screens = Vec::new();
-    let Ok(read) = std::fs::read_dir(runtime_screens_dir) else { return screens };
-    for e in read.flatten() {
+    let problem = |e| format!("couldn't list screens in {}: {e}", runtime_screens_dir.display());
+    let read = match std::fs::read_dir(runtime_screens_dir) {
+        Ok(read) => read,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !runtime_screens_dir.is_symlink() => return Ok(screens),
+        Err(e) => return Err(problem(e)),
+    };
+    for entry in read {
+        let e = match entry {
+            Ok(entry) => entry,
+            Err(e) if checked => return Err(problem(e)),
+            Err(_) => continue,
+        };
         let path = e.path();
         if path.extension().is_none_or(|x| x != "json") {
             continue;
         }
         let Some(name) = path.file_stem().and_then(|n| n.to_str()).filter(|name| valid_name(name)) else { continue };
-        let Some(disk) = read_bounded_regular(&path, 64 * 1024).and_then(|b| serde_json::from_slice::<ScreenOnDisk>(&b).ok()) else { continue };
-        if disk.screen.name != name {
-            continue;
-        }
+        let disk = match read_screen_descriptor(runtime_screens_dir, name) {
+            Ok(Some(disk)) => disk,
+            Err(problem) if checked => {
+                // Old settings files shared a suffix with real screens.
+                if name.strip_suffix("-settings").is_some_and(valid_name) && read_bounded_regular(&path, SETTINGS_LIMIT).is_some_and(|bytes| legacy_settings(&bytes)) {
+                    continue;
+                }
+                return Err(problem);
+            }
+            _ => continue,
+        };
         // (Forgotten only once its session has ended: a socket missing a
         // moment, or a command line that changed, isn't that.)
-        match session_presence(runtime_screens_dir, disk.screen.pid, &disk.screen.name, disk.start_ticks) {
-            SessionPresence::Running => screens.push(disk.screen),
-            SessionPresence::Gone => {
+        match session_ticks(runtime_screens_dir, disk.screen.pid, &disk.screen.name, disk.start_ticks) {
+            Ok(Some(ticks)) => screens.push((disk.screen, ticks)),
+            Ok(None) => {
                 #[cfg(test)]
                 tests::before_dead_cleanup(&path);
                 remove_dead_descriptor(runtime_screens_dir, &path, &disk);
             }
-            SessionPresence::Unverified => {}
+            Err(()) if checked => return Err(format!("the session for screen {name:?} could not be verified")),
+            Err(()) => {}
         }
     }
-    screens.sort_by(|a, b| a.name.cmp(&b.name));
-    screens
+    screens.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+    Ok(screens)
 }
 
 fn remove_dead_descriptor(rt_dir: &Path, path: &Path, dead: &ScreenOnDisk) {
@@ -1537,7 +1675,12 @@ pub enum State {
 /// Every screen there is (running, or stopped or archived with what it
 /// kept), by name, and how it is.
 pub fn all() -> Vec<(String, State)> {
-    let running: Vec<String> = list().into_iter().map(|s| s.name).collect();
+    including_kept(&list())
+}
+
+/// Add stopped and archived screens to this same inventory.
+pub fn including_kept(screens: &[Screen]) -> Vec<(String, State)> {
+    let running: Vec<String> = screens.iter().map(|s| s.name.clone()).collect();
     let mut all: Vec<(String, State)> = running.iter().map(|n| (n.clone(), State::Running)).collect();
     for n in crate::history::names() {
         if !running.contains(&n) {
@@ -1552,7 +1695,18 @@ pub fn all() -> Vec<(String, State)> {
 /// Archive the stopped screen `name` (`on`), or take it out of the archive:
 /// a screen that runs is refused (stop it first), under its own lock.
 pub fn archive(name: &str, on: bool) -> Result<(), String> {
-    let _life = lock_lifecycle_in(&dir(), name)?;
+    archive_locked(name, on, None)
+}
+
+/// A menu acts on the history the person saw, even if a new screen has
+/// since taken the same name. Refuse a row the list couldn't verify.
+pub fn archive_listed(name: &str, on: bool, listed: Option<crate::history::ListedHistory>) -> Result<(), String> {
+    let expected = listed.ok_or_else(|| format!("couldn't verify the history of screen {name:?}"))?;
+    archive_locked(name, on, Some(expected))
+}
+
+fn archive_locked(name: &str, on: bool, expected: Option<crate::history::ListedHistory>) -> Result<(), String> {
+    let _life = try_lock_lifecycle_in(&dir(), name)?;
     // This screen alone, under its own lock, and what can't be read is
     // refused. (It had read every screen's descriptor to see whether this
     // one exists, a reading that tidies dead ones away: another screen's,
@@ -1567,8 +1721,15 @@ pub fn archive(name: &str, on: bool) -> Result<(), String> {
     if !running && !crate::history::has(name) {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
-    if on && running {
+    if running && (on || expected.is_some()) {
         return Err(format!("screen {name} is running: stop it first (olo-screen stop {name})"));
+    }
+    if let Some(expected) = expected {
+        let directory = crate::history::open_screen_dir_fd(&crate::history::root_dir(), name)?;
+        if crate::history::ListedHistory::at(&directory, name)? != expected {
+            return Err(format!("screen {name:?} changed since you chose it"));
+        }
+        return crate::history::set_archived_at(&directory, name, on);
     }
     crate::history::set_archived(name, on)
 }
@@ -1586,7 +1747,7 @@ fn forget_commands(rt: &Path, name: &str) -> Result<(), String> {
 pub fn delete(name: &str) -> Result<(), String> {
     let rt_dir = dir();
     let state_root = crate::history::root_dir();
-    let _life = lock_lifecycle_in(&rt_dir, name)?;
+    let mut life = Some(lock_lifecycle_in(&rt_dir, name)?);
     if !all().iter().any(|(n, _)| n == name) {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
@@ -1599,7 +1760,7 @@ pub fn delete(name: &str) -> Result<(), String> {
         InspectScreen::Error(error) => return Err(error),
         InspectScreen::Stopped => None,
     };
-    purge_stopped_history(&rt_dir, &state_root, name, None)?;
+    purge_stopped_history(&rt_dir, &state_root, name, None, &mut life)?;
     forget_commands(&rt_dir, name)?;
     crate::history::trash_in(&state_root, name)?;
     let _ = std::fs::remove_file(rt_dir.join(format!("{name}.owner.json")));
@@ -1687,7 +1848,7 @@ pub(crate) fn delete_if_stopped_in(rt_dir: &Path, state_root: &Path, name: &str)
 }
 
 pub(crate) fn delete_if_stopped_expected_in(rt_dir: &Path, state_root: &Path, name: &str, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-    let _life = lock_lifecycle_in(rt_dir, name)?;
+    let mut life = Some(lock_lifecycle_in(rt_dir, name)?);
     match inspect_screen_in(rt_dir, name) {
         InspectScreen::Running(_) => return Err(format!("{name} was started again since you asked")),
         InspectScreen::Error(e) => return Err(e),
@@ -1702,7 +1863,7 @@ pub(crate) fn delete_if_stopped_expected_in(rt_dir: &Path, state_root: &Path, na
     if !crate::history::has_screen_marker_in(state_root, name)? {
         return Err(format!("there's no screen {name:?} (olo-screen list)"));
     }
-    purge_stopped_history(rt_dir, state_root, name, expected_last_used)?;
+    purge_stopped_history(rt_dir, state_root, name, expected_last_used, &mut life)?;
     forget_commands(rt_dir, name)?;
     crate::history::trash_in(state_root, name)?;
     let _ = std::fs::remove_file(rt_dir.join(format!("{name}.owner.json")));
@@ -1728,7 +1889,7 @@ pub(crate) fn clear_history_if_stopped_in(rt_dir: &Path, state_root: &Path, name
 }
 
 pub(crate) fn clear_history_if_stopped_expected_in(rt_dir: &Path, state_root: &Path, name: &str, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-    let _life = lock_lifecycle_in(rt_dir, name)?;
+    let mut life = Some(lock_lifecycle_in(rt_dir, name)?);
     match inspect_screen_in(rt_dir, name) {
         InspectScreen::Running(screen) if expected_started.is_none() || (expected_started != Some(0) && expected_started == Some(screen.started)) => {
             return Err(olo_screen_codec::history_files::STOP_TO_CLEAR.into());
@@ -1742,10 +1903,10 @@ pub(crate) fn clear_history_if_stopped_expected_in(rt_dir: &Path, state_root: &P
     {
         return Err(format!("{name} was started again since you asked"));
     }
-    purge_stopped_history(rt_dir, state_root, name, expected_last_used)
+    purge_stopped_history(rt_dir, state_root, name, expected_last_used, &mut life)
 }
 
-fn purge_stopped_history(rt_dir: &Path, state_root: &Path, name: &str, expected_last_used: Option<u64>) -> Result<(), String> {
+fn purge_stopped_history(rt_dir: &Path, state_root: &Path, name: &str, expected_last_used: Option<u64>, life: &mut Option<LifecycleLock>) -> Result<(), String> {
     use olo_screen_codec::history_files::{self, ClearError};
     use std::os::{fd::AsFd as _, unix::fs::OpenOptionsExt as _};
     let runtime =
@@ -1755,8 +1916,20 @@ fn purge_stopped_history(rt_dir: &Path, state_root: &Path, name: &str, expected_
         check_expected_last_used(state_root, name, expected_last_used)?;
         return clean_runtime().map_err(|e| format!("couldn't clear {name}'s runtime pictures: {e}"));
     };
-    let _recorder = history_files::lock_recorder(screen.as_fd())
+    let (_recorder, before) = history_files::lock_stopped_recorder(screen.as_fd(), Instant::now() + Duration::from_secs(2), || drop(life.take()))
         .map_err(|e| if e.kind() == std::io::ErrorKind::WouldBlock { "The screen's recorder is still stopping. Try again.".to_owned() } else { format!("couldn't lock {name}'s recorder: {e}") })?;
+    if let Some(before) = before {
+        *life = Some(try_lock_lifecycle_in(rt_dir, name)?);
+        match inspect_screen_in(rt_dir, name) {
+            InspectScreen::Running(_) => return Err(format!("{name} was started again since you asked")),
+            InspectScreen::Error(e) => return Err(e),
+            InspectScreen::Stopped => {}
+        }
+        let current = crate::history::open_screen_dir_fd(state_root, name)?;
+        if !before.unchanged(current.as_fd()).map_err(|e| format!("couldn't check {name}'s history: {e}"))? {
+            return Err(format!("{name} changed since you asked"));
+        }
+    }
     let stamp = history_files::action_stamp(screen.as_fd()).map_err(|e| format!("couldn't check {name}'s activity: {e}"))?;
     check_expected_last_used(state_root, name, expected_last_used)?;
     history_files::clear(screen.as_fd(), stamp, || {}, clean_runtime).map_err(|e| match e {
@@ -1779,8 +1952,7 @@ pub fn with_history_picture<T>(name: &str, live: Option<&Screen>, save: impl FnO
 }
 
 fn config_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).unwrap_or_else(|| PathBuf::from("/tmp"));
-    base.join("olo").join("app_server.json")
+    olo_xdg::config_dir().join("app_server.json")
 }
 
 const SETTINGS_LIMIT: usize = 1024 * 1024;
@@ -1802,10 +1974,17 @@ fn remove_legacy_settings(dir: &Path, owner: &str) -> bool {
     let path = dir.join(format!("{owner}-settings.json"));
     let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&path) else { return false };
     let Ok(metadata) = file.metadata() else { return false };
-    let Some(serde_json::Value::Object(data)) = read_bounded_file(file, SETTINGS_LIMIT).and_then(|bytes| serde_json::from_slice(&bytes).ok()) else { return false };
+    read_bounded_file(file, SETTINGS_LIMIT).is_some_and(|bytes| legacy_settings(&bytes))
+        && std::fs::symlink_metadata(&path).is_ok_and(|m| (m.dev(), m.ino()) == (metadata.dev(), metadata.ino()))
+        && std::fs::remove_file(path).is_ok()
+}
+
+/// A pre-rename settings file can have the same filename as a screen descriptor.
+pub fn legacy_settings(bytes: &[u8]) -> bool {
+    let Ok(serde_json::Value::Object(data)) = serde_json::from_slice(bytes) else { return false };
     let descriptor = ["name", "pid", "wayland_display", "olo_socket", "tabula_socket"].into_iter().any(|key| data.contains_key(key));
     let settings = ["display", "appearance", "power", "keyboard", "workspace_count"].into_iter().any(|key| data.contains_key(key));
-    !descriptor && settings && std::fs::symlink_metadata(&path).is_ok_and(|m| (m.dev(), m.ino()) == (metadata.dev(), metadata.ino())) && std::fs::remove_file(path).is_ok()
+    !descriptor && settings
 }
 
 /// The caller owns the screen's lifecycle lock.
@@ -1816,7 +1995,7 @@ fn clear_legacy_settings(dir: &Path, owner: &str) {
     }
 }
 
-fn lock_settings_descriptor(dir: &Path, owner: &str) -> Result<Option<std::fs::File>, String> {
+fn lock_settings_descriptor(dir: &Path, owner: &str) -> Result<Option<LifecycleLock>, String> {
     let adjacent = format!("{owner}-settings");
     valid_name(&adjacent).then(|| try_lock_lifecycle_in(dir, &adjacent)).transpose()
 }
@@ -1835,12 +2014,20 @@ fn check_legacy_settings_owner(dir: &Path, owner: &str) -> Result<(), String> {
     {
         return Err(busy());
     }
+    for pid in owned_session_pids(unverifiable)? {
+        if claims(pid, None)? {
+            return Err(busy());
+        }
+    }
+    Ok(())
+}
 
+fn owned_session_pids(unverifiable: impl Fn() -> String) -> Result<Vec<i32>, String> {
+    let mut candidates = Vec::new();
     // SAFETY: geteuid has no preconditions.
     let uid = unsafe { libc::geteuid() };
-    for entry in std::fs::read_dir("/proc").map_err(|_| unverifiable())? {
-        let entry = entry.map_err(|_| unverifiable())?;
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
+    for pid in session_pids().map_err(|_| unverifiable())? {
+        let pid = pid.map_err(|_| unverifiable())?;
         let have_comm = match read_process_field(pid, "comm") {
             Ok(comm) if matches!(comm.strip_suffix(b"\n").unwrap_or(&comm), b"olo-session" | b"tabula-session") => true,
             Ok(_) => continue,
@@ -1868,17 +2055,14 @@ fn check_legacy_settings_owner(dir: &Path, owner: &str) -> Result<(), String> {
                 None => return Err(unverifiable()),
             }
         }
-        if claims(pid, None)? {
-            return Err(busy());
-        }
+        candidates.push(pid);
     }
-    Ok(())
+    Ok(candidates)
 }
 
-fn legacy_settings_claim(owner: &str, file: &Path, pid: i32, ticks: Option<u64>) -> std::io::Result<bool> {
-    use std::os::unix::ffi::OsStrExt as _;
+fn settled_session_process(pid: i32, ticks: Option<u64>) -> std::io::Result<Option<SessionProcess>> {
     if pid <= 0 {
-        return Ok(false);
+        return Err(std::io::ErrorKind::InvalidData.into());
     }
     // During exec or exit, procfs can briefly return an empty command
     // line or only part of the environment before the pidfd signals exit.
@@ -1886,28 +2070,33 @@ fn legacy_settings_claim(owner: &str, file: &Path, pid: i32, ticks: Option<u64>)
     // blocks the change after at most 63 ms of waits.
     let mut delays = [1, 2, 4, 8, 16, 32].into_iter();
     let mut pinned = None;
-    let process = loop {
+    loop {
         match read_session_process(pid, ticks) {
-            Ok(Some(process)) if process.environ_complete => break process,
-            Ok(None) => return Ok(false),
+            Ok(Some(process)) if process.environ_complete => return Ok(Some(process)),
+            Ok(None) => return Ok(None),
             Err(error) if error.kind() != std::io::ErrorKind::UnexpectedEof => {
-                return if process_exited(pid) { Ok(false) } else { Err(error) };
+                return if process_exited(pid) { Ok(None) } else { Err(error) };
             }
             _ => {}
         }
         let Some(ms) = delays.next() else {
-            return if process_exited(pid) { Ok(false) } else { Err(std::io::ErrorKind::InvalidData.into()) };
+            return if process_exited(pid) { Ok(None) } else { Err(std::io::ErrorKind::InvalidData.into()) };
         };
         let delay = Duration::from_millis(ms);
         #[cfg(test)]
         let delay = if tests::overriding_process_reads() { Duration::ZERO } else { delay };
         match pinned.get_or_insert_with(|| open_pidfd(pid)) {
-            PidfdOpen::Exited => return Ok(false),
-            PidfdOpen::Opened(fd) if wait_pidfd_exit(fd, delay) => return Ok(false),
+            PidfdOpen::Exited => return Ok(None),
+            PidfdOpen::Opened(fd) if wait_pidfd_exit(fd, delay) => return Ok(None),
             PidfdOpen::Opened(_) => {}
             PidfdOpen::Unavailable => std::thread::sleep(delay),
         }
-    };
+    }
+}
+
+fn legacy_settings_claim(owner: &str, file: &Path, pid: i32, ticks: Option<u64>) -> std::io::Result<bool> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let Some(process) = settled_session_process(pid, ticks)? else { return Ok(false) };
     if !is_session_of(&process.cmdline, &process.environ, owner) {
         return Ok(false);
     }
@@ -1923,6 +2112,40 @@ fn legacy_settings_claim(owner: &str, file: &Path, pid: i32, ticks: Option<u64>)
 
 fn open_startup_log(path: &Path) -> std::io::Result<std::fs::File> {
     tempfile::NamedTempFile::new_in(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.persist(path).map_err(|error| error.error)
+}
+
+/// The session ends its own launch log with a fixed status. Other output
+/// can include private details and never goes into a screen list.
+fn reached_limit(log: &std::fs::File) -> bool {
+    use std::os::unix::fs::{FileExt as _, MetadataExt as _};
+    const END: &[u8] = olo_xdg::session::SCREEN_RESTART_LIMIT;
+    let Ok(meta) = log.metadata() else { return false };
+    if !meta.is_file() || meta.nlink() != 1 || meta.len() < END.len() as u64 {
+        return false;
+    }
+    let mut bytes = [0; END.len()];
+    log.read_exact_at(&mut bytes, meta.len() - END.len() as u64).is_ok() && bytes.as_slice() == END
+}
+
+/// For a stopped local screen. Starting it again replaces the log.
+pub fn restart_limit_reached(name: &str) -> bool {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let logs = dir().join("logs");
+    valid_name(name)
+        && std::fs::symlink_metadata(&logs).is_ok_and(|m| m.is_dir())
+        && std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(logs.join(format!("{name}.log"))).is_ok_and(|f| reached_limit(&f))
+}
+
+const SERVER_LIMIT_ERROR: &str = "Window Server · Stopped after ending too often";
+
+/// Translate the known session error before the viewer adds a screen name.
+/// Command output and errors from other programs keep their own wording.
+pub fn start_error_message(error: &str) -> String {
+    if error.strip_prefix("olo-screen: ").unwrap_or(error) == SERVER_LIMIT_ERROR {
+        format!("{} · {}", olo_kit::words::tr("Window Server"), olo_kit::words::tr("Stopped after ending too often"))
+    } else {
+        error.to_owned()
+    }
 }
 
 fn read_startup_log(file: &std::fs::File) -> Option<String> {
@@ -1956,6 +2179,25 @@ pub fn screen_settings(person: Option<Settings>, scale: f64) -> Settings {
     s
 }
 
+/// The installer takes this directory exclusively before its last check
+/// for running screens. Keep the programs together until Start publishes
+/// the descriptor. A development tree can have no installation directory.
+fn hold_installed_programs(session: &Path) -> Result<Option<LifecycleLock>, String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let Some(prefix) = session.parent().filter(|dir| dir.ends_with("bin")).and_then(Path::parent) else { return Ok(None) };
+    let folder = prefix.join("share/olo");
+    let file = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(&folder) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("couldn't open {}: {e}", folder.display())),
+    };
+    file.try_lock_shared().map_err(|e| match e {
+        std::fs::TryLockError::WouldBlock => "Olo is being installed. Try starting the screen again when the installation finishes.".to_owned(),
+        std::fs::TryLockError::Error(e) => format!("couldn't lock {}: {e}", folder.display()),
+    })?;
+    Ok(Some(LifecycleLock(file)))
+}
+
 /// Start a screen called `name`, and wait until it answers.
 pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     if !valid_name(name) {
@@ -1987,6 +2229,11 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     {
         return Err(error);
     }
+    #[cfg(not(test))]
+    let session = olo_xdg::find_program("olo-session");
+    #[cfg(test)]
+    let session = tests::start_fixture_program().or_else(|| olo_xdg::find_program("olo-session"));
+    let _programs = session.as_deref().map(hold_installed_programs).transpose()?.flatten();
     end_strays(&dir, name)?;
     sweep_recorder_frames(&dir, name);
     // An older session could leave a command file after deleting a screen.
@@ -1999,10 +2246,6 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     let settings = serde_json::to_vec_pretty(&screen_settings(read_personal_settings(), opts.scale)).map_err(|e| e.to_string())?;
     olo_protocol::updates::write_atomic(&settings_path, &settings).map_err(|e| e.to_string())?;
 
-    #[cfg(not(test))]
-    let session = olo_xdg::find_program("olo-session");
-    #[cfg(test)]
-    let session = tests::start_fixture_program().or_else(|| olo_xdg::find_program("olo-session"));
     let session = session.ok_or("olo-session isn't installed")?;
     let log_path = logs_dir(&dir).join(format!("{name}.log"));
     let log = open_startup_log(&log_path).map_err(|e| e.to_string())?;
@@ -2010,9 +2253,26 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     let (pw, ph) = ((opts.width as f64 * opts.scale).round() as i32, (opts.height as f64 * opts.scale).round() as i32);
     // Use the desktop's accessibility bus when there is one. On a
     // headless host, publish AT-SPI on the screen's own session bus.
-    let bus = format!("unix:path={}", dir.join(format!("{name}.bus")).display());
+    let mut launch_token = [0; 16];
+    getrandom::fill(&mut launch_token).map_err(|e| format!("the screen couldn't be started: {e}"))?;
+    let mut socket = dir.join(format!("{name}.bus"));
+    // A test desktop can have a long name of its own. Keep even a
+    // 40-byte screen name within the space tsession reserves for sockets.
+    if socket.as_os_str().len() > 107
+        && let Some(root) = dir.parent().filter(|root| std::env::var_os("OLO_TEST_SCREENS_RUNTIME").as_deref() == Some(root.as_os_str()))
+    {
+        let mut id = [0; 8];
+        getrandom::fill(&mut id).map_err(|e| format!("the screen couldn't be started: {e}"))?;
+        socket = root.join(format!("s{:016x}", u64::from_ne_bytes(id)));
+    }
+    let bus = format!("unix:path={}", socket.display());
     let desktop_a11y = person_a11y_bus();
+    // The supervisor opens this empty file before it starts app_server.
+    // Publication below gives that same inode its final name.
+    let entry = screen_entry(&dir, name)?;
+    let draft = entry.draft(0o666).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(session);
+    cmd.env("OLO_SCREEN_DRAFT", draft.path().file_name().ok_or("missing screen draft name")?);
     cmd.arg("--headless")
         .arg(format!("{pw}x{ph}"))
         .arg("--own-bus")
@@ -2043,12 +2303,11 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     }
     use std::os::unix::process::CommandExt;
     cmd.process_group(0);
-    let mut launch_token = [0; 16];
-    getrandom::fill(&mut launch_token).map_err(|e| format!("the screen couldn't be started: {e}"))?;
     let child = StartingSession::spawn(cmd).map_err(|e| format!("the screen couldn't be started: {e}"))?;
     let pid = child.pid();
     #[cfg(test)]
     tests::remember_start_child(pid);
+    let failed = |other: String| if reached_limit(&log) { SERVER_LIMIT_ERROR.to_owned() } else { other };
 
     // The session names its sockets on its first line, then app_server
     // answers on the IPC socket once it is up.
@@ -2064,7 +2323,7 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
             break found;
         }
         if Instant::now() >= until || child.exited() {
-            return Err(format!("the screen didn't start; see {}", log_path.display()));
+            return Err(failed(format!("the screen didn't start; see {}", log_path.display())));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
@@ -2088,25 +2347,21 @@ pub fn start(name: &str, opts: &Options) -> Result<Screen, String> {
     loop {
         let rem = until.saturating_duration_since(Instant::now());
         if rem.is_zero() || child.exited() {
-            return Err(format!("the screen started but its app_server doesn't answer; see {}", log_path.display()));
+            return Err(failed(format!("the screen started but its app_server doesn't answer; see {}", log_path.display())));
         }
         if matches!(screen.request_timeout(&Request::Ping, rem.min(ipc_limit)), Ok(Reply::Pong { .. })) {
             break;
         }
         if Instant::now() >= until {
-            return Err(format!("the screen started but its app_server doesn't answer; see {}", log_path.display()));
+            return Err(failed(format!("the screen started but its app_server doesn't answer; see {}", log_path.display())));
         }
         std::thread::sleep(Duration::from_millis(100).min(until.saturating_duration_since(Instant::now())));
     }
     fastest(&screen, until.saturating_duration_since(Instant::now()).min(ipc_limit));
     if child.exited() {
-        return Err("the screen session ended during startup".into());
+        return Err(failed("the screen session ended during startup".into()));
     }
-    publish_started_screen_in(&dir, &screen)?;
-    if let Err(e) = child.keep() {
-        let _ = std::fs::remove_file(dir.join(format!("{name}.json")));
-        return Err(e);
-    }
+    publish_started_screen_in(&entry, &screen, draft, || child.keep().map_err(failed))?;
     // Keep the restart options and clear the archive marker after startup succeeds.
     keep(name, opts);
     let _ = crate::history::set_archived(name, false);
@@ -2201,14 +2456,63 @@ fn a_screen_reports_its_private_accessibility_bus_only_if_it_started() {
     assert_eq!(screen_accessibility_bus(None, None), None);
 }
 
+fn screen_entry(rt_dir: &Path, name: &str) -> Result<olo_kit::files::entry::Entry, String> {
+    olo_kit::files::entry::Entry::leaf(rt_dir, format!("{name}.json").as_ref()).map_err(|e| e.to_string())
+}
+
 /// Remove any leftover runtime owner file for `screen.name` from an earlier
 /// stopped/crashed session before atomically publishing `{name}.json` under
 /// `NAME.lifecycle.lock` (`agyrev-da27b4f6e1` Finding #3).
-fn publish_started_screen_in(rt_dir: &Path, screen: &Screen) -> Result<(), String> {
-    let _ = std::fs::remove_file(rt_dir.join(format!("{}.owner.json", screen.name)));
-    let target = rt_dir.join(format!("{}.json", screen.name));
+fn publish_started_screen_in(entry: &olo_kit::files::entry::Entry, screen: &Screen, mut draft: olo_kit::files::entry::Draft<'_>, keep: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt as _;
+    // Startup can take several seconds. Leave a moved draft and anything
+    // now at its old name alone, including on early return from Start.
+    let check = |draft: &olo_kit::files::entry::Draft<'_>, size| {
+        let file = draft.file().metadata().map_err(|e| e.to_string())?;
+        let path = std::fs::symlink_metadata(draft.path()).map_err(|e| e.to_string())?;
+        if file.len() != size || file.nlink() != 1 || (file.dev(), file.ino()) != (path.dev(), path.ino()) || entry.in_its_folder().is_err() {
+            return Err("the screen record changed during startup".to_owned());
+        }
+        Ok(())
+    };
+    check(&draft, 0)?;
     let on_disk = ScreenOnDisk { screen: screen.clone(), start_ticks: proc_start_ticks(screen.pid) };
-    olo_protocol::updates::write_atomic(&target, &serde_json::to_vec_pretty(&on_disk).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec_pretty(&on_disk).map_err(|e| e.to_string())?;
+    draft.write(&bytes).map_err(|e| e.to_string())?;
+    check(&draft, bytes.len() as u64)?;
+    // Hold the previous owner aside under the lifecycle lock. A failed
+    // publication must leave it available, without replacing a later owner.
+    use olo_kit::files::entry::{Calls as _, Held, How, System};
+    use std::os::fd::AsFd as _;
+    let folder = std::fs::File::open(entry.folder()).map_err(|e| e.to_string())?;
+    let owner = std::ffi::OsString::from(format!("{}.owner.json", screen.name));
+    let draft_path = draft.path();
+    let name = draft_path.file_name().ok_or("missing screen draft name")?;
+    let mut aside = name.to_owned();
+    aside.push(".owner");
+    let published = Held::File(olo_kit::files::Identity::of(&draft.file().metadata().map_err(|e| e.to_string())?));
+    let old = entry.look_at(&owner).map_err(|e| e.to_string())?;
+    if old != Held::Nothing {
+        if !matches!(old, Held::File(_)) {
+            return Err("the previous screen owner is not a regular file".into());
+        }
+        System.rename(folder.as_fd(), &owner, &aside, How::NoReplace).map_err(|e| e.to_string())?;
+    }
+    let result = System.rename(folder.as_fd(), name, entry.name(), How::Replace).map_err(|e| e.to_string()).and_then(|_| {
+        keep().inspect_err(|_| {
+            if entry.look().ok() == Some(published) {
+                let _ = System.unlink(folder.as_fd(), entry.name());
+            }
+        })
+    });
+    if old != Held::Nothing && entry.look_at(&aside).ok() == Some(old) {
+        if result.is_ok() {
+            let _ = System.unlink(folder.as_fd(), &aside);
+        } else if let Err(error) = System.rename(folder.as_fd(), &aside, &owner, How::NoReplace) {
+            return Err(format!("couldn't restore the previous screen owner from {}: {error}", entry.folder().join(&aside).display()));
+        }
+    }
+    result
 }
 
 fn is_executable_file(path: &Path) -> bool {
@@ -2531,7 +2835,7 @@ fn pidfd_error(pid: i32, error: std::io::Error) -> PidfdOpen {
         Some(libc::ESRCH) => PidfdOpen::Exited,
         // A recorder can keep its reaped leader's number in use as a
         // process group. Older kernels give EINVAL for a live thread too.
-        Some(libc::EINVAL) if read_process_field(pid, "stat").is_err_and(|e| matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH))) => PidfdOpen::Exited,
+        Some(libc::EINVAL) if read_process_field(pid, "stat").is_err_and(|e| matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH))) && screen_process::task_has_exited(pid) => PidfdOpen::Exited,
         _ => PidfdOpen::Unavailable,
     }
 }
@@ -2713,22 +3017,60 @@ pub fn stop_if_expected(name: &str, expected_started: Option<u64>, expected_last
     stop_if_expected_in(&dir(), &crate::history::root_dir(), name, expected_started, expected_last_used)
 }
 
-/// The CLI records its successful Stop before releasing the lifecycle lock.
-pub fn stop_if_expected_with_history(name: &str, expected_started: Option<u64>, expected_last_used: Option<u64>, mut action: crate::history::Action) -> Result<(), String> {
-    stop_if_expected_record_in(&dir(), &crate::history::root_dir(), name, expected_started, expected_last_used, Some(&mut action))
+struct CliStop {
+    start_ticks: u64,
+    expected_started: Option<u64>,
+    action: crate::history::Action,
+}
+
+/// The CLI stops only the launch it saw and records success under the same lock.
+pub fn stop_if_expected_with_history(
+    name: &str,
+    expected_started: Option<u64>,
+    expected_last_used: Option<u64>,
+    launch: LaunchIdentity,
+    start_ticks: u64,
+    action: crate::history::Action,
+) -> Result<(), String> {
+    let rt_dir = dir();
+    let _life = lock_lifecycle_in(&rt_dir, name)?;
+    stop_launch_locked(&rt_dir, name, launch, expected_last_used, Some(CliStop { start_ticks, expected_started, action }))
 }
 
 /// Stop a local launch after checking its identity under the lifecycle lock.
 pub fn stop_if_launch_expected(name: &str, launch: LaunchIdentity, expected_last_used: Option<u64>) -> Result<(), String> {
     let rt_dir = dir();
     let _life = lock_lifecycle_in(&rt_dir, name)?;
-    let screen = get_in(&rt_dir, name)?;
+    stop_launch_locked(&rt_dir, name, launch, expected_last_used, None)
+}
+
+/// A person confirmed Stop Screen. Give their worker the next turn.
+pub fn stop_confirmed(name: &str, launch: LaunchIdentity, expected_last_used: Option<u64>) -> Result<(), String> {
+    let rt_dir = dir();
+    let _turn = control_turn(&rt_dir, name, || true)?;
+    stop_launch_locked(&rt_dir, name, launch, expected_last_used, None)
+}
+
+fn stop_launch_locked(rt_dir: &Path, name: &str, launch: LaunchIdentity, expected_last_used: Option<u64>, cli: Option<CliStop>) -> Result<(), String> {
+    let screen = get_in(rt_dir, name)?;
     if screen.launch_identity() != launch {
         return Err(format!("screen {name} was replaced by a newer session; refusing to stop it"));
     }
-    let _ctrl = try_acquire_control_in(&rt_dir, name)?;
-    check_expected_last_used(&crate::history::root_dir(), name, expected_last_used)?;
-    stop_resolved_screen_locked(&rt_dir, &screen, None)
+    // Older descriptors have no token. The CLI also knows when the process began.
+    if let Some(request) = &cli
+        && session_presence(rt_dir, screen.pid, name, Some(request.start_ticks)) != SessionPresence::Running
+    {
+        return Err(format!("the session for screen {name:?} could not be verified"));
+    }
+    let _ctrl = try_acquire_control_in(rt_dir, name)?;
+    let state_root = crate::history::root_dir();
+    check_expected_last_used(&state_root, name, expected_last_used)?;
+    stop_resolved_screen_locked(rt_dir, &screen, cli.as_ref().and_then(|request| request.expected_started))?;
+    if let Some(mut request) = cli {
+        request.action.ms = crate::history::now_ms().saturating_sub(request.action.at);
+        crate::history::record_in(&state_root, name, &request.action);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2737,29 +3079,13 @@ pub(crate) fn stop_if_generation_in(rt_dir: &Path, name: &str, expected_started:
 }
 
 pub(crate) fn stop_if_expected_in(rt_dir: &Path, state_root: &Path, name: &str, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-    stop_if_expected_record_in(rt_dir, state_root, name, expected_started, expected_last_used, None)
-}
-
-fn stop_if_expected_record_in(
-    rt_dir: &Path,
-    state_root: &Path,
-    name: &str,
-    expected_started: Option<u64>,
-    expected_last_used: Option<u64>,
-    action: Option<&mut crate::history::Action>,
-) -> Result<(), String> {
     let _life = lock_lifecycle_in(rt_dir, name)?;
     // Astra #2: acquire the exclusive control lease under the lifecycle lock
     // BEFORE checking history and hold it through Stop so local Stop cannot
     // bypass another viewer's Take Control lease or an in-flight CLI action.
     let _ctrl = try_acquire_control_in(rt_dir, name)?;
     check_expected_last_used(state_root, name, expected_last_used)?;
-    stop_locked(rt_dir, name, expected_started)?;
-    if let Some(action) = action {
-        action.ms = crate::history::now_ms().saturating_sub(action.at);
-        crate::history::record_in(state_root, name, action);
-    }
-    Ok(())
+    stop_locked(rt_dir, name, expected_started)
 }
 
 // ---- Input -----------------------------------------------------------------
@@ -3002,6 +3328,7 @@ mod tests {
         static STRAY_SWEEP: RefCell<Option<StraySweep>> = const { RefCell::new(None) };
         static UNREADABLE_PROCESS: RefCell<Option<i32>> = const { RefCell::new(None) };
         static UNREADABLE_PROCESS_FIELDS: RefCell<Option<(i32, &'static [&'static str])>> = const { RefCell::new(None) };
+        static HIDDEN_PROCESS: RefCell<Option<i32>> = const { RefCell::new(None) };
         static PROCESS_READ_OVERRIDE: RefCell<Option<ProcessReadOverride>> = const { RefCell::new(None) };
         static STRAY_CANDIDATES: RefCell<Option<Vec<StrayCandidate>>> = const { RefCell::new(None) };
         static END_SESSIONS: RefCell<Option<EndSessions>> = const { RefCell::new(None) };
@@ -3087,7 +3414,7 @@ mod tests {
         }
 
         fn wait_ready(&self, ready: impl Fn() -> bool) {
-            let until = Instant::now() + Duration::from_secs(10);
+            let until = Instant::now() + crate::test_wait::HANG_GUARD;
             while !ready() {
                 assert!(Instant::now() < until, "the fixture session did not appear");
                 std::thread::sleep(Duration::from_millis(5));
@@ -3154,6 +3481,7 @@ mod tests {
         let child = Command::new("./tabula-session")
             .arg0("tabula-session")
             .arg("30")
+            .env_clear()
             .env("TABULA_SCREEN", "qa")
             .env("TABULA_APP_SERVER_SETTINGS", &settings)
             .env("OLO_SCREEN", "other")
@@ -3162,6 +3490,7 @@ mod tests {
             .spawn()
             .unwrap();
         let session = SafetySession(child);
+        session.wait_running(&dir(), "qa");
         session.publish("qa");
         let is_listed = list().iter().any(|screen| screen.name == "qa");
         let _life = lock_lifecycle_in(&dir(), "qa").unwrap();
@@ -3399,6 +3728,127 @@ mod tests {
     }
 
     #[test]
+    fn recorder_resumes_paint_notifications_after_a_dropped_handshake() {
+        use crate::test_wait::HANG_GUARD;
+        use std::io::Write as _;
+        use std::os::unix::net::UnixListener;
+        use std::sync::mpsc;
+
+        if safety_fixture(concat!(module_path!(), "::recorder_resumes_paint_notifications_after_a_dropped_handshake")) {
+            return;
+        }
+        let session = SafetySession::new("qa");
+        session.publish("qa");
+        std::fs::create_dir_all(crate::history::dir("qa")).unwrap();
+        let listener = UnixListener::bind("test.sock").unwrap();
+        let (done, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let _ = done.send(crate::record::run("qa"));
+        });
+        let next = || fixture_request(&listener, Instant::now() + HANG_GUARD).expect("waiting for the recorder");
+        let (mut settings, request) = next();
+        assert_eq!(request, Request::GetSettings);
+        writeln!(settings.get_mut(), "{}", serde_json::to_string(&Reply::Settings { settings: Settings::default() }).unwrap()).unwrap();
+        let (first, request) = next();
+        assert!(matches!(request, Request::SubscribeTo { .. }));
+        drop(first);
+
+        let mut subscription = None;
+        let mut captures = 0;
+        loop {
+            let (mut peer, request) = next();
+            match request {
+                Request::SubscribeTo { events } => {
+                    assert_eq!(events, [olo_protocol::EventKind::Painted]);
+                    writeln!(peer.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+                    let paint = Reply::Event { event: olo_protocol::Event::Painted { output: "fixture".into() } };
+                    writeln!(peer.get_mut(), "{}", serde_json::to_string(&paint).unwrap()).unwrap();
+                    subscription = Some(peer);
+                }
+                Request::Screenshot { path, .. } => {
+                    captures += 1;
+                    assert!(captures <= 3, "the recorder kept asking for the idle screen without restoring notifications");
+                    std::fs::write(path, [1, 0, 0, 0, 1, 0, 0, 0, captures, 2, 3, 255]).unwrap();
+                    writeln!(peer.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+                    if subscription.is_some() {
+                        break;
+                    }
+                }
+                other => panic!("unexpected recorder request: {other:?}"),
+            }
+        }
+        wait_for_saved_frames("qa", captures.into());
+        drop(session);
+        drop(subscription);
+        result.recv_timeout(HANG_GUARD).expect("waiting for recorder exit").unwrap();
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn recorder_follows_a_restarted_compositor_but_not_a_replacement_screen() {
+        use crate::test_wait::HANG_GUARD;
+        use std::io::Write as _;
+        use std::os::unix::net::UnixListener;
+        use std::sync::mpsc;
+
+        if safety_fixture(concat!(module_path!(), "::recorder_follows_a_restarted_compositor_but_not_a_replacement_screen")) {
+            return;
+        }
+        let session = SafetySession::new("qa");
+        session.publish("qa");
+        std::fs::create_dir_all(crate::history::dir("qa")).unwrap();
+        let listener = UnixListener::bind("test.sock").unwrap();
+        let (done, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let _ = done.send(crate::record::run("qa"));
+        });
+        let next = |socket: &UnixListener| {
+            let until = Instant::now() + HANG_GUARD;
+            loop {
+                if let Some(request) = fixture_request(socket, Instant::now() + Duration::from_millis(100)) {
+                    return request;
+                }
+                assert!(!worker.is_finished(), "the recorder exited while the same screen was still running");
+                assert!(Instant::now() < until, "waiting for the recorder to reach the compositor");
+            }
+        };
+        let (mut settings, request) = next(&listener);
+        assert_eq!(request, Request::GetSettings);
+        writeln!(settings.get_mut(), "{}", serde_json::to_string(&Reply::Settings { settings: Settings::default() }).unwrap()).unwrap();
+        let (mut first, request) = next(&listener);
+        assert!(matches!(request, Request::SubscribeTo { .. }));
+        writeln!(first.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+        let picture = |socket: &UnixListener, pixel: u8| {
+            let (peer, request) = next(socket);
+            let Request::Screenshot { path, .. } = request else { panic!("the recorder did not take a picture") };
+            std::fs::write(path, [1, 0, 0, 0, 1, 0, 0, 0, pixel, 2, 3, 255]).unwrap();
+            peer
+        };
+        writeln!(picture(&listener, 1).get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+        wait_for_saved_frames("qa", 1);
+
+        // The session keeps the same socket address across a restart.
+        drop(listener);
+        std::fs::remove_file("test.sock").unwrap();
+        let renewed = UnixListener::bind("test.sock").unwrap();
+        drop(first);
+        let (mut retry, request) = next(&renewed);
+        assert!(matches!(request, Request::SubscribeTo { .. }));
+        // An older compositor keeps providing pictures after it refuses events.
+        let refusal = Reply::Error { message: "unknown event painted".into() };
+        writeln!(retry.get_mut(), "{}", serde_json::to_string(&refusal).unwrap()).unwrap();
+        writeln!(picture(&renewed, 2).get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+        wait_for_saved_frames("qa", 2);
+        let mut last = picture(&renewed, 3);
+        let replacement = SafetySession::new("qa");
+        replacement.publish("qa");
+        writeln!(last.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+        result.recv_timeout(HANG_GUARD).expect("the old recorder followed the replacement screen").unwrap();
+        worker.join().unwrap();
+        assert_eq!(crate::record::index("qa").iter().map(|segment| segment.frames.len()).sum::<usize>(), 2);
+    }
+
+    #[test]
     fn recorder_fix1_unknown_limits_keep_saved_history() {
         use crate::record::{LIMITS_CLOCK, LimitsClock};
         use crate::test_wait::HANG_GUARD;
@@ -3546,12 +3996,16 @@ mod tests {
         }
         assert_eq!(std::fs::read(&startup_log).unwrap(), b"startup");
         assert_eq!(std::fs::read(&recorder_log).unwrap(), b"recorder");
-        let until = Instant::now() + Duration::from_secs(2);
-        for program in ["foo", "record"] {
-            let expected = logs.join("programs/qa").join(format!("{program}.log"));
-            while std::fs::read(&expected).ok().as_deref() != Some(program.as_bytes()) {
-                assert!(Instant::now() < until, "program output is missing from {}", expected.display());
-                std::thread::sleep(Duration::from_millis(5));
+        let paths = ["foo", "record"].map(|program| logs.join("programs/qa").join(format!("{program}.log")));
+        let (changed, writes) = std::sync::mpsc::channel();
+        let _watch = olo_kit::watch::watch(paths.clone(), move |_| {
+            let _ = changed.send(());
+        })
+        .unwrap();
+        let until = Instant::now() + crate::test_wait::HANG_GUARD;
+        for (expected, program) in paths.iter().zip(["foo", "record"]) {
+            while std::fs::read(expected).ok().as_deref() != Some(program.as_bytes()) {
+                writes.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap_or_else(|e| panic!("program output is missing from {}: {e}", expected.display()));
             }
         }
         let output = logs.join("programs/qa/foo.log");
@@ -3716,6 +4170,79 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_list_keeps_the_start_ticks_of_the_session_it_verified() {
+        if safety_fixture(concat!(module_path!(), "::the_screen_list_keeps_the_start_ticks_of_the_session_it_verified")) {
+            return;
+        }
+        let session = SafetySession::new("qa");
+        session.publish("qa");
+        let pid = session.pid();
+        // The verified session predates the process now using this PID.
+        let original = proc_start_ticks(pid).unwrap() - 1;
+        let stat = format!("{pid} (olo-session) S {}{original}", "0 ".repeat(18));
+        let listed = with_process_read_override(move |id, field| (id == pid && field == "stat").then(|| (stat.as_bytes().to_vec(), false)), list_with_start_ticks);
+        assert_eq!(listed.iter().map(|(s, ticks)| (s.pid, *ticks)).collect::<Vec<_>>(), [(pid, original)]);
+    }
+
+    #[test]
+    fn local_archive_refuses_a_busy_or_replaced_screen() {
+        use crate::{LocalScreenSource, ScreenSource as _};
+        if safety_fixture(concat!(module_path!(), "::local_archive_refuses_a_busy_or_replaced_screen")) {
+            return;
+        }
+        let history = crate::history::dir("qa");
+        std::fs::create_dir_all(&history).unwrap();
+        std::fs::write(history.join("actions.jsonl"), b"{\"at\":100,\"kind\":\"click\"}\n").unwrap();
+        let selected = LocalScreenSource::from_stopped("qa", None, false, Some(100));
+        std::fs::rename(&history, history.with_file_name("old")).unwrap();
+        std::fs::create_dir(&history).unwrap();
+        std::fs::write(history.join("actions.jsonl"), b"{\"at\":200,\"kind\":\"click\"}\n").unwrap();
+        let stale = selected.archive(true);
+        let replaced = crate::history::archived("qa");
+
+        let held = try_lock_lifecycle_in(&dir(), "qa").unwrap();
+        let (send, recv) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let _ = send.send(archive("qa", true));
+        });
+        let busy = recv.recv_timeout(Duration::from_secs(3));
+        drop(held);
+        worker.join().unwrap();
+        assert!(matches!(busy, Ok(Err(_))), "Archive waited for a busy lifecycle lock: {busy:?}");
+        assert!(stale.is_err() && !replaced && !crate::history::archived("qa"), "Archive hid a replacement with the same name");
+        let current = LocalScreenSource::from_stopped("qa", None, false, Some(200));
+        current.archive(true).unwrap();
+        assert!(crate::history::archived("qa"));
+    }
+
+    #[test]
+    fn archive_checks_the_directory_even_when_both_histories_are_empty() {
+        if safety_fixture(concat!(module_path!(), "::archive_checks_the_directory_even_when_both_histories_are_empty")) {
+            return;
+        }
+        let root = crate::history::root();
+        let folder = root.join("qa");
+        let create = || {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("screen.json"), "{}").unwrap();
+        };
+        create();
+        let seen = crate::history::ListedHistory::read(&root, "qa").unwrap().unwrap();
+        std::fs::rename(&folder, root.join("previous")).unwrap();
+        create();
+        for expected in [None, Some(seen)] {
+            assert!(archive_listed("qa", true, expected).is_err());
+            assert!(!crate::history::archived("qa"));
+        }
+        let current = crate::history::ListedHistory::read(&root, "qa").unwrap();
+        archive_listed("qa", true, current).unwrap();
+        assert!(crate::history::archived("qa"));
+        std::fs::write(folder.join("actions.jsonl"), b"{\"at\":105,\"kind\":\"click\"}\n").unwrap();
+        assert!(archive_listed("qa", false, current).is_err());
+        assert!(crate::history::archived("qa"));
+    }
+
+    #[test]
     fn safety_listing_accepts_a_name_ending_in_settings() {
         if safety_fixture(concat!(module_path!(), "::safety_listing_accepts_a_name_ending_in_settings")) {
             return;
@@ -3750,7 +4277,7 @@ mod tests {
         let commands = dir().join("qa-settings.commands.json");
         std::fs::write(&legacy, br#"{"appearance":{"look":"light"}}"#).unwrap();
         std::fs::write(&commands, b"[]").unwrap();
-        let begin = || with_own_sessions(|_, _| None, || start("qa-settings", &Options::default())).unwrap_err();
+        let begin = || start("qa-settings", &Options::default()).unwrap_err();
         let error = begin();
         assert!(error.contains("still uses settings"), "{error}");
         assert!(legacy.is_file(), "start removed a live legacy settings file");
@@ -3865,19 +4392,6 @@ mod tests {
         format!("Name:\tolo-session\nCapInh:\t{:016x}\nCapPrm:\t{permitted:016x}\nCapEff:\t{effective:016x}\n", 0).into_bytes()
     }
 
-    /// Answers this test's reads of its own sessions with `read`, and shows it
-    /// other tests' sessions as other programs: one of those that is starting
-    /// or ending can't be verified, and would refuse a start here.
-    fn with_own_sessions<T>(mut read: impl FnMut(i32, &str) -> Option<(Vec<u8>, bool)> + 'static, run: impl FnOnce() -> T) -> T {
-        with_process_read_override(
-            move |pid, field| match field {
-                "cmdline" if parent(pid) != Some(std::process::id() as i32) => Some((b"another-program\0".to_vec(), false)),
-                _ => read(pid, field),
-            },
-            run,
-        )
-    }
-
     #[test]
     fn desktop_first_screens_start_stop_and_start_again() {
         use std::{
@@ -3914,14 +4428,13 @@ mod tests {
         });
 
         std::fs::copy("/usr/bin/tail", "olo-session").unwrap();
-        // Other tests' starts read its environment, so it needs one.
         let desktop = SafetySession(SafetySession::while_testing(Command::new("./olo-session").arg0("olo-session")).env("XDG_RUNTIME_DIR", runtime_dir()).spawn().unwrap());
         let pid = desktop.pid();
         UNREADABLE_PROCESS_FIELDS.with(|slot| slot.replace(Some((pid, &["environ"]))));
         let legacy = dir().join("qa-settings.json");
         let mut outcomes = Vec::new();
         for cmdline in [b"/home/sam/.local/bin/olo-session\0".as_slice(), b"olo-session\0--tty-udev\0"] {
-            outcomes.push(with_own_sessions(
+            outcomes.push(with_process_read_override(
                 move |candidate, field| match field {
                     "cmdline" if candidate == pid => Some((cmdline.to_vec(), false)),
                     "status" if candidate == pid => Some((session_status(SYS_NICE), false)),
@@ -3987,7 +4500,7 @@ mod tests {
         for Case { label, cmdline, cut, held, reused, refused, expected } in cases {
             UNREADABLE_PROCESS_FIELDS.with(|slot| slot.replace(Some((pid, refused))));
             let mut looks = 0;
-            let result = with_own_sessions(
+            let result = with_process_read_override(
                 move |candidate, field| {
                     if candidate != pid {
                         return None;
@@ -4029,6 +4542,30 @@ mod tests {
         let text = read_startup_log(&log).unwrap();
         assert_eq!(text.lines().find_map(sockets), Some(("real".into(), "real.sock".into())));
         assert!(!text.contains("incomplete"));
+    }
+
+    #[test]
+    fn screen_start_ignores_relative_config_folders() {
+        let test = "screens::tests::screen_start_ignores_relative_config_folders";
+        let scratch = crate::test_dir::new("screen-settings-");
+        if olo_kit::lint::own_program_with(test, |cmd| {
+            let root = scratch.path();
+            for (folder, speed) in [("project", 3), (".config", 2)] {
+                let config = root.join(folder).join("olo");
+                std::fs::create_dir_all(&config).unwrap();
+                std::fs::write(config.join("app_server.json"), format!(r#"{{"wheel_speed":{speed}}}"#)).unwrap();
+            }
+            cmd.current_dir(root).env("TMPDIR", root).env("HOME", root).env("XDG_CONFIG_HOME", "project");
+        })
+        .is_some()
+        {
+            return;
+        }
+        let root = std::env::current_dir().unwrap();
+        assert_eq!(std::env::var_os("HOME").as_deref(), Some(root.as_os_str()));
+        assert_eq!(std::env::var_os("TMPDIR").as_deref(), Some(root.as_os_str()));
+        assert_eq!(std::env::var("XDG_CONFIG_HOME").unwrap(), "project");
+        assert_eq!(read_personal_settings().unwrap().wheel_speed, 2.0);
     }
 
     #[test]
@@ -4168,6 +4705,59 @@ mod tests {
         UNREADABLE_PROCESS.with(|slot| slot.replace(None));
         assert!(matches!(denied, PidfdOpen::Unavailable));
         assert!(matches!(failed(missing, libc::EINVAL), PidfdOpen::Exited));
+        std::thread::spawn(|| {
+            // Older kernels return EINVAL for a live thread. A private
+            // procfs mount can hide its stat file as well.
+            let tid = unsafe { libc::gettid() };
+            HIDDEN_PROCESS.with(|slot| slot.replace(Some(tid)));
+            assert!(matches!(pidfd_error(tid, std::io::Error::from_raw_os_error(libc::EINVAL)), PidfdOpen::Unavailable));
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn delete_waits_for_a_stopped_recorder_without_deleting_a_replacement() {
+        if safety_fixture(concat!(module_path!(), "::delete_waits_for_a_stopped_recorder_without_deleting_a_replacement")) {
+            return;
+        }
+        use crate::test_wait::HANG_GUARD;
+        use std::sync::mpsc;
+
+        for replace in [false, true] {
+            let folder = crate::history::dir("qa");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("screen.json"), "{}").unwrap();
+            let recorder = take_recorder_lock("qa").unwrap();
+            // A failed lock attempt closes its write handle. Only then does
+            // the outgoing recorder finish its last frame and let go.
+            let (attempt, tried) = mpsc::channel();
+            let _watch = olo_kit::watch::watch([recorder_lock("qa")], move |_| {
+                let _ = attempt.send(());
+            })
+            .unwrap();
+            let (send, result) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                let _ = send.send(delete_if_stopped_expected("qa", Some(0), Some(0)));
+            });
+            tried.recv_timeout(HANG_GUARD).expect("Delete never checked the recorder");
+            if replace {
+                let _lifecycle = try_lock_lifecycle_in(&dir(), "qa").expect("Delete held up another launch while waiting");
+                std::fs::rename(&folder, folder.with_file_name("previous")).unwrap();
+                std::fs::create_dir(&folder).unwrap();
+                std::fs::write(folder.join("screen.json"), "replacement").unwrap();
+            }
+            drop(recorder);
+            let deleted = result.recv_timeout(HANG_GUARD).expect("Delete did not finish");
+            worker.join().unwrap();
+            if replace {
+                assert!(deleted.is_err());
+                assert_eq!(std::fs::read(folder.join("screen.json")).unwrap(), b"replacement");
+            } else {
+                deleted.unwrap();
+                assert!(!folder.exists());
+            }
+        }
     }
 
     #[test]
@@ -4493,6 +5083,24 @@ mod tests {
     }
 
     #[test]
+    fn stray_cleanup_refuses_an_unidentified_session_until_it_exits() {
+        use std::os::unix::process::CommandExt as _;
+        if safety_fixture(concat!(module_path!(), "::stray_cleanup_refuses_an_unidentified_session_until_it_exits")) {
+            return;
+        }
+        // During exec the session can have its command name before its
+        // environment is readable. Reproduce that view without a timing race.
+        std::fs::copy("/usr/bin/sleep", "./olo-session").unwrap();
+        let session = SafetySession(Command::new("./olo-session").arg0("olo-session").arg("30").env_clear().spawn().unwrap());
+        session.wait_ready(|| read_process_field(session.pid(), "comm").is_ok_and(|comm| comm == b"olo-session\n"));
+        let _life = lock_lifecycle_in(&dir(), "qa").unwrap();
+        assert!(end_strays(&dir(), "qa").is_err());
+        assert!(!process_exited(session.pid()));
+        drop(session);
+        end_strays(&dir(), "qa").unwrap();
+    }
+
+    #[test]
     fn safety_stray_cleanup_rejects_a_changed_process_identity() {
         if safety_fixture(concat!(module_path!(), "::safety_stray_cleanup_rejects_a_changed_process_identity")) {
             return;
@@ -4517,48 +5125,32 @@ mod tests {
 
     #[test]
     fn capture_fix1_stray_cleanup_leaves_a_listed_screen_unlocked() {
-        use std::os::unix::process::CommandExt as _;
-        let runtime = crate::test_dir::new("stray-locks-");
-        let dir = runtime.path().join("olo-screens");
-        std::fs::create_dir(&dir).unwrap();
-        let spawn = |name: &str| std::process::Command::new("/usr/bin/sleep").arg0("olo-session").arg("30").env("OLO_SCREEN", name).env("XDG_RUNTIME_DIR", runtime.path()).spawn().unwrap();
-        let mut listed = spawn("listed");
-        let mut stray = spawn("stray");
-        let listed_pid = listed.id() as i32;
-        let stray_pid = stray.id() as i32;
-        let outcome = std::panic::catch_unwind(|| {
-            let until = Instant::now() + Duration::from_secs(3);
-            while !is_screen_session_alive_in(&dir, listed_pid, "listed", None) || !is_screen_session_alive_in(&dir, stray_pid, "stray", None) {
-                assert!(Instant::now() < until, "fixture sessions were not visible");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            let descriptor = serde_json::json!({
-                "name": "listed", "wayland_display": "test", "olo_socket": "test.sock",
-                "pid": listed_pid, "width": 800, "height": 600, "scale": 1.0, "sound": false, "started": 1000
-            });
-            std::fs::write(dir.join("listed.json"), serde_json::to_vec(&descriptor).unwrap()).unwrap();
-            STRAY_CANDIDATES.with(|slot| {
-                slot.replace(Some(vec![
-                    StrayCandidate { pid: listed_pid, name: "listed".to_owned(), start_ticks: proc_start_ticks(listed_pid) },
-                    StrayCandidate { pid: stray_pid, name: "stray".to_owned(), start_ticks: proc_start_ticks(stray_pid) },
-                ]));
-            });
-            let inspected = dir.clone();
-            END_SESSIONS.with(|slot| {
-                slot.replace(Some(Box::new(move |pids| {
-                    assert_eq!(pids, [stray_pid]);
-                    assert!(try_lock_lifecycle_in(&inspected, "stray").is_err(), "the stray was not protected");
-                    assert!(try_lock_lifecycle_in(&inspected, "listed").is_ok(), "stray cleanup held the listed screen's lock");
-                })));
-            });
-            let _life = lock_lifecycle_in(&dir, "starting").unwrap();
-            end_strays(&dir, "starting").unwrap();
-        });
-        for child in [&mut listed, &mut stray] {
-            let _ = child.kill();
-            let _ = child.wait();
+        if safety_fixture(concat!(module_path!(), "::capture_fix1_stray_cleanup_leaves_a_listed_screen_unlocked")) {
+            return;
         }
-        outcome.unwrap();
+        let listed = SafetySession::new("listed");
+        let stray = SafetySession::new("stray");
+        listed.publish("listed");
+        let listed_pid = listed.pid();
+        let stray_pid = stray.pid();
+        let dir = dir();
+        STRAY_CANDIDATES.with(|slot| {
+            slot.replace(Some(vec![
+                StrayCandidate { pid: listed_pid, name: "listed".to_owned(), start_ticks: proc_start_ticks(listed_pid) },
+                StrayCandidate { pid: stray_pid, name: "stray".to_owned(), start_ticks: proc_start_ticks(stray_pid) },
+            ]));
+        });
+        let inspected = dir.clone();
+        END_SESSIONS.with(|slot| {
+            slot.replace(Some(Box::new(move |pids| {
+                assert_eq!(pids, [stray_pid]);
+                assert!(try_lock_lifecycle_in(&inspected, "stray").is_err(), "the stray was not protected");
+                assert!(try_lock_lifecycle_in(&inspected, "listed").is_ok(), "stray cleanup held the listed screen's lock");
+            })));
+        });
+        let _life = lock_lifecycle_in(&dir, "starting").unwrap();
+        end_strays(&dir, "starting").unwrap();
+        assert!(END_SESSIONS.with(|slot| slot.take().is_none()), "no cleanup decision");
     }
 
     pub(super) fn record_stray_sweep(name: &str) -> bool {
@@ -4601,6 +5193,9 @@ mod tests {
     }
 
     pub(super) fn before_process_read(pid: i32, field: &str) -> std::io::Result<()> {
+        if HIDDEN_PROCESS.with(|slot| *slot.borrow() == Some(pid)) {
+            return Err(std::io::Error::from_raw_os_error(libc::ENOENT));
+        }
         let unreadable = field == "stat" && UNREADABLE_PROCESS.with(|slot| *slot.borrow() == Some(pid));
         let injected = UNREADABLE_PROCESS_FIELDS.with(|slot| slot.borrow().is_some_and(|(owner, fields)| pid == owner && fields.contains(&field)));
         if unreadable || injected {
@@ -4630,8 +5225,94 @@ mod tests {
             })));
         });
         START_FIXTURE.with(|slot| slot.replace(Some(PathBuf::from("./missing-session-fixture"))));
-        assert!(start("valid-capture-fixture", &Options::default()).is_err());
-        assert!(checked.get());
+        let error = start("valid-capture-fixture", &Options::default()).unwrap_err();
+        assert!(checked.get(), "Start failed before session cleanup with {error}");
+    }
+
+    #[test]
+    fn typing_a_long_run_preserves_whole_chords_and_stops_at_a_refusal() {
+        use std::{
+            io::{BufRead as _, Write as _},
+            os::unix::net::UnixListener,
+        };
+
+        let dir = crate::test_dir::new("screen-type-");
+        let socket = dir.path().join("typing.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let screen: Screen = serde_json::from_value(serde_json::json!({
+            "name":"qa","wayland_display":"fixture","pid":1,"started":10,"width":800,"height":600,"sound":false,"scale":1.0,"olo_socket":socket
+        }))
+        .unwrap();
+        let text = format!("{}{}z{}", "A".repeat(2051), "鍵".repeat(701), "x".repeat(2048));
+        std::thread::scope(|scope| {
+            let typing = scope.spawn(|| screen.type_text(&text));
+            let (mut peer, mut request) = fixture_request(&listener, Instant::now() + crate::test_wait::HANG_GUARD).unwrap();
+            let mut letters = 0;
+            let mut inserted = String::new();
+            let chord = type_text("A").unwrap();
+            loop {
+                match request {
+                    Request::Synthetic { events } if inserted.is_empty() => {
+                        assert!(events.len() <= 4096, "a single request sent {} events", events.len());
+                        for keys in events.chunks(chord.len()) {
+                            assert_eq!(keys, chord.as_slice());
+                            letters += 1;
+                        }
+                    }
+                    Request::InsertText { text } => {
+                        assert_eq!(letters, 2051);
+                        inserted.push_str(&text);
+                    }
+                    Request::Synthetic { .. } => {
+                        assert_eq!(inserted, "鍵".repeat(701));
+                        let error = Reply::Error { message: "refused".into() };
+                        writeln!(peer.get_mut(), "{}", serde_json::to_string(&error).unwrap()).unwrap();
+                        assert_eq!(peer.read_line(&mut String::new()).unwrap(), 0, "typing continued after refusal");
+                        break;
+                    }
+                    other => panic!("unexpected request {other:?}"),
+                }
+                writeln!(peer.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+                let mut line = String::new();
+                peer.read_line(&mut line).unwrap();
+                request = serde_json::from_str(&line).unwrap();
+            }
+            assert!(typing.join().unwrap().is_err());
+        });
+    }
+
+    #[test]
+    fn a_screen_picture_preserves_byte_paths_and_keeps_text_requests_compatible() {
+        use std::{
+            io::Write as _,
+            os::unix::{ffi::OsStrExt as _, net::UnixListener},
+        };
+        let dir = crate::test_dir::new("screen-picture-");
+        let socket = dir.path().join("shot.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let screen: Screen = serde_json::from_value(serde_json::json!({
+            "name":"qa","wayland_display":"fixture","pid":1,"started":10,"width":800,"height":600,"sound":false,"scale":1.0,"olo_socket":socket
+        }))
+        .unwrap();
+        for name in [b"shot.png".as_slice(), b"shot-\xff.png"] {
+            let path = dir.path().join(std::ffi::OsStr::from_bytes(name));
+            let wire = std::thread::scope(|scope| {
+                let asking = scope.spawn(|| screen.picture(&path, Some(42), true, ImageFormat::Png));
+                let (mut peer, request) = fixture_request(&listener, Instant::now() + crate::test_wait::HANG_GUARD).unwrap();
+                writeln!(peer.get_mut(), "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
+                asking.join().unwrap().unwrap();
+                serde_json::to_value(request).unwrap()
+            });
+            if let Some(text) = path.to_str() {
+                assert_eq!(wire["type"], "screenshot");
+                assert_eq!(wire["path"], text);
+            } else {
+                assert_eq!(wire["type"], "screenshot_bytes");
+                assert_eq!(wire["path"], serde_json::json!(path.as_os_str().as_bytes()));
+            }
+            assert_eq!(wire["window"], 42);
+            assert_eq!(wire["pointer"], true);
+        }
     }
 
     #[test]
@@ -4662,6 +5343,14 @@ mod tests {
         assert!(matches!(inspected, InspectScreen::Error(_)));
         assert!(listed.is_empty());
         assert!(path.is_file(), "listing removed an unverified descriptor");
+        let mut disk: ScreenOnDisk = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        for damaged in [0, -1] {
+            disk.screen.pid = damaged;
+            std::fs::write(&path, serde_json::to_vec(&disk).unwrap()).unwrap();
+            assert!(matches!(inspect_screen_in(dir.path(), "qa"), InspectScreen::Error(_)));
+            assert!(list_in(dir.path()).is_empty());
+            assert!(path.is_file(), "listing removed a damaged descriptor");
+        }
     }
 
     #[test]
@@ -4711,7 +5400,7 @@ mod tests {
         let path = dir.path().join("qa.json");
         let mut disk: ScreenOnDisk = serde_json::from_value(serde_json::json!({
             "name": "qa", "wayland_display": "test", "olo_socket": "test.sock",
-            "pid": 0, "width": 800, "height": 600, "scale": 1.0, "sound": false, "started": 1000
+            "pid": std::process::id(), "width": 800, "height": 600, "scale": 1.0, "sound": false, "started": 1000
         }))
         .unwrap();
         disk.screen.launch_token = Some([1; 16]);
@@ -4724,6 +5413,44 @@ mod tests {
         assert!(list_in(dir.path()).is_empty());
         let published: Option<ScreenOnDisk> = std::fs::read(path).ok().and_then(|data| serde_json::from_slice(&data).ok());
         assert_eq!(published.map(|d| d.screen.launch_identity()), Some(disk.screen.launch_identity()), "inventory removed the replacement descriptor");
+    }
+
+    #[test]
+    fn a_screen_cannot_start_during_an_install() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if crate::private_test_process(concat!(module_path!(), "::a_screen_cannot_start_during_an_install"), "screen-install-") {
+            return;
+        }
+        keep_in_test_folders("screens".into());
+        std::fs::create_dir_all("prefix/share/olo").unwrap();
+        std::fs::create_dir_all("prefix/bin").unwrap();
+        let program = PathBuf::from("prefix/bin/olo-session");
+        std::fs::write(&program, "#!/bin/sh\nexit 42\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+        START_FIXTURE.with(|fixture| fixture.replace(Some(program)));
+        let installation = std::fs::File::open("prefix/share/olo").unwrap();
+        installation.try_lock().unwrap();
+        assert!(start("qa", &Options::default()).is_err());
+        assert!(START_CHILD.with(|child| child.take()).is_none(), "the installer still owns the programs");
+        drop(installation);
+        assert!(start("qa", &Options::default()).is_err());
+        assert!(START_CHILD.with(|child| child.take()).is_some(), "the fixture never launched");
+    }
+
+    #[test]
+    fn a_screen_that_exhausts_its_restarts_before_ready_says_why() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if safety_fixture(concat!(module_path!(), "::a_screen_that_exhausts_its_restarts_before_ready_says_why")) {
+            return;
+        }
+        let script = PathBuf::from("./session-fixture");
+        std::fs::write(&script, "#!/bin/sh\necho private-startup-detail\necho 'olo-session: the window server reached its restart limit' >&2\nexit 1\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+        START_FIXTURE.with(|f| f.replace(Some(script)));
+        START_LIMIT.set(crate::test_wait::HANG_GUARD);
+        let error = start("qa", &Options::default()).unwrap_err();
+        assert_eq!(error, "Window Server · Stopped after ending too often");
+        assert!(!crate::history::has("qa"));
     }
 
     #[test]
@@ -4757,6 +5484,7 @@ mod tests {
                             Request::Ping if ready => Reply::Pong { version: "fixture".into() },
                             Request::Outputs if !ready => {
                                 std::fs::create_dir(dir().join("unpublished.json")).unwrap();
+                                std::fs::write(dir().join("unpublished.owner.json"), b"other owner").unwrap();
                                 Reply::Outputs { outputs: Vec::new() }
                             }
                             other => panic!("unexpected startup request: {other:?}"),
@@ -4766,7 +5494,7 @@ mod tests {
                 })
             });
             let name = if publish { "unpublished" } else { "no-announcement" };
-            let result = with_own_sessions(|_, _| None, || start(name, &Options::default()));
+            let result = start(name, &Options::default());
             let Some(PidfdOpen::Opened(child)) = START_CHILD.with(|child| child.take()) else { panic!("no fixture child for {name}: {result:?}") };
             let ended = wait_pidfd_exit(&child, HANG_GUARD / 2);
             if !ended {
@@ -4777,6 +5505,7 @@ mod tests {
             }
             let error = result.unwrap_err();
             if publish {
+                assert_eq!(std::fs::read(dir().join("unpublished.owner.json")).unwrap(), b"other owner");
                 // The directory at unpublished.json must be what stopped publication.
                 assert_eq!(error, std::io::Error::from_raw_os_error(libc::EISDIR).to_string());
             } else {
@@ -4891,9 +5620,26 @@ mod tests {
         .unwrap();
         assert_eq!(screen.launch_token, None);
         screen.launch_token = Some([42; 16]);
+        // A startup can wait while another file takes its draft's name.
+        let entry = super::screen_entry(dir.path(), &screen.name).unwrap();
+        let draft = entry.draft(0o666).unwrap();
+        let path = draft.path();
+        let moved = dir.path().join("moved");
+        std::fs::rename(&path, &moved).unwrap();
+        std::fs::write(&path, b"unrelated file").unwrap();
+        assert!(super::publish_started_screen_in(&entry, &screen, draft, || Ok(())).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"unrelated file");
+        assert_eq!(std::fs::read(&moved).unwrap(), b"");
+        assert!(!dir.path().join("qa.json").exists());
+
+        let owner = dir.path().join("qa.owner.json");
+        std::fs::write(&owner, b"earlier").unwrap();
+        assert!(super::publish_started_screen_in(&entry, &screen, entry.draft(0o666).unwrap(), || Err("the child stopped".to_owned())).is_err());
+        assert!(!entry.path().exists());
+        assert_eq!(std::fs::read(&owner).unwrap(), b"earlier");
         let previous = dir.path().join("qa.tmp");
         std::fs::write(&previous, b"unrelated file").unwrap();
-        super::publish_started_screen_in(dir.path(), &screen).unwrap();
+        super::publish_started_screen_in(&entry, &screen, entry.draft(0o666).unwrap(), || Ok(())).unwrap();
         let published: super::ScreenOnDisk = serde_json::from_slice(&std::fs::read(dir.path().join("qa.json")).unwrap()).unwrap();
         assert_eq!(published.screen.launch_identity(), screen.launch_identity());
         assert_eq!(std::fs::read(previous).ok().as_deref(), Some(b"unrelated file".as_slice()), "publishing the screen consumed its old temp path");
@@ -4916,7 +5662,8 @@ mod tests {
         let reference = dir.path().join("reference");
         std::fs::write(&reference, b"").unwrap();
         crate::test_wait::guarded(move || {
-            publish_started_screen_in(dir.path(), &screen).unwrap();
+            let entry = super::screen_entry(dir.path(), &screen.name).unwrap();
+            publish_started_screen_in(&entry, &screen, entry.draft(0o666).unwrap(), || Ok(())).unwrap();
             assert!(std::fs::symlink_metadata(&previous).unwrap().file_type().is_fifo());
             let permissions = |path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
             assert_eq!(permissions(dir.path().join("qa.json")), permissions(reference));
@@ -4964,15 +5711,12 @@ mod tests {
 
     #[test]
     fn a_session_under_another_runtime_folder_is_not_a_stray() {
-        // (A stray is judged among the screens listed here: one started
-        // under another folder is listed there.)
-        let here = Path::new("/run/user/1000");
-        assert!(listed_in(b"HOME=/home/me\0XDG_RUNTIME_DIR=/run/user/1000\0OLO_SCREEN=agent\0", here));
-        assert!(listed_in(b"XDG_RUNTIME_DIR=/run/user/1000/\0OLO_SCREEN=agent\0", here) || !here.exists());
-        assert!(!listed_in(b"HOME=/var/tmp/shots/home\0XDG_RUNTIME_DIR=/var/tmp/shots/run\0OLO_SCREEN=readme\0", here));
-        assert!(!listed_in(b"XDG_RUNTIME_DIR=/run/user/1000\0OLO_SCREEN=qa\0", Path::new("/var/tmp/shots/run")));
-        // No folder said: the one olo-screen itself falls back to.
-        assert!(listed_in(b"OLO_SCREEN=agent\0", &fallback_runtime_dir()));
+        let here = runtime_dir();
+        let other = crate::test_dir::new("other-runtime-");
+        let listed = [b"XDG_RUNTIME_DIR=".as_slice(), here.as_os_str().as_encoded_bytes(), b"/\0OLO_SCREEN=agent\0"].concat();
+        assert!(listed_in(&listed, &here));
+        assert!(!listed_in(&listed, other.path()));
+        assert!(listed_in(b"OLO_SCREEN=agent\0", &here));
     }
 
     /// When a process started, past a name with spaces and parentheses.
@@ -5006,6 +5750,30 @@ mod tests {
         std::fs::write(control_file(dir, "agent"), std::process::id().to_string()).unwrap();
         clear_controlled_in(dir);
         assert!(!controlled_in(dir, "agent"));
+    }
+
+    #[test]
+    fn a_new_controller_keeps_the_marker_when_a_viewer_restarts() {
+        let folder = crate::test_dir::new("screen-control-restart");
+        let dir = folder.path();
+        let marker = control_file(dir, "qa");
+        let previous = std::process::id();
+        let other = (previous + 1).to_string();
+        for replace in [false, true] {
+            std::fs::write(&marker, previous.to_string()).unwrap();
+            clear_controlled_with_lock(dir, |lock| {
+                // An earlier viewer can claim control without taking the lock.
+                if replace {
+                    let new = dir.join("new");
+                    std::fs::write(&new, &other).unwrap();
+                    std::fs::rename(new, &marker).unwrap();
+                } else {
+                    std::fs::write(&marker, &other).unwrap();
+                }
+                open_stable_lock(lock)
+            });
+            assert_eq!(std::fs::read_to_string(&marker).ok().as_ref(), Some(&other));
+        }
     }
 
     #[test]
@@ -5074,6 +5842,12 @@ mod tests {
 
     #[test]
     fn chrome_has_a_profile_of_its_own() {
+        if crate::private_test_process_with(concat!(module_path!(), "::chrome_has_a_profile_of_its_own"), "chrome-env-", |cmd| {
+            let private = cmd.get_current_dir().unwrap().to_owned();
+            cmd.env("XDG_RUNTIME_DIR", private).env_remove("OLO_SCREENS_STATE");
+        }) {
+            return;
+        }
         let s = Screen {
             name: "work".into(),
             wayland_display: "wayland-9".into(),
@@ -5090,8 +5864,8 @@ mod tests {
         };
         let env: std::collections::HashMap<String, String> = s.env().into_iter().collect();
         let home = &env["CHROME_CONFIG_HOME"];
-        assert!(home.ends_with("/screens/work"), "{home}");
-        assert_ne!(Some(home.as_str()), std::env::var("CHROME_CONFIG_HOME").ok().as_deref());
+        assert_eq!(Path::new(home), chrome_home("work"));
+        assert_eq!(env["PULSE_SERVER"], format!("unix:{}", dir().join("no-sound").display()));
     }
 
     #[test]
@@ -5300,38 +6074,21 @@ mod tests {
     #[test]
     fn deleting_a_screen_forgets_its_commands_before_reuse() {
         // Give even the Trash its own home. No session runs in this fixture.
-        let root = crate::test_dir::new("del.");
-        if std::env::var_os("OLO_DELETE_FIXTURE").is_none() {
-            let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "screens::tests::deleting_a_screen_forgets_its_commands_before_reuse"])
-                .env_clear()
-                .env("OLO_DELETE_FIXTURE", root.path())
-                .stdin(std::process::Stdio::null())
-                .env("TMPDIR", root.path())
-                .env("HOME", root.path())
-                .env("XDG_DATA_HOME", root.path().join("data"))
-                .spawn().unwrap();
-            use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-            // SAFETY: the kernel returns a new descriptor for this child.
-            let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) };
-            assert!(fd >= 0);
-            // SAFETY: this process owns the returned descriptor.
-            let pid = unsafe { OwnedFd::from_raw_fd(fd as i32) };
-            let mut p = libc::pollfd { fd: pid.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: poll has one valid entry for the whole wait.
-            if unsafe { libc::poll(&mut p, 1, crate::test_wait::HANG_GUARD.as_millis() as i32) } <= 0 {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("screen deletion did not finish");
-            }
-            let status = child.wait().unwrap();
-            assert!(status.success());
+        let test = "screens::tests::deleting_a_screen_forgets_its_commands_before_reuse";
+        let mut folder = None;
+        if olo_kit::lint::own_program_with(test, |cmd| {
+            let home = folder.insert(crate::test_dir::new("del.")).path();
+            cmd.env_clear().current_dir(home).env("HOME", home).env("TMPDIR", home).env("XDG_DATA_HOME", home.join("data")).env("XDG_RUNTIME_DIR", home);
+        })
+        .is_some()
+        {
             return;
         }
-        let home = PathBuf::from(std::env::var_os("OLO_DELETE_FIXTURE").unwrap());
+        let home = std::env::current_dir().unwrap();
         assert_eq!(home, crate::test_dir::root());
         assert_eq!(std::env::var_os("HOME").unwrap(), home);
         assert_eq!(std::env::var_os("XDG_DATA_HOME").unwrap(), home.join("data"));
+        let root = crate::test_dir::new("del.");
         let rt = root.path().join("run");
         let state = root.path().join("screens");
         std::fs::create_dir(&rt).unwrap();
@@ -5420,8 +6177,13 @@ mod tests {
         assert!(!valid_name("--clear"));
         assert!(!valid_name("_leading_underscore"));
         assert!(valid_name("agent-1_ok"));
-        let fb = fallback_runtime_dir();
-        assert!(!fb.starts_with("/tmp"), "fallback runtime dir must not live in /tmp: {}", fb.display());
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = crate::test_dir::new("runtime-fallback-");
+        let root = folder.path();
+        std::fs::create_dir_all(root.join("var/tmp")).unwrap();
+        let fb = fallback_runtime_under(root);
+        assert!(fb.starts_with(root.join("var/tmp")));
+        assert_eq!(std::fs::metadata(fb).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]
@@ -5839,7 +6601,8 @@ mod tests {
         // 5. `agyrev-da27b4f6e1` Finding #3: `publish_started_screen_in` unlinks stale
         //    `{name}.owner.json` before atomically publishing `{name}.json`.
         std::fs::write(dir_0755.join("qa.owner.json"), b"{\"block_id\":\"old-pane\"}").unwrap();
-        publish_started_screen_in(&dir_0755, &dummy_screen).expect("publish started screen");
+        let entry = super::screen_entry(&dir_0755, &dummy_screen.name).unwrap();
+        publish_started_screen_in(&entry, &dummy_screen, entry.draft(0o666).unwrap(), || Ok(())).expect("publish started screen");
         assert!(!dir_0755.join("qa.owner.json").exists(), "stale owner.json must be removed on start");
         assert!(dir_0755.join("qa.json").is_file(), "new screen.json must be published");
     }

@@ -111,7 +111,7 @@ fn link(proxy: olo_kit::Proxy) -> &'static Link {
             .spawn(move || {
                 while let Ok(job) = rx.recv() {
                     let error = match job {
-                        Job::Save(s) => s.save().err().map(|e| olo_kit::tr!("Couldn't save: {}", e)),
+                        Job::Save(s) => s.save().err().map(|e| olo_kit::tr!("Couldn’t save: {}", e)),
                         Job::Reconnect => match phone::ask(&Request::Reconnect, Duration::from_secs(10)) {
                             Ok(r) if r.ok => None,
                             Ok(r) => r.error,
@@ -161,14 +161,115 @@ pub struct State {
     link: &'static Link,
     /// Bluetooth's own watcher and pairing agent.
     bluetooth: &'static bluetooth::Link,
-    /// Looking for phones has been started (once, as the steps show).
-    searched: bool,
+    searched: Option<String>,
 }
 
 impl State {
     pub fn new() -> State {
-        State { link: link(olo_kit::proxy()), bluetooth: bluetooth::link(olo_kit::proxy()), searched: false }
+        State { link: link(olo_kit::proxy()), bluetooth: bluetooth::link(olo_kit::proxy()), searched: None }
     }
+}
+
+#[test]
+fn finding_a_phone_restarts_discovery_when_the_adapter_returns_or_changes() {
+    use olo_kit::{WindowOptions, lint};
+
+    crate::test_language::in_language("en", || {
+        let _lint = lint::Lint::new();
+        let settings = olo_protocol::Settings::default();
+        crate::set_for_tests(crate::Prefs { settings: Some(settings.clone()), ..crate::lint::fresh_prefs() });
+        let (tx, requests) = channel();
+        let blue = bluetooth::test_link(tx);
+        let radio = blue.shared.clone();
+        let panel = crate::panel::Panel::Phone;
+        let (w, h) = panel.design();
+        let window = olo_kit::open_window(WindowOptions::new(panel.window_title(), w, h).fits_content(), move |cx| {
+            let mut view = crate::PanelView::new(panel, settings, cx);
+            let crate::panel::State::Phone(st) = &mut view.state else { unreachable!() };
+            let shared = Shared { known: true, ..Default::default() };
+            st.link = Box::leak(Box::new(Link { shared: Arc::new(Mutex::new(shared)), tx: channel().0 }));
+            st.bluetooth = Box::leak(Box::new(blue));
+            view
+        });
+        let set = |powered, path: &str| {
+            let mut service = radio.lock().unwrap();
+            let adapter = service.status.as_mut().unwrap().as_mut().unwrap().adapter.as_mut().unwrap();
+            adapter.powered = powered;
+            adapter.path = path.to_owned();
+            service.error = (!powered).then(|| "Power request failed".to_owned());
+            drop(service);
+            window.update(|_, cx| cx.notify());
+            lint::settle(&window);
+        };
+        let search = || match requests.try_recv() {
+            Ok(bluetooth::Request::Search(path)) => path,
+            _ => panic!("Phone didn’t ask the available adapter to find phones"),
+        };
+        let first = "/org/bluez/hci0";
+        lint::settle(&window);
+        assert_eq!(search(), first);
+        set(false, first);
+        let off: Vec<_> = lint::nodes(&window).into_iter().filter_map(|line| line.name).collect();
+        for text in ["Turn On Bluetooth", "Power request failed"] {
+            assert!(off.iter().any(|name| name.as_str() == text), "{text} missing in {off:?}");
+        }
+        assert!(requests.try_recv().is_err());
+        set(true, first);
+        assert_eq!(search(), first);
+        set(true, first);
+        assert!(requests.try_recv().is_err());
+        set(true, "/org/bluez/hci1");
+        assert_eq!(search(), "/org/bluez/hci1");
+        window.close();
+    });
+}
+
+#[test]
+fn phone_explains_an_unanswered_message_connection_before_and_after_setup() {
+    use olo_kit::{WindowOptions, lint};
+
+    crate::test_language::in_language("de", || {
+        let _lint = lint::Lint::new();
+        crate::set_for_tests(crate::lint::fresh_prefs());
+        let panel = crate::panel::Panel::Phone;
+        let (w, h) = panel.design();
+        let shared = Arc::new(Mutex::new(Shared { known: true, ..Default::default() }));
+        let link = Box::leak(Box::new(Link { shared: shared.clone(), tx: channel().0 }));
+        let window = olo_kit::open_window(WindowOptions::new(panel.window_title(), w, h).fits_content(), move |cx| {
+            let mut view = crate::PanelView::new(panel, Default::default(), cx);
+            let crate::panel::State::Phone(st) = &mut view.state else { unreachable!() };
+            st.link = link;
+            view
+        });
+        let show = |state: PhoneState| {
+            shared.lock().unwrap().state = state;
+            window.update(|_, cx| cx.notify());
+            lint::settle(&window);
+            lint::nodes(&window).into_iter().filter_map(|node| node.name).collect::<Vec<_>>()
+        };
+        let mut phone = PhoneState {
+            name: "Aster".into(),
+            link: PhoneLink::Away,
+            others: true,
+            trouble: "“Aster” is connected, but its messages aren’t answering. Olo keeps trying.".into(),
+            ..Default::default()
+        };
+        for conversations in [2, 0] {
+            phone.conversations = conversations;
+            let text = show(phone.clone());
+            assert!(text.iter().any(|n| n.contains("„Aster“ ist verbunden, aber seine Nachrichten antworten nicht")), "{text:?}");
+            assert!(text.iter().any(|n| n.as_str() == "Erneut versuchen"));
+            assert!(!text.iter().any(|n| n.contains("außer Reichweite")));
+        }
+        phone.conversations = 2;
+        phone.link = PhoneLink::Ready;
+        phone.trouble.clear();
+        assert!(show(phone.clone()).iter().any(|n| n.as_str() == "Aster: Verbunden"));
+        phone.link = PhoneLink::Away;
+        phone.others = false;
+        assert!(show(phone).iter().any(|n| n.contains("außer Reichweite")));
+        window.close();
+    });
 }
 
 fn spawn(cmd: &str, app: &str) {
@@ -296,6 +397,10 @@ fn connect(ui: &mut Ui, st: &mut State, state: &PhoneState, error: Option<String
         0
     };
 
+    if at == 0 {
+        blue.find_once(&mut st.searched, status.as_ref().and_then(|s| s.as_ref().ok()));
+    }
+
     // What it is, with its picture.
     let picture = canvas(|g, b: Bounds<Pixels>| {
         let at = style::snap_centred(g, b.center(), 48.0, 48.0);
@@ -327,11 +432,6 @@ fn connect(ui: &mut Ui, st: &mut State, state: &PhoneState, error: Option<String
                     }),
                 ));
                 return;
-            }
-            // Looked for as the steps show, once; again when asked.
-            if !st.searched {
-                st.searched = true;
-                let _ = blue.tx.send(bluetooth::Request::Search(adapter.path.clone()));
             }
             // An iPhone goes by what the computer says it is as they
             // pair: a hands-free device has its contacts offered, a
@@ -458,9 +558,10 @@ fn connect(ui: &mut Ui, st: &mut State, state: &PhoneState, error: Option<String
             let waiting = match state.link {
                 // (There, and still not spoken to: why, as Bluetooth
                 // says it.)
-                PhoneLink::Away if !state.trouble.is_empty() => state.trouble.clone(),
+                PhoneLink::Away | PhoneLink::Taken if !state.trouble.is_empty() => olo_kit::words::of_said(&state.trouble),
+                PhoneLink::Away if state.others => olo_kit::words::tr(state.link_words()).to_owned(),
                 PhoneLink::Away => olo_kit::tr!("“{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?", state.name),
-                PhoneLink::Taken => state.trouble.clone(),
+                PhoneLink::Taken => olo_kit::words::tr(state.link_words()).to_owned(),
                 PhoneLink::Ready => olo_kit::words::tr("Messages are coming. Contacts follow once Sync Contacts is on.").to_owned(),
                 _ => olo_kit::words::tr("Waiting for the phone… this page follows it by itself.").to_owned(),
             };
@@ -480,14 +581,17 @@ fn connect(ui: &mut Ui, st: &mut State, state: &PhoneState, error: Option<String
     let inside = div().flex().flex_col().gap(px(m::SPACING)).py(px(m::SPACING * 0.5)).children(items);
     ui.add(BBox::new(["Find Your Phone", "Confirm the Code", "Allow It on the Phone"][at]).child(inside));
     if let Some(e) = bt_error.or(error) {
-        ui.label(e);
+        ui.problem_note(e);
     }
     if !state.trouble.is_empty() && !matches!(state.link, PhoneLink::Taken | PhoneLink::Away) {
-        ui.note(state.trouble.clone());
+        ui.note(olo_kit::words::of_said(&state.trouble));
     }
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
+    if st.bluetooth.shared.lock().unwrap().unavailable {
+        return ui.add(EmptyState::new("Bluetooth isn’t available on this screen.").icon("phone"));
+    }
     let link = st.link;
     let (state, settings, known, error) = {
         let s = link.shared.lock().unwrap();
@@ -509,9 +613,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     let status = ui.collect(|ui| {
         let what = match state.link {
             PhoneLink::Allow => olo_kit::tr!("Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).", state.name),
-            PhoneLink::Away => olo_kit::tr!("“{}” is out of reach or its Bluetooth is off. It’s tried again by itself.", state.name),
-            PhoneLink::Taken => state.trouble.clone(),
-            other => format!("{}: {}", state.name, olo_kit::words::tr(other.words())),
+            PhoneLink::Away | PhoneLink::Taken if !state.trouble.is_empty() => olo_kit::words::of_said(&state.trouble),
+            PhoneLink::Away if !state.others => olo_kit::tr!("“{}” is out of reach or its Bluetooth is off. It’s tried again by itself.", state.name),
+            _ => format!("{}: {}", state.name, olo_kit::words::tr(state.link_words())),
         };
         ui.add(StringView::new(what).bold(true).wrap(true));
         if let Some(b) = state.battery.filter(|_| connected) {
@@ -591,7 +695,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         );
     });
     if let Some(e) = error {
-        ui.label(e);
+        ui.problem_note(e);
     }
 }
 

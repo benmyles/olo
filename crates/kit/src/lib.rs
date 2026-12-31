@@ -16,6 +16,10 @@ mod test_language;
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_invocation.rs"]
+mod test_invocation;
+
 pub mod agent;
 pub mod ago;
 mod app;
@@ -28,6 +32,7 @@ pub mod chosen;
 pub mod code;
 pub mod copy;
 pub mod cut;
+pub mod diskbackup;
 pub mod dnd;
 pub mod due;
 pub mod editor;
@@ -92,8 +97,8 @@ pub mod words;
 
 pub use app::{
     FIRST_SHOW_WAIT, FirstShowHold, Frame, SMALLEST_SCREEN_HEIGHT, SMALLEST_SCREEN_WIDTH, WindowOptions, app_id, app_messenger, background_app, before_connecting, begin_move, display_height,
-    hold_first_show, log_to_stderr, message_handler, on_displays_changed, open_or_raise, open_window, open_window_here, proxy, raise, raise_app, run, screen_room, screen_room_across,
-    set_content_height, stay_resident, tab_step, take_launches_while,
+    hold_first_show, log_to_stderr, message_handler, on_displays_changed, open_or_raise, open_window, open_window_here, proxy, raise, raise_app, reset_frame_scroll, run, run_with_settings,
+    screen_room, screen_room_across, set_content_height, set_fitted_width, stay_resident, tab_step, take_launches_while,
 };
 pub use lock::{NOTE_ROW, PanelNote, REMOTE_LINE_GAP, REMOTE_LINE_HEIGHT, lock_session, monitor_mark, remote_line, unlock_session, watch_password_displays};
 pub use menu::{Menu, MenuBar, MenuItem};
@@ -112,7 +117,7 @@ pub use olo_theme as palette;
 pub use olo_xdg::{config_dir, state_dir};
 pub use upgrade::{
     UpgradeReason, WindowMove, compositor_lost, omit_args_on_restart, on_move_window, on_upgrade, on_upgrade_check, on_upgrade_due, on_upgrade_failed, on_upgrade_reader, refuse_moves_while,
-    restored_state, upgrade_may_be_free, upgrade_waits_while,
+    restart_with_args, restored_state, upgrade_may_be_free, upgrade_waits_while,
 };
 
 pub mod timed_approval;

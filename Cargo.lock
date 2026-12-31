@@ -498,27 +498,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ashpd"
-version = "0.11.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f3f79755c74fd155000314eb349864caa787c6592eace6c6882dad873d9c39"
-dependencies = [
- "async-fs",
- "async-net",
- "enumflags2",
- "futures-channel",
- "futures-util",
- "rand 0.9.5",
- "serde",
- "serde_repr",
- "url",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols 0.32.13",
- "zbus",
-]
-
-[[package]]
 name = "asn1-rs"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7923,6 +7902,8 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
+ "bitflags 2.13.2",
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -8006,6 +7987,7 @@ name = "olo-agent-context"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "serde_json",
  "tempfile",
 ]
 
@@ -8103,6 +8085,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -8131,6 +8114,7 @@ dependencies = [
  "chrono",
  "image",
  "libc",
+ "olo-agent-screen",
  "olo-armada-core",
  "olo-armada-proto",
  "olo-armadad-carried",
@@ -8196,6 +8180,7 @@ dependencies = [
  "olo-pqc",
  "olo-rex-vt",
  "olo-screen-fill-wire",
+ "olo-screen-runtime",
  "olo-ssh-sign",
  "olo-sync",
  "olo-watch",
@@ -8414,6 +8399,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "jiff",
+ "libc",
  "olo-fastmail",
  "olo-google",
  "olo-net",
@@ -8424,6 +8410,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "ureq",
 ]
@@ -8513,7 +8500,9 @@ dependencies = [
 name = "olo-chime"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-protocol",
+ "tempfile",
 ]
 
 [[package]]
@@ -8526,6 +8515,7 @@ dependencies = [
  "olo-crash",
  "olo-protocol",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -8580,6 +8570,7 @@ dependencies = [
  "memchr",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -8635,15 +8626,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-deskbar-item"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "futures-lite",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
 name = "olo-deskcalc"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-crash",
  "olo-kit",
  "olo-theme",
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -8728,6 +8732,7 @@ name = "olo-diskbackup-ui"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "libc",
  "olo-diskbackup",
  "olo-kit",
  "olo-protocol",
@@ -8804,8 +8809,10 @@ dependencies = [
 name = "olo-ec-storm"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-crash",
  "olo-kmod",
+ "tempfile",
 ]
 
 [[package]]
@@ -8892,10 +8899,12 @@ dependencies = [
 name = "olo-fastmail"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-system",
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -9014,8 +9023,10 @@ dependencies = [
 name = "olo-gpu-memory"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-crash",
  "olo-kmod",
+ "tempfile",
 ]
 
 [[package]]
@@ -9025,6 +9036,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-kmod",
+ "tempfile",
 ]
 
 [[package]]
@@ -9035,6 +9047,7 @@ dependencies = [
  "libloading",
  "serde",
  "serde_json",
+ "tempfile",
  "zeroize",
 ]
 
@@ -9117,7 +9130,6 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "anyhow",
- "ashpd",
  "async-task",
  "blade-graphics",
  "blade-macros",
@@ -9168,6 +9180,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "unicode-bidi",
  "unicode-segmentation",
  "usvg",
  "uuid",
@@ -9222,6 +9235,7 @@ dependencies = [
  "psl",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "url",
  "zeroize",
@@ -9265,11 +9279,16 @@ dependencies = [
 name = "olo-kit-base"
 version = "0.1.0"
 dependencies = [
+ "block2",
+ "dispatch2",
  "getrandom 0.4.3",
  "icu_collator",
  "icu_locale_core",
  "libc",
  "memchr",
+ "objc2",
+ "objc2-foundation",
+ "objc2-user-notifications",
  "olo-boot-gpu",
  "olo-protocol",
  "olo-sync",
@@ -9306,6 +9325,7 @@ dependencies = [
  "olo-system",
  "olo-theme",
  "olo-xdg",
+ "tempfile",
  "tracing",
  "zeroize",
 ]
@@ -9321,6 +9341,7 @@ dependencies = [
  "olo-system",
  "olo-watch",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -9421,6 +9442,7 @@ dependencies = [
  "futures-channel",
  "image",
  "libc",
+ "olo-bus",
  "olo-chime",
  "olo-crash",
  "olo-kit",
@@ -9481,6 +9503,7 @@ dependencies = [
  "data-encoding",
  "getrandom 0.3.4",
  "hmac 0.13.0",
+ "libc",
  "olo-crash",
  "olo-sync",
  "rusqlite",
@@ -9488,6 +9511,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.11.1",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "url",
@@ -9503,9 +9527,12 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-keychain",
+ "olo-onepassword",
+ "olo-rex-client",
  "olo-xdg",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -9513,7 +9540,9 @@ name = "olo-otalk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "blake3",
+ "getrandom 0.4.3",
  "jiff",
  "libc",
  "olo-crash",
@@ -9540,6 +9569,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -9574,6 +9604,7 @@ dependencies = [
  "olo-keychain",
  "olo-kit",
  "olo-kit-base",
+ "olo-preferences-index",
  "olo-protocol",
  "olo-todo",
  "olo-xdg",
@@ -9586,9 +9617,11 @@ dependencies = [
 name = "olo-palm"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-protocol",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -9809,6 +9842,7 @@ dependencies = [
  "olo-net",
  "olo-palm",
  "olo-pqc",
+ "olo-preferences-index",
  "olo-protocol",
  "olo-release",
  "olo-rex-client",
@@ -9837,6 +9871,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-preferences-index"
+version = "0.1.0"
+
+[[package]]
 name = "olo-preview"
 version = "0.1.0"
 dependencies = [
@@ -9851,6 +9889,7 @@ dependencies = [
  "liblzma",
  "lofty",
  "matroska-demuxer",
+ "memmap2",
  "mp4",
  "olo-archive",
  "olo-color",
@@ -9860,6 +9899,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-ocr",
+ "olo-protocol",
  "olo-richtext",
  "olo-sync",
  "olo-syntax",
@@ -9869,15 +9909,17 @@ dependencies = [
  "olo-xdg",
  "olo-yuv",
  "openh264",
- "opus-decoder",
  "pulldown-cmark",
  "pulseaudio",
  "quick-xml 0.42.0",
  "resvg",
+ "rusty-opus",
  "sevenz-rust2",
  "sha2 0.11.1",
  "smallvec",
  "symphonia",
+ "symphonia-codec-vorbis",
+ "symphonia-utils-xiph",
  "tar",
  "tempfile",
  "tracing",
@@ -9892,9 +9934,11 @@ version = "0.1.0"
 dependencies = [
  "fontdb",
  "krilla",
+ "libc",
  "olo-kit",
  "olo-sync",
  "olo-theme",
+ "tempfile",
  "tracing",
  "ttf-parser",
 ]
@@ -9977,7 +10021,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
- "signal-hook 0.3.18",
  "sspi",
  "tempfile",
  "tokio",
@@ -10014,6 +10057,7 @@ dependencies = [
  "libc",
  "olo-agent-screen",
  "olo-crash",
+ "olo-deskbar-item",
  "olo-diskbackup",
  "olo-diskbackup-host-builds",
  "olo-diskbackup-ui",
@@ -10023,6 +10067,7 @@ dependencies = [
  "olo-kit-base",
  "olo-net",
  "olo-pool",
+ "olo-preview",
  "olo-protocol",
  "olo-rex-client",
  "olo-rex-link",
@@ -10038,14 +10083,20 @@ dependencies = [
  "olo-theme",
  "olo-token-pool",
  "olo-xdg",
+ "plist",
+ "qrcode",
  "regex",
+ "russh",
  "rustls",
  "serde",
  "serde_json",
  "smallvec",
+ "tar",
  "tempfile",
  "tokio",
+ "toml",
  "tracing",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -10110,6 +10161,7 @@ dependencies = [
  "olo-rex-client",
  "olo-rex-sync",
  "olo-screen-codec",
+ "olo-screen-runtime",
  "quinn",
  "regex",
  "russh",
@@ -10149,6 +10201,7 @@ name = "olo-rex-panels"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "libc",
  "olo-diskbackup",
  "olo-diskbackup-ui",
  "olo-kit",
@@ -10176,6 +10229,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "libc",
+ "olo-emoji",
  "olo-kit",
  "olo-kit-base",
  "olo-protocol",
@@ -10286,6 +10340,13 @@ dependencies = [
  "tracing",
  "zbus",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "olo-screen-runtime"
+version = "0.1.0"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -10666,6 +10727,7 @@ dependencies = [
  "grammers-mtsender",
  "grammers-session",
  "grammers-tl-types",
+ "libc",
  "olo-images",
  "olo-net",
  "olo-sync",
@@ -10674,6 +10736,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "tokio",
  "tracing",
@@ -10692,11 +10755,14 @@ name = "olo-todo"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "libc",
  "olo-calendar",
  "olo-theme",
  "olo-xdg",
+ "rustix 1.1.5",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -10747,6 +10813,7 @@ dependencies = [
  "olo-pty",
  "olo-sync",
  "olo-system",
+ "olo-watch",
  "olo-xdg",
  "rcgen",
  "reqwest 0.12.28",
@@ -10846,6 +10913,7 @@ dependencies = [
  "olo-system",
  "olo-vaapi",
  "openh264",
+ "openh264-sys2",
  "opus-decoder",
  "png 0.18.1",
  "rusty-opus",
@@ -10952,6 +11020,7 @@ dependencies = [
  "olo-crash",
  "serde",
  "serde_json",
+ "tempfile",
  "zbus",
  "zvariant",
 ]
@@ -11190,6 +11259,7 @@ dependencies = [
  "olo-disk-usage",
  "olo-kit",
  "olo-protocol",
+ "olo-rex",
  "olo-rex-client",
  "olo-rex-link",
  "olo-rex-manage",
@@ -12087,6 +12157,7 @@ dependencies = [
  "base64 0.23.1",
  "indexmap 2.14.2",
  "quick-xml 0.42.0",
+ "serde",
  "time",
 ]
 
@@ -17062,7 +17133,6 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
- "serde_derive",
 ]
 
 [[package]]
@@ -19100,7 +19170,6 @@ dependencies = [
  "endi",
  "enumflags2",
  "serde",
- "url",
  "winnow",
  "zcheapstr",
  "zvariant_derive",

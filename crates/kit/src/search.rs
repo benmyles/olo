@@ -80,9 +80,9 @@ pub enum SearchEvent {
 /// A search field: a magnifier, the query (filters coloured, ones left
 /// out in red), a clear button, and while typing a list under it of the
 /// filters and values that fit ([`suggest`]): ↑ and ↓ choose, Tab or
-/// Return takes one (Tab the first), Escape closes the list, then clears,
+/// Return takes one (Tab the first visible), Escape closes the list, then clears,
 /// then lets go. Made with [`search_field`]; its list is drawn over what's
-/// below it (`InteractiveElement::raised`).
+/// below it (`InteractiveElement::raised`), or above near the foot of the window.
 pub struct SearchField {
     field: Child<TextField>,
     facets: Rc<Vec<Facet>>,
@@ -94,6 +94,11 @@ pub struct SearchField {
     closed_for: Option<String>,
     /// What's offered now, as last shown.
     list: Vec<Suggestion>,
+    /// Where the field sits in the window, including when no list is open.
+    well: Bounds<Pixels>,
+    /// The whole rows exposed to the pointer, keyboard and agent tree.
+    shown: Range<usize>,
+    wheel: f32,
     /// The pointer is over the clear button.
     over_clear: bool,
     focused: bool,
@@ -110,7 +115,7 @@ pub enum SearchMsg {
 
 /// A search field, hinting `hint` while it's empty ("Search").
 pub fn search_field<V: View>(cx: &mut Cx<V>, hint: impl Into<SharedString>) -> Child<SearchField> {
-    let hint = crate::words::of(hint);
+    let hint: SharedString = hint.into();
     cx.new_view(|cx| {
         let field = text_field(cx, |f| f.name(hint.clone()).hint(hint));
         cx.subscribe(&field, |s: &mut SearchField, e: &TextFieldEvent, cx| match e {
@@ -122,7 +127,20 @@ pub fn search_field<V: View>(cx: &mut Cx<V>, hint: impl Into<SharedString>) -> C
             TextFieldEvent::Entered => cx.emit(SearchEvent::Entered),
             TextFieldEvent::Typed(_) => {}
         });
-        SearchField { field, facets: Rc::default(), chosen: None, hover: None, closed_for: None, list: Vec::new(), over_clear: false, focused: false, enabled: true }
+        SearchField {
+            field,
+            facets: Rc::default(),
+            chosen: None,
+            hover: None,
+            closed_for: None,
+            list: Vec::new(),
+            well: Bounds::default(),
+            shown: 0..0,
+            wheel: 0.,
+            over_clear: false,
+            focused: false,
+            enabled: true,
+        }
     })
 }
 
@@ -242,7 +260,11 @@ impl SearchField {
         if !self.enabled || !self.field.is_focused(cx) || s.start != s.end || self.closed_for.as_deref() == Some(f.text()) {
             return Vec::new();
         }
-        suggest(f.text(), s.end, &self.facets)
+        let choices = suggest(f.text(), s.end, &self.facets);
+        if !choices.is_empty() && self.list_room(cx, choices.len()).0 < m::LABEL_ROW + 2.0 * m::TIGHT {
+            return Vec::new();
+        }
+        choices
     }
 
     /// Takes suggestion `s`: its text in, the caret after it.
@@ -290,22 +312,74 @@ impl SearchField {
             }
             return true;
         }
+        let first = self.shown.start.min(list.len() - 1);
         match key {
-            "down" => self.chosen = Some(self.chosen.map_or(0, |k| (k + 1).min(list.len() - 1))),
-            "up" => self.chosen = self.chosen.and_then(|k| k.checked_sub(1)),
+            "down" => self.chosen = Some(self.chosen.map_or(first, |k| (k + 1).min(list.len() - 1))),
+            "up" => self.chosen = self.chosen.unwrap_or(first).checked_sub(1),
             // Tab takes the first suggestion (the one chosen) while they
             // show, rather than the keyboard to the next control; Return
             // the one chosen with the arrows (else it's the field's).
             "tab" | "enter" if key == "tab" || self.chosen.is_some() => {
-                let s = list[self.chosen.unwrap_or(0)].clone();
+                let s = list[self.chosen.unwrap_or(first).min(list.len() - 1)].clone();
                 self.take(&s, cx);
                 return true;
             }
             "escape" => self.closed_for = Some(self.text(cx).to_owned()),
             _ => return false,
         }
+        self.hover = None;
+        self.wheel = 0.;
         cx.invalidate();
         true
+    }
+
+    fn list_room(&self, cx: &WindowCx, count: usize) -> (f32, bool, f32) {
+        // Reserve the same whole device pixels for the gap on either side.
+        let scale = cx.scale_factor();
+        let gap = (2. * scale).round();
+        let room = |distance: Pixels| ((f32::from(distance) * scale).round() - gap) / scale;
+        let below = room(cx.viewport_size().height - self.well.bottom());
+        let above = room(self.well.top());
+        let up = below < count as f32 * m::LABEL_ROW + 2. * m::TIGHT && above > below;
+        (if up { above } else { below }, up, gap / scale)
+    }
+
+    fn padding(room: f32, scrolling: bool) -> f32 {
+        if scrolling { m::SPACING.min((room - m::LABEL_ROW) / 2.) } else { m::TIGHT }
+    }
+
+    fn row(&self, frame: Bounds<Pixels>, k: usize) -> Bounds<Pixels> {
+        let height = f32::from(frame.size.height);
+        let pad = Self::padding(height, self.shown.len() < self.list.len());
+        let pitch = (height - 2. * pad) / self.shown.len() as f32;
+        let y = pad + (k - self.shown.start) as f32 * pitch;
+        Bounds { origin: point(frame.left() + px(1.), frame.top() + px(y)), size: size(frame.size.width - px(2.), px(pitch)) }
+    }
+
+    fn row_at(&self, frame: Bounds<Pixels>, at: Point<Pixels>) -> Option<usize> {
+        self.shown.clone().find(|&k| {
+            let row = self.row(frame, k);
+            row.contains(&at) && at.y < row.bottom()
+        })
+    }
+
+    fn arrows(&self, frame: Bounds<Pixels>) -> impl Iterator<Item = (isize, Bounds<Pixels>)> {
+        let h = px(Self::padding(f32::from(frame.size.height), self.shown.len() < self.list.len()));
+        let width = frame.size.width;
+        [(-1, frame.top(), self.shown.start != 0), (1, frame.bottom() - h, self.shown.end < self.list.len())]
+            .into_iter()
+            .filter_map(move |(d, y, more)| more.then_some((d, Bounds { origin: point(frame.left(), y), size: size(width, h) })))
+    }
+
+    fn move_list(&mut self, rows: isize, cx: &mut Cx<Self>) {
+        let count = self.shown.len();
+        let first = self.shown.start.saturating_add_signed(rows).min(self.list.len() - count);
+        if first != self.shown.start {
+            self.shown = first..first + count;
+            self.chosen = None;
+            self.hover = None;
+            cx.invalidate();
+        }
     }
 
     fn paint_well(&self, g: &mut Painter, b: Bounds<Pixels>, has_text: bool) {
@@ -349,7 +423,7 @@ impl SearchField {
             let ink = c(p.document_background);
             g.paint_segment(x.origin, x.bottom_right(), px(1.25), false, ink);
             g.paint_segment(point(x.right(), x.top()), point(x.left(), x.bottom()), px(1.25), false, ink);
-            agent::record(g, agent::Node::button("Clear Search", k));
+            agent::record(g, agent::Node::button(crate::words::tr("Clear Search"), k));
         }
     }
 
@@ -357,11 +431,24 @@ impl SearchField {
         let p = theme::palette();
         style::soft_shadow(g, frame, &p);
         g.paint_quad(olo_interface::quad(frame, px(3.0), c(p.menu_background), style::hairline(g), style::shade(&p, p.menu_background, 1.4), BorderStyle::Solid));
-        let row = |k: usize| Bounds { origin: point(frame.left() + px(1.0), frame.top() + px(m::TIGHT + k as f32 * m::LIST_ROW)), size: size(frame.size.width - px(2.0), px(m::LIST_ROW)) };
+        for (dir, band) in self.arrows(frame) {
+            let center = style::snap_centred(g, band.center(), 8., 8.).center();
+            let dy = px(2.25 * dir as f32);
+            let mut path = PathBuilder::fill();
+            path.move_to(point(center.x - px(4.5), center.y - dy));
+            path.line_to(point(center.x + px(4.5), center.y - dy));
+            path.line_to(point(center.x, center.y + dy));
+            path.close();
+            if let Ok(path) = path.build() {
+                g.paint_path(path, c(p.menu_item_text));
+            }
+            g.agent(agent::Node::button(crate::words::tr(if dir < 0 { "Scroll Up" } else { "Scroll Down" }), band));
+        }
         let font = style::ui_font(FontWeight::NORMAL);
-        let dim = style::disabled_text(&p);
-        for (k, s) in self.list.iter().enumerate() {
-            let rr = row(k);
+        let detail_ink = style::secondary_on(&p, p.menu_background);
+        for k in self.shown.clone() {
+            let s = &self.list[k];
+            let rr = self.row(frame, k);
             g.note_pointer_edge(rr);
             let lit = self.chosen == Some(k) || self.hover == Some(k);
             if lit {
@@ -376,7 +463,7 @@ impl SearchField {
                 s.detail.clone(),
                 style::PLAIN_SIZE,
                 font.clone(),
-                if lit { ink } else { dim },
+                if lit { ink } else { detail_ink },
                 rr.size.width / 2.0,
             );
             let room = (detail.left() - px(m::SPACING)) - (rr.left() + px(m::TEXT_INSET));
@@ -387,16 +474,10 @@ impl SearchField {
     }
 }
 
-/// The suggestion's row at `y` in a list drawn at `frame`.
-fn row_at(frame: Bounds<Pixels>, y: Pixels) -> Option<usize> {
-    let k = (f32::from(y - frame.top()) - m::TIGHT) / m::LIST_ROW;
-    (k >= 0.0).then_some(k as usize)
-}
-
 /// The colours of a query's text: filters' keys in blue, what is left
 /// out in red.
 fn coloured(text: &str, keys: &[&str], p: &Palette) -> Vec<(Range<usize>, Hsla)> {
-    let (key, not) = (c(p.hues.blue), c(p.failure));
+    let (key, not) = (c(p.hue_text(olo_theme::Hue::Blue)), c(p.failure));
     let mut out = Vec::new();
     for t in tokens(text, keys) {
         let mut j = t.range.start;
@@ -441,7 +522,13 @@ impl View for SearchField {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         self.focused = self.is_focused(cx);
         let has_text = !self.text(cx).is_empty();
-        self.list = self.suggestions(cx);
+        let list = self.suggestions(cx);
+        if list != self.list {
+            self.shown = 0..0;
+            self.wheel = 0.;
+            self.hover = None;
+        }
+        self.list = list;
         self.chosen = self.chosen.filter(|&k| k < self.list.len());
         self.hover = self.hover.filter(|&k| k < self.list.len());
 
@@ -449,6 +536,14 @@ impl View for SearchField {
         let well = cx
             .canvas(move |s: &SearchField, g, b| s.paint_well(g, b, has_text))
             .id("search-well")
+            .on_bounds_changed(cx.listener(|s: &mut Self, b: &Bounds<Pixels>, cx| {
+                if s.well != *b {
+                    s.well = *b;
+                    if s.focused && !s.text(cx).is_empty() {
+                        cx.invalidate();
+                    }
+                }
+            }))
             .absolute()
             .left(px(0.0))
             .top(px(0.0))
@@ -495,21 +590,45 @@ impl View for SearchField {
             }
         }));
 
-        // The suggestions, over what's below.
         if !self.list.is_empty() {
-            let h = self.list.len() as f32 * m::LIST_ROW + 2.0 * m::TIGHT;
+            // Keep whole rows. A shorter list follows the arrow keys and scrolls independently.
             let n = self.list.len();
+            let (room, up, gap) = self.list_room(cx, n);
+            let pad = Self::padding(room, room < n as f32 * m::LABEL_ROW + 2. * m::TIGHT);
+            let count = n.min(((room - 2. * pad) / m::LABEL_ROW).floor() as usize).max(1);
+            let h = room.min(count as f32 * m::LIST_ROW + 2. * pad);
+            let mut first = self.shown.start.min(n - count);
+            if let Some(k) = self.chosen {
+                first = first.clamp((k + 1).saturating_sub(count), k);
+            }
+            self.shown = first..first + count;
+            let top = if up { -px(h + gap) } else { px(m::CONTROL_HEIGHT + gap) };
+            let window = cx.viewport_size().width;
+            let width = self.well.size.width.max(px(280.)).min(window);
+            let left = (window - width - self.well.left()).min(px(0.)).max(-self.well.left());
             let shown = cx
                 .canvas(|s: &SearchField, g, frame| s.paint_list(g, frame))
                 .id("search-suggestions")
+                .keeps_focus()
                 .raised()
                 .occlude()
                 .w_full()
-                .min_w(px(280.0))
                 .h(px(h))
                 .moves_matter_at_edges()
-                .on_mouse_move(cx.listener(move |_: &mut Self, e: &MouseMoveEvent, cx| {
-                    let k = row_at(cx.listener_bounds(), e.position.y).filter(|&k| k < n);
+                .on_scroll_wheel(cx.listener(|s: &mut Self, e: &olo_interface::ScrollWheelEvent, cx| {
+                    if s.shown.len() < s.list.len() {
+                        let frame = cx.listener_bounds();
+                        let pitch = s.row(frame, s.shown.start).size.height;
+                        s.wheel -= f32::from(e.delta.pixel_delta(pitch).y);
+                        let rows = (s.wheel / f32::from(pitch)).trunc() as isize;
+                        s.wheel -= rows as f32 * f32::from(pitch);
+                        s.move_list(rows, cx);
+                        s.hover = s.row_at(frame, e.position);
+                        cx.stop_propagation();
+                    }
+                }))
+                .on_mouse_move(cx.listener(|s: &mut Self, e: &MouseMoveEvent, cx| {
+                    let k = s.row_at(cx.listener_bounds(), e.position);
                     cx.send(SearchMsg::Hover(k));
                 }))
                 .on_hover(cx.listener(|_: &mut Self, over: &bool, cx| {
@@ -521,14 +640,22 @@ impl View for SearchField {
                     MouseButton::Left,
                     // (At once: the click takes the keyboard from the
                     // field, and the list is gone by the next turn.)
-                    cx.listener(move |s: &mut Self, e: &MouseDownEvent, cx| {
-                        if let Some(sg) = row_at(cx.listener_bounds(), e.position.y).filter(|&k| k < n).and_then(|k| s.list.get(k).cloned()) {
+                    cx.listener(|s: &mut Self, e: &MouseDownEvent, cx| {
+                        let frame = cx.listener_bounds();
+                        let arrow = s.arrows(frame).find(|(_, band)| band.contains(&e.position) && e.position.y < band.bottom());
+                        if let Some((dir, _)) = arrow {
+                            s.wheel = 0.;
+                            s.move_list(dir, cx);
+                            s.field.focus(cx);
+                            cx.stop_propagation();
+                        } else if let Some(k) = s.row_at(frame, e.position) {
+                            let sg = s.list[k].clone();
                             s.take(&sg, cx);
                             cx.stop_propagation();
                         }
                     }),
                 );
-            root = root.child(div().absolute().top(px(m::CONTROL_HEIGHT + 2.0)).left(px(0.0)).w_full().child(shown));
+            root = root.child(div().absolute().top(top).left(left).w(width).child(shown));
         }
         root
     }
@@ -630,24 +757,26 @@ impl FilterBar {
         let q = Query::parse(text, &keys(facets));
         let mut w = 0.0;
         for f in facets.iter().filter(|f| f.bar) {
-            w += pill_width(&pill_text(f, &q), !f.chosen(&q).is_empty()) + m::SPACING;
+            let (label, filters) = pill_text(f, &q);
+            w += pill_width(&label, filters) + m::SPACING;
         }
         w - m::SPACING
     }
 }
 
-fn chosen_values(f: &Facet, q: &Query) -> Vec<String> {
-    f.chosen(q).iter().map(|n| f.values.iter().find(|v| n.is(&v.value)).map_or_else(|| n.as_str().to_owned(), |v| v.value.clone())).collect()
+fn clear_width() -> f32 {
+    let label = crate::words::tr("Clear");
+    (f32::from(style::text_width(label, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::TEXT_INSET).ceil()
 }
 
-fn pill_text(f: &Facet, q: &Query) -> String {
-    let chosen = chosen_values(f, q);
+fn pill_text(f: &Facet, q: &Query) -> (String, bool) {
+    let chosen = f.selection(q).labels();
     let summary = match chosen.as_slice() {
         [] => f.any.clone(),
-        [one] => f.label_of(one),
-        [first, rest @ ..] => format!("{} +{}", f.label_of(first), rest.len()),
+        [one] => (*one).to_owned(),
+        [first, rest @ ..] => format!("{first} +{}", rest.len()),
     };
-    if f.label.is_empty() { summary } else { format!("{}: {summary}", f.label) }
+    (if f.label.is_empty() { summary } else { format!("{}: {summary}", f.label) }, !chosen.is_empty())
 }
 
 /// How wide a menu is for `text` (in bold when it filters), about.
@@ -768,19 +897,16 @@ impl IntoElement for Header {
     fn into_element(self) -> Element {
         let font = style::ui_font(FontWeight::NORMAL);
         let count_w = self.count.as_ref().map_or(0.0, |c| style::text_width_app(c, style::PLAIN_SIZE, &font).ceil() + m::SPACING);
-        let bar_w = FilterBar::width(&self.text, &self.facets) + m::SPACING + 40.0;
+        let menus = FilterBar::width(&self.text, &self.facets);
         // What it is at a width: the menus beside the field or under it,
         // and the room they have under it (all they need, mostly). The
         // field takes what's left, so any width of the same shape lays
         // out as it is; one of another has its view say it again.
         let (min_field, indent) = (self.min_field, self.indent);
         // (What its menus take in one row, Clear too: where they'd end.)
-        let clear_w = if self.clear && !self.text.trim().is_empty() {
-            m::SPACING + (f32::from(style::text_width("Clear", style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::TEXT_INSET).ceil()
-        } else {
-            0.0
-        };
-        let natural = FilterBar::width(&self.text, &self.facets) + clear_w;
+        let clear_w = if self.clear && !self.text.trim().is_empty() { m::SPACING + clear_width() } else { 0.0 };
+        let natural = menus + clear_w;
+        let bar_w = (menus + m::SPACING + 40.0).max(natural);
         let shape = move |width: f32| {
             let one_row = width - bar_w - count_w - m::SPACING >= min_field;
             if one_row {
@@ -851,11 +977,11 @@ impl IntoElement for FilterBar {
         let labels: Vec<(SharedString, bool)> = bar
             .iter()
             .map(|f| {
-                let filters = !chosen_values(f, &q).is_empty();
-                (SharedString::from(pill_text(f, &q)), filters)
+                let (label, filters) = pill_text(f, &q);
+                (SharedString::from(label), filters)
             })
             .collect();
-        let clear_w = (self.clear && !self.text.trim().is_empty()).then(|| (f32::from(style::text_width("Clear", style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + 2.0 * m::TEXT_INSET).ceil());
+        let clear_w = (self.clear && !self.text.trim().is_empty()).then(clear_width);
         // Each menu's row and width (and Clear's, last), wrapped in `most`.
         let mut widths: Vec<(f32, bool)> = labels.iter().map(|(l, filters)| (pill_width_shaped(l, *filters), true)).collect();
         widths.extend(clear_w.map(|w| (w, false)));
@@ -904,32 +1030,25 @@ impl IntoElement for FilterBar {
             .on_click(move |_, cx| {
                 let pill = cx.listener_bounds();
                 let q = Query::parse(&text, &keys.iter().map(String::as_str).collect::<Vec<_>>());
-                let chosen = chosen_values(&facet, &q);
+                let chosen = facet.selection(&q);
                 let mut menu = Menu::new(facet.label.clone()).item(facet.any.clone(), "any").checked(chosen.is_empty()).separator();
                 for v in &facet.values {
-                    menu = menu.item(v.label.clone(), format!("v:{}", v.value)).checked(chosen.iter().any(|c| c.eq_ignore_ascii_case(&v.value)));
-                    // How many have it, where a shortcut would be.
+                    menu = menu.item(v.label.clone(), format!("v:{}", v.value)).checked(chosen.checked(&v.value));
                     if let Some(n) = v.count {
-                        menu = menu.keys(style::thousands(n));
+                        menu = menu.detail(style::thousands(n));
                     }
                 }
                 let (facet, text, keys, on_change) = (facet.clone(), text.clone(), keys.clone(), on_change.clone());
                 menu::popup(cx, menu, pill, Corner::BottomLeft, move |cmd, cx| {
                     let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-                    let mut chosen = chosen_values(&facet, &Query::parse(&text, &keys));
-                    if cmd == "any" {
-                        chosen.clear();
+                    let query = Query::parse(&text, &keys);
+                    let refs = if cmd == "any" {
+                        Vec::new()
                     } else if let Some(v) = cmd.strip_prefix("v:") {
-                        match chosen.iter().position(|c| c.eq_ignore_ascii_case(v)) {
-                            Some(i) if facet.multiple => {
-                                chosen.remove(i);
-                            }
-                            Some(_) => {}
-                            None if facet.multiple => chosen.push(v.to_owned()),
-                            None => chosen = vec![v.to_owned()],
-                        }
-                    }
-                    let refs: Vec<&str> = chosen.iter().map(String::as_str).collect();
+                        facet.selection(&query).toggled(v)
+                    } else {
+                        return;
+                    };
                     let mut new = text.clone();
                     facet.set(&mut new, &keys, &refs);
                     if let Some(f) = &on_change
@@ -965,15 +1084,17 @@ impl IntoElement for FilterBar {
         {
             {
                 let on_change = self.on_change.clone();
+                let clear = crate::words::tr("Clear");
                 cells[at].push(
-                    control(SharedString::from(format!("{}-clear", self.id)), w, m::CONTROL_HEIGHT, |g, r, s| {
+                    control(SharedString::from(format!("{}-clear", self.id)), w, m::CONTROL_HEIGHT, move |g, r, s| {
                         let p = theme::palette();
-                        let ink = if s.hovered { c(p.keyboard_navigation) } else { c(p.hues.blue) };
-                        let words = style::label(g, r.left() + px(m::TEXT_INSET), r.center().y, style::Align::Left, "Clear", style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+                        let ink = if s.hovered { c(olo_theme::readable(p.keyboard_navigation, p.panel_background, 4.5)) } else { style::link_ink(&p, p.panel_background) };
+                        let words = style::label(g, r.left() + px(m::TEXT_INSET), r.center().y, style::Align::Left, clear, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
                         if s.focused {
                             crate::widgets::buttons::focus_underline(g, words, &p);
                         }
                     })
+                    .look(clear)
                     .pointing()
                     .focusable()
                     .agent("Button", "Clear", None)
@@ -1054,7 +1175,8 @@ mod tests {
         });
         // (Once its first frame is drawn: before it, there is nothing to review.)
         let (review, _) = crate::lint::drawn(&window, |cx| crate::review::review_window(cx, false));
-        assert!(crate::lint::nodes(&window).iter().any(|n| n.name.as_deref() == Some("Clear Search")), "the field shows no clear button");
+        let clear = crate::words::tr("Clear Search");
+        assert!(crate::lint::nodes(&window).iter().any(|n| n.name.as_deref() == Some(clear)), "the field shows no clear button");
         let uneven: Vec<String> = review.findings.iter().filter(|f| f.kind == "uneven-gaps").map(|f| f.text.clone()).collect();
         window.close();
         assert!(uneven.is_empty(), "{uneven:?}");

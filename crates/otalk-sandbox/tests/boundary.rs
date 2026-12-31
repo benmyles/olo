@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
     }
     prepared_windows()?;
     prepared_revision()?;
-    incompatible_hosts()?;
+    worker_handshake()?;
     inherited_limit()?;
     task_timings()?;
     observed_wakes()?;
@@ -127,7 +127,7 @@ fn prepared_windows() -> Result<()> {
     drop(pending);
     ensure!(!has_children()?);
     let cancelled = Arc::new(AtomicBool::new(true));
-    ensure!(Runtime::launch_prepared_window(start()?, program.clone(), imports.clone(), cancelled, |_| panic!("Cancelled before binding.")).is_err());
+    ensure!(Runtime::launch_prepared_window(start()?, program.clone(), imports.clone(), cancelled, |_| panic!("Canceled before binding.")).is_err());
     ensure!(!has_children()?);
     ensure!(Runtime::launch_prepared_window(start()?, program.clone(), vec![changed], Arc::default(), |_| panic!("A stale interface reached the owner.")).is_err());
     ensure!(!has_children()?);
@@ -144,7 +144,7 @@ fn prepared_windows() -> Result<()> {
     })
     .err()
     .unwrap();
-    ensure!(error.to_string().contains("cancelled"));
+    ensure!(error.to_string().contains("canceled"));
     ensure!(!has_children()?);
     let mut invalid = (*program).clone();
     invalid.source = app.replace("Text(", "Oops(").into();
@@ -1023,7 +1023,7 @@ fn cancel_initial_offer() -> Result<()> {
             self.waiting.send(flag.clone()).map_err(|e| e.to_string())?;
             self.resume.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
             if flag.load(Ordering::Acquire) {
-                return Err("The action was cancelled.".into());
+                return Err("The action was canceled.".into());
             }
             Ok(json!(45))
         }
@@ -1052,14 +1052,25 @@ fn cancel_initial_offer() -> Result<()> {
             ensure!(Arc::ptr_eq(&cancel, &ready.recv_timeout(Duration::from_secs(5))?));
             cancel.store(true, Ordering::Release);
             release.send(())?;
-            ensure!(vm.join().unwrap().is_err_and(|e| e.say.contains("cancelled")));
+            ensure!(vm.join().unwrap().is_err_and(|e| e.say.contains("canceled")));
             Ok(())
         })?;
     }
     Ok(())
 }
 
-fn incompatible_hosts() -> Result<()> {
+fn worker_handshake() -> Result<()> {
+    fn address_space(pid: libc::pid_t) -> io::Result<(libc::rlim_t, libc::rlim_t)> {
+        let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: a null new limit only queries the process. The result fits in limit.
+        if unsafe { libc::prlimit(pid, libc::RLIMIT_AS, std::ptr::null(), &mut limit) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((limit.rlim_cur, limit.rlim_max))
+    }
+
+    let (soft, hard) = address_space(0)?;
+    let ceiling = 2 << 30;
     let version = otalk_sandbox::VERSION;
     for (v, flags) in [(version - 1, 7_u32), (version + 1, 7), (version, 0)] {
         let (mut host, endpoint) = UnixStream::pair()?;
@@ -1069,12 +1080,16 @@ fn incompatible_hosts() -> Result<()> {
         host.read_exact(&mut hello)?;
         ensure!(&hello[..4] == b"OTWK");
         ensure!(hello[4..8] == version.to_be_bytes());
+        // By the greeting the worker must have applied both limits, before
+        // it can read any source. Check the kernel without allocating 2 GiB.
+        let limits = address_space(child.id() as libc::pid_t)?;
         host.write_all(&[*b"OTWK", v.to_be_bytes(), v.to_be_bytes(), flags.to_be_bytes()].concat())?;
         // No app or request follows the greeting. The worker rejects it
         // immediately without waiting for source or calling the broker.
         let closed = host.read(&mut [0]);
         let _ = host.shutdown(Shutdown::Both);
         ensure!(!child.wait()?.success() && closed? == 0);
+        ensure!(limits == (soft.min(ceiling), hard.min(ceiling)), "Unexpected worker address-space limits {limits:?}");
     }
     Ok(())
 }

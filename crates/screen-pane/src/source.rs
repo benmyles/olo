@@ -187,6 +187,18 @@ pub enum Refusal {
 }
 
 impl Remedy {
+    /// Older helpers report a refused live stream as text, without an error code.
+    pub(crate) fn live_error(self, location: &ScreenLocation, message: String) -> String {
+        if self == Self::SetUpAgentScreens
+            && message == "Update Olo on this host to watch its screens live."
+            && let Some(host) = location.host_label()
+        {
+            let menu = olo_kit::words::menu_path(&["Armada", "Set Up This Host Again…"]);
+            return olo_kit::tr!("To watch this screen live on “{}”, choose {}.", host, menu);
+        }
+        message
+    }
+
     /// Why `what` is refused on `host`, and what mends it: a whole sentence for each
     /// remedy and each refusal, so that a translator can order each one as a whole (one
     /// made of parts, "… again to" and "stop a screen from here", can't be).
@@ -268,6 +280,8 @@ pub struct PaneCapabilities {
     /// (`Running on this computer` when any remote host is listed, or
     /// `Running on <host>` for remote screens). `false` for local-only mode.
     pub show_location: bool,
+    /// Show why the window server stopped even when the screen list is hidden.
+    pub show_restart_limit: bool,
     /// The host uses a local connection, even when the screen has a host ID.
     pub on_this_computer: bool,
     /// How the Passwords tab renders for this screen.
@@ -293,6 +307,7 @@ impl PaneCapabilities {
             history_purge: true,
             host_disconnected: false,
             show_location: false,
+            show_restart_limit: false,
             on_this_computer: true,
             passwords: PasswordsMode::Local(name.into()),
         }
@@ -319,6 +334,7 @@ impl PaneCapabilities {
             history_purge: false,
             host_disconnected: false,
             show_location: true,
+            show_restart_limit: false,
             on_this_computer: false,
             passwords: PasswordsMode::Unavailable("Password sharing for remote host screens isn’t available yet.".into()),
         }
@@ -417,6 +433,8 @@ pub enum LiveEvent {
     Capture { generation: CaptureGeneration, event: CaptureEvent },
     /// Decoded RGBA frame from a stream.
     Rgba(Arc<Shot>),
+    /// Pixels per point on the output being streamed.
+    Scale(f64),
     /// Connection state or host status line change.
     Status(LiveStatus),
     /// Asynchronous control state update from the host (e.g. control refused
@@ -443,6 +461,7 @@ impl CaptureGeneration {
 pub enum CaptureEvent {
     Dmabuf(ExternalBuffer),
     Rgba(Arc<Shot>),
+    Scale(f64),
     Failed(String),
 }
 
@@ -465,6 +484,9 @@ pub enum HistoryEvent {
     /// or full replacement after truncation/clear (`reset = true`).
     Loaded {
         actions: Vec<Action>,
+        /// The first retained row's zero-based index in the full action log.
+        /// Only a reset changes the starting index.
+        first_action: usize,
         /// Searchable text per action, computed off the UI thread.
         texts: Vec<String>,
         reset: bool,
@@ -490,8 +512,12 @@ impl HistoryEvent {
     /// Construct a [`HistoryEvent::Loaded`] batch with independent action-list
     /// `reset` and frame-recording `index_reset` flags.
     pub fn loaded_with_index(actions: Vec<Action>, reset: bool, index_reset: bool, frames: Arc<FrameIndex>) -> HistoryEvent {
+        Self::loaded_from(actions, 0, reset, index_reset, frames)
+    }
+
+    pub(crate) fn loaded_from(actions: Vec<Action>, first_action: usize, reset: bool, index_reset: bool, frames: Arc<FrameIndex>) -> HistoryEvent {
         let texts = actions.iter().map(crate::replay::search_text).collect();
-        HistoryEvent::Loaded { actions, texts, reset, index_reset, frames }
+        HistoryEvent::Loaded { actions, first_action, texts, reset, index_reset, frames }
     }
 }
 

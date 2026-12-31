@@ -1,6 +1,9 @@
 //! Prepare the skill and prompt for the embedded terminal or the
 //! optional picker in Olo Rex Client. Only the person sends the prompt.
 
+pub(crate) mod program_panels;
+mod program_source;
+
 use std::{
     fs::File,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
@@ -107,7 +110,7 @@ fn app_request(stage: &Stage) -> Result<Otalk> {
 }
 
 fn cancelled(cancel: &AtomicBool) -> Result<()> {
-    ensure!(!cancel.load(Ordering::Acquire), "The otalk request was cancelled.");
+    ensure!(!cancel.load(Ordering::Acquire), "The otalk request was canceled.");
     Ok(())
 }
 
@@ -122,7 +125,13 @@ fn choose(request: Otalk, cancel: &AtomicBool) -> Result<()> {
     let watch = olo_watch::watch([socket], move |_| {
         let _ = tx.try_send(());
     });
-    let connect = || olo_rex_manage::choose_otalk_agent(request.clone(), cancel).map_err(anyhow::Error::msg);
+    let connect = || {
+        olo_rex_manage::choose_otalk_agent(request.clone(), cancel).map_err(|message| {
+            // Rex sends its title first. Preserve the diagnostic after it verbatim.
+            let (title, rest) = message.split_at(message.find('\n').unwrap_or(message.len()));
+            if title == "Couldn’t open the agent picker" { anyhow::Error::msg(format!("{}{rest}", olo_kit::words::tr("Couldn’t open the agent picker"))) } else { anyhow::Error::msg(message) }
+        })
+    };
     if connect()? {
         return Ok(());
     }

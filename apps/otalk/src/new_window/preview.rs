@@ -275,7 +275,8 @@ impl NewApp {
             } else {
                 "Review failed"
             };
-            top = top.child(StringView::new(reason).height(height).color(style::c(theme::palette().failure)));
+            let p = theme::palette();
+            top = top.child(StringView::new(reason).height(height).color(style::failure_ink(&p, p.panel_background)));
         }
         top = top.child(div().flex_1()).child(button("Restart").enabled(!busy).on_click(cx.msg_with(|_| Msg::Check)));
         let mut panel = div().flex().flex_col().flex_1().min_h_0().min_w_0().gap(px(m::TIGHT)).child(top);
@@ -302,7 +303,7 @@ impl NewApp {
         } else if self.live.opening() {
             panel = panel.child(StringView::new("Opening preview…").height(height));
         } else if self.live.frame.is_some() {
-            panel = panel.child(StringView::new(self.status.clone()).height(height).cut_words(true));
+            panel = panel.child(StringView::new(olo_kit::words::of_said(&self.status)).height(height).cut_words(true));
         }
         let body = match &self.workspace {
             Some(workspace) => workspace.body(panel, cx),
@@ -310,7 +311,7 @@ impl NewApp {
         };
         let mut footer = row().justify_end();
         if installing {
-            footer = footer.child(div().flex_1().min_w_0().child(StringView::new(self.status.clone()).height(height).cut_words(true)));
+            footer = footer.child(div().flex_1().min_w_0().child(StringView::new(olo_kit::words::of_said(&self.status)).height(height).cut_words(true)));
         }
         if busy {
             let serial = self.serial;

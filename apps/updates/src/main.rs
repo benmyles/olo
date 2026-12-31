@@ -393,6 +393,12 @@ impl OsUpdates {
         f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET - SIDEBAR - m::SPACING >= CONTENT_LEAST
     }
 
+    /// In a short window, separate rows of filters can leave no room
+    /// to select a package. Search still suggests every filter.
+    fn compact_search(&self, cx: &Cx<Self>) -> bool {
+        self.section == Section::Updates && self.read() && self.details_at(cx) == DetailsAt::Gone && cx.viewport_size().height < px(320.)
+    }
+
     /// How wide the section beside the sidebar is (the window's width,
     /// less the sidebar where it shows).
     pub fn content_width(&self, cx: &Cx<Self>) -> f32 {
@@ -429,7 +435,7 @@ impl OsUpdates {
         let (text, failed) = status_words(self.note.as_ref(), self.error.as_deref(), self.read(), self.section, || self.checked_words());
         let p = theme::palette();
         let mut s = StringView::new(text).cut(true);
-        s = if failed { s.color(style::c(p.failure)) } else { s.dim(true) };
+        s = if failed { s.color(style::failure_ink(&p, p.panel_background)) } else { s.dim(true) };
         div().flex().items_center().h(px(m::CONTROL_HEIGHT)).min_w_0().child(s).into_element()
     }
 
@@ -443,7 +449,7 @@ impl OsUpdates {
     /// Restart the computer (what waits for the next start is done then).
     pub fn restart(&mut self, cx: &mut Cx<Self>) {
         if !(dnf::real() && arch::real() && olo_system::env::at_the_computer()) {
-            self.say("This isn't the session at the computer, so the computer isn't restarted.", true);
+            self.say("This isn’t the session at the computer, so the computer isn’t restarted.", true);
             cx.invalidate();
             return;
         }
@@ -697,6 +703,12 @@ impl View for OsUpdates {
                 }
             })))
         });
+        let section = if self.compact_search(cx) {
+            // The suggestions open at the field's left edge and can be wider than the field.
+            Some(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(self.u.search.element())).children(section).into_element())
+        } else {
+            section
+        };
         let row = div()
             .flex_1()
             .min_h_0()

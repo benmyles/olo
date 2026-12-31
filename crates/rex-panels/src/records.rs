@@ -246,6 +246,10 @@ pub struct PoolStands {
     pub accounts: Option<usize>,
     /// Turned off there: its clients pass through.
     pub off: bool,
+    /// Rex compares the host and desktop releases when both are known.
+    /// Older clients send only the build and protocol checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<bool>,
 }
 
 impl PoolStands {
@@ -253,7 +257,7 @@ impl PoolStands {
     /// (`carried`: this Olo carries the pool's program for hosts at all,
     /// [`Carries::pool`]).
     pub fn behind(&self, carried: bool) -> bool {
-        self.installed && carried && !(self.current && self.speaks)
+        self.installed && carried && self.update_available.unwrap_or(!(self.current && self.speaks))
     }
 }
 
@@ -301,9 +305,33 @@ pub struct HostBackupPage {
     pub note: Option<(String, bool)>,
 }
 
+/// A button acts on the page where it was drawn. Earlier clients
+/// sent only the action.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct PageAction<T, A> {
+    pub target: T,
+    pub action: A,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RestoreTarget {
+    pub host: String,
+    pub snapshot: Option<String>,
+    pub dir: String,
+    pub question: Option<String>,
+}
+
 /// Pending confirmation when chosen files to restore already exist on the Rex host.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RestoreConfirm {
+    /// Rex gives each question its own identifier. Two questions may
+    /// list the same files, even on the same host and snapshot.
+    #[serde(default)]
+    pub question: String,
+    #[serde(default)]
+    pub restore_here: bool,
+    #[serde(default)]
+    pub parent: Option<olo_diskbackup::restore::FolderId>,
     pub snapshot_id: String,
     pub snapshot_time: i64,
     pub existing: Vec<String>,
@@ -326,6 +354,12 @@ pub struct HostBackupRestorePage {
     pub status: (String, bool),
     pub restoring: bool,
     pub confirm_replace: Option<RestoreConfirm>,
+}
+
+impl HostBackupRestorePage {
+    pub fn target(&self) -> RestoreTarget {
+        RestoreTarget { host: self.host_key.clone(), snapshot: self.selected_snapshot.clone(), dir: self.dir.clone(), question: self.confirm_replace.as_ref().map(|plan| plan.question.clone()) }
+    }
 }
 
 /// Actions sent from Preferences' Host Restore window to Olo Rex Client.
@@ -355,6 +389,8 @@ pub struct ScreenRow {
     /// epoch; a running one's).
     pub size: (u32, u32),
     pub started: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<i32>,
 }
 
 impl ScreenRow {
@@ -418,6 +454,9 @@ pub struct ScreensThere {
     pub helper_follow: bool,
     /// Olo's version there; none: not there.
     pub installed: Option<String>,
+    /// Olo Desktop updates these tools. Older hosts have a separate bundle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub desktop_managed: bool,
     /// When the release it was put from was made (its commit's time):
     /// by this, whether this Olo is newer.
     pub committed: Option<u64>,
@@ -562,6 +601,10 @@ pub struct Shown {
     /// Where an agent's screen opens there is being changed (to the
     /// host's own, `true`): shown as chosen until the host has answered.
     pub screens_default: Option<bool>,
+    /// A failed default choice and the host's explanation. Retrying
+    /// this choice must never install a bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens_default_failed: Option<(bool, String)>,
     /// What is being done to which of the host's screens now.
     pub screen_doing: Vec<(String, ScreenDo)>,
     /// What couldn't be done to one of them last: its name, what wasn't
@@ -611,7 +654,13 @@ pub enum Stage {
     /// Signing in as root and asking how the server stands.
     Looking,
     /// Root there took none of the keys offered: which to offer.
-    RootKey { keys: Vec<AgentKey>, chosen: usize },
+    RootKey {
+        keys: Vec<AgentKey>,
+        chosen: usize,
+        /// Only offer Open Passwords when Rex identified its SSH agent.
+        #[serde(default)]
+        olo_agent: bool,
+    },
     /// How it stands is shown.
     Shown,
     /// `action` put to the person: what it runs, what it costs.
@@ -676,6 +725,12 @@ pub struct Managed {
 }
 
 impl Managed {
+    /// A change running on the host has its own SSH channel. Its progress
+    /// and any failure still belong to that host after Rex disconnects.
+    pub fn shows_tweak_result(&self) -> bool {
+        matches!(self.stage, Stage::Working { .. }) || (self.server.is_some() && matches!(self.stage, Stage::Failed { .. }))
+    }
+
     /// Who runs root's work, as it is said to the person, once, over what
     /// is run ("Olo Rex Client runs this as {}:"): `root@HOST`, or root through the
     /// account's sudo ("root, with sudo as alice": "as alice with sudo"
@@ -714,11 +769,11 @@ impl ScreensThere {
     pub fn lacking(&self) -> Option<String> {
         use olo_kit::tr;
         if !self.older.is_empty() {
-            Some(tr!("The host’s system is older than Olo’s programs need ({}). Only a newer system there cures it.", self.older.join(", ")).to_string())
+            Some(tr!("The host needs newer system libraries ({}). Update its operating system.", self.older.join(", ")).to_string())
         } else if !self.missing.is_empty() {
-            Some(tr!("Missing on the host: {}. Install them there (needs root), then Check Again.", self.missing.join(", ")).to_string())
+            Some(tr!("The host is missing libraries ({}). Install them as root, then click “{}”.", self.missing.join(", "), tr!("Check Again")))
         } else if !self.software {
-            Some(olo_kit::words::tr("The host has no software renderer (Mesa’s EGL and its drivers). Install them there (needs root), then Check Again.").to_string())
+            Some(tr!("The host has no software renderer. Install Mesa’s EGL library and drivers as root, then click “{}”.", tr!("Check Again")))
         } else {
             None
         }
@@ -726,11 +781,11 @@ impl ScreensThere {
 
     /// The screens that run there now, in a sentence; none: none do.
     pub fn running_said(&self) -> Option<String> {
-        match self.running.as_slice() {
-            [] => None,
-            [one] => Some(olo_kit::tr!("1 screen running: {}.", one).to_string()),
-            many => Some(olo_kit::tr!("{} screens running: {}.", many.len(), many.join(", ")).to_string()),
+        if self.running.is_empty() {
+            return None;
         }
+        let text = olo_kit::words::count(self.running.len() as u64, "1 screen is running ({}).", "{n} screens are running ({}).");
+        Some(olo_kit::words::fill(&text, &[&self.running.join(", ")]))
     }
 
     /// The version there and this Olo's, where this one is the later
@@ -752,7 +807,8 @@ impl ScreensThere {
         if let Some(chrome) = &self.chrome {
             parts.push(format!("Chrome {}", chrome.split('.').next().unwrap_or(chrome)));
         }
-        if self.bytes > 0 {
+        // A live switch to the desktop can precede the next size report.
+        if !self.desktop_managed && self.bytes > 0 {
             parts.push(olo_kit::files::format_size(self.bytes));
         }
         Some(parts.join(", "))
@@ -774,6 +830,10 @@ pub struct HostPage {
     /// The machine's own settings (the Tweaks tab), as root last found
     /// them, where they have been asked for.
     pub tweaks: Option<Managed>,
+    /// A newer Rex can check the answer against the exact question that
+    /// Preferences drew. Older releases omit this and take a plain Go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tweak_confirmation: Option<u64>,
     /// Live state for the Backups tab (settings, progress, snapshots, Drive
     /// quota, and connected Google accounts).
     #[serde(default)]

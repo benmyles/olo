@@ -13,6 +13,7 @@
 //! it's locked, and asks the person to allow each terminal session the
 //! first time `op` reaches for a secret, as 1Password's app does.
 
+mod desktop;
 mod text;
 
 use std::{
@@ -48,8 +49,8 @@ type Result<T> = std::result::Result<T, Fail>;
 
 fn main() -> ExitCode {
     olo_crash::install();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(args) {
+    let args = std::env::args_os().skip(1).map(|arg| arg.into_string().map_err(|_| Fail::Says("op requires UTF-8 arguments".into()))).collect::<Result<_>>();
+    match args.and_then(run) {
         Ok(code) => code,
         Err(Fail::Closed) => ExitCode::from(141),
         Err(Fail::Says(message)) => {
@@ -155,6 +156,8 @@ impl Args {
                     Some(_) => return Err(Fail::Says(format!("--{name} needs true or false"))),
                 };
                 a.switches.insert(name.to_owned(), enabled);
+            } else if matches!(name, "config" | "encoding" | "session") {
+                return Err(Fail::Says(format!("Olo's op does not support --{name}.")));
             } else if matches!(name, "generate-password" | "ssh-generate-key") {
                 // A recipe or key type is optional. The next word can be an assignment.
                 a.flags.push((name.to_owned(), value.map(str::to_owned)));
@@ -251,8 +254,19 @@ fn run(argv: Vec<String>) -> Result<ExitCode> {
 
 /// Ask Passwords, starting it if it isn't running.
 fn ask(query: CliQuery) -> Result<Value> {
+    ask_local(query, false)?.ok_or_else(|| "Passwords isn't set up yet".into())
+}
+
+/// None means the host has no local account to consult. A lock,
+/// refusal or lost response must never send a lookup to another vault.
+fn ask_local(query: CliQuery, local_first: bool) -> Result<Option<Value>> {
     let request = Request::Cli { query };
     let response = match olo_keychain::call(&request) {
+        Err(CallError::NotRunning)
+            if local_first && std::env::var_os("OLO_KEYCHAIN_SOCKET").is_none() && (std::env::var_os("WAYLAND_DISPLAY").is_none() || olo_xdg::find_program("olo-passwords").is_none()) =>
+        {
+            return Ok(None);
+        }
         Err(CallError::NotRunning) => {
             start_passwords()?;
             let mut last = Err(CallError::NotRunning);
@@ -271,7 +285,8 @@ fn ask(query: CliQuery) -> Result<Value> {
         CallError::NotRunning => Fail::Says("Passwords didn’t start".into()),
         e => Fail::Says(e.to_string()),
     })? {
-        Response::Cli { ref json } => Ok(json.clone()),
+        Response::Cli { ref json } => Ok(Some(json.clone())),
+        Response::NotSetUp if local_first => Ok(None),
         Response::Error { ref message } => Err(Fail::Says(message.clone())),
         Response::NotSetUp => Err(Fail::Says("Passwords isn’t set up yet: open Passwords to choose an account".into())),
         Response::Locked => Err(Fail::Says("Passwords is locked".into())),
@@ -607,6 +622,9 @@ fn piped_in() -> bool {
 /// (`piped`); not both, as 1Password's `op` says.
 fn template_given(a: &Args, piped: bool) -> Result<Option<Value>> {
     let file = a.get(&["template"]);
+    if a.has(&["template"]) && file.is_none_or(str::is_empty) {
+        return Err(Fail::Says("--template needs a file name".into()));
+    }
     if file.is_some() && piped {
         return Err(Fail::Says("You can’t use both piping and the --template flag in the same command.".into()));
     }
@@ -741,11 +759,21 @@ fn template_get(a: &Args, category: &str) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn document_get(a: &Args, key: &str) -> Result<ExitCode> {
+/// A missing content field is a broken reply. Only an explicit empty
+/// string authorizes writing a zero-byte file.
+fn file_bytes(file: &Value) -> Result<Vec<u8>> {
     use base64::Engine;
+    if let Some(pending) = file.get("pending") {
+        return Err(pending.as_str().filter(|s| !s.is_empty()).unwrap_or("Passwords returned an invalid file status").into());
+    }
+    let content = file["content"].as_str().ok_or("Passwords returned no file content")?;
+    base64::engine::general_purpose::STANDARD.decode(content).map_err(|e| Fail::Says(format!("Passwords sent invalid file content: {e}")))
+}
+
+fn document_get(a: &Args, key: &str) -> Result<ExitCode> {
     let output = Output::claim(a, Unforced::Empty)?;
     let v = ask(CliQuery::DocumentGet { vault: a.get(&["vault"]).map(str::to_string), item: key.to_string(), include_archive: include_archive(a) })?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(s(&v, "content")).map_err(|e| Fail::Says(format!("Passwords sent the document oddly: {e}")))?;
+    let bytes = file_bytes(&v)?;
     let force = a.enabled("force");
     match output {
         Some(output) => output.write(&bytes)?,
@@ -798,12 +826,69 @@ fn environment() -> Environment {
     env
 }
 
-fn resolve(references: Vec<String>) -> Result<Vec<String>> {
+enum Lookup {
+    Field(String),
+    Attachment,
+    Missing,
+}
+
+fn check_reference(name: &str) -> Result<()> {
+    let r = onepassword::reference::validate(name)?;
+    if r.openssh && !matches!(r.attribute, None | Some(onepassword::reference::Attribute::Value)) {
+        return Err("op: ssh-format requires the value of an SSH key".into());
+    }
+    Ok(())
+}
+
+fn local_values(references: &[String], local_first: bool) -> Result<Vec<Lookup>> {
+    if local_first {
+        // With no local store there is no Passwords process to reject
+        // malformed references before they leave this host.
+        for name in references {
+            check_reference(name)?;
+        }
+    }
+    let query = CliQuery::Resolve { references: references.to_owned(), local_first };
+    let Some(reply) = ask_local(query, local_first)? else {
+        return Ok(references.iter().map(|_| Lookup::Missing).collect());
+    };
+    let Value::Array(values) = reply else { return Err("Passwords returned an invalid reference list".into()) };
+    if values.len() != references.len() {
+        return Err("Passwords didn't return one result for each reference".into());
+    }
+    values
+        .into_iter()
+        .map(|value| match value {
+            Value::String(text) => Ok(Lookup::Field(text)),
+            Value::Null if local_first => Ok(Lookup::Missing),
+            Value::Object(ref map) if local_first && map.len() == 1 && value["attachment"] == true => Ok(Lookup::Attachment),
+            _ => Err("Passwords returned an invalid field value".into()),
+        })
+        .collect()
+}
+
+fn resolve(a: &Args, references: Vec<String>) -> Result<Vec<String>> {
     if references.is_empty() {
         return Ok(Vec::new());
     }
-    let v = ask(CliQuery::Resolve { references })?;
-    Ok(v.as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or_default().to_string()).collect())
+    let local = local_values(&references, desktop::local_first(a))?;
+    let mut missing = Vec::new();
+    for (value, name) in local.iter().zip(&references) {
+        match value {
+            Lookup::Field(_) => (),
+            Lookup::Attachment => return Err("op: use op read to retrieve an attachment".into()),
+            Lookup::Missing => missing.push(name.as_str()),
+        }
+    }
+    let mut remote = if missing.is_empty() { Vec::new() } else { desktop::fields(&missing)? }.into_iter();
+    local
+        .into_iter()
+        .map(|value| match value {
+            Lookup::Field(text) => Ok(text),
+            Lookup::Missing => remote.next().ok_or_else(|| "op: the desktop left a reference unanswered".into()),
+            Lookup::Attachment => unreachable!(),
+        })
+        .collect()
 }
 
 /// A file `op` reads or writes, where a host's `op` may: anywhere for
@@ -1137,12 +1222,50 @@ fn asks_for_content(reference: &str) -> bool {
     attribute.is_some_and(|(_, value)| value.eq_ignore_ascii_case("content"))
 }
 
+fn write_read(output: Option<Output>, bytes: &[u8], force: bool) -> Result<ExitCode> {
+    match output {
+        Some(output) => {
+            output.write(bytes)?;
+            if !output.is_stdout() {
+                put(format!("{}\n", output.path))?;
+            }
+        }
+        None => {
+            if std::io::stdout().is_terminal() && !force && std::str::from_utf8(bytes).is_err() {
+                return Err(Fail::Says("The file isn’t text: save it with --out-file FILE, or print it anyway with --force".into()));
+            }
+            put(bytes)?;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn read(a: &Args, reference: &str) -> Result<ExitCode> {
     let reference = text::reference(reference, &environment().text)?;
     let output = Output::claim(a, Unforced::Asked)?;
     // (Not a field's: an attachment's, its bytes as they are, as
     // 1Password's op reads a file.)
-    let field = if asks_for_content(&reference) { None } else { Some(resolve(vec![reference.clone()])) };
+    let local_first = desktop::local_first(a);
+    let from_host = std::env::var_os("OLO_REX_REMOTE_HOST").is_some();
+    let field = if !local_first && asks_for_content(&reference) {
+        if from_host {
+            check_reference(&reference)?;
+        }
+        None
+    } else if local_first || from_host {
+        let mut answers = local_values(std::slice::from_ref(&reference), true)?;
+        match answers.pop().unwrap() {
+            Lookup::Field(text) => Some(Ok(vec![text])),
+            Lookup::Attachment => None,
+            Lookup::Missing if !local_first => return Err("op: the reference wasn't found on the desktop".into()),
+            Lookup::Missing => {
+                let bytes = desktop::read(&reference, output.is_some() || a.enabled("no-newline"))?;
+                return write_read(output, &bytes, a.enabled("force"));
+            }
+        }
+    } else {
+        Some(resolve(a, vec![reference.clone()]))
+    };
     let value = match field {
         Some(Ok(mut values)) => values.pop().unwrap_or_default(),
         not_a_field => {
@@ -1151,27 +1274,8 @@ fn read(a: &Args, reference: &str) -> Result<ExitCode> {
                 (Err(_), Some(Err(not_a_field))) => return Err(not_a_field),
                 (Err(why), _) => return Err(why),
             };
-            // (An attachment, and not here yet: that, and not that no field has its name.)
-            if let Some(why) = file["pending"].as_str() {
-                return Err(Fail::Says(why.into()));
-            }
-            use base64::Engine;
-            let bytes = base64::engine::general_purpose::STANDARD.decode(s(&file, "content")).map_err(|e| Fail::Says(format!("Passwords sent the file oddly: {e}")))?;
-            match output {
-                Some(output) => {
-                    output.write(&bytes)?;
-                    if !output.is_stdout() {
-                        put(format!("{}\n", output.path))?;
-                    }
-                }
-                None => {
-                    if std::io::stdout().is_terminal() && !a.enabled("force") && std::str::from_utf8(&bytes).is_err() {
-                        return Err(Fail::Says("The file isn’t text: save it with --out-file FILE, or print it anyway with --force".into()));
-                    }
-                    put(&bytes)?;
-                }
-            }
-            return Ok(ExitCode::SUCCESS);
+            let bytes = file_bytes(&file)?;
+            return write_read(output, &bytes, a.enabled("force"));
         }
     };
     let newline = if a.enabled("no-newline") { "" } else { "\n" };
@@ -1205,7 +1309,7 @@ fn inject(a: &Args) -> Result<ExitCode> {
     let template = text::Template::parse(&source);
     let references = template.references(&environment().text)?;
     let output = Output::claim(a, Unforced::Asked)?;
-    let values = resolve(references)?;
+    let values = resolve(a, references)?;
     let out = template.fill(&mut values.iter());
     match output {
         Some(output) => {
@@ -1257,7 +1361,7 @@ fn op_run(a: &Args) -> Result<ExitCode> {
             fills.push((i, Some(template)));
         }
     }
-    let values = resolve(references)?;
+    let values = resolve(a, references)?;
     let mut next = values.iter();
     let filled: Vec<(usize, String)> = fills
         .into_iter()
@@ -1287,49 +1391,28 @@ fn op_run(a: &Args) -> Result<ExitCode> {
         let out = child.stdout.take().map(|r| Box::new(r) as Box<dyn Read + Send>);
         let err = child.stderr.take().map(|r| Box::new(r) as Box<dyn Read + Send>);
         for (from, to_err) in [(out, false), (err, true)] {
-            let Some(mut from) = from else { continue };
+            let Some(from) = from else { continue };
             let secrets = values.clone();
             // (A failed write ends the pump, and its end of the command's
             // pipe closes with it. The command then meets a closed output,
             // as it would writing there itself, instead of running on with
             // nobody reading.)
-            let pump = std::thread::spawn(move || -> std::io::Result<()> {
-                let mut masker = text::Masker::new(&secrets);
-                let mut buf = vec![0u8; 16 << 10];
-                let pass = |b: &[u8]| {
-                    if to_err {
-                        std::io::stderr().write_all(b)
-                    } else {
-                        let mut o = std::io::stdout().lock();
-                        o.write_all(b).and_then(|()| o.flush())
-                    }
-                };
-                loop {
-                    match from.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => pass(&masker.push(&buf[..n]))?,
-                    }
-                }
-                pass(&masker.finish())
-            });
-            pumps.push((to_err, pump));
+            let pump = std::thread::spawn(move || mask_output(from, &secrets, |b| if to_err { std::io::stderr().write_all(b).map_err(|e| unwritten(e, "/dev/stderr")) } else { put(b) }));
+            pumps.push(pump);
         }
     }
     let status = child.wait()?;
     let mut passed = Ok(());
-    for (to_err, pump) in pumps {
-        let result = pump.join().unwrap_or(Ok(()));
-        if !to_err {
-            passed = result;
-        }
+    for pump in pumps {
+        let result = pump.join().unwrap_or_else(|_| Err(Fail::Says("op run couldn’t finish masking the command’s output".into())));
+        passed = passed.and(result);
     }
     use std::os::unix::process::ExitStatusExt;
     // (A command that succeeded, or died of the SIGPIPE that closing its
     // pipe caused, ends as op's own write did: a full disk is an [ERROR]
     // and 1, a reader gone a quiet 141. A command that failed on its own
     // keeps its status, and a full disk is still said.)
-    if let Err(e) = passed {
-        let failed = unwritten(e, "/dev/stdout");
+    if let Err(failed) = passed {
         if status.success() || status.signal() == Some(libc::SIGPIPE) {
             return Err(failed);
         }
@@ -1342,6 +1425,20 @@ fn op_run(a: &Args) -> Result<ExitCode> {
         (None, Some(sig)) => ExitCode::from((128 + sig) as u8),
         _ => ExitCode::from(1),
     })
+}
+
+fn mask_output(mut from: impl Read, secrets: &[String], mut pass: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+    let mut masker = text::Masker::new(secrets);
+    let mut buf = vec![0u8; 16 << 10];
+    loop {
+        match from.read(&mut buf) {
+            // Only EOF proves the held bytes can't be the start of a secret.
+            Ok(0) => return pass(&masker.finish()),
+            Ok(n) => pass(&masker.push(&buf[..n]))?,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(Fail::Says(format!("op run couldn’t read the command’s output: {e}"))),
+        }
+    }
 }
 
 const HELP: &str = "\
@@ -1388,6 +1485,8 @@ Global flags:
   --format human|json     How to print (or OP_FORMAT)
   --account ACCOUNT       The account (or OP_ACCOUNT)
 
+Olo's op does not support --config, --encoding, or --session.
+
 The first time a terminal session reaches for a secret, Passwords asks
 whether to allow it. Turn op off in Preferences > Security.
 ";
@@ -1400,6 +1499,27 @@ mod test_dir;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_masked_stream_survives_interruption_and_reports_lost_output() {
+        struct InterruptedOnce(bool);
+        impl Read for InterruptedOnce {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                if std::mem::take(&mut self.0) { Err(std::io::ErrorKind::Interrupted.into()) } else { Ok(0) }
+            }
+        }
+
+        // The interruption splits a secret. The failed read leaves the next one incomplete.
+        let dir = crate::test_dir::new("op-read-");
+        let input = b"value: cod".as_slice().chain(InterruptedOnce(true)).chain(b"eword\ncod".as_slice()).chain(std::fs::File::open(dir.path()).unwrap());
+        let mut out = Vec::new();
+        let result = mask_output(input, &["codeword".into()], |bytes| {
+            out.extend_from_slice(bytes);
+            Ok(())
+        });
+        assert_eq!(out, format!("value: {}\n", text::CONCEALED).as_bytes());
+        assert!(matches!(result, Err(Fail::Says(_))));
+    }
 
     fn args(line: &[&str]) -> Args {
         Args::parse(line.iter().map(|x| x.to_string()).collect()).ok().expect("valid arguments")

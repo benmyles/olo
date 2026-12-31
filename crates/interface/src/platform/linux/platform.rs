@@ -1,11 +1,5 @@
 use std::{env, rc::Rc, sync::Arc};
-use std::{
-    ffi::OsString,
-    fs::File,
-    io::Read as _,
-    os::fd::{AsRawFd, FromRawFd},
-    time::Duration,
-};
+use std::{ffi::OsString, io::Read as _};
 
 use async_task::Runnable;
 use calloop::{LoopSignal, channel::Channel};
@@ -22,7 +16,6 @@ pub(crate) const SCROLL_LINES: f32 = 3.0;
 
 // Values match the defaults on GTK.
 // Taken from https://github.com/GNOME/gtk/blob/main/gtk/gtksettings.c#L320
-pub(crate) const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 pub(crate) const DOUBLE_CLICK_DISTANCE: Pixels = px(5.0);
 
 pub trait LinuxClient {
@@ -180,10 +173,9 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
     state
 }
 
-pub(super) unsafe fn read_fd(mut fd: filedescriptor::FileDescriptor) -> Result<Vec<u8>> {
-    let mut file = unsafe { File::from_raw_fd(fd.as_raw_fd()) };
+pub(super) fn read_fd(mut fd: filedescriptor::FileDescriptor) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer)?;
+    fd.read_to_end(&mut buffer)?;
     Ok(buffer)
 }
 
@@ -279,9 +271,9 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
         (57, _) => 'n',
         (58, _) => 'm',
         (59, false) => ',',
-        (59, true) => '>',
+        (59, true) => '<',
         (60, false) => '.',
-        (60, true) => '<',
+        (60, true) => '>',
         (61, false) => '/',
         (61, true) => '?',
 
@@ -485,6 +477,20 @@ impl crate::Capslock {
 mod tests {
     use super::*;
     use crate::{Point, px};
+
+    #[test]
+    fn shifted_comma_and_period_keep_their_shortcuts_on_a_cyrillic_layout() {
+        xkbcommon::loaded().unwrap();
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let map = xkb::Keymap::new_from_names(&context, "", "", "ru", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+        let mut state = State::new(&map);
+        state.update_key(Keycode::new(50), xkb::KeyDirection::Down);
+        let key = |code| {
+            let event = crate::Keystroke::from_xkb(&state, crate::Modifiers::from_xkb(&state), Keycode::new(code));
+            (event.key, event.key_char)
+        };
+        assert_eq!([key(59), key(60)], [("<".into(), Some("Б".into())), (">".into(), Some("Ю".into()))]);
+    }
 
     #[test]
     fn test_is_within_click_distance() {

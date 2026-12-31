@@ -11,7 +11,7 @@ use olo_kit::{
 };
 
 use crate::config::{HostEntry, LocalUserConfig, SshAuth};
-use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
+use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard, NewHostWindow};
 
 #[derive(Clone)]
 pub enum Change {
@@ -25,14 +25,25 @@ pub enum Change {
 pub enum HostState {
     Connected,
     Connecting,
+    WaitingForNetwork,
     Unreachable(String),
     Disconnected,
+}
+
+fn connection_error(reason: &str) -> String {
+    if let Some(key) = crate::transport::HostKey::in_error(reason) {
+        olo_kit::tr!("This Computer Hasn’t Connected to {} Before", key.host)
+    } else if reason.trim().is_empty() {
+        olo_kit::words::tr("Unreachable").to_owned()
+    } else {
+        olo_kit::words::of_said(reason).to_string()
+    }
 }
 
 pub type OnHostsUpdated = Arc<dyn Fn(Vec<HostEntry>, Option<String>, LocalUserConfig, Change) + Send + Sync>;
 
 fn state_widths() -> (f32, f32) {
-    let status = divider_for(&["Status", "Connecting…", "Connected", "Unreachable", "Disconnected"]) + m::SPACING;
+    let status = divider_for(&["Status", "Connecting…", "Waiting", "Connected", "Unreachable", "Disconnected"]) + m::SPACING;
     let containers = divider_for(&["Containers", "Unavailable", "Ready", "Unknown"]) + m::SPACING;
     (status, containers)
 }
@@ -51,10 +62,16 @@ fn dialog_width() -> f32 {
 /// The heading and rule used between groups of fields in Armada dialogs.
 pub(super) fn group_title(label: impl Into<SharedString>) -> Element {
     let title = olo_kit::words::of(label);
-    let width = f32::from(style::text_width(title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil();
-    div().w_full().flex().flex_row().items_center().gap(px(m::SPACING))
+    let width = f32::from(style::text_width(title.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 1.0;
+    div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(m::SPACING))
         .child(div().w(px(width)).min_w_0().child(StringView::new(title).bold(true).cut(true)))
-        .child(div().flex_1().min_w_0().child(crate::shell::rule())).into_element()
+        .child(div().flex_1().min_w_0().child(crate::shell::rule()))
+        .into_element()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,6 +177,7 @@ pub struct ManageHostsDialog {
     display_name: Child<TextField>,
 
     error: Option<String>,
+    new_host: NewHostWindow,
     on_updated: OnHostsUpdated,
 }
 
@@ -192,12 +210,13 @@ struct ManageHostsInit {
     hosts: Vec<HostEntry>,
     connection: HostsConnection,
     user: LocalUserConfig,
+    new_host: NewHostWindow,
 }
 
 impl ManageHostsDialog {
-    pub fn open(hosts: Vec<HostEntry>, connection: HostsConnection, user: LocalUserConfig, on_updated: OnHostsUpdated) -> olo_kit::WindowHandle<Self> {
+    pub fn open(hosts: Vec<HostEntry>, connection: HostsConnection, user: LocalUserConfig, new_host: NewHostWindow, on_updated: OnHostsUpdated) -> olo_kit::WindowHandle<Self> {
         let width = dialog_width();
-        let init = ManageHostsInit { width, hosts, connection, user };
+        let init = ManageHostsInit { width, hosts, connection, user, new_host };
         // (Fixed: it follows what it shows down as well as up, the list and the form of a
         // host being of two heights.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Manage Hosts", width, 120.0).dialog().child() };
@@ -219,7 +238,7 @@ impl ManageHostsDialog {
     }
 
     fn new(init: ManageHostsInit, on_updated: OnHostsUpdated, cx: &mut Cx<Self>) -> Self {
-        let ManageHostsInit { width, hosts, connection: HostsConnection { active_host_id, connected_host_id, states, containers, settings_held }, user } = init;
+        let ManageHostsInit { width, hosts, connection: HostsConnection { active_host_id, connected_host_id, states, containers, settings_held }, user, new_host } = init;
         let list = ListModel::new(false);
         let sel_idx = active_host_id.as_deref().and_then(|id| hosts.iter().position(|h| h.id == id)).unwrap_or(0);
         if !hosts.is_empty() {
@@ -275,6 +294,7 @@ impl ManageHostsDialog {
             email,
             display_name,
             error: None,
+            new_host,
             on_updated,
         }
     }
@@ -329,7 +349,8 @@ impl ManageHostsDialog {
         let sel_host = self.selected_host();
         let idle = self.pending_remove.is_none();
         let active = sel_host.is_some_and(|h| self.active_host_id.as_deref() == Some(h.id.as_str()));
-        let can_disconnect = idle && sel_host.is_some_and(|h| matches!(self.states.get(&h.id), Some(HostState::Connected | HostState::Connecting | HostState::Unreachable(_))));
+        let can_disconnect =
+            idle && sel_host.is_some_and(|h| matches!(self.states.get(&h.id), Some(HostState::Connected | HostState::Connecting | HostState::WaitingForNetwork | HostState::Unreachable(_))));
         let width = self.width - 4.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 4.0;
         let (status, containers) = state_widths();
         let room = (width - status - containers) / 2.0;
@@ -346,14 +367,18 @@ impl ManageHostsDialog {
                     cell.name_with(g, address.to_owned(), font, quiet);
                     cell.say(host.auth_summary());
                     if let Some(HostState::Unreachable(reason)) = this.states.get(&host.id) {
-                        cell.say(olo_kit::words::of_said(reason).to_string());
+                        cell.say(connection_error(reason));
                     }
                 }
                 2 => {
                     let (tag, ink) = match this.states.get(&host.id) {
                         Some(HostState::Connected) => ("Connected", cell.text_color),
                         Some(HostState::Connecting) => ("Connecting…", quiet),
-                        Some(HostState::Unreachable(_)) => ("Unreachable", style::c(p.failure)),
+                        Some(HostState::WaitingForNetwork) => {
+                            cell.say(olo_kit::words::tr("Waiting for the network"));
+                            ("Waiting", quiet)
+                        }
+                        Some(HostState::Unreachable(_)) => ("Unreachable", style::failure_ink(&p, cell.ground)),
                         _ => ("Disconnected", quiet),
                     };
                     cell.text_with(g, olo_kit::words::tr(tag), font, ink);
@@ -408,13 +433,7 @@ impl ManageHostsDialog {
         if let Some(host) = sel_host.filter(|_| idle) {
             let unavailable = self.containers == Some(false) && self.connected_host_id.as_ref() == Some(&host.id);
             let error = match self.states.get(&host.id) {
-                Some(HostState::Unreachable(reason)) => Some(if let Some(key) = crate::transport::HostKey::in_error(reason) {
-                    olo_kit::tr!("This Computer Hasn’t Connected to {} Before", key.host)
-                } else if reason.trim().is_empty() {
-                    olo_kit::words::tr("Unreachable").to_owned()
-                } else {
-                    olo_kit::words::of_said(reason).to_string()
-                }),
+                Some(HostState::Unreachable(reason)) => Some(connection_error(reason)),
                 _ => None,
             };
             if unavailable || error.is_some() {
@@ -638,6 +657,7 @@ impl View for ManageHostsDialog {
                 let user = self.saved.clone();
                 let messenger = cx.messenger();
                 HostSetupWizard::open(
+                    &self.new_host,
                     user,
                     false,
                     self.settings_held,
@@ -943,6 +963,26 @@ mod tests {
     }
 
     #[test]
+    fn a_new_hosts_accessible_row_names_the_trust_question() {
+        let _lint = olo_kit::lint::Lint::new();
+        let key = crate::transport::HostKey { host: "test-box".into(), port: 22, kind: "ED25519".into(), fingerprint: "synthetic-fingerprint".into(), openssh: "synthetic-key".into() };
+        let window = ManageHostsDialog::open(
+            vec![host("a", "build-box"), host("b", "test-box")],
+            HostsConnection { active_host_id: Some("a".into()), states: std::collections::HashMap::from([("b".into(), HostState::Unreachable(key.to_error()))]), ..Default::default() },
+            LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "Dana".into() },
+            Default::default(),
+            Arc::new(|_, _, _, _| {}),
+        );
+        olo_kit::lint::settle(&window);
+        let nodes = olo_kit::lint::nodes(&window);
+        let question = olo_kit::tr!("This Computer Hasn’t Connected to {} Before", key.host);
+        let row = nodes.iter().filter_map(|n| n.name.as_deref()).find(|name| name.contains("dana@test-box")).expect("test-box row");
+        assert!(row.contains(&question), "the row omitted the host's trust question");
+        assert!(!row.contains("unknown-host-key") && !row.contains("synthetic-key"));
+        window.close();
+    }
+
+    #[test]
     fn a_filtered_host_action_uses_the_visible_host_and_the_saved_identity() {
         // (Its keys are Armada's, and the process's: in one of its own.)
         if !crate::projects::test_host::alone_in("en", "host_dialog::tests::a_filtered_host_action_uses_the_visible_host_and_the_saved_identity") {
@@ -955,6 +995,7 @@ mod tests {
             vec![host("a", "build-box"), host("b", "test-box")],
             HostsConnection { active_host_id: Some("a".into()), ..Default::default() },
             LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "Dana".into() },
+            Default::default(),
             Arc::new(move |_, id, user, change| {
                 if matches!(change, Change::Connect) {
                     tx.send((id, user.handle)).unwrap();
@@ -962,11 +1003,12 @@ mod tests {
             }),
         );
         let footer_fits = |label: &str| {
+            // The dialog fits each tab after the display answers its resize.
+            olo_kit::lint::settle(&window);
             let nodes = olo_kit::lint::nodes(&window);
             let height = nodes.iter().find(|n| n.role == "Window").unwrap().height;
             assert!(nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(label) && n.y + n.height <= height), "{label} outside the window");
         };
-        ask(&window, |_, _| ());
         footer_fits("Close");
         ask(&window, |d, cx| d.message(ManageHostsMsg::Tab(1), cx));
         footer_fits("Save");
@@ -1009,6 +1051,7 @@ mod tests {
             hosts: vec![host("a", "build-box"), host("b", "test-box")],
             connection: HostsConnection { active_host_id: Some("a".into()), ..Default::default() },
             user: LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "Dana".into() },
+            new_host: Default::default(),
         };
         let on_updated: OnHostsUpdated = Arc::new(|_, _, _, _| {});
         let window = olo_kit::open_window(WindowOptions::new("Manage Hosts", width, 600.0), move |cx| ManageHostsDialog::new(init, on_updated, cx));

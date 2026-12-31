@@ -37,7 +37,7 @@ mod test_dir;
 /// the test calls it hung.
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
-/// What the stand-in sends for any document.
+/// What the stand-in sends for an ordinary document.
 const DOCUMENT: &str = "the document";
 
 /// A folder of this run's own, with room for its socket's name.
@@ -69,7 +69,7 @@ type Hold = Option<(Sender<()>, Receiver<()>)>;
 
 /// The stand-in records requests for references, documents and items. It returns
 /// values from `secrets` or the reference in brackets, and `DOCUMENT` for
-/// any document. Only attachments exist on `op://dev/files`. It also
+/// ordinary documents. Only attachments exist on `op://dev/files`. It also
 /// answers list and get requests and returns an SSH item after a change.
 /// Its socket listens before op starts so op never launches Passwords.
 /// Dropping the stand-in ends its thread.
@@ -99,10 +99,10 @@ impl Passwords {
                     continue;
                 }
                 let reply = match serde_json::from_str(&line) {
-                    Ok(Request::Cli { query: CliQuery::Resolve { ref references } }) if references.iter().any(|r| r.starts_with("op://dev/files/")) => {
+                    Ok(Request::Cli { query: CliQuery::Resolve { ref references, .. } }) if references.iter().any(|r| r.starts_with("op://dev/files/")) => {
                         Response::Error { message: format!("{}: no field of that name", references[0]) }
                     }
-                    Ok(Request::Cli { query: CliQuery::Resolve { ref references } }) => {
+                    Ok(Request::Cli { query: CliQuery::Resolve { ref references, .. } }) => {
                         log.lock().unwrap().extend(references.iter().cloned());
                         let values = references.iter().map(|r| serde_json::Value::String(secrets.get(r).cloned().unwrap_or_else(|| format!("[{r}]")))).collect();
                         Response::Cli { json: serde_json::Value::Array(values) }
@@ -116,7 +116,13 @@ impl Passwords {
                     Ok(Request::Cli { query: CliQuery::FileGet { ref reference } }) if reference.contains("/gone.pem") => Response::Error { message: "gone.pem: no file of that name".into() },
                     Ok(Request::Cli { query: CliQuery::DocumentGet { ref item, .. } }) => {
                         log.lock().unwrap().push(format!("document {item}"));
-                        Response::Cli { json: serde_json::json!({ "content": base64::engine::general_purpose::STANDARD.encode(DOCUMENT) }) }
+                        let json = match item.as_str() {
+                            "incomplete" => serde_json::json!({}),
+                            "wrong-type" => serde_json::json!({"content": false}),
+                            "empty" => serde_json::json!({"content": ""}),
+                            _ => serde_json::json!({"content": base64::engine::general_purpose::STANDARD.encode(DOCUMENT)}),
+                        };
+                        Response::Cli { json }
                     }
                     Ok(Request::Cli { query: CliQuery::Delete { archive, .. } }) => {
                         log.lock().unwrap().push(if archive { "archive" } else { "delete" }.into());
@@ -278,7 +284,7 @@ fn typing(passwords: &Passwords, dir: &Path, args: &[&str], typed: &str) -> Outp
 /// output a file or a pipe. What op wrote is read once it has ended,
 /// without waiting for more: a command op ran that still holds its
 /// output can't hold up the test.
-fn op_to(passwords: &Passwords, dir: &Path, env: &[(&str, &str)], args: &[&str], stdin: Stdin, stdout: Stdout) -> Output {
+fn op_to(passwords: &Passwords, dir: &Path, env: &[(&str, &str)], args: &[impl AsRef<std::ffi::OsStr> + std::fmt::Debug], stdin: Stdin, stdout: Stdout) -> Output {
     let file = |bytes: &[u8]| {
         let mut file = tempfile::tempfile_in(dir).unwrap();
         file.write_all(bytes).unwrap();
@@ -363,7 +369,7 @@ fn op_to(passwords: &Passwords, dir: &Path, env: &[(&str, &str)], args: &[&str],
 /// PID, which is also its group's id, stays ours until `child.wait`.
 /// When the hang guard ends the wait, op's whole group goes, with the
 /// command op run started.
-fn wait(child: &mut Child, args: &[&str]) -> ExitStatus {
+fn wait(child: &mut Child, args: &[impl std::fmt::Debug]) -> ExitStatus {
     // SAFETY: the child isn't reaped yet, and a descriptor pidfd_open
     // returns is ours to own.
     let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id(), 0) } as i32;
@@ -481,6 +487,21 @@ fn previews_do_not_point_at_a_saved_item() {
 }
 
 #[test]
+fn a_non_utf8_argument_is_rejected_without_printing_it_or_crashing() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let dir = scratch();
+    let passwords = Passwords::start(dir.path(), &[]);
+    let args = [OsStr::new("inject"), OsStr::new("-i"), OsStr::from_bytes(b"private-\xff")];
+    let output = op_to(&passwords, dir.path(), &[], &args, Stdin::Text(""), Stdout::File);
+    let error = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert!(error.starts_with("[ERROR]") && error.contains("UTF-8") && !error.contains("private-"), "{error}");
+    assert!(output.stdout.is_empty() && passwords.asked().is_empty());
+    assert_eq!(reports(dir.path()), 0);
+}
+
+#[test]
 fn invalid_switches_stop_even_help_and_version_before_any_output() {
     let dir = scratch();
     let dir = dir.path();
@@ -524,6 +545,36 @@ fn an_unknown_option_cannot_swallow_the_next_switch() {
     }
     assert!(!dir.join("config/olo").exists());
     assert_eq!(stdout(&passwords, dir, &["run", "--", "/usr/bin/printf", "%s", "--typo"]), "--typo");
+}
+
+#[test]
+fn help_and_diagnostics_identify_unsupported_options_without_printing_values() {
+    let dir = scratch();
+    let passwords = Passwords::start(dir.path(), &[]);
+    let help = stdout(&passwords, dir.path(), &["--help"]);
+    for option in ["--config", "--encoding", "--session"] {
+        let attached = format!("{option}=fixture");
+        for args in [&[option, "fixture"][..], &[attached.as_str(), "--help"], &[option]] {
+            let out = op(&passwords, dir.path(), &[], args, "");
+            assert_eq!(out.status.code(), Some(1));
+            let error = stderr(&out);
+            assert!(error.contains(option) && error.contains("does not support") && !error.contains("fixture"), "{error}");
+            assert!(out.stdout.is_empty());
+        }
+        assert!(help.lines().any(|line| line.contains(option) && line.contains("does not support")), "{option}");
+    }
+    assert!(passwords.asked().is_empty());
+}
+
+#[test]
+fn a_missing_template_file_name_cannot_turn_an_edit_into_a_piped_edit() {
+    let dir = scratch();
+    let passwords = Passwords::start(dir.path(), &[]);
+    for args in [&["item", "edit", "db", "--template"][..], &["item", "create", "--template="], &["item", "edit", "db", "--template=old", "--template"]] {
+        let out = op(&passwords, dir.path(), &[], args, r#"{"title":"from stdin"}"#);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(stderr(&out).contains("--template") && out.stdout.is_empty() && passwords.asked().is_empty(), "{args:?}");
+    }
 }
 
 #[test]
@@ -731,6 +782,23 @@ fn op_read_says_an_attachment_has_not_come_yet() {
         assert!(!output.status.success() && output.stdout.is_empty(), "{name}");
         assert!(stderr(&output).contains(says), "{name}: {}", stderr(&output));
     }
+}
+
+#[test]
+fn document_get_needs_content_before_replacing_a_saved_copy() {
+    let dir = scratch();
+    let passwords = Passwords::start(dir.path(), &[]);
+    let path = dir.path().join("saved");
+    std::fs::write(&path, "previous copy").unwrap();
+    let get = |name: &str| op(&passwords, dir.path(), &[], &["document", "get", name, "-f", "-o", "saved"], "");
+    for name in ["incomplete", "wrong-type"] {
+        let out = get(name);
+        assert!(!out.status.success() && out.stdout.is_empty(), "{name}: {out:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"previous copy");
+    }
+    let out = get("empty");
+    assert!(out.status.success(), "{out:?}");
+    assert!(std::fs::read(&path).unwrap().is_empty());
 }
 
 /// What op can't do as asked stops it with an error that says why,

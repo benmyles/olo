@@ -335,7 +335,7 @@ class PilotTest(unittest.TestCase):
         check = script("otalk-layouts")["form_gap_errors"]
         area = dict(width=330, height=207)
         bar = dict(role="ScrollBar", x=300, y=30, width=14, height=136)
-        down = dict(bar, role="Button", name="Scroll Down", y=166, height=14)
+        down = dict(bar, role="Button", name="Nach unten scrollen", y=166, height=14)
         field = dict(role="TextInput", name="Name", x=16, y=120, width=272, height=24)
         label = dict(role="Label", name="Level", x=272, y=16, width=22, height=16)
         slider = dict(role="Slider", x=16, y=36, width=278, height=20)
@@ -955,7 +955,7 @@ class PilotTest(unittest.TestCase):
             packages = {args[i + 1] for i, flag in enumerate(args) if flag == "-p"}
             self.assertTrue({"olo-preferences", "olo-deskbar", "olo-palette", "app_server", "olo-otalk"} <= packages)
 
-    def test_ordinary_olo_release_excludes_the_pilot(self):
+    def test_olo_stages_the_otalk_host_and_notice_without_installing_the_pilot(self):
         audit = script("otalk-pilot")["audit"]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -972,6 +972,9 @@ class PilotTest(unittest.TestCase):
                 release.write_text(normal)
                 audit()
                 for unsafe in (normal.replace("for b in target/release/olo-*", "for b in target/release/*"),
+                               normal.replace("bin/olo-otalk", "bin/otalk"),
+                               normal.replace("data/otalk/LICENSE-Ply3", "LICENSE"),
+                               normal + "\ncp -r data/otalk $SHARE/\n",
                                normal + "\ncp target/release/otalk bin/\n"):
                     release.write_text(unsafe)
                     with self.assertRaises(SystemExit):
@@ -1285,6 +1288,7 @@ else:
                 self.assertEqual(files.extractfile("otalk/share/olo/otalk/source").read(), b"tested")
                 digest = json.load(files.extractfile("otalk/contents.json"))["sha256"]
                 self.assertIn("RELEASE-NOTES.md", digest)
+                self.assertIn("share/olo/otalk/apps/rex/app.otalk", digest)
                 self.assertIn("share/olo/otalk/layers/sam-trails.otalk", digest)
                 for name in ("olo-activity", "olo-screenshot"):
                     self.assertEqual(files.extractfile("otalk/bin/" + name).read(), name.encode())
@@ -1362,6 +1366,9 @@ else:
         ])
 
     def test_picture_waits_for_the_requested_surface_scale_and_look(self):
+        from PIL import Image
+        from struct import pack
+
         with tempfile.TemporaryDirectory() as tmp:
             session = script("otalk")["Session"](Path(tmp), Path(tmp))
             session.failures = []
@@ -1385,10 +1392,21 @@ else:
                     return next(reports)
                 events.append(op)
 
-            session.kit, session.menu = kit, menu
+            pixels = bytes(range(24))
+
+            def ipc(op, *, path, format, as_shown):
+                self.assertEqual((op, format, as_shown), ("screenshot", "rgba", False))
+                events.append(op)
+                Path(path).write_bytes(pack("<II", 3, 2) + pixels)
+
+            session.kit, session.menu, session.ipc = kit, menu, ipc
             with patch("time.sleep"):
                 session.capture("dark-1.5", window, [], 1.5, True)
-            self.assertEqual(events, ["review"] * 6 + ["picture", "picture", "shot"])
+            self.assertEqual(events, ["review"] * 6 + ["picture", "picture", "screenshot"])
+            with Image.open(Path(tmp) / "dark-1.5.png") as image:
+                self.assertEqual(image.size, (3, 2))
+                self.assertEqual(image.tobytes(), pixels)
+            self.assertFalse(list(Path(tmp).rglob("*.rgba")))
             self.assertEqual(json.loads((Path(tmp) / "dark-1.5.review.json").read_text()), review)
 
     def test_refresh_requires_the_output_to_report_120_hz(self):

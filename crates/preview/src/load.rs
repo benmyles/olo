@@ -70,6 +70,8 @@ pub enum Body {
     /// Spreadsheets and CSV: each sheet's rows.
     Table {
         sheets: Vec<(String, crate::table::Rows)>,
+        /// The note explains the search limit when a CSV or TSV has more rows.
+        limited: bool,
         note: String,
     },
     /// Folders and archives.
@@ -94,6 +96,8 @@ pub struct FilePicture {
     pub full: [f32; 2],
     pub note: String,
     pub source: PictureStamp,
+    /// The decoder's format and original pixels before resizing. An SVG has its own drawing size.
+    pub raster: Option<(String, [u32; 2])>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -151,8 +155,8 @@ pub fn load(entry: &Item, want: Want, cancel: &Arc<AtomicBool>, send: Send) {
             (_, "svg" | "svgz") => svg(&entry.path, max_image / 2),
             (_, "pdf") => return pdf::load(&entry.path, cancel, send),
             (_, "pptx" | "ppsx" | "potx") => return crate::pptx::load(&entry.path, cancel, send),
-            (_, "md" | "markdown" | "mdown") => doc::markdown(&entry.path),
-            (_, "docx" | "odt" | "rtf" | "odp") => doc::office(&entry.path, &ext),
+            (_, "md" | "markdown" | "mdown") => doc::markdown_while(&entry.path, cancel),
+            (_, "docx" | "odt" | "rtf" | "odp") => doc::office_while(&entry.path, &ext, cancel),
             (_, "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" | "csv" | "tsv") => doc::table(&entry.path, &ext),
             (_, "ttf" | "otf" | "ttc" | "otc") => font(&entry.path),
             (Kind::Image, _) => image(&entry.path, max_image),
@@ -165,7 +169,7 @@ pub fn load(entry: &Item, want: Want, cancel: &Arc<AtomicBool>, send: Send) {
                 }
                 match open_text(&entry.path) {
                     Ok(Some(reader)) => return text::load_from(&entry.path, reader, cancel, send),
-                    Ok(None) => Ok(Update::Body(Body::Card { note: entry.kind.name().into() })),
+                    Ok(None) => Ok(Update::Body(Body::Card { note: entry.kind.display_name().into() })),
                     Err(why) => Err(why),
                 }
             }
@@ -244,11 +248,80 @@ pub(crate) fn reopen_regular_file(file: &File) -> io::Result<File> {
     File::options().read(true).custom_flags(libc::O_NONBLOCK).open(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }
 
-pub(crate) fn read_regular_file(path: &Path) -> Result<Vec<u8>, String> {
-    let (mut file, _) = open_regular_file(path)?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes).map_err(|e| io_failure(path, &e))?;
-    Ok(bytes)
+/// A snapshot for a decoder that needs the whole document as a slice.
+/// Large files stay on disk in a private copy. Mapping the original
+/// would let a writer truncating it crash the decoder.
+pub enum DocumentBytes {
+    Memory(Vec<u8>),
+    Disk(memmap2::Mmap),
+}
+
+impl AsRef<[u8]> for DocumentBytes {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Memory(bytes) => bytes,
+            Self::Disk(map) => map,
+        }
+    }
+}
+
+/// Read through one regular file descriptor. Viewer gets its identity
+/// before reading so it can track changes while the PDF opens.
+pub fn read_document(path: &Path, found: impl FnOnce(Metadata), cancelled: impl Fn() -> bool) -> Result<(DocumentBytes, fs::Identity), String> {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    const MEMORY: u64 = 64 << 20;
+    let (mut file, meta) = open_regular_file(path)?;
+    let id = fs::Identity::of(&meta);
+    found(meta);
+    // Some virtual files report zero even when they contain data.
+    let limit = if id.size == 0 { isize::MAX as u64 } else { id.size };
+    let mut read = || -> io::Result<DocumentBytes> {
+        if limit > isize::MAX as u64 {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        let mut bytes = Vec::new();
+        let mut copy = None;
+        let mut read = 0;
+        loop {
+            if cancelled() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let mut part = Read::by_ref(&mut file).take((limit - read + 1).min(4 << 20));
+            let n = if (1..=MEMORY).contains(&id.size) || (id.size == 0 && read < MEMORY) {
+                part.read_to_end(&mut bytes)? as u64
+            } else {
+                if copy.is_none() {
+                    let mut draft = olo_xdg::scratch_file()?;
+                    draft.set_permissions(std::fs::Permissions::from_mode(0o400))?;
+                    draft.write_all(&bytes)?;
+                    bytes = Vec::new();
+                    copy = Some(draft);
+                }
+                io::copy(&mut part, copy.as_mut().unwrap())?
+            };
+            read += n;
+            if read > limit || (id.size == 0 && file.metadata()?.len() != 0) {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            if n == 0 {
+                break;
+            }
+        }
+        if fs::Identity::of(&file.metadata()?) != id {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let Some(copy) = copy else { return Ok(DocumentBytes::Memory(bytes)) };
+        let meta = copy.metadata()?;
+        if !meta.is_file() || meta.nlink() != 0 || meta.mode() & 0o377 != 0 || meta.len() != read {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        // SAFETY: scratch_file creates an unnamed O_TMPFILE. Nothing
+        // else has the descriptor. Its only writer closes here and the
+        // kernel frees the file with the last mapping, or on error.
+        unsafe { memmap2::Mmap::map(&copy) }.map(DocumentBytes::Disk)
+    };
+    read().map(|bytes| (bytes, id)).map_err(|e| io_failure(path, &e))
 }
 
 /// The opened, nonempty file expected by image, drawing and font decoders.
@@ -375,6 +448,12 @@ fn image(path: &Path, max: u32) -> Result<Update, String> {
     image_from(open_picture(path)?, path, max)
 }
 
+/// Decode the same GIF whose file identity the caller checked.
+#[cfg(feature = "kit")]
+pub(crate) fn recording_gif(file: File, metadata: &Metadata, path: &Path) -> Result<Update, String> {
+    image_from((file, Leaf::File(fs::Identity::of(metadata))), path, MAX_ZOOMABLE)
+}
+
 fn image_from((file, leaf): (File, Leaf), path: &Path, max: u32) -> Result<Update, String> {
     let source = picture_stamp(&file, path, leaf)?;
     let name = if told_by_name(path) { path } else { Path::new("") };
@@ -387,7 +466,7 @@ fn image_from((file, leaf): (File, Leaf), path: &Path, max: u32) -> Result<Updat
     let img = if w.max(h) > max { img.resize(max, max, image::imageops::FilterType::Triangle) } else { img };
     let size = [img.width() as usize, img.height() as usize];
     let image = Arc::new(Bitmap::from_rgba_unmultiplied(size, img.to_rgba8().as_raw()).in_p3(p3));
-    Ok(Update::Picture(FilePicture { image, full: [w as f32, h as f32], note: format!("{kind} image, {w} × {h}"), source }))
+    Ok(Update::Picture(FilePicture { image, full: [w as f32, h as f32], note: format!("{kind} image, {w} × {h}"), source, raster: Some((kind, [w, h])) }))
 }
 
 fn svg(path: &Path, max: u32) -> Result<Update, String> {
@@ -451,7 +530,7 @@ fn svg(path: &Path, max: u32) -> Result<Update, String> {
     let mut pixmap = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1)).ok_or_else(|| tr("This drawing is empty.").to_owned())?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(k, k), &mut pixmap.as_mut());
     let image = Arc::new(Bitmap::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.take()));
-    Ok(Update::Picture(FilePicture { image, full: [size.width(), size.height()], note: format!("SVG drawing, {} × {}", size.width().round(), size.height().round()), source }))
+    Ok(Update::Picture(FilePicture { image, full: [size.width(), size.height()], note: format!("SVG drawing, {} × {}", size.width().round(), size.height().round()), source, raster: None }))
 }
 
 struct LinkedImage {
@@ -519,7 +598,7 @@ fn font(path: &Path) -> Result<Update, String> {
 
 /// Facts about an item for its footer when nothing else says more.
 pub fn summary(e: &Item) -> String {
-    if e.is_dir { e.kind.name().into() } else { format!("{}, {}", e.kind.name(), fs::format_size(e.size)) }
+    if e.is_dir { e.kind.display_name().into() } else { format!("{}, {}", e.kind.display_name(), fs::format_size(e.size)) }
 }
 
 #[cfg(test)]

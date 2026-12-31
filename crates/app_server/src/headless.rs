@@ -12,7 +12,7 @@
 //! With `OLO_HEADLESS_RESIZE=1`, ConfigureOutput can also give a screen
 //! the size of the window showing it and a refresh rate from 60 to 240 Hz.
 
-use std::{fs::OpenOptions, sync::atomic::Ordering, time::Duration};
+use std::{fs::OpenOptions, process::ExitCode, sync::atomic::Ordering, time::Duration};
 
 use smithay::{
     backend::{
@@ -24,7 +24,7 @@ use smithay::{
             gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture},
         },
     },
-    input::keyboard::LedState,
+    input::{keyboard::LedState, pointer::CursorIcon},
     output::{Mode, Output, OutputModeSource, PhysicalProperties, Subpixel, WeakOutput},
     reexports::{
         calloop::{
@@ -34,7 +34,7 @@ use smithay::{
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
         wayland_server::{Display, protocol::wl_surface},
     },
-    utils::{Buffer, Monotonic, Size, Time, Transform},
+    utils::{Buffer, Monotonic, Physical, Point, Size, Time, Transform},
     wayland::{
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         presentation::Refresh,
@@ -62,6 +62,8 @@ struct Screen {
     output: Output,
     target: GlesTexture,
     damage_tracker: OutputDamageTracker,
+    /// Screenshots add the pointer after reading the display buffer.
+    pictured_pointer: Option<(Point<i32, Physical>, CursorIcon)>,
     /// The source and fit used for the previous frame on a mirror.
     mirror: Option<(WeakOutput, crate::render::Fit)>,
     /// When its next frame is due.
@@ -215,6 +217,20 @@ impl AnvilState<HeadlessData> {
 }
 
 impl Backend for HeadlessData {
+    // A test of clients on an sRGB-only compositor. An sRGB output by
+    // itself still accepts a P3 surface and converts its colors.
+    fn offers_color_management(&self) -> bool {
+        if std::env::var("OLO_HEADLESS_SRGB_ONLY").as_deref() == Ok("1")
+            && std::env::var("OLO_TEST_DESKTOP_ID").is_ok_and(|id| !id.is_empty())
+            && std::env::var(RENDERER_ENV).as_deref() == Ok("software")
+            && self.renderer.is_software()
+        {
+            info!("software test without wp_color_manager_v1");
+            return false;
+        }
+        true
+    }
+
     // (A synthetic touch screen's two fingers pinch: `input_handler`.)
     const HAS_GESTURES: bool = true;
     fn dmabuf_gate(&self, dmabuf: &Dmabuf) -> Option<crate::dmabuf_check::Gate> {
@@ -296,7 +312,7 @@ impl Backend for HeadlessData {
         // Every pixel again, in the new colours.
         screen.damage_tracker = OutputDamageTracker::from_output(output);
         screen.hdr = None;
-        info!(output = output.name(), drawing = ?crate::color::drawing(output), "colours (simulated)");
+        info!(output = output.name(), drawing = ?crate::color::drawing(output), "colors (simulated)");
         Ok(())
     }
 
@@ -380,6 +396,7 @@ impl Screen {
             output,
             target,
             damage_tracker,
+            pictured_pointer: None,
             mirror: None,
             due: std::time::Instant::now(),
             presentation: PresentationClock::default(),
@@ -423,6 +440,12 @@ impl Screen {
 
     /// Keep the current picture and its damage until GL accepts the new size.
     fn resize(&mut self, renderer: &mut GlesRenderer, size: Size<i32, Buffer>) -> Result<(), String> {
+        use smithay::backend::renderer::Texture;
+        // Battery Saver changes the refresh rate without changing
+        // the pixels. Keep the current colour and HDR targets.
+        if self.target.size() == size {
+            return Ok(());
+        }
         let made = bound_target(renderer, Fourcc::Abgr8888, size).map(|target| {
             self.target = target;
             self.damage_tracker = OutputDamageTracker::from_output(&self.output);
@@ -539,7 +562,15 @@ fn headless_display() -> Result<(EGLDisplay, Option<std::path::PathBuf>), String
     Ok((egl, Some(node)))
 }
 
-pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::atomic::AtomicBool>) -> ExitCode {
+    // An Agent Screen can outlive its runtime folder. Hold the original
+    // lock file so a replacement on this display cannot reuse its inode.
+    let screen_lock = (std::env::var_os("OLO_WAYLAND_FD").is_some() && olo_xdg::screen().is_some()).then(|| {
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = olo_xdg::runtime_dir().join(format!("{}.lock", olo_xdg::display_name()));
+        let lock = OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(&path).ok();
+        (path, lock)
+    });
     // The timings count each picture drawn, a display's or a share's.
     let _ = smithay::backend::renderer::PHASE_HOOK.set(crate::render::add_part);
     let sizes = parse_sizes(size_arg);
@@ -557,7 +588,7 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
         Ok(found) => found,
         Err(why) => {
             error!("{why}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
     // A headless app_server (an agent's screen, a test session) draws at
@@ -576,7 +607,17 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
     // believing it doesn't.)
     if node.is_none() != renderer.is_software() {
         error!(software = renderer.is_software(), "the headless renderer isn't the kind asked for ({RENDERER_ENV})");
-        return;
+        return ExitCode::FAILURE;
+    }
+    if renderer.is_software() {
+        // A private compositor test exercises the GPU's periodic pixel
+        // without using the GPU. Only its own parent opts it in at startup.
+        let test_warmup = std::env::var(RENDERER_ENV).as_deref() == Ok("software")
+            && std::env::var("OLO_TEST_DESKTOP_ID").as_deref() == Ok("warm-pixel")
+            && std::env::var("OLO_HEADLESS_TEST_WARMUP").is_ok_and(|pid| pid == std::os::unix::process::parent_id().to_string());
+        if !test_warmup {
+            crate::render::drawing_in_software();
+        }
     }
     info!(?node, software = renderer.is_software(), "headless renderer ready");
 
@@ -683,7 +724,7 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
         Ok(state) => state,
         Err(why) => {
             error!("{why}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
     state.sensors = crate::sensors::Sensors::stand_in();
@@ -754,10 +795,14 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
     schedule_frames(&mut state.backend_data, std::time::Instant::now());
 
     info!("Initialization completed, starting the main loop.");
+    let mut status = ExitCode::SUCCESS;
     while state.running.load(Ordering::SeqCst) {
         // (As udev's: the timeout only for what looks now and then.)
-        if event_loop.dispatch(Some(state.loop_timeout()), &mut state).is_err() {
-            state.running.store(false, Ordering::SeqCst);
+        if let Err(err) = event_loop.dispatch(Some(state.loop_timeout()), &mut state) {
+            if state.running.swap(false, Ordering::SeqCst) {
+                error!(%err, "the headless event loop failed");
+                status = ExitCode::FAILURE;
+            }
             break;
         }
         let start = std::time::Instant::now();
@@ -888,12 +933,19 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
         let _ = state.display_handle.flush_clients();
         state.timings.handled(|| "flushing to clients".into(), start);
     }
-    state.save_layout();
-    state.save_handover();
+    if screen_lock.as_ref().is_none_or(|(path, lock)| {
+        use std::os::unix::fs::MetadataExt;
+        let Some(held) = lock.as_ref().and_then(|f| f.metadata().ok()) else { return false };
+        held.is_file() && std::fs::symlink_metadata(path).is_ok_and(|current| (held.dev(), held.ino()) == (current.dev(), current.ino()))
+    }) {
+        state.save_layout();
+        state.save_handover();
+    }
     // The dmabuf worker ends while EGL is still up.
     if let Some(checks) = state.backend_data.dmabuf_checks.as_mut() {
         checks.stop();
     }
+    status
 }
 
 /// Keyboard hints and Twitcher, if they are up, as elements for `output`
@@ -962,7 +1014,7 @@ fn add_output(state: &mut AnvilState<HeadlessData>, output: &Output) {
     }
     state.apply_output_settings(output);
     if let Err(e) = state.apply_color(output) {
-        warn!(output = output.name(), "colours: {e}");
+        warn!(output = output.name(), "colors: {e}");
     }
     state.space.map_output(output, (0, 0));
     crate::shell::fixup_positions(&mut state.space, &state.settings.display, state.pointer.current_location());
@@ -983,6 +1035,58 @@ fn schedule_frames(data: &mut HeadlessData, at: std::time::Instant) {
     data.frame_timer = token.ok().map(|t| (t, at));
 }
 
+/// A timed commit can be blocked before it can wake the display.
+/// Check even covered windows, their popups and subsurfaces. Leave
+/// throttled callbacks and FIFO barriers to the usual repaint path.
+fn waiting_for_frame(state: &AnvilState<HeadlessData>, output: &Output) -> bool {
+    use smithay::{
+        desktop::utils::with_surfaces_surface_tree,
+        input::pointer::CursorImageStatus,
+        wayland::{
+            commit_timing::CommitTimerBarrierStateUserData,
+            compositor::{SurfaceAttributes, SurfaceData},
+            fifo::FifoBarrierCachedState,
+        },
+    };
+
+    // A preview or share can show a window outside the space.
+    if state.overview.is_some()
+        || state.captures.live()
+        || state.captures.pending()
+        || !state.ipc.pending_screenshots.is_empty()
+        || state.ipc.recording.is_some()
+        || state.lock.locked()
+        || state.veil.is_some()
+        || state.snap.is_some()
+        || !state.glides.is_empty()
+        || state.round.is_some()
+        || crate::wallpaper::coming(output)
+        || crate::render::mirror_source(output).is_some()
+    {
+        return true;
+    }
+    let mut waiting = false;
+    let mut check = |_: &wl_surface::WlSurface, states: &SurfaceData| {
+        waiting = waiting
+            || !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty()
+            || states.cached_state.get::<FifoBarrierCachedState>().current().barrier.is_some()
+            || states.data_map.get::<CommitTimerBarrierStateUserData>().is_some_and(|timer| timer.lock().unwrap().next_deadline().is_some());
+    };
+    for window in state.space.elements() {
+        window.with_surfaces(&mut check);
+    }
+    for layer in smithay::desktop::layer_map_for_output(output).layers() {
+        layer.with_surfaces(&mut check);
+    }
+    if let CursorImageStatus::Surface(surface) = &state.cursor_status {
+        with_surfaces_surface_tree(surface, &mut check);
+    }
+    if let Some(icon) = &state.dnd_icon {
+        with_surfaces_surface_tree(&icon.surface, &mut check);
+    }
+    waiting
+}
+
 /// Draw the screens due; when the next is due.
 fn frames_due(state: &mut AnvilState<HeadlessData>) -> std::time::Instant {
     let now = std::time::Instant::now();
@@ -1001,10 +1105,22 @@ fn frames_due(state: &mut AnvilState<HeadlessData>) -> std::time::Instant {
             tracing::debug!(output = screen.output.name(), "frame skipped: the GPU is still drawing the last one");
             continue;
         }
+        let screen = &state.backend_data.screens[i];
+        let awake = state.keeps_awake();
+        // A wake always gets a full look. So does the safety check,
+        // measured from the last full look, not the last timer tick.
+        if screen.asleep
+            && !awake
+            && let Some(check) = screen.looked.map(|last| last + crate::render::IDLE_SAFETY)
+            && check > now + Duration::from_micros(500)
+            && let Some(delay) = crate::render::software_rest(&screen.output, || waiting_for_frame(state, &screen.output))
+        {
+            state.backend_data.screens[i].due = (now + delay).min(check);
+            continue;
+        }
+        let screen = &mut state.backend_data.screens[i];
         let was_asleep = std::mem::replace(&mut screen.asleep, false);
         screen.looked = Some(now);
-        // (Something of ours moving: it doesn't rest.)
-        let awake = state.keeps_awake();
         let t = std::time::Instant::now();
         RESTING_LOOK.set(was_asleep);
         let rendered = render_frame(state, i, frame);
@@ -1022,7 +1138,7 @@ fn frames_due(state: &mut AnvilState<HeadlessData>) -> std::time::Instant {
                 None => Err("the display could not draw its picture".into()),
             };
             let hdr = matches!(crate::color::drawing(&screen.output), crate::color::Drawing::Hdr { .. });
-            crate::screenshot::save_taken(&mut state.ipc, shot, img, state.white_point, hdr);
+            crate::screenshot::save_taken(&mut state.ipc, shot, img, screen.output.current_scale().fractional_scale(), state.white_point, hdr);
         }
         // (A resting look that found only the keep-warm pixel changed
         // rests on.)
@@ -1109,7 +1225,7 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize, frame: Durat
     // Only the source of a mirror has a place in the desktop.
     let source = crate::render::mirror_source(&screen);
     let output = source.as_ref().unwrap_or(&screen);
-    state.space.output_geometry(output)?;
+    let area = state.space.output_geometry(output)?;
     let mirror = source.as_ref().map(|s| (s, crate::render::fit_outputs(&screen, s, &state.space)));
     let (start, name) = (std::time::Instant::now(), screen.name());
     let frame_target = mirror.is_none().then(|| state.backend_data.screens[index].presentation.target(state.clock.now(), frame));
@@ -1129,6 +1245,14 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize, frame: Durat
     let locked = state.lock.locked();
     // (Compared with the last frame only while someone watches.)
     let watched = mirror.is_none() && state.ipc.wanted(olo_protocol::EventKind::Painted);
+    let pointer = if watched && !locked {
+        let at = state.pointer.current_location();
+        crate::cursor::pictured(&crate::saver::shown_cursor(&state.saver, &state.cursor_status))
+            .filter(|_| area.to_f64().contains(at))
+            .map(|icon| ((at - area.loc.to_f64()).to_physical(output.current_scale().fractional_scale()).to_i32_round(), icon))
+    } else {
+        None
+    };
     crate::render::watch_content(watched);
     let data = &mut state.backend_data;
     let screen = &mut data.screens[index];
@@ -1233,8 +1357,9 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize, frame: Durat
             Some(damaged)
         }
         (Ok((damaged, sync, states)), Some(frame_target)) => {
-            // Something new to see, not just the keep-warm pixel.
-            let seen = damaged && watched && crate::render::content_changed();
+            // Moving the pointer on an empty desktop leaves the buffer unchanged.
+            let seen = watched && (pointer != screen.pictured_pointer || damaged && crate::render::content_changed());
+            screen.pictured_pointer = pointer;
             screen.drawn = Some(sync);
             // Without this every surface counts as off-screen and Smithay
             // throttles its frame callbacks to one a second.

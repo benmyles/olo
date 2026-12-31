@@ -9,12 +9,19 @@ use std::{os::unix::fs::PermissionsExt, path::Path, process::Command};
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
-/// The command's exit code, stdout and stderr.
+/// Run on a German desktop so a translated command or report breaks the
+/// same checks a script would make.
 fn run(base: &Path, args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_olo-preferences"))
         .args(args)
+        .current_dir(base)
         .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("PATH", "/usr/bin:/bin")
+        .env("OLO_LANGUAGE", "de")
+        .env("LC_ALL", "de_DE.UTF-8")
+        .env("TMPDIR", base)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=no-session-bus")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=no-system-bus")
         .env("HOME", base.join("home"))
         .env("XDG_CONFIG_HOME", base.join("config"))
         .env("XDG_CACHE_HOME", base.join("cache"))
@@ -23,6 +30,36 @@ fn run(base: &Path, args: &[&str]) -> (i32, String, String) {
         .output()
         .unwrap();
     (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into(), String::from_utf8_lossy(&out.stderr).into())
+}
+
+#[test]
+fn backup_commands_keep_english_part_names_and_reports_on_a_german_desktop() {
+    let dir = test_dir::new("backup-cli-");
+    let base = dir.path();
+    for d in ["home", "config/olo", "cache", "state", "run"] {
+        std::fs::create_dir_all(base.join(d)).unwrap();
+    }
+    let updates = base.join("config/olo/updates.json");
+    let saved = format!("{{}}{}", " ".repeat(1498));
+    std::fs::write(&updates, &saved).unwrap();
+    let file = "home/parts.olo-backup";
+    let part = "Desktop (Preferences)";
+    let (code, summary, err) = run(base, &["--export", file, "--only", part]);
+    assert_eq!(code, 0, "{err}");
+    assert!(summary.starts_with("made ") && summary.ends_with(", 1 file, 1.5 KB\n  Desktop (Preferences): 1 file, 1.5 KB\n"), "{summary}");
+    let (code, inspected, err) = run(base, &["--inspect", file]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(inspected, summary);
+
+    std::fs::write(&updates, "{}").unwrap();
+    let (code, _, err) = run(base, &["--import", file, "--only", "unknown"]);
+    assert_eq!(code, 1);
+    assert!(err.contains("not parts of it: “unknown”; its parts are Desktop (Preferences)"), "{err}");
+    assert_eq!(std::fs::read_to_string(&updates).unwrap(), "{}");
+    let (code, imported, err) = run(base, &["--import", file, "--only", part]);
+    assert_eq!(code, 0, "{err}");
+    assert!(imported.starts_with(&format!("{summary}imported 1 file, 0 passwords and sign-ins\n")), "{imported}");
+    assert_eq!(std::fs::read_to_string(&updates).unwrap(), saved);
 }
 
 /// `dir` read-only while `f` runs. None where it can still be written (a
@@ -47,6 +84,34 @@ fn read_only<T>(dir: &Path, f: impl FnOnce() -> T) -> Option<T> {
     } else {
         Some(f())
     }
+}
+
+#[test]
+fn an_export_names_unreadable_files_and_folders_and_keeps_the_rest() {
+    let dir = test_dir::new("olo-preferences-backup-");
+    let base = dir.path();
+    for d in ["home", "config/olo/closed", "cache", "state", "run"] {
+        std::fs::create_dir_all(base.join(d)).unwrap();
+    }
+    let config = base.join("config/olo");
+    let closed = config.join("closed");
+    let blocked = config.join("blocked.json");
+    std::fs::write(config.join("terminal.json"), b"keep").unwrap();
+    std::fs::write(&blocked, b"missing").unwrap();
+    std::fs::set_permissions(&blocked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let restricted = std::fs::read(&blocked).is_err() && std::fs::read_dir(&closed).is_err();
+    let path = base.join("home/settings.olo-backup");
+    let (code, out, err) = run(base, &["--export", path.to_str().unwrap()]);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Terminal"), "{out}");
+    if restricted {
+        assert!(err.contains("closed") && err.contains("blocked.json"), "{err}");
+    }
+    let (code, _, err) = run(base, &["--inspect", path.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    assert!(!err.contains("closed") && !err.contains("blocked.json"), "{err}");
 }
 
 #[test]

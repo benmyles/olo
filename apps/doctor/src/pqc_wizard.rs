@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 use crate::{
     checks::{Roots, Severity},
     fix::Step,
-    helper::{self, FromHelper, Helper, ToHelper},
+    helper::{FromHelper, Helper, ToHelper},
     pqc::{self, GeneratedSshKey, OsUpgrade, PqcAudit},
 };
 
@@ -48,6 +48,7 @@ enum RunState {
 pub enum Msg {
     Audited(PqcAudit),
     Helper(Option<FromHelper>),
+    HelperEnded(Vec<String>, &'static str),
     DemoDone(String),
     Recorded(String),
     GoTo(WizardStep),
@@ -177,7 +178,7 @@ impl PqcWizard {
         }
         let demo = crate::demo::on();
         for u in chosen {
-            if !self.history.dispatch(&u.id) {
+            if !self.history.dispatch_fix(&u.id, &u.title, &u.fix) {
                 continue;
             }
             self.outcomes.insert(u.id.clone(), RunState::Running);
@@ -198,7 +199,7 @@ impl PqcWizard {
     fn as_root(&mut self, id: String, steps: Vec<Step>, cx: &mut Cx<Self>) {
         if self.helper.is_none() {
             let to = cx.messenger();
-            match Helper::start(helper::way(), move |m| {
+            match Helper::for_window(move |m| {
                 to.send(Msg::Helper(m));
             }) {
                 Ok(h) => {
@@ -207,7 +208,7 @@ impl PqcWizard {
                 }
                 Err(e) => {
                     self.history.end(&id, cx);
-                    self.outcomes.insert(id, RunState::Failed(format!("Administrator permission unavailable: {e}")));
+                    self.outcomes.insert(id, RunState::Failed(e.into()));
                     return cx.invalidate();
                 }
             }
@@ -251,14 +252,16 @@ impl PqcWizard {
                     self.progress.remove(&fid);
                     let outcome = match results.iter().find_map(|r| r.as_ref().err()) {
                         Some(e) => RunState::Failed(e.clone()),
+                        None if results.is_empty() => RunState::Failed(olo_kit::en!("the request failed").into()),
                         None => RunState::Done,
                     };
                     if outcome == RunState::Done
                         && !crate::demo::on()
-                        && let Some(u) = self.audit.as_ref().and_then(|a| a.os_upgrades.iter().find(|u| u.id == fid))
+                        && let Some(mut entry) = self.history.take_entry(&fid)
                     {
-                        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                        let entry = crate::applied::Applied { id: fid.clone(), title: u.title.clone(), label: u.fix.label.clone(), at, root: u.fix.root, undo, kept };
+                        entry.at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                        entry.undo = undo;
+                        entry.kept = kept;
                         cx.work(
                             move || {
                                 if let Err(e) = crate::applied::add(entry) {
@@ -274,15 +277,12 @@ impl PqcWizard {
                 }
             }
             None => {
-                let why = if self.helper_ready { "The administrator helper stopped." } else { "Administrator authentication was cancelled." };
+                let helper = self.helper.take();
+                let ready = std::mem::take(&mut self.helper_ready);
                 let left: Vec<String> = self.queued.drain(..).map(|(_, id, _)| id).chain(std::mem::take(&mut self.running).into_values()).collect();
-                for id in left {
-                    self.history.end(&id, cx);
-                    self.progress.remove(&id);
-                    self.outcomes.insert(id, RunState::Failed(why.into()));
+                if !left.is_empty() {
+                    cx.work(move || Helper::window_error(helper, ready), move |why| Msg::HelperEnded(left, why));
                 }
-                self.helper = None;
-                self.helper_ready = false;
             }
         }
         cx.invalidate();
@@ -403,22 +403,22 @@ impl PqcWizard {
             let mut items = Vec::new();
             items.extend(audit.ssh_manual.iter().map(|item| of_said(&item.name)));
             if !audit.weak_ssh_keys.is_empty() {
-                items.push(format!("{} weak local SSH key(s)", audit.weak_ssh_keys.len()));
+                items.push(olo_kit::words::grouped_count(audit.weak_ssh_keys.len() as u64, "1 weak local SSH key", "{n} weak local SSH keys"));
             }
             if audit.user_ssh_kex_override.is_some() {
-                items.push("~/.ssh/config classical-only KexAlgorithms override".into());
+                items.push(olo_kit::words::tr("~/.ssh/config classical-only KexAlgorithms override").into());
             }
             if !audit.weak_wireguard.is_empty() {
-                items.push(format!("{} WireGuard tunnel(s) without a pre-shared key", audit.weak_wireguard.len()));
+                items.push(olo_kit::words::grouped_count(audit.weak_wireguard.len() as u64, "1 WireGuard tunnel without a pre-shared key", "{n} WireGuard tunnels without a pre-shared key"));
             }
             if !audit.weak_luks.is_empty() {
-                items.push(format!("{} 128-bit LUKS disk volume(s)", audit.weak_luks.len()));
+                items.push(olo_kit::words::grouped_count(audit.weak_luks.len() as u64, "1 128-bit LUKS volume", "{n} 128-bit LUKS volumes"));
             }
             col = col.child(panel().gap(px(m::TIGHT)).child(StringView::new("Check in step 2").bold(true).color(ink.text)).child(StringView::new(items.join(", ")).wrap(true).color(ink.dim)));
         }
 
         // 3. Olo Built-in PQC status (already upgraded automatically)
-        let mut olo_card = panel().gap(px(m::TIGHT)).child(StringView::new("Olo Built-In Post-Quantum Encryption (Active)").bold(true).color(ink.text));
+        let mut olo_card = panel().gap(px(m::TIGHT)).child(StringView::new("Olo’s Post-Quantum Encryption").bold(true).wrap(true).color(ink.text));
         for layer in &audit.olo_protected {
             olo_card = olo_card.child(
                 div().flex().items_start().gap(px(m::MARK_GAP)).child(check_mark_box(green)).child(
@@ -471,16 +471,18 @@ impl PqcWizard {
             ssh_card = ssh_card.child(StringView::new("No weak DSA or RSA < 3072-bit keys were found in ~/.ssh.").wrap(true).color(ink.dim));
         } else {
             for k in &audit.weak_ssh_keys {
-                ssh_card = ssh_card.child(StringView::new(format!("• {} — {} ({})", k.path, k.algorithm, k.reason)).wrap(true).color(ink.text));
+                ssh_card = ssh_card.child(StringView::new(olo_kit::tr!("• {} ({}). {}", k.path, of_said(&k.algorithm), of_said(&k.reason))).wrap(true).color(ink.text));
             }
         }
         if let Some(line) = &audit.user_ssh_kex_override {
-            ssh_card = ssh_card.child(StringView::new(format!("• ~/.ssh/config sets `{line}` — remove this line or prepend `mlkem768x25519-sha256`.")).wrap(true).color(style::c(p.failure)));
+            ssh_card =
+                ssh_card.child(StringView::new(olo_kit::tr!("• ~/.ssh/config sets `{}`. Remove this line or prepend `{}`.", line, "mlkem768x25519-sha256")).wrap(true).color(style::c(p.failure)));
         }
+        let divider = olo_kit::widgets::divider_for(&["Filename", "Comment", "Passphrase"]).max(96.0);
         ssh_card = ssh_card
-            .child(div().pt(px(m::TIGHT)).child(TextControl::new(cx, &self.ssh_name).label("Filename").divider(96.0)))
-            .child(TextControl::new(cx, &self.ssh_comment).label("Comment").divider(96.0))
-            .child(TextControl::new(cx, &self.ssh_pass).label("Passphrase").divider(96.0));
+            .child(div().pt(px(m::TIGHT)).child(TextControl::new(cx, &self.ssh_name).label("Filename").divider(divider)))
+            .child(TextControl::new(cx, &self.ssh_comment).label("Comment").divider(divider))
+            .child(TextControl::new(cx, &self.ssh_pass).label("Passphrase").divider(divider));
         if let Some(err) = &self.ssh_error {
             ssh_card = ssh_card.child(StringView::new(err).wrap(true).color(style::c(p.failure)));
         }
@@ -505,7 +507,7 @@ impl PqcWizard {
                         .gap(px(m::MARK_GAP))
                         .pt(px(2.0))
                         .child(check_mark_box(green))
-                        .child(div().flex_1().min_w_0().child(StringView::new(format!("Saved to {} ({})", key.private_path.display(), key.fingerprint)).wrap(true).color(ink.text))),
+                        .child(div().flex_1().min_w_0().child(StringView::new(olo_kit::tr!("Saved to {} ({})", key.private_path.display(), key.fingerprint)).wrap(true).color(ink.text))),
                 )
                 .child(code_box(&key.public_openssh))
                 .child(StringView::new("Add this public key to GitHub and your remote servers, verify login, then retire the old weak key.").wrap(true).color(ink.dim));
@@ -518,11 +520,12 @@ impl PqcWizard {
             wg_card = wg_card.child(StringView::new("No WireGuard tunnels missing PresharedKey were detected.").wrap(true).color(ink.dim));
         } else {
             for w in &audit.weak_wireguard {
-                wg_card = wg_card.child(
-                    StringView::new(format!("• {} ({}) — {} peer(s) without a 256-bit PresharedKey. Add the same PresharedKey line under [Peer] on both ends.", w.name, w.path, w.peers_missing_psk))
-                        .wrap(true)
-                        .color(ink.text),
+                let peers = olo_kit::words::grouped_count(
+                    w.peers_missing_psk as u64,
+                    "1 peer has no 256-bit PresharedKey. Add the same PresharedKey line under [Peer] on both ends.",
+                    "{n} peers have no 256-bit PresharedKey. Add the same PresharedKey line under [Peer] on both ends.",
                 );
+                wg_card = wg_card.child(StringView::new(olo_kit::tr!("• {} ({}). {}", w.name, w.path, peers)).wrap(true).color(ink.text));
             }
         }
         if let Some(err) = &self.wg_error {
@@ -552,21 +555,20 @@ impl PqcWizard {
         if !audit.weak_luks.is_empty() {
             let mut luks_card = panel().gap(px(m::TIGHT)).child(StringView::new("Disk Encryption (LUKS → AES-256-XTS)").bold(true).color(ink.text));
             for l in &audit.weak_luks {
-                luks_card = luks_card.child(StringView::new(format!("• {} — {}", l.name, l.detail)).wrap(true).color(ink.text));
+                luks_card = luks_card.child(StringView::new(format!("• {} · {}", l.name, of_said(&l.detail))).wrap(true).color(ink.text));
             }
             luks_card = luks_card
                 .child(
-                    StringView::new("Upgrading an encrypted disk from 128-bit to 256-bit AES-XTS (512-bit XTS key + Argon2id) must be done carefully after a verified backup:\n1. Back up with Olo DiskBackup first.\n2. Boot from a Fedora live USB and run:\n   sudo cryptsetup reencrypt --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id /dev/<partition>")
-                        .wrap(true)
-                        .color(ink.dim),
+                    StringView::new(format!(
+                        "{}\n1. {}\n2. {}\n   sudo cryptsetup reencrypt --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id /dev/<partition>",
+                        olo_kit::words::tr("Upgrading an encrypted disk from 128-bit to 256-bit AES-XTS (512-bit XTS key + Argon2id) must be done carefully after a verified backup:"),
+                        olo_kit::words::tr("Back up with Olo DiskBackup first."),
+                        olo_kit::words::tr("Boot from a Fedora live USB and run:"),
+                    ))
+                    .wrap(true)
+                    .color(ink.dim),
                 )
-                .child(
-                    div().pt(px(m::TIGHT)).child(
-                        Button::new("Open DiskBackup")
-                            .id("pqc-open-backup")
-                            .on_click(cx.listener(|_, _: &ClickEvent, cx| cx.send(Msg::OpenDiskBackup))),
-                    ),
-                );
+                .child(div().pt(px(m::TIGHT)).child(Button::new("Open DiskBackup").id("pqc-open-backup").on_click(cx.listener(|_, _: &ClickEvent, cx| cx.send(Msg::OpenDiskBackup)))));
             col = col.child(luks_card);
         }
         col
@@ -589,13 +591,13 @@ impl PqcWizard {
                 rem = rem.child(StringView::new(of_said(&item.name)).bold(true).wrap(true).color(ink.text)).child(StringView::new(of_said(&item.detail)).wrap(true).color(ink.dim));
             }
             for k in &audit.weak_ssh_keys {
-                rem = rem.child(StringView::new(format!("• {} ({}) — retire once replacement key is deployed", k.path, k.algorithm)).wrap(true).color(ink.text));
+                rem = rem.child(StringView::new(olo_kit::tr!("• {} ({}). Retire this key once its replacement is in use.", k.path, of_said(&k.algorithm))).wrap(true).color(ink.text));
             }
             for w in &audit.weak_wireguard {
-                rem = rem.child(StringView::new(format!("• WireGuard {} — add PresharedKey on both ends", w.name)).wrap(true).color(ink.text));
+                rem = rem.child(StringView::new(olo_kit::tr!("• WireGuard {}. Add PresharedKey at both ends of the tunnel.", w.name)).wrap(true).color(ink.text));
             }
             for l in &audit.weak_luks {
-                rem = rem.child(StringView::new(format!("• LUKS {} ({}) — offline reencrypt after backup", l.name, l.detail)).wrap(true).color(ink.text));
+                rem = rem.child(StringView::new(olo_kit::tr!("• LUKS {} ({}). Back up the volume before encrypting it again offline.", l.name, of_said(&l.detail))).wrap(true).color(ink.text));
             }
             col = col.child(rem);
         }
@@ -617,9 +619,16 @@ impl PqcWizard {
         }
         col = col.child(ok_card);
 
-        let mut ext = panel().gap(px(m::TIGHT)).child(StringView::new("External Protocol Standards (Fixed by Third Parties)").bold(true).color(ink.text));
+        let mut ext = panel().gap(px(m::TIGHT)).child(StringView::new("Protocols Set by Other Providers").bold(true).wrap(true).color(ink.text));
         for e in &audit.external_standards {
-            ext = ext.child(div().flex().flex_col().gap(px(2.0)).child(StringView::new(&e.name).bold(true).wrap(true).color(ink.text)).child(StringView::new(&e.detail).wrap(true).color(ink.dim)));
+            ext = ext.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(StringView::new(of_said(&e.name)).bold(true).wrap(true).color(ink.text))
+                    .child(StringView::new(of_said(&e.detail)).wrap(true).color(ink.dim)),
+            );
         }
         col = col.child(ext);
         col
@@ -637,6 +646,14 @@ impl View for PqcWizard {
         match msg {
             Msg::Audited(a) => self.audited(a, cx),
             Msg::Helper(m) => self.heard(m, cx),
+            Msg::HelperEnded(left, why) => {
+                for id in left {
+                    self.history.end(&id, cx);
+                    self.progress.remove(&id);
+                    self.outcomes.insert(id, RunState::Failed(why.into()));
+                }
+                cx.invalidate();
+            }
             Msg::Recorded(id) => self.recorded(id, RunState::Done, cx),
             Msg::DemoDone(id) => {
                 self.history.end(&id, cx);
@@ -880,6 +897,101 @@ mod tests {
 
     pub(super) static AUDIT: std::sync::OnceLock<PqcAudit> = std::sync::OnceLock::new();
 
+    fn demo_window(check: impl FnOnce(&WindowHandle<PqcWizard>)) {
+        let home = crate::test_dir::new("doctor-wizard-");
+        if lint::own_program_with(std::thread::current().name().unwrap(), |child| {
+            child.env_clear().env("HOME", home.path()).env("TMPDIR", home.path()).env("XDG_RUNTIME_DIR", home.path()).env("OLO_DOCTOR_DEMO", "1").env("OLO_LANGUAGE", "de");
+            for key in ["OLO_DATA", "CARGO_MANIFEST_DIR"] {
+                if let Some(value) = std::env::var_os(key) {
+                    child.env(key, value);
+                }
+            }
+        })
+        .is_some()
+        {
+            return;
+        }
+        let _lint = lint::Lint::new();
+        olo_kit::words::set("de");
+        let mut audit = pqc::demo_audit();
+        audit.ssh_manual.clear();
+        audit.os_upgrades.truncate(1);
+        audit.weak_wireguard.clear();
+        audit.olo_protected.clear();
+        audit.os_protected.clear();
+        audit.external_standards.retain(|e| e.name.contains("WebAuthn"));
+        AUDIT.set(audit).unwrap();
+        let window = PqcWizard::open(None);
+        check(&window);
+        window.close();
+    }
+
+    fn labels(window: &WindowHandle<PqcWizard>) -> String {
+        lint::drawn(window, |cx| cx.agent_nodes().into_iter().filter_map(|n| n.name).collect::<Vec<_>>().join("\n"))
+    }
+
+    #[test]
+    fn the_wizard_review_shows_the_key_and_protocol_in_the_windows_language() {
+        demo_window(|window| {
+            let preview = labels(window);
+            assert!(preview.contains("1 schwacher lokaler SSH-Schlüssel"), "{preview}");
+            window.messenger().send(Msg::GoTo(WizardStep::ManualItems));
+            let keys = labels(window);
+            assert!(keys.contains("Zusammenfassung ansehen") && keys.contains("RSA 2048 Bit"), "{keys}");
+            for label in ["Ed25519-Schlüssel erzeugen", "256-Bit-Schlüssel erzeugen", "Keine WireGuard-Tunnel ohne PresharedKey gefunden."] {
+                assert!(keys.contains(label), "{label} missing from {keys}");
+            }
+            window.messenger().send(Msg::GoTo(WizardStep::Summary));
+            let summary = labels(window);
+            for text in ["Geschützte Bereiche", "Protokolle anderer Anbieter", "FIDO2-/WebAuthn-Passkeys", "RSA 2048 Bit"] {
+                assert!(summary.contains(text), "{text} missing from {summary}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_ssh_fields_line_up_with_a_longer_passphrase_label() {
+        demo_window(|window| {
+            olo_kit::words::set("ru");
+            window.messenger().send(Msg::GoTo(WizardStep::ManualItems));
+            let fields = lint::drawn(window, |cx| cx.agent_nodes().into_iter().filter(|n| matches!(n.role, "TextInput" | "PasswordInput")).map(|n| f32::from(n.bounds.origin.x)).collect::<Vec<_>>());
+            assert_eq!(fields.len(), 3);
+            assert!(fields.iter().all(|x| (x - fields[0]).abs() <= 0.5), "SSH field positions {fields:?}");
+        });
+    }
+
+    #[test]
+    fn a_canceled_administrator_prompt_is_shown_in_the_wizards_language() {
+        demo_window(|window| {
+            window.update(|w, cx| {
+                let to = cx.messenger();
+                w.helper = Some(Helper::pkexec_exit(126, move |m| _ = to.send(Msg::Helper(m))));
+                let id = w.audit.as_ref().unwrap().os_upgrades[0].id.clone();
+                assert!(w.history.dispatch(&id));
+                w.outcomes.insert(id.clone(), RunState::Running);
+                w.as_root(id, vec![], cx);
+            });
+            lint::until_drawn(window, "the canceled request", |w, _| !w.busy());
+            let shown = labels(window);
+            assert!(shown.contains(olo_kit::words::tr("The request was canceled.")), "{shown}");
+        });
+    }
+
+    #[test]
+    fn an_empty_reply_cannot_confirm_a_wizard_upgrade() {
+        demo_window(|window| {
+            window.update(|w, _| {
+                let id = w.audit.as_ref().unwrap().os_upgrades[0].id.clone();
+                assert!(w.history.dispatch(&id));
+                w.outcomes.insert(id.clone(), RunState::Running);
+                w.running.insert(1, id);
+            });
+            window.messenger().send(Msg::Helper(Some(FromHelper::Done { id: 1, results: vec![], undo: vec![], kept: vec![] })));
+            let shown = labels(window);
+            assert!(shown.contains("die Anfrage ist fehlgeschlagen"), "{shown}");
+        });
+    }
+
     #[test]
     fn wizard_remains_responsive_while_keeping_an_undo() {
         close_while_writing("pqc_wizard::tests::wizard_remains_responsive_while_keeping_an_undo", Close::Window);
@@ -908,6 +1020,7 @@ mod tests {
         let main = (!matches!(how, Close::Window)).then(crate::app::tests::mount_menu);
         let audit = pqc::demo_audit();
         let id = audit.os_upgrades[0].id.clone();
+        let title = audit.os_upgrades[0].title.clone();
         AUDIT.set(audit).unwrap();
         let (done, finished) = std::sync::mpsc::channel();
         let window = PqcWizard::open(Some(Arc::new(move || {
@@ -920,9 +1033,11 @@ mod tests {
         let looper = lint::drawn(&window, |_| std::thread::current().id());
         let fixed = id.clone();
         window.update(move |w, _| {
-            assert!(w.history.dispatch(&fixed));
+            let upgrade = &w.audit.as_ref().unwrap().os_upgrades[0];
+            assert!(w.history.dispatch_fix(&fixed, &upgrade.title, &upgrade.fix));
             w.outcomes.insert(fixed.clone(), RunState::Running);
             w.running.insert(1, fixed);
+            w.audit.as_mut().unwrap().os_upgrades[0].title = "A later scan".into();
         });
         let close = || {
             if let Some(main) = &main {
@@ -951,6 +1066,7 @@ mod tests {
         let saved = crate::applied::all();
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].id, id);
+        assert_eq!(saved[0].title, title);
         assert_eq!(saved[0].kept, ["record"]);
     }
 }

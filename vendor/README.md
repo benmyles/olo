@@ -366,11 +366,16 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   source the server's reply says it opened. Camera keeps a video's
   microphone fixed with them (`olo_system::recording::Capture::
   start_fixed`), tested in `crates/fakesound/tests/fixed_source.rs`.
-  All changes in `src/client/reactor.rs`, `record_sink.rs` and
-  `record_stream.rs` are marked “Olo:”. We left out the examples, their
-  audio sample, the dev-dependencies, the crate's lockfile and original
-  manifest, `.cargo_vcs_info.json`, `.gitignore`, the workflow and
-  editor settings. Drop this copy once a release includes these
+  The source decoder in `src/protocol/command/source_info.rs` keeps
+  a missing or unrecognized active port distinct from port zero.
+  Otherwise Voice could take an empty jack for the current route
+  (#330). The private socket tests in `crates/system/src/audio.rs`
+  cover both cases. Changes here and in `src/client/reactor.rs`,
+  `record_sink.rs` and `record_stream.rs` are marked “Olo:”.
+  We left out the examples, their audio sample, the dev-dependencies,
+  the crate's lockfile and original manifest, `.cargo_vcs_info.json`,
+  `.gitignore`, the workflow and editor settings.
+  Drop this copy once a release includes these
   changes.
 - **nvenc-sys/** (MIT): NVIDIA's NVENC API (nvEncodeAPI.h, Video Codec
   SDK 12) as declarations only: nvidia-video-codec-sdk 0.4.0's bindgen
@@ -474,10 +479,14 @@ and carries its licence:
   switch can invalidate a Vulkan swapchain without changing the window
   size. The local patch reports acquire and present outcomes separately,
   retires the old chain even if replacement fails, and locks the queue
-  during the idle wait. Metal and GLES report no Vulkan swapchain status
-  and fall back to sRGB for HDR10 requests. The Interface Kit retries a
-  missed repaint and waits for new damage after a successful suboptimal
-  frame. Check with `jato dev test -p olo-interface --lib
+  during the idle wait. On Linux, the GLES backend uses the window’s
+  Wayland display and owns the EGL wrapper until the native surface
+  is gone. A failed bind or swap can report a lost surface. The Kit
+  keeps the old window until its replacement can draw. An unsupported
+  P3 or HDR10 request uses the sRGB pixels without converting them a
+  second time. Metal also falls back to sRGB for HDR10.
+  The Interface Kit retries a missed repaint and waits for new
+  damage after a successful suboptimal frame. Check with `jato dev test -p olo-interface --lib
   recovery::tests` and a fullscreen transition with a static window.
   Drop this patch when upstream reports those outcomes and handles
   failed replacement and teardown safely.
@@ -489,11 +498,16 @@ and carries its licence:
   late, lost or can't be waited for (`WaitStatus`), and `wait_for` is
   true only for work that is done. `device_lost` says that the program is
   to start anew. A window's failed idle wait sets it as well, so it never
-  proves that the GPU is past anything. `hold_queue`, `release_queue`,
-  `refuse_memory` and `surface_of_no_window` are for tests: they make the
-  GPU late, have it refuse memory, and give a window's renderer a surface
-  without a window. Check with `jato dev test -p olo-interface --lib
-  blade_renderer -- --ignored`.
+  proves that the GPU is past anything. Interface enables Blade's
+  `test-support` feature as a development dependency. Its Vulkan tests
+  hold and release the queue, simulate allocation and binding failures,
+  and give the renderer a surface without a window. Ordinary builds
+  omit those controls. On a private software Vulkan device, run
+  `jato dev test -p olo-interface --lib platform::blade:: -- --ignored`.
+  On GLES, dropping the last copy of a `SyncPoint` queues the fence
+  for deletion when the submitting context is next current. WebGL
+  also deletes outstanding fences when the context wrapper goes away,
+  since the page can keep its canvas alive.
 - **blade-util 0.3.0** (MIT, same authors): its buffer belt (per-frame
   GPU buffers): chunks are made a power of two in size, so a frame that
   grows reuses them rather than making a new one every frame (none is

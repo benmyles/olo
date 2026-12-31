@@ -48,6 +48,68 @@ pub fn play(player: &str) -> Result<()> {
     bus::call::<_, ()>(bus::session()?, player, PATH, PLAYER, "Play", &())
 }
 
+/// A player that was playing when a bud came out. Keep the connection
+/// too. A replacement player can claim the same MPRIS name and a new
+/// bus can even assign the same unique name.
+pub struct Playing {
+    connection: Connection,
+    owner: String,
+    name: String,
+}
+
+impl Playing {
+    // A player may have changed while another one was answering.
+    // Keep using the connection and owner that reported the playback.
+    fn status(&self) -> Result<String> {
+        let status = bus::property(&self.connection, &self.owner, PATH, PLAYER, "PlaybackStatus")?;
+        // A player can release its last MPRIS name while replying and
+        // keep using its bus connection for the rest of the app.
+        let owns = |name: &str| bus::call::<_, String>(&self.connection, DBUS, DBUS_PATH, DBUS, "GetNameOwner", &(name,)).is_ok_and(|owner| owner == self.owner);
+        if owns(&self.name) || names(&self.connection)?.iter().any(|name| name != &self.name && owns(name)) {
+            Ok(status)
+        } else {
+            Err(zbus::Error::Failure("the player no longer has a media player name".into()))
+        }
+    }
+
+    pub fn pause(&self) -> Result<()> {
+        if self.status()? != "Playing" {
+            return Err(zbus::Error::Failure("the player is no longer playing".into()));
+        }
+        bus::call(&self.connection, &self.owner, PATH, PLAYER, "Pause", &())
+    }
+
+    pub fn play(&self) -> Result<()> {
+        if self.status()? == "Paused" {
+            bus::call::<_, ()>(&self.connection, &self.owner, PATH, PLAYER, "Play", &())?;
+        }
+        Ok(())
+    }
+}
+
+/// Players to pause now and resume later, once per connection.
+pub fn playing_now() -> Result<Vec<Playing>> {
+    playing_on(bus::session()?)
+}
+
+fn playing_on(c: &Connection) -> Result<Vec<Playing>> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    for name in names(c)? {
+        // The sender of the answer is the player whose status we read.
+        // Looking up the name afterward might already find another one.
+        let Ok(reply) = c.call_method(Some(name.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER, "PlaybackStatus")) else { continue };
+        let status = reply.body().deserialize::<OwnedValue>().ok().and_then(|value| String::try_from(value).ok());
+        if status.as_deref() == Some("Playing")
+            && let Some(owner) = reply.header().sender()
+            && seen.insert(owner.to_string())
+        {
+            found.push(Playing { connection: c.clone(), owner: owner.to_string(), name });
+        }
+    }
+    Ok(found)
+}
+
 /// What a media key asks of a player: the MPRIS method of the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -1346,10 +1408,128 @@ mod tests {
         });
     }
 
+    #[test]
+    fn airpods_stop_controlling_a_player_when_it_releases_its_last_name() {
+        on_a_bus(|stage| {
+            let c = zbus::blocking::connection::Builder::address(stage.address.as_str()).unwrap().method_timeout(HANG_GUARD).build().unwrap();
+            let music = stage.player("music", "Playing");
+            let player = playing_on(&c).unwrap().pop().unwrap();
+            music.takes("album");
+            player.pause().unwrap();
+            music.plays("Paused");
+            music.leaves("music");
+            let _replacement = stage.player_as("new", "music", "Paused");
+            // The original player still owns the album name.
+            player.play().unwrap();
+            music.plays("Playing");
+            player.pause().unwrap();
+            music.plays("Paused");
+
+            // Both apps still answer bus calls. Neither is a player
+            // we should resume after the original gives up its last name.
+            music.leaves("album");
+            let _ = player.play();
+            music.plays("Playing");
+            let _ = player.pause();
+            assert_eq!(stage.heard.try_iter().collect::<Vec<_>>(), [("music", "Pause"), ("music", "Play"), ("music", "Pause")]);
+        });
+    }
+
+    #[test]
+    fn airpods_leave_manual_playback_changes_alone() {
+        on_a_bus(|stage| {
+            let music = stage.player("music", "Playing");
+            let conn = zbus::blocking::connection::Builder::address(stage.address.as_str()).unwrap().method_timeout(HANG_GUARD).build().unwrap();
+            let current = || playing_on(&conn).unwrap().pop().unwrap();
+
+            // The player can pause on its own while another one's reply
+            // is pending. It must not join the list to resume.
+            let delayed = current();
+            music.plays("Paused");
+            if delayed.pause().is_ok() {
+                delayed.play().unwrap();
+            }
+
+            // After our Pause, a manual Play or Stop supersedes the
+            // pending resume. A player left paused should resume once.
+            for status in ["Playing", "Stopped", "Paused"] {
+                music.plays("Playing");
+                let player = current();
+                player.pause().unwrap();
+                music.plays("Paused");
+                music.plays(status);
+                player.play().unwrap();
+            }
+            assert_eq!(stage.heard.try_iter().collect::<Vec<_>>(), [("music", "Pause"), ("music", "Pause"), ("music", "Pause"), ("music", "Play")]);
+        });
+    }
+
     /// A player's name can change hands while a key waits for the answers.
     /// The key is for the program that has the name now, whether it plays
     /// already or starts and says so. It went to the one that had given the
     /// name up, or to another.
+    #[test]
+    fn putting_a_bud_back_does_not_play_a_restarted_player() {
+        let connect = |stage: &Stage| zbus::blocking::connection::Builder::address(stage.address.as_str()).unwrap().method_timeout(HANG_GUARD).build().unwrap();
+        let (saved, paused) = mpsc::channel();
+        on_a_bus(move |stage| {
+            let c = connect(stage);
+            let name = format!("{PREFIX}radio");
+            let original = stage.player_as("old", "radio", "Playing");
+            original.takes("second_name");
+            let old_owner = original.conn.unique_name().unwrap().to_string();
+            let mut active = playing_on(&c).unwrap();
+            assert_eq!(active.len(), 1);
+            let player = active.pop().unwrap();
+            player.pause().unwrap();
+            assert_eq!(stage.heard.recv_timeout(HANG_GUARD).unwrap(), ("old", "Pause"));
+            original.plays("Paused");
+            player.play().unwrap();
+            assert_eq!(stage.heard.recv_timeout(HANG_GUARD).unwrap(), ("old", "Play"));
+            original.plays("Playing");
+            player.pause().unwrap();
+            assert_eq!(stage.heard.recv_timeout(HANG_GUARD).unwrap(), ("old", "Pause"));
+
+            // Wait for the old connection to close before its name is reused.
+            let rule = zbus::MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .sender(DBUS)
+                .unwrap()
+                .interface(DBUS)
+                .unwrap()
+                .member("NameOwnerChanged")
+                .unwrap()
+                .arg(0, name.as_str())
+                .unwrap()
+                .arg(2, "")
+                .unwrap()
+                .build();
+            let mut ended = zbus::blocking::MessageIterator::for_match_rule(rule, &c, Some(8)).unwrap();
+            original.conn.close().unwrap();
+            let goodbye = ended.next().unwrap().unwrap();
+            assert_eq!(goodbye.body().deserialize::<(String, String, String)>().unwrap(), (name, old_owner.clone(), String::new()));
+            drop(ended);
+
+            let replacement = stage.player_as("new", "radio", "Stopped");
+            assert_ne!(old_owner, replacement.conn.unique_name().unwrap().as_str());
+            // The stand-in reports every command before it replies.
+            assert!(player.play().is_err());
+            assert_eq!(stage.heard.try_recv().ok(), None);
+            c.close().unwrap();
+            saved.send((player, old_owner)).unwrap();
+        });
+
+        // A new bus assigns the same connection numbers from the beginning.
+        let (player, old_owner) = paused.recv_timeout(HANG_GUARD).unwrap();
+        on_a_bus(move |stage| {
+            let _c = connect(stage);
+            let other = stage.player("radio", "Stopped");
+            assert_eq!(old_owner, other.conn.unique_name().unwrap().as_str());
+            assert!(player.play().is_err());
+            assert_eq!(stage.heard.try_recv().ok(), None);
+        });
+    }
+
     #[test]
     fn a_key_goes_to_the_player_that_took_the_name() {
         for starts in [false, true] {

@@ -383,7 +383,7 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
     // (6 MB) at every archive from a big inbox: Neon's review.
     let known = (flags.as_ref().map_or(0, Vec::len) + fetched.len()) as u32;
     let want = keep.min(opened.exists);
-    if !kept.is_empty() && known < want.saturating_mul(3) / 4 {
+    if !kept.is_empty() && known.saturating_mul(4) < want.saturating_mul(3) {
         let last = opened.exists.saturating_sub(known);
         let first = opened.exists.saturating_sub(want).saturating_add(1);
         if first <= last {
@@ -502,16 +502,147 @@ pub enum Act {
     /// a move taken back, wherever the server numbered them (Gmail's
     /// archive taken back is a copy into the inbox: All Mail keeps it).
     MoveIds { from: String, ids: Vec<String>, to: String, copy: bool },
+    /// The move and copies of a Gmail Trash step. The same account worker
+    /// serves its Undo, even when requested before the move has answered.
+    GmailTrash { change: Box<Act>, labels: TrashLabels, restore: bool },
     /// Messages gone for good (from the trash).
     Delete { folder: String, validity: u32, uids: Vec<u32> },
+}
+
+/// Only the Undo step and the account worker hold these labels. Gmail's
+/// All Mail view need not be listed in X-GM-LABELS, so keep its known
+/// members separately, by Gmail message ID.
+#[derive(Debug, Clone)]
+pub struct TrashLabels {
+    all_mail: Option<String>,
+    members: Arc<[u64]>,
+    // Redo can queue before the preceding reply arrives. Share only the
+    // stable IDs across the chain. Every Trash gets a fresh label list.
+    identities: Arc<std::sync::OnceLock<Vec<u64>>>,
+    saved: Arc<std::sync::OnceLock<LabelSnapshot>>,
+}
+
+#[derive(Debug)]
+enum LabelSnapshot {
+    Unsupported,
+    Saved { names: HashMap<u64, Vec<String>>, all: Vec<u64> },
+}
+
+impl PartialEq for TrashLabels {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.saved, &other.saved)
+    }
+}
+
+impl Eq for TrashLabels {}
+
+impl TrashLabels {
+    pub fn new(all_mail: Option<String>, members: Vec<u64>) -> Self {
+        Self { all_mail, members: members.into(), identities: Arc::default(), saved: Arc::default() }
+    }
+
+    /// Redo needs a fresh snapshot in case another client changed labels.
+    pub fn fresh(&self) -> Self {
+        Self { saved: Arc::default(), ..self.clone() }
+    }
+
+    /// A partial COPYUID cannot safely split a single Gmail snapshot.
+    pub fn has_identities(&self) -> bool {
+        self.identities.get().is_some()
+    }
+
+    /// Without a confirmed server list, let the worker decide whether
+    /// the cached copy is needed when this job reaches the queue.
+    pub fn needs_cached_copies(&self) -> bool {
+        !matches!(self.saved.get(), Some(LabelSnapshot::Saved { .. }))
+    }
+
+    /// Whether the account confirmed this extra copy. Before the first
+    /// reply the window can show the move and defer the extra labels.
+    pub fn includes(&self, gm_id: Option<u64>, folder: &Folder) -> Option<bool> {
+        let LabelSnapshot::Saved { names, all } = self.saved.get()? else { return Some(true) };
+        let Some(gm) = gm_id else { return Some(false) };
+        if folder.role == Role::All {
+            return Some(all.contains(&gm));
+        }
+        let name = match folder.role {
+            Role::Inbox => "\\Inbox".to_owned(),
+            Role::Drafts => "\\Draft".to_owned(),
+            Role::Junk => "\\Spam".to_owned(),
+            Role::Sent => "\\Sent".to_owned(),
+            _ => crate::utf7::encode(&folder.name),
+        };
+        Some(names.get(&gm).is_some_and(|labels| labels.contains(&name)))
+    }
+
+    // All Mail can be absent from X-GM-LABELS. Check the known copies
+    // before selecting the move's source. A stale cache alone cannot
+    // authorize adding a copy on Undo.
+    fn in_all_mail(&self, s: &mut Session) -> Result<Vec<u64>, String> {
+        let mut all = Vec::new();
+        if let Some(name) = &self.all_mail
+            && !self.members.is_empty()
+        {
+            s.open_box(name, true)?;
+            for gm in self.members.iter() {
+                match s.search(&format!("X-GM-MSGID {gm}"))?.as_slice() {
+                    [] => {}
+                    [_] => all.push(*gm),
+                    _ => return Err("Gmail listed more than one copy of a message in All Mail".into()),
+                }
+            }
+        }
+        Ok(all)
+    }
+
+    fn restore(&self, s: &mut Session, to: &str, moved: &crate::imap::Moved, wanted: &HashMap<u64, (u32, Vec<String>)>) -> Result<(), String> {
+        let opened = s.open_box(to, false)?;
+        let mut dest = Vec::new();
+        for (&id, (uid, _)) in wanted {
+            if opened.validity != 0
+                && opened.validity == moved.validity
+                && let Some((_, new)) = moved.map.iter().find(|(old, _)| old == uid)
+            {
+                dest.push(*new);
+            } else {
+                let found = s.search(&format!("X-GM-MSGID {id}"))?;
+                let [new] = found.as_slice() else { return Err("Gmail couldn’t identify the moved message".into()) };
+                dest.push(*new);
+            }
+        }
+        let present = s.gmail_labels(&dest)?;
+        if !wanted.keys().all(|id| present.contains_key(id)) {
+            return Err("the destination contains a different Gmail message".into());
+        }
+        let mut all = Vec::new();
+        for (id, (_, names)) in wanted {
+            let (uid, now) = &present[id];
+            let missing: Vec<_> = names.iter().filter(|n| !now.contains(n)).map(String::as_str).collect();
+            s.add_gmail_labels(*uid, &missing)?;
+            if matches!(self.saved.get(), Some(LabelSnapshot::Saved { all, .. }) if all.contains(id)) {
+                all.push(*uid);
+            }
+        }
+        if let Some(name) = &self.all_mail
+            && name != to
+            && !all.is_empty()
+        {
+            s.transfer(&all, name, false)?;
+        }
+        Ok(())
+    }
 }
 
 /// What a change did: each message moved's UID and its new one, and the
 /// UIDVALIDITY of where they went (0: not said). `moved_keys`: the
 /// asker's own word on which letters those were (their keys, where they
 /// went, their UID there, their Message-IDs), for taking the move back.
+/// A zero UID tells the window to forget the previous mapping.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Done {
+    /// The move succeeded but a later Gmail label operation failed.
+    /// The UID mapping still applies. Never repeat the move.
+    pub unrestored_labels: Option<String>,
     pub moved: Vec<(u32, u32)>,
     pub validity: u32,
     pub moved_keys: Vec<(String, String, u32, String)>,
@@ -560,6 +691,23 @@ fn same_message(a: &Summary, b: &Summary) -> bool {
     }
 }
 
+fn message_uids(s: &mut Session, ids: &[String]) -> Result<Vec<u32>, String> {
+    let mut uids = Vec::new();
+    for mid in ids {
+        let found = s.search(&format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>"))))?;
+        // (Each one message: more than one of the id there, which
+        // was moved isn't known, and every one would go.)
+        if found.len() > 1 {
+            return Err("more than one message there has its id: it’s left where it is".into());
+        }
+        uids.extend(found);
+    }
+    if uids.is_empty() {
+        return Err("it isn’t where it was put any more".into());
+    }
+    Ok(uids)
+}
+
 /// `act` made on the server with `s`, and what's kept changed to match
 /// (so the app's other windows, its service and Deskbar see it at once).
 pub fn act_in(s: &mut Session, account: &Account, store: &Store, act: &Act) -> Result<Done, String> {
@@ -568,6 +716,82 @@ pub fn act_in(s: &mut Session, account: &Account, store: &Store, act: &Act) -> R
     // account may be on Gmail's servers too.)
     let gmail = account.provider == crate::Provider::Gmail || s.can("X-GM-EXT-1");
     match act {
+        Act::GmailTrash { change, labels, restore } => {
+            if !restore && !labels.has_identities() && !s.can("X-GM-EXT-1") {
+                let _ = labels.saved.set(LabelSnapshot::Unsupported);
+            }
+            if matches!(labels.saved.get(), Some(LabelSnapshot::Unsupported)) {
+                return act_in(s, account, store, change);
+            }
+            if !s.can("X-GM-EXT-1") {
+                return Err("Gmail can’t check the message labels on this connection".into());
+            }
+            // Cached copies are the fallback for servers without the
+            // extension. The move itself restores the actual memberships.
+            if matches!(**change, Act::MoveIds { copy: true, .. }) {
+                return Ok(Done::default());
+            }
+            let all = if *restore { Vec::new() } else { labels.in_all_mail(s)? };
+            let (from, validity, uids, to) = match &**change {
+                Act::Move { from, validity, uids, to, copy: false } => {
+                    open_as_read(s, store, &id, from, *validity, false)?;
+                    (from, *validity, uids.clone(), to)
+                }
+                Act::MoveIds { from, ids, to, copy: false } => {
+                    let opened = s.open_box(from, false)?;
+                    let uids = if let Some(known) = labels.identities.get() {
+                        // The window may not have seen COPYUID yet. A
+                        // Message-ID can be shared or absent altogether.
+                        let mut uids = Vec::with_capacity(known.len());
+                        for gm in known {
+                            let found = s.search(&format!("X-GM-MSGID {gm}"))?;
+                            let [uid] = found.as_slice() else { return Err("Gmail couldn’t identify every message".into()) };
+                            uids.push(*uid);
+                        }
+                        uids
+                    } else {
+                        let uids = message_uids(s, ids)?;
+                        if ids.len() != uids.len() {
+                            return Err("Gmail couldn’t identify every message".into());
+                        }
+                        uids
+                    };
+                    (from, opened.validity, uids, to)
+                }
+                _ => return Err("Gmail needs a move to or from Trash".into()),
+            };
+            let mut before = s.gmail_labels(&uids)?;
+            if let Some(known) = labels.identities.get()
+                && (known.len() != before.len() || !known.iter().all(|gm| before.contains_key(gm)))
+            {
+                return Err("Gmail found a different set of messages".into());
+            }
+            if *restore {
+                let Some(LabelSnapshot::Saved { names: old, .. }) = labels.saved.get() else { return Err("Gmail didn’t confirm the move to Trash".into()) };
+                for (key, (_, now)) in &mut before {
+                    let Some(original) = old.get(key) else { return Err("the message in Trash has a different Gmail ID".into()) };
+                    for name in original {
+                        if !now.contains(name) {
+                            now.push(name.clone());
+                        }
+                    }
+                    now.retain(|name| !name.eq_ignore_ascii_case("\\Trash") && !name.eq_ignore_ascii_case("\\All"));
+                }
+            }
+            let moved = s.transfer(&uids, to, true)?;
+            let kept = keep_moved(store, s.reach(), account, from, validity, to, &uids, &moved, false);
+            if *restore {
+                if let Err(why) = labels.restore(s, to, &moved, &before) {
+                    return Ok(Done { moved: moved.map, validity: moved.validity, unrestored_labels: Some(why), ..Done::default() });
+                }
+            } else {
+                labels.identities.get_or_init(|| before.keys().copied().collect());
+                let names = before.into_iter().map(|(id, (_, names))| (id, names)).collect();
+                let _ = labels.saved.set(LabelSnapshot::Saved { names, all });
+            }
+            kept?;
+            Ok(Done { moved: moved.map, validity: moved.validity, ..Done::default() })
+        }
         Act::Flag { folder, validity, uids, flag, on } => {
             open_as_read(s, store, &id, folder, *validity, false)?;
             s.store_flags(uids, *on, &[flag.as_str()])?;
@@ -608,19 +832,7 @@ pub fn act_in(s: &mut Session, account: &Account, store: &Store, act: &Act) -> R
         }
         Act::MoveIds { from, ids, to, copy } => {
             let opened = s.open_box(from, false)?;
-            let mut uids = Vec::new();
-            for mid in ids {
-                let found = s.search(&format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>"))))?;
-                // (Each one message: more than one of the id there, which
-                // was moved isn't known, and every one would go.)
-                if found.len() > 1 {
-                    return Err("more than one message there has its id: it’s left where it is".into());
-                }
-                uids.extend(found);
-            }
-            if uids.is_empty() {
-                return Err("it isn’t where it was put any more".into());
-            }
+            let uids = message_uids(s, ids)?;
             let moved = s.transfer(&uids, to, !copy)?;
             keep_moved(store, s.reach(), account, from, opened.validity, to, &uids, &moved, *copy)?;
             Ok(Done { moved: moved.map, validity: moved.validity, ..Done::default() })
@@ -709,15 +921,28 @@ pub fn kept_body(account: &Account, store: &Store, reach: Option<&str>, key: &st
 }
 
 #[allow(clippy::too_many_arguments)]
-fn heal_summary_from_raw(account: &Account, store: &Store, reach: Option<&str>, folder: &str, validity: u32, uid: u32, key: &str, raw: &[u8]) {
+fn heal_summary_from_raw(account: &Account, store: &Store, reach: Option<&str>, folder: &str, validity: u32, uid: u32, key: &str, raw: &[u8], downloaded: bool) {
     let id = account.id();
     let new = from_mail(&Fetched { uid, ..Fetched::default() }, mime::read(raw), false, raw.len() as u32);
     let Ok(_held) = store.lock_at(&id, reach) else { return };
-    if validity == 0 || !store.folders(&id).iter().any(|f| f.name == folder && f.validity == validity) {
+    let Some(current) = store.folders(&id).into_iter().find(|f| f.name == folder && f.validity == validity && validity != 0) else {
+        return;
+    };
+    let mut kept = store.summaries(&id, folder);
+    let Some(index) = kept.iter().position(|s| s.uid == uid) else { return };
+    let existing = &kept[index];
+    // A replacement in Drafts keeps the Message-ID. The older copy
+    // can still be on the server when a slow fetch finishes.
+    if (current.role == Role::Drafts || existing.flags.draft)
+        && !existing.id.is_empty()
+        && kept.iter().any(|other| other.uid > uid && other.id == existing.id && (existing.gm_id.is_none() || existing.gm_id == other.gm_id))
+    {
         return;
     }
-    let mut kept = store.summaries(&id, folder);
-    let Some(existing) = kept.iter_mut().find(|s| s.uid == uid) else { return };
+    if downloaded {
+        let _ = store.save_body(&id, key, raw);
+    }
+    let existing = &mut kept[index];
     let was = existing.clone();
     let mut repairs = Repairs::default();
     repairs.merge(existing, new);
@@ -741,16 +966,12 @@ fn heal_summary_from_raw(account: &Account, store: &Store, reach: Option<&str>, 
 #[allow(clippy::too_many_arguments)]
 pub fn whole_in(s: &mut Session, account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, fresh: bool) -> Result<Vec<u8>, String> {
     if !fresh && let Some(raw) = kept_body(account, store, s.reach(), key) {
-        heal_summary_from_raw(account, store, s.reach(), folder, validity, uid, key, &raw);
+        heal_summary_from_raw(account, store, s.reach(), folder, validity, uid, key, &raw, false);
         return Ok(raw);
     }
     open_as_read(s, store, &account.id(), folder, validity, true)?;
     let raw = s.whole(uid)?;
-    // (Kept only while the account's mail is kept as this server's.)
-    if let Ok(_held) = store.lock_at(&account.id(), s.reach()) {
-        let _ = store.save_body(&account.id(), key, &raw);
-    }
-    heal_summary_from_raw(account, store, s.reach(), folder, validity, uid, key, &raw);
+    heal_summary_from_raw(account, store, s.reach(), folder, validity, uid, key, &raw, true);
     Ok(raw)
 }
 
@@ -765,7 +986,7 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
     let folders = store.folders(&id);
     let mut out = Vec::new();
     for f in folders.iter().filter(|f| if within.is_empty() { matches!(f.role, Role::Inbox | Role::All | Role::Archive | Role::Sent) } else { within.contains(&f.name) }) {
-        let Ok(opened) = s.open_box(&f.name, true) else { continue };
+        let opened = s.open_box(&f.name, true)?;
         if opened.validity == 0 {
             continue;
         }
@@ -837,12 +1058,7 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
         match server_filed(s, account, &folder, &mid) {
             Filed::No => {}
             Filed::Yes => return Ok(None),
-            // (Sent couldn't be looked in: a copy put there might be its
-            // second, so none is. Said in the log.)
-            Filed::Unknown(e) => {
-                tracing::warn!("mail: couldn’t look in {} for what was sent ({e}); no copy put there", account.address);
-                return Ok(None);
-            }
+            Filed::Unknown(e) => return Err(e),
         }
     }
     let mut put = s.append(&folder, flags, raw)?;
@@ -916,35 +1132,28 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
 /// connection shut from another thread ([`Session::stopper`]), and then
 /// the copy is put there. Blocking.
 fn server_filed(s: &mut Session, account: &Account, sent: &str, mid: &str) -> Filed {
-    match sent_copy(account) {
-        crate::SentCopy::Append => Filed::No,
-        crate::SentCopy::ServerKeeps => Filed::Yes,
-        crate::SentCopy::Detect => {
-            if mid.is_empty() {
-                return Filed::No;
-            }
-            let wanted = format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>")));
-            let look = |s: &mut Session| -> Result<bool, String> {
-                s.open_box(sent, true)?;
-                Ok(!s.search(&wanted)?.is_empty())
-            };
-            let until = Instant::now() + FILED_WITHIN;
-            loop {
-                match look(s) {
-                    Ok(true) => return Filed::Yes,
-                    Ok(false) => {}
-                    Err(e) => return Filed::Unknown(e),
-                }
-                // (Time up, or the connection gone: one last look, for a
-                // copy filed while the wait began.)
-                if !matches!(s.wait(until), Ok(true)) {
-                    return match look(s) {
-                        Ok(true) => Filed::Yes,
-                        Ok(false) => Filed::No,
-                        Err(e) => Filed::Unknown(e),
-                    };
-                }
-            }
+    let how = sent_copy(account);
+    if how == crate::SentCopy::ServerKeeps {
+        return Filed::Yes;
+    }
+    if mid.is_empty() {
+        return Filed::No;
+    }
+    let wanted = format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>")));
+    let look = |s: &mut Session| -> Result<bool, String> {
+        s.open_box(sent, true)?;
+        Ok(!s.search(&wanted)?.is_empty())
+    };
+    let until = Instant::now() + FILED_WITHIN;
+    // Fastmail needs Olo to file the message. A retry after a lost
+    // APPEND response still has to check for the copy already there.
+    let mut last = how == crate::SentCopy::Append;
+    loop {
+        match look(s) {
+            Ok(true) => return Filed::Yes,
+            Ok(false) if last => return Filed::No,
+            Ok(false) => last = !matches!(s.wait(until), Ok(true)),
+            Err(e) => return Filed::Unknown(e),
         }
     }
 }
@@ -1230,7 +1439,7 @@ pub enum Job {
 /// An account's connection for what's asked of it now, on a thread of
 /// its own ("mail-work"), one job at a time.
 pub struct Worker {
-    tx: mpsc::Sender<Job>,
+    tx: Mutex<Option<mpsc::Sender<Job>>>,
     stop: Arc<Stop>,
 }
 
@@ -1244,17 +1453,29 @@ impl Worker {
         let stop = Stop::new();
         let st = stop.clone();
         let _ = std::thread::Builder::new().name("mail-work".into()).spawn(move || work(&account, &store, reach, &st, rx));
-        Worker { tx, stop }
+        Worker { tx: Mutex::new(Some(tx)), stop }
     }
 
     pub fn ask(&self, job: Job) {
-        if let Err(mpsc::SendError(job)) = self.tx.send(job) {
-            cancel(job);
-        }
+        let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
+        let unsent = match tx.as_ref() {
+            Some(tx) => match tx.send(job) {
+                Ok(()) => return,
+                Err(mpsc::SendError(job)) => job,
+            },
+            None => job,
+        };
+        drop(tx);
+        cancel(unsent);
     }
 
     pub fn stop(&self) {
+        // Close the queue before the worker drains it. A request sent
+        // between its last receive and exit used to lose its callback.
+        let mut tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
         self.stop.stopped.store(true, Ordering::SeqCst);
+        tx.take();
+        drop(tx);
         self.stop.shut();
     }
 }
@@ -1297,7 +1518,8 @@ fn still<T>(account: &Account, bound: &Option<String>, r: Result<T, String>) -> 
 fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx: mpsc::Receiver<Job>) {
     let mut session: Option<Session> = None;
     let never = AtomicBool::new(false);
-    while let Ok(job) = rx.recv() {
+    let mut next = None;
+    while let Some(job) = next.take().or_else(|| rx.recv().ok()) {
         if stop.stopped() {
             cancel(job);
             for left in rx.try_iter() {
@@ -1367,7 +1589,7 @@ fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx
                 // fresh, read past it, not let go of first: offline, it
                 // was lost: Neon's review; the new read writes over it.)
                 if !fresh && let Some(raw) = kept_body(account, store, bound.as_deref(), &key) {
-                    heal_summary_from_raw(account, store, bound.as_deref(), &folder, validity, uid, &key, &raw);
+                    heal_summary_from_raw(account, store, bound.as_deref(), &folder, validity, uid, &key, &raw, false);
                     reply(still(account, &bound, Ok(raw)));
                     continue;
                 }
@@ -1375,10 +1597,37 @@ fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx
                 let r = run(&mut session, false, &mut |s| whole_in(s, account, store, &folder, validity, uid, &key, fresh).map(|raw| got = Some(raw)));
                 reply(still(account, &bound, r.and_then(|()| got.ok_or_else(|| "nothing came".to_owned()))));
             }
-            Job::Act { act, reply } => {
+            Job::Act { mut act, mut reply } => {
+                // A busy account can have several clicks on the same
+                // star waiting. Stop at the first different request,
+                // including a read that must see the intervening state.
+                let mut earlier = Vec::new();
+                if account.provider == crate::Provider::Fastmail
+                    && let Act::Flag { folder, validity, uids, flag, on } = &mut act
+                    && matches!(flag.as_str(), "\\Seen" | "\\Flagged")
+                {
+                    while let Ok(queued) = rx.try_recv() {
+                        match queued {
+                            Job::Act { act: Act::Flag { folder: f, validity: v, uids: ids, flag: name, on: last }, reply: answer }
+                                if *folder == f && *validity == v && *uids == ids && *flag == name =>
+                            {
+                                *on = last;
+                                earlier.push(std::mem::replace(&mut reply, answer));
+                            }
+                            other => {
+                                next = Some(other);
+                                break;
+                            }
+                        }
+                    }
+                }
                 let mut got = None;
                 let r = run(&mut session, true, &mut |s| act_in(s, account, store, &act).map(|d| got = Some(d)));
-                reply(still(account, &bound, r.map(|()| got.unwrap_or_default())));
+                let result = still(account, &bound, r.map(|()| got.unwrap_or_default()));
+                for answer in earlier {
+                    answer(result.clone());
+                }
+                reply(result);
             }
             Job::Search { criteria, most, within, reply } => {
                 let mut got = None;
@@ -1429,7 +1678,7 @@ mod tests {
 
         let raw = b"From: <a@example.com>\r\nSubject: Should not heal\r\nMessage-ID: <z@example.com>\r\n\r\nBody.\r\n";
         let key = key_of(&fid, "", "INBOX", 0, 1);
-        heal_summary_from_raw(&account, &store, None, "INBOX", 0, 1, &key, raw);
+        heal_summary_from_raw(&account, &store, None, "INBOX", 0, 1, &key, raw, false);
 
         assert_eq!(store.summaries(&fid, "INBOX"), [before]);
     }
@@ -1450,7 +1699,7 @@ mod tests {
         let raw = b"From: <a@example.com>\r\nSubject: First copy\r\nMessage-ID: <dup@example.com>\r\n\r\nHello.\r\n";
         store.save_body(&fid, &old_key, raw).unwrap();
 
-        heal_summary_from_raw(&account, &store, None, "INBOX", 1, 1, &old_key, raw);
+        heal_summary_from_raw(&account, &store, None, "INBOX", 1, 1, &old_key, raw, false);
 
         let summaries = store.summaries(&fid, "INBOX");
         let healed = summaries.iter().find(|s| s.uid == 1).unwrap();

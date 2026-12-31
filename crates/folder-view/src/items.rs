@@ -73,7 +73,7 @@ pub fn small(g: &Painter, e: &Entry) -> Option<crate::thumbs::Thumb> {
     }
     // (40 points at most: the icon box less room for its frame and
     // shadow, as an icon's art leaves.)
-    let thumb = crate::thumbs::of(&e.path, small_of(e)?, (crate::thumbs::THUMB * g.scale_factor()).round() as u32, g.scale_factor())?;
+    let thumb = crate::thumbs::of(e, small_of(e)?, (crate::thumbs::THUMB * g.scale_factor()).round() as u32, g.scale_factor())?;
     // Too thin to make out at this size, as drawn: its kind's icon instead.
     crate::thumbs::shows(thumb.size, thumb.whole, g.scale_factor()).then_some(thumb)
 }
@@ -607,9 +607,9 @@ fn dragged_from() -> Option<PathBuf> {
 
 const REMOTE_HOST: &str = "application/x-olo-rex-host-";
 
-fn remote_host_type(host: &str) -> String {
+fn remote_host_type(path: &fs::RexPath) -> String {
     let mut h = DefaultHasher::new();
-    host.to_ascii_lowercase().hash(&mut h);
+    (path.scheme, &path.host).hash(&mut h);
     format!("{REMOTE_HOST}{:016x}", h.finish())
 }
 
@@ -620,7 +620,7 @@ fn of_a_host(o: &DropOffer) -> bool {
 
 /// Whether `o` is a drag of ours of items of the host folder `dir` is on.
 pub(crate) fn of_its_host(o: &DropOffer, dir: &Path) -> bool {
-    o.from_us && fs::rex_path(dir).is_some_and(|rp| o.has(&remote_host_type(&rp.host)))
+    o.from_us && fs::rex_path(dir).is_some_and(|rp| o.has(&remote_host_type(&rp)))
 }
 
 /// The items `drop` names: files here, else a host's by their addresses
@@ -630,7 +630,8 @@ pub fn dropped_paths(drop: &Dropped) -> Vec<PathBuf> {
     if !here.is_empty() || drop.mime != "text/uri-list" {
         return here;
     }
-    olo_kit_base::files::uri_list_paths(&String::from_utf8_lossy(&drop.data)).into_iter().filter(|p| fs::is_remote(p)).collect()
+    let Ok(list) = std::str::from_utf8(&drop.data) else { return Vec::new() };
+    olo_kit_base::files::uri_list_paths(list).into_iter().filter(|p| fs::is_remote(p)).collect()
 }
 
 /// What a drag of `paths` offers: the files, plus Olo's own types saying
@@ -645,7 +646,7 @@ pub fn offered(paths: &[PathBuf], ask: bool) -> olo_kit::OutgoingDrag {
         extra.push(folder_type(&dir));
     }
     if let Some(rp) = paths.first().and_then(|p| fs::rex_path(p)) {
-        extra.push(remote_host_type(&rp.host));
+        extra.push(remote_host_type(&rp));
     } else if let Some(dev) = paths.first().and_then(|p| std::fs::symlink_metadata(p).ok()).map(|m| m.dev()) {
         extra.push(device_type(dev));
     }
@@ -695,7 +696,11 @@ pub enum DropTarget {
 impl DropTarget {
     pub fn name(&self) -> String {
         match self {
-            DropTarget::Folder(p) => format!("folder:{}", p.display()),
+            DropTarget::Folder(p) => match p.to_str() {
+                Some(path) => format!("folder:{path}"),
+                // A replacement character could point at another folder.
+                None => format!("folder-uri:{}", olo_kit_base::files::file_uri(p)),
+            },
             DropTarget::Trash => "trash".into(),
             DropTarget::Place => "place".into(),
         }
@@ -705,7 +710,7 @@ impl DropTarget {
         match name {
             "trash" => Some(DropTarget::Trash),
             "place" => Some(DropTarget::Place),
-            _ => name.strip_prefix("folder:").map(|p| DropTarget::Folder(PathBuf::from(p))),
+            _ => name.strip_prefix("folder:").map(PathBuf::from).or_else(|| olo_xdg::open::file_uri_path(name.strip_prefix("folder-uri:")?)).map(DropTarget::Folder),
         }
     }
 }
@@ -739,7 +744,7 @@ pub fn take_drop(o: &DropOffer, dir: &Path) -> Option<DropAccept> {
             }
             DragAction::Move
         } else {
-            let same_fs = if let Some(rp) = fs::rex_path(dir) { o.has(&remote_host_type(&rp.host)) } else { std::fs::metadata(dir).is_ok_and(|m| o.has(&device_type(m.dev()))) };
+            let same_fs = if let Some(rp) = fs::rex_path(dir) { o.has(&remote_host_type(&rp)) } else { std::fs::metadata(dir).is_ok_and(|m| o.has(&device_type(m.dev()))) };
             let copy = !same_fs || !o.move_;
             // Only our own drags move: another program might delete what
             // it gave us once told it moved.
@@ -862,6 +867,8 @@ impl Spring {
 pub struct Rename {
     pub path: PathBuf,
     pub field: Child<TextField>,
+    /// An unchanged single-line field must preserve the file's line breaks.
+    original: Option<String>,
     link: bool,
     launcher_generation: Option<u64>,
 }
@@ -875,7 +882,11 @@ impl Rename {
         let shown = entry.and_then(Entry::active_launcher).and_then(|l| l.application_name());
         let may_switch = crate::launchers::may_be(&path) && entry.and_then(|e| e.launcher.as_ref()).is_none_or(|l| l.entry.is_otalk());
         let launcher_generation = may_switch.then(olo_xdg::experimental::generation);
-        let name = shown.map_or_else(|| fs::leaf_name(&path), str::to_owned);
+        let original = shown.map_or_else(|| fs::leaf_name(&path), str::to_owned);
+        let (name, original) = match style::one_line(&original) {
+            std::borrow::Cow::Borrowed(_) => (original, None),
+            std::borrow::Cow::Owned(name) => (name, Some(original)),
+        };
         let stem = match name.rfind('.') {
             Some(i) if i > 0 && shown.is_none() => i,
             _ => name.len(),
@@ -886,7 +897,7 @@ impl Rename {
             f.set_selection(0..stem, cx);
         });
         field.focus(cx);
-        Rename { path, field, link, launcher_generation }
+        Rename { path, field, original, link, launcher_generation }
     }
 
     /// Changing OTalk can switch Edit Name between the file and the app.
@@ -895,7 +906,14 @@ impl Rename {
     }
 
     pub fn text(&self, cx: &WindowCx) -> String {
-        self.field.read(cx).text().to_owned()
+        let field = self.field.read(cx);
+        let text = field.text();
+        if let Some(original) = &self.original
+            && style::one_line(original) == text
+        {
+            return original.clone();
+        }
+        text.to_owned()
     }
 
     /// The field, over `l`'s label, its text on the label's baseline:
@@ -905,16 +923,17 @@ impl Rename {
         self.element_within(cx, l, origin, None)
     }
 
-    /// The same, its right edge at `right` at most (a list's cell: a
-    /// longer name scrolls in it).
+    /// Keep the field in its cell. Centered icon names have the same
+    /// room on both sides. A longer name scrolls inside the field.
     pub fn element_within(&self, cx: &WindowCx, l: &ItemLayout, origin: Point<Pixels>, right: Option<Pixels>) -> Element {
         use olo_kit::{IntoElement as _, ParentElement as _, Styled as _};
         let text = self.text(cx);
         let measure = if text.is_empty() { "M".to_owned() } else { text };
         let w = style::text_width(measure, style::PLAIN_SIZE, name_font(self.link));
         let f = l.field(w);
-        let f_right = right.map_or(f.right(), |r| f.right().min(r).max(f.left()));
-        let r = Bounds::from_corners(point(snap(f.left()), snap(f.top())), point(snap(f_right), snap(f.bottom())));
+        let left = right.filter(|_| l.centred).map_or(f.left(), |r| f.left().max(l.x - (r - l.x)));
+        let right = right.map_or(f.right(), |r| f.right().min(r).max(left));
+        let r = Bounds::from_corners(point(snap(left), snap(f.top())), point(snap(right), snap(f.bottom())));
         let frame = olo_kit::canvas(move |g, b| {
             let p = olo_kit::theme::palette();
             style::fill_rect(g, b, style::c(p.document_background));
@@ -937,6 +956,40 @@ impl Rename {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drop_keeps_the_original_bytes_of_the_local_folder_and_file() {
+        use std::os::unix::ffi::OsStrExt;
+        let root = crate::test_dir::new("tracker-drop-");
+        let dir = root.path().join(OsStr::from_bytes(b"Reports\xff"));
+        let other = root.path().join("Reports\u{fffd}");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let offer = DropOffer { types: vec!["text/uri-list".into()], copy: true, ..Default::default() };
+        for path in [dir, other] {
+            let accept = take_drop(&offer, &path).unwrap();
+            let drop =
+                Dropped { target: accept.target, mime: accept.mime, data: b"file:///draft%FF%25.txt\r\n".to_vec(), action: accept.action, position: Point::default(), types: vec![], from_us: false };
+            assert_eq!(DropTarget::parse(&drop.target), Some(DropTarget::Folder(path)));
+            assert_eq!(dropped_paths(&drop), [PathBuf::from(OsStr::from_bytes(b"/draft\xff%.txt"))]);
+        }
+    }
+
+    #[test]
+    fn a_host_drop_never_turns_a_malformed_uri_into_a_replacement_character() {
+        let mut drop = Dropped { target: "trash".into(), mime: "text/uri-list".into(), data: vec![], action: DragAction::Move, position: Point::default(), types: vec![], from_us: true };
+        for scheme in ["rex", "armada"] {
+            let literal = format!("{scheme}://dev/notes%EF%BF%BD%20.txt");
+            drop.data = format!("{literal}\r\n").into_bytes();
+            assert_eq!(dropped_paths(&drop), [PathBuf::from(&literal)]);
+            drop.data = format!("{scheme}://dev/notes\u{fffd}%20.txt\r\n").into_bytes();
+            assert_eq!(dropped_paths(&drop), [PathBuf::from(&literal)]);
+            drop.data = format!("{scheme}://dev/notes%FF%20.txt\r\n").into_bytes();
+            assert!(dropped_paths(&drop).is_empty());
+            drop.data = [format!("{scheme}://dev/notes").as_bytes(), b"\xff%20.txt\r\n"].concat();
+            assert!(dropped_paths(&drop).is_empty());
+        }
+    }
 
     #[test]
     fn icon_labels_show_filename_line_breaks_as_spaces() {

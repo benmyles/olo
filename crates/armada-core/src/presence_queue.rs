@@ -66,14 +66,15 @@ pub(super) fn change(push: &ServerPush) -> Option<(&str, &str, &str, usize)> {
 
 /// Which list `push` tells whole, if it does: the same list told again makes this one
 /// needless. (A project's pins can be megabytes, told again at each change: without this a
-/// few of them filled the lane while a link stalled.) An inventory of screens is none: one
-/// that lacks a source leaves what the one before it said of that source standing.
+/// few of them filled the lane while a link stalled.) A partial screen inventory
+/// leaves the previous list in force for each source that did not answer.
 fn whole_list(push: &ServerPush) -> Option<(std::mem::Discriminant<ServerPush>, &str)> {
     use ServerPush::*;
     let of = match push {
         PinsUpdated { tree_id, .. } | BoardUpdated { tree_id, .. } | DeliveriesUpdated { tree_id, .. } => tree_id,
         VaultUpdated(vault) => &vault.tree_id,
         PresenceUpdated(_) | TreesUpdated(_) | PoolUpdated(_) | ProvidersUpdated(_) | ScreensUpdated(_) => "",
+        ScreenInventoryUpdated(view) if view.complete => "",
         _ => return None,
     };
     Some((std::mem::discriminant(push), of))
@@ -170,7 +171,12 @@ impl Terminal {
         let (asked, fell) = behind.told.map_or((self.asked, behind.since), |(_, last)| (last, last));
         let soonest = fell + HOLD_LEAST;
         Some(match &self.late {
-            Some(late) => (asked + (late.takes + late.takes / 4).min(HOLD_MOST)).min(soonest + 4 * late.by).max(soonest),
+            Some(late) => {
+                // A gap and an answer can arrive together. Repeating a zero
+                // delay then makes an older viewer discard every answer.
+                let room = if late.by.is_zero() && asked + late.takes == soonest { Duration::from_millis(1) } else { 4 * late.by };
+                (asked + (late.takes + late.takes / 4).min(HOLD_MOST)).min(soonest + room).max(soonest)
+            }
             None => soonest,
         })
     }
@@ -199,12 +205,18 @@ impl Terminal {
             self.forget_old_measure(now);
             return;
         };
-        if let Some((told, _)) = behind.told {
+        // Reselecting the terminal long after the last gap tells us nothing
+        // about how long the screen took to arrive.
+        if let Some((told, recent)) = behind.told
+            && !long_past(recent, now)
+        {
             let (by, takes) = (now.saturating_duration_since(told), now.saturating_duration_since(last));
             match &mut self.late {
                 Some(late) if by < late.by && late.asks < HELD_ASKS => (late.asks, late.at) = (late.asks + 1, now),
                 late => *late = Some(Late { by, takes, asks: 1, at: now }),
             }
+        } else {
+            self.forget_old_measure(now);
         }
         self.queued.clear();
         self.first = behind.newest.or(self.first.take());
@@ -227,6 +239,9 @@ struct State {
     turn: usize,
     /// What was taken isn't all written yet.
     writing: bool,
+    /// Both stay zero unless the QUIC bridge offers receipts.
+    sent: u64,
+    received: u64,
     asleep: bool,
     /// No sender is left.
     over: bool,
@@ -248,13 +263,21 @@ pub(super) struct Ended {
 }
 
 impl State {
+    fn output_paused(&self) -> bool {
+        self.sent.saturating_sub(self.received) >= olo_armada_proto::presence::PTY_WINDOW
+    }
+
+    fn has_output(&self) -> bool {
+        self.frames > 0 || self.terminals.iter().any(|t| t.first.is_some())
+    }
+
     /// Whether something can be written now.
     fn ready(&self) -> bool {
-        !self.control.is_empty() || self.frames > 0 || self.terminals.iter().any(|t| t.first.is_some())
+        !self.control.is_empty() || (!self.output_paused() && self.has_output())
     }
 
     fn busy(&self) -> bool {
-        !self.closed && (self.writing || self.ready())
+        !self.closed && (self.writing || !self.control.is_empty() || self.has_output())
     }
 
     /// Those that wait for the channel to be idle, where it is: to be woken once this is
@@ -384,7 +407,7 @@ impl Queue {
             return Err(());
         }
         let look = match change(&push.push).filter(|_| self.scoped) {
-            Some(output) => state.output(push, output, now),
+            Some(output) => state.output(push, output, now) && !state.output_paused(),
             None if state.control(push, self.scoped) => true,
             None => {
                 state.end(BEHIND);
@@ -438,10 +461,30 @@ impl Queue {
                 *held -= cost;
                 push
             }
+            None if state.output_paused() => return None,
             None => state.take_output(now)?,
         };
         state.writing = true;
         Some(push)
+    }
+
+    /// Count a line before writing it. The peer may reply before the
+    /// writer gets another turn.
+    pub fn sending(&self, bytes: usize) {
+        let mut state = self.state();
+        state.sent = state.sent.saturating_add(bytes as u64);
+    }
+
+    pub fn received(&self, bytes: u64) {
+        let mut state = self.state();
+        if bytes <= state.received || bytes > state.sent {
+            return;
+        }
+        let paused = state.output_paused();
+        state.received = bytes;
+        if paused && !state.output_paused() {
+            self.look(&mut state);
+        }
     }
 
     /// All that was taken is written. Those that wait for the channel to be idle go on,
@@ -465,7 +508,7 @@ impl Queue {
             if state.over || state.closed {
                 return false;
             }
-            let due = state.terminals.iter().filter_map(Terminal::due).min();
+            let due = if state.output_paused() { None } else { state.terminals.iter().filter_map(Terminal::due).min() };
             let left = due.map(|due| due.saturating_duration_since(Instant::now()));
             if left.is_some_and(|left| left.is_zero()) {
                 return true;
@@ -677,7 +720,9 @@ mod tests {
         const TIMES: [u64; 8] = [0, 2000, 4000, 5900, 7900, 9500, 9750, 11_000];
         let flood = [0, 500, 1500, 3300, 9000, 11_000, 20_000, 35_000].map(|answer| (answer, vec![]));
         let bursts = TIMES.iter().flat_map(|a| TIMES.iter().map(|b| (10_000, vec![*a, *b])));
-        let more = [(10_000, vec![7000, 0, 2000]), (35_000, vec![20_000, 0]), (35_000, vec![27_000])];
+        // At 9800 the first gap and the reply arrive together. Repeating
+        // that exact delay leaves the old viewer with no usable screen.
+        let more = [(10_000, vec![9800]), (10_000, vec![7000, 0, 2000]), (35_000, vec![20_000, 0]), (35_000, vec![27_000])];
         for (answer, bursts) in flood.into_iter().chain(bursts).chain(more) {
             let asks = follow(|_| answer, &bursts);
             let shown = asks[LEARNT..].iter().filter(|(shown, _)| *shown).count();
@@ -729,6 +774,21 @@ mod tests {
                 queue.asked("t", "a", run, later);
             }
             assert!(flood(run, 8, later), "run {run}, {quiet} s in step, asked again {asks}: the app still waits to be told that it fell behind");
+        }
+    }
+
+    #[test]
+    fn reselecting_a_quiet_terminal_does_not_make_the_next_gap_wait() {
+        let queue = Queue::new(WIRE_LEVEL, true);
+        let start = Instant::now();
+        // The app already had the newest output in its screen. It had no reason
+        // to ask again until the person returned to this terminal.
+        for (now, first) in [(start, 1), (start + Duration::from_secs(300), 7)] {
+            queue.asked("t", "a", "p", now);
+            for seq in first..first + 6 {
+                queue.push(&wrote("a", "p", seq, 1 << 20), now).unwrap();
+            }
+            assert_eq!(numbers(&queue, now + HOLD_LEAST).last(), Some(&(first + 5)));
         }
     }
 
@@ -913,12 +973,12 @@ mod tests {
     fn a_screen_list_that_lacks_a_source_does_not_take_the_place_of_one_that_has_it() {
         let now = Instant::now();
         let queue = Queue::new(WIRE_LEVEL, true);
-        for account_complete in [true, false] {
-            let inventory = olo_armada_proto::ScreenInventory { account_complete, ..Default::default() };
+        for (revision, complete, account_complete) in [(1, true, true), (2, true, true), (3, false, true), (4, false, false)] {
+            let inventory = olo_armada_proto::ScreenInventory { revision: Some(revision), complete, account_complete, ..Default::default() };
             send(&queue, &Arc::new(WirePush::new(ServerPush::ScreenInventoryUpdated(inventory))), now).unwrap();
         }
-        let told: Vec<bool> = std::iter::from_fn(|| queue.take(now)).filter_map(|push| if let ServerPush::ScreenInventoryUpdated(i) = &push.push { Some(i.account_complete) } else { None }).collect();
-        assert_eq!(told, [true, false]);
+        let told: Vec<_> = std::iter::from_fn(|| queue.take(now)).filter_map(|push| if let ServerPush::ScreenInventoryUpdated(i) = &push.push { i.revision } else { None }).collect();
+        assert_eq!(told, [2, 3, 4]);
     }
 
     /// A quiet terminal's one change, let go because another terminal filled the lane, comes

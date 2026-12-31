@@ -47,7 +47,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use olo_rex_link::screen_wire::{
-    ClientMsg, MAX_CLIENT_PAYLOAD, MAX_DIM, MAX_FRAME_PIXELS, MAX_SERVER_PAYLOAD, MSG_FRAME, ServerMsg, StreamStatus, decode_client_msg, encode_server_msg, validate_client_header,
+    ClientMsg, MAX_CLIENT_PAYLOAD, MAX_DIM, MAX_FRAME_PIXELS, MAX_SERVER_PAYLOAD, MSG_FRAME, MSG_STATUS, ServerMsg, StreamStatus, decode_client_msg, encode_server_msg, validate_client_header,
 };
 use olo_screen_codec::{DeltaEncoder, Frame, TileEncoding, tiles::encode_delta};
 use serde_json::{Value, json};
@@ -80,6 +80,9 @@ const MAX_QUEUED_INPUT_BYTES: usize = 512 * 1024;
 const MAX_QUEUED_CONTROL_CMDS: usize = 32;
 /// Maximum synthetic events sent to `app_server` in a single IPC request.
 const MAX_IPC_BATCH_EVENTS: usize = 64;
+/// app_server counts all inputs held by one connection together
+/// (`OWNED_MOST` in `crates/app_server/src/ipc.rs`).
+const MAX_HELD_INPUTS: usize = 256;
 /// Maximum simultaneously held inputs tracked per category (Finding 13).
 const MAX_HELD_KEYS: usize = 256;
 const MAX_HELD_BUTTONS: usize = 64;
@@ -108,7 +111,7 @@ impl ControlGuard {
     /// Take control ONLY if host `olo-screen` honors helper control leases and
     /// `NAME.control.lock` + `NAME.control` are free (unlocked and not held by
     /// a live legacy non-flock viewer).
-    fn take(&mut self) -> Result<(), String> {
+    fn take(&mut self, shared: &Shared, sequenced: bool) -> Result<(), String> {
         if self.held.is_some() {
             return Ok(());
         }
@@ -128,9 +131,29 @@ impl ControlGuard {
         let my_ticks = proc_start_ticks(my_pid);
 
         let mut stable = open_stable_control_lock(&self.stable_path).map_err(|e| format!("couldn't open control lock: {e}"))?;
+        let _turn = if sequenced {
+            let wanted = || {
+                let q = shared.input_q.lock().unwrap_or_else(|e| e.into_inner());
+                !shared.is_stopped() && !q.closed && !q.cmds.iter().any(|cmd| matches!(cmd, InputCmd::ReleaseControl { .. } | InputCmd::RevokeControl { .. }))
+            };
+            let request = open_stable_control_lock(&parent.join(olo_rex_link::ScreenControlRequest::file_name(&shared.screen_name))).map_err(|e| e.to_string())?;
+            let turn = olo_rex_link::ScreenControlRequest::wait(request, &stable, Instant::now() + Duration::from_secs(2), &wanted)?;
+            if !wanted() {
+                return Err("Take Control was canceled.".into());
+            }
+            Some(turn)
+        } else {
+            None
+        };
         // SAFETY: `stable` is a valid owned file descriptor.
         if unsafe { libc::flock(stable.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err("Someone else is controlling or acting on this screen.".into());
+        }
+        // A legacy viewer can also ask for control after a restart.
+        if read_runtime_screen(&parent.join(format!("{}.json", shared.screen_name)))
+            .is_none_or(|now| !now.matches_process(shared.session_pid) || now.launch_token != shared.launch_token || now.name != shared.screen_name)
+        {
+            return Err("Take Control was canceled.".into());
         }
 
         let stable_existing = read_bounded_regular(&self.stable_path, 64).and_then(|b| parse_control_lock_meta(&b));
@@ -297,8 +320,11 @@ impl InputQueue {
             return;
         }
         if matches!(cmd, InputCmd::RevokeControl { .. }) {
-            // Host revocations (e.g. compositor reconnect) always take effect;
-            // drop any pending TakeControl / Events ahead of them if saturated.
+            // Discard queued presses for the old compositor. Preserve
+            // the order of control requests and their replies.
+            self.cmds.retain(|pending| !matches!(pending, InputCmd::Events { .. }));
+            self.queued_events = 0;
+            self.queued_bytes = 0;
             self.cmds.push_back(cmd);
             self.queued_controls += 1;
             return;
@@ -354,6 +380,7 @@ struct Shared {
     input_q: Mutex<InputQueue>,
     input_cvar: Condvar,
     session_pid: i32,
+    launch_token: Option<[u8; 16]>,
     screen_name: String,
     stats_on: bool,
     t0: Instant,
@@ -381,27 +408,25 @@ impl Shared {
         self.input_cvar.notify_one();
     }
 
-    /// Ask `screen-input` to revoke control, drop `.control`, and emit
-    /// `ServerMsg::Control { held: false, .. }` synchronously before continuing
-    /// (used on compositor reconnect so `.control` is never left held while the
-    /// pane clears controlling — Finding 7).
-    fn revoke_control_sync(&self, reason: &str) {
+    /// Wait for the writer to release control, drop `.control` and
+    /// notify the pane before announcing a reconnect.
+    fn revoke_control_sync(&self, reason: &str, deadline: Instant) -> bool {
         let ack = Arc::new((Mutex::new(false), Condvar::new()));
         {
             let mut q = self.input_q.lock().unwrap_or_else(|e| e.into_inner());
             if q.closed {
-                return;
+                return false;
             }
             q.push_control(InputCmd::RevokeControl { reason: reason.to_owned(), ack: Some(ack.clone()) });
             self.input_cvar.notify_one();
         }
         let mut done = ack.0.lock().unwrap_or_else(|e| e.into_inner());
-        let deadline = Instant::now() + Duration::from_secs(3);
         while !*done && !self.is_stopped() {
             let Some(rem) = deadline.checked_duration_since(Instant::now()) else { break };
             let (next, _) = ack.1.wait_timeout(done, rem).unwrap_or_else(|e| e.into_inner());
             done = next;
         }
+        *done && !self.is_stopped() && Instant::now() < deadline
     }
 
     fn close_input(&self) {
@@ -438,11 +463,22 @@ impl Shared {
     /// message exceeds wire limits so callers can report a typed size error.
     fn send_server_res(&self, msg: &ServerMsg) -> io::Result<()> {
         let (tag, payload) = encode_server_msg(msg)?;
+        self.send_payload(tag, &payload, None)
+    }
+
+    fn send_payload(&self, tag: u8, payload: &[u8], epoch: Option<u64>) -> io::Result<()> {
         let mut frame = Vec::with_capacity(5 + payload.len());
         frame.push(tag);
         frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        frame.extend_from_slice(&payload);
+        frame.extend_from_slice(payload);
         let _guard = self.stdout_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(epoch) = epoch {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            // Capture can fail while its old subscription still answers.
+            if state.paint_gen != epoch || state.paint_broken_gen == epoch {
+                return Ok(());
+            }
+        }
         write_all_cancellable(1, &frame, &[CancelFd::Readable(self.stop_rd.raw())])
     }
 
@@ -492,12 +528,6 @@ fn read_bounded_line<R: BufRead>(r: &mut R, out: &mut String, max_bytes: usize) 
     Ok(len)
 }
 
-/// Parent PID of `pid` from `/proc/{pid}/stat`.
-fn ppid_of(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
-}
-
 /// Verify via `SO_PEERCRED` that the connected Unix socket belongs to our user
 /// AND to `session_pid`'s process tree (and matching `OLO_SCREEN` if set), so a
 /// screen descriptor pointing at another screen's socket can never steal input
@@ -529,7 +559,7 @@ fn verify_socket_peer(stream: &UnixStream, session_pid: i32, screen_name: &str) 
         if cur <= 1 {
             break;
         }
-        let Some(p) = ppid_of(cur) else { break };
+        let Some((p, _)) = crate::screens::parent_and_start(cur) else { break };
         if p == cur {
             break;
         }
@@ -631,7 +661,7 @@ fn spawn_paint_follower(shared: Arc<Shared>, socket_path: PathBuf, epoch: u64) {
             mark_paint_broken(&shared, epoch);
             return;
         };
-        if writer.write_all(b"{\"type\":\"subscribe_to\",\"events\":[\"painted\"]}\n").is_err() {
+        if writer.write_all(b"{\"type\":\"subscribe_to\",\"events\":[\"painted\",\"outputs\"]}\n").is_err() {
             mark_paint_broken(&shared, epoch);
             return;
         }
@@ -652,6 +682,13 @@ fn spawn_paint_follower(shared: Arc<Shared>, socket_path: PathBuf, epoch: u64) {
             shared.trigger_stop();
             return;
         }
+        // Take the snapshot on this same verified connection after
+        // subscribing. A later scale change can leave every pixel intact.
+        if writer.write_all(b"{\"type\":\"outputs\"}\n").is_err() {
+            mark_paint_broken(&shared, epoch);
+            return;
+        }
+        let mut last_scale = None;
         // Handshake succeeded: clear read timeout so the idle paint follower
         // sleeps indefinitely with zero wakeups.
         let _ = reader.get_ref().set_read_timeout(None);
@@ -686,6 +723,16 @@ fn spawn_paint_follower(shared: Arc<Shared>, socket_path: PathBuf, epoch: u64) {
                         }
                         s.dirty = true;
                         shared.cvar.notify_all();
+                    } else if let Some(scale) = output_scale(&line)
+                        && last_scale.replace(scale) != Some(scale)
+                    {
+                        // Older viewers treat an empty status as ready and
+                        // ignore the extra field. No new packet type is needed.
+                        let status = json!({"message":"","output_scale":scale}).to_string();
+                        if shared.send_payload(MSG_STATUS, status.as_bytes(), Some(epoch)).is_err() {
+                            shared.trigger_stop();
+                            return;
+                        }
                     }
                 }
             }
@@ -708,6 +755,19 @@ fn mark_paint_broken(shared: &Shared, epoch: u64) {
     }
 }
 
+/// An Agent Screen has one output of its own. Mirrors share its pixels.
+fn output_scale(line: &str) -> Option<f64> {
+    let reply: Value = serde_json::from_str(line).ok()?;
+    let outputs = match reply["type"].as_str()? {
+        "outputs" => &reply["outputs"],
+        "event" if reply["event"]["type"] == "outputs_changed" => &reply["event"]["outputs"],
+        _ => return None,
+    };
+    let mut shown = outputs.as_array()?.iter().filter(|o| o["off"] != true && o["mirror_of"].is_null());
+    let scale = shown.next()?["scale"].as_f64()?;
+    (shown.next().is_none() && (0.5..=8.0).contains(&scale)).then_some(scale)
+}
+
 fn is_painted_event(line: &[u8]) -> bool {
     if memchr::memmem::find(line, b"\"painted\"").is_none() {
         return false;
@@ -719,11 +779,13 @@ fn is_painted_event(line: &[u8]) -> bool {
 /// variants that this helper supports and can unwind cleanly on disconnect.
 fn is_valid_synthetic_event(ev: &Value) -> bool {
     let finite_f64 = |k: &str| ev.get(k).and_then(Value::as_f64).is_some_and(f64::is_finite);
+    let optional_u64 = |k: &str| ev.get(k).is_none_or(|v| v.is_null() || v.is_u64());
     let u32_field = |k: &str| ev.get(k).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).is_some();
     let i32_field = |k: &str| ev.get(k).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()).is_some();
     match ev.get("type").and_then(Value::as_str) {
         Some("move") => finite_f64("x") && finite_f64("y"),
-        Some("move_by") | Some("scroll") => finite_f64("dx") && finite_f64("dy"),
+        Some("move_by") => finite_f64("dx") && finite_f64("dy"),
+        Some("scroll") => finite_f64("dx") && finite_f64("dy") && optional_u64("at_us"),
         // Finding 48: accept discrete mouse-wheel notches (`SyntheticEvent::Wheel`).
         Some("wheel") => i32_field("dx") && i32_field("dy"),
         Some("key") => u32_field("key") && ev.get("pressed").and_then(Value::as_bool).is_some(),
@@ -733,7 +795,7 @@ fn is_valid_synthetic_event(ev: &Value) -> bool {
             let phase_ok = matches!(ev.get("phase").and_then(Value::as_str), Some("down" | "motion" | "up"));
             let slot_ok = ev.get("slot").is_none_or(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).is_some());
             let xy_ok = ev.get("x").is_none_or(|v| v.as_f64().is_some_and(f64::is_finite)) && ev.get("y").is_none_or(|v| v.as_f64().is_some_and(f64::is_finite));
-            phase_ok && slot_ok && xy_ok
+            phase_ok && slot_ok && xy_ok && optional_u64("window")
         }
         _ => false,
     }
@@ -781,8 +843,8 @@ impl HeldInputs {
         self.touches.clear();
     }
 
-    /// True if applying `events` in order would exceed any per-category cap
-    /// (`MAX_HELD_KEYS`, `MAX_HELD_BUTTONS`, `MAX_HELD_KEYSYMS`, `MAX_HELD_TOUCHES`).
+    /// Check the server's total and the helper's limits for each kind
+    /// of input after every press and release in the request.
     fn would_exceed_cap(&self, events: &[Value]) -> bool {
         let mut sim = self.clone();
         for ev in events {
@@ -845,6 +907,9 @@ impl HeldInputs {
                     }
                 }
                 _ => {}
+            }
+            if sim.keys.len() + sim.buttons.len() + sim.keysyms.len() + sim.touches.len() > MAX_HELD_INPUTS {
+                return true;
             }
         }
         false
@@ -973,7 +1038,7 @@ enum SyntheticSendOutcome {
 
 /// Send one synthetic event batch, distinguishing confirmed acceptance,
 /// explicit rejection, pre-delivery write error, and ambiguous lost reply.
-fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, batch: &[Value], timeout: Duration, retry_after_reply_err: bool) -> SyntheticSendOutcome {
+fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, batch: &[Value], timeout: Duration) -> SyntheticSendOutcome {
     if batch.is_empty() {
         return SyntheticSendOutcome::Accepted;
     }
@@ -984,10 +1049,7 @@ fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, 
     for attempt in 0..2 {
         let had_existing = conn.as_ref().is_some_and(|(p, _)| *p == target);
         if !had_existing {
-            // During shutdown unwind (`retry_after_reply_err == true`), pass `None`
-            // so final held-input release batches still get their bounded timeout even
-            // after `stop_rd` fired.
-            let cancel_fd = (!retry_after_reply_err).then_some(shared.stop_rd.raw());
+            let cancel_fd = Some(shared.stop_rd.raw());
             *conn = IpcConn::connect_verified_cancellable(&target, shared.session_pid, &shared.screen_name, timeout, cancel_fd).ok().map(|c| (target.clone(), c));
             // What this connection presses is its own: the screen's
             // compositor lets go of whatever is still down when the
@@ -1030,9 +1092,6 @@ fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, 
             }
             Err(RequestErr::ReplyFailed) => {
                 *conn = None;
-                if attempt == 0 && retry_after_reply_err {
-                    continue;
-                }
                 return SyntheticSendOutcome::ReplyLost;
             }
         }
@@ -1040,31 +1099,52 @@ fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, 
     SyntheticSendOutcome::WriteFailed
 }
 
-/// Send release events for all held inputs in bounded chunks, returning `true`
-/// if every held input was explicitly confirmed released.
+/// Let the compositor release what this connection still owns. A newer
+/// controller or a keyboard may have taken over a key in the meantime.
 fn release_held_inputs(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, held: &mut HeldInputs, timeout: Duration) -> bool {
-    if held.is_empty() {
-        return true;
+    let deadline = Instant::now() + timeout;
+    let held = std::mem::take(held);
+    if conn.is_none() {
+        if held.is_empty() {
+            return true;
+        }
+        // A lost input reply may have closed the socket. An older
+        // compositor may still need the releases on a fresh connection.
+        let path = shared.socket_path.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        *conn = IpcConn::connect_verified_cancellable(&path, shared.session_pid, &shared.screen_name, timeout, None).ok().map(|c| (path, c));
     }
-    let releases = held.build_releases();
+    let Some((_, c)) = conn.as_mut() else { return false };
+    let mut send = |payload: &[u8]| {
+        let remaining = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        c.set_timeout(remaining);
+        c.request(payload).ok()
+    };
+    match send(br#"{"type":"release_input"}"#) {
+        Some(v) if v["type"] == "error" && v["message"].as_str().is_some_and(|m| m == "unknown request" || m.starts_with("bad request: unknown variant `release_input`")) => {}
+        other => return other.is_some_and(|v| v["type"] == "ok"),
+    }
+    // Only this socket rejected the new request. An ambiguous release
+    // must never be sent again, especially on a different connection.
+    let mut legacy = |events: &[Value]| {
+        let request = serde_json::to_vec(&json!({ "type": "synthetic", "events": events })).ok()?;
+        match send(&request)?["type"].as_str()? {
+            "ok" => Some(true),
+            "error" => Some(false),
+            _ => None,
+        }
+    };
     let mut all_ok = true;
-    for chunk in releases.chunks(MAX_IPC_BATCH_EVENTS) {
-        if send_synthetic_batch(conn, shared, chunk, timeout, true) == SyntheticSendOutcome::Accepted {
-            held.apply_batch_in_order(chunk);
-        } else {
-            for ev in chunk {
-                if send_synthetic_batch(conn, shared, std::slice::from_ref(ev), timeout, false) == SyntheticSendOutcome::Accepted {
-                    held.apply_batch_in_order(std::slice::from_ref(ev));
-                } else {
-                    all_ok = false;
+    for chunk in held.build_releases().chunks(MAX_IPC_BATCH_EVENTS) {
+        match legacy(chunk) {
+            Some(true) => continue,
+            None => return false,
+            Some(false) => {
+                for ev in chunk {
+                    let Some(ok) = legacy(std::slice::from_ref(ev)) else { return false };
+                    all_ok &= ok;
                 }
             }
         }
-    }
-    // Never carry stale entries across independent control acquisitions (Finding 9).
-    if !held.is_empty() {
-        held.clear();
-        all_ok = false;
     }
     all_ok
 }
@@ -1110,15 +1190,36 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                 let cmd = {
                     let mut q = shared.input_q.lock().unwrap_or_else(|e| e.into_inner());
                     loop {
-                        if let Some(c) = q.cmds.pop_front() {
-                            match &c {
+                        if let Some(mut c) = q.cmds.pop_front() {
+                            match &mut c {
                                 InputCmd::Events { events, bytes } => {
                                     q.queued_events = q.queued_events.saturating_sub(events.len());
                                     q.queued_bytes = q.queued_bytes.saturating_sub(*bytes);
-                                    // Finding 13: once EOF/shutdown arrives, do NOT drain
-                                    // backlogged input events (unwind held set immediately).
-                                    if q.closed {
+                                    if q.closed || !controlling || shared.is_stopped() {
                                         continue;
+                                    }
+                                    // Join only whole messages. Check all presses before
+                                    // splitting a message, including those in the last
+                                    // write, and recheck any tail against the actual
+                                    // held set after a lost or refused reply.
+                                    while matches!(q.cmds.front(), Some(InputCmd::Events { events: next, .. }) if events.len() + next.len() <= MAX_IPC_BATCH_EVENTS) {
+                                        if let Some(InputCmd::Events { events: more, bytes }) = q.cmds.pop_front() {
+                                            q.queued_events = q.queued_events.saturating_sub(more.len());
+                                            q.queued_bytes = q.queued_bytes.saturating_sub(bytes);
+                                            events.extend(more);
+                                        }
+                                    }
+                                    if held.would_exceed_cap(events) {
+                                        break Some(InputCmd::RevokeControl { reason: "Too many simultaneously held inputs; control released.".into(), ack: None });
+                                    }
+                                    // Keep the original byte charge until the whole
+                                    // message leaves the queue. An overflow must be
+                                    // able to discard the tail before the next write.
+                                    if events.len() > MAX_IPC_BATCH_EVENTS {
+                                        let rest = events.split_off(MAX_IPC_BATCH_EVENTS);
+                                        q.queued_events += rest.len();
+                                        q.queued_bytes += *bytes;
+                                        q.cmds.push_front(InputCmd::Events { events: rest, bytes: *bytes });
                                     }
                                 }
                                 InputCmd::TakeControl { .. } => {
@@ -1147,7 +1248,7 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                             let _ = shared.send_server(&ServerMsg::Control { held: true, seq, reason: None });
                         } else {
                             held.clear();
-                            match control.take() {
+                            match control.take(&shared, seq != 0) {
                                 Ok(()) => {
                                     controlling = true;
                                     {
@@ -1174,51 +1275,10 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                             a.1.notify_all();
                         }
                     }
-                    InputCmd::Events { mut events, bytes: _ } => {
-                        if !controlling {
-                            continue;
-                        }
-                        // Finding 13: split oversized FIRST batches at MAX_IPC_BATCH_EVENTS too,
-                        // and merge consecutive queued batches strictly up to MAX_IPC_BATCH_EVENTS.
-                        let mut batch = if events.len() > MAX_IPC_BATCH_EVENTS {
-                            let rest = events.split_off(MAX_IPC_BATCH_EVENTS);
-                            let rest_bytes = rest.len() * 16;
-                            let mut q = shared.input_q.lock().unwrap_or_else(|e| e.into_inner());
-                            if !q.closed {
-                                q.queued_events += rest.len();
-                                q.queued_bytes += rest_bytes;
-                                q.cmds.push_front(InputCmd::Events { events: rest, bytes: rest_bytes });
-                            }
-                            events
-                        } else {
-                            let mut q = shared.input_q.lock().unwrap_or_else(|e| e.into_inner());
-                            while !q.closed && events.len() < MAX_IPC_BATCH_EVENTS && matches!(q.cmds.front(), Some(InputCmd::Events { .. })) {
-                                if let Some(InputCmd::Events { events: mut more, bytes: more_bytes }) = q.cmds.pop_front() {
-                                    q.queued_events = q.queued_events.saturating_sub(more.len());
-                                    q.queued_bytes = q.queued_bytes.saturating_sub(more_bytes);
-                                    if events.len() + more.len() <= MAX_IPC_BATCH_EVENTS {
-                                        events.extend(more);
-                                    } else {
-                                        let take = MAX_IPC_BATCH_EVENTS - events.len();
-                                        let rest = more.split_off(take);
-                                        let rest_bytes = rest.len() * 16;
-                                        events.extend(more);
-                                        q.queued_events += rest.len();
-                                        q.queued_bytes += rest_bytes;
-                                        q.cmds.push_front(InputCmd::Events { events: rest, bytes: rest_bytes });
-                                        break;
-                                    }
-                                }
-                            }
-                            events
-                        };
+                    InputCmd::Events { events: mut batch, .. } => {
                         coalesce_moves(&mut batch);
-                        if held.would_exceed_cap(&batch) {
-                            do_release(&mut controlling, &mut conn, &mut held, &mut control, 0, Some("Too many simultaneously held inputs; control released.".into()), true);
-                            continue;
-                        }
                         let moved_pointer = has_pointer_motion(&batch);
-                        match send_synthetic_batch(&mut conn, &shared, &batch, Duration::from_secs(5), false) {
+                        match send_synthetic_batch(&mut conn, &shared, &batch, Duration::from_secs(5)) {
                             SyntheticSendOutcome::Accepted => {
                                 held.apply_batch_in_order(&batch);
                                 if moved_pointer {
@@ -1275,11 +1335,14 @@ fn dispatch_client_msg(shared: &Shared, msg: ClientMsg) {
                 shared.trace.lock().unwrap_or_else(|e| e.into_inner()).input_stdin_us = shared.us_now();
             }
             let raw_bytes = json_events.len();
-            if let Ok(Value::Array(events)) = serde_json::from_str::<Value>(&json_events) {
-                let valid: Vec<Value> = events.into_iter().filter(is_valid_synthetic_event).collect();
-                if !valid.is_empty() {
-                    shared.push_input_events(valid, raw_bytes);
-                }
+            // The writer splits long messages. Check every event before
+            // queuing any of them so a bad press also cancels its move
+            // and release.
+            if let Ok(Value::Array(events)) = serde_json::from_str::<Value>(&json_events)
+                && !events.is_empty()
+                && events.iter().all(is_valid_synthetic_event)
+            {
+                shared.push_input_events(events, raw_bytes);
             }
         }
     }
@@ -1465,7 +1528,7 @@ fn find_same_session_screen(name: &str, session_pid: i32, session_pidfd: &OwnedF
         let path = rt.join(format!("{name}.json"));
         if let Some(screen) = read_runtime_screen(&path)
             && screen.name == name
-            && screen.pid == session_pid
+            && screen.matches_process(session_pid)
             && !pidfd_exited(session_pidfd)
         {
             return Some(screen);
@@ -1482,26 +1545,22 @@ fn wait_for_reconnect(shared: &Shared, name: &str, session_pid: i32, session_pid
         if shared.is_stopped() || pidfd_exited(session_pidfd) {
             return None;
         }
-        let now = Instant::now();
-        if now >= deadline {
+        // The socket may still accept connections while the compositor
+        // ends every subscription. Pace those retries too. A paint or
+        // an input acknowledgment shouldn't shorten the wait.
+        let wait = RECONNECT_STEP.min(deadline.checked_duration_since(Instant::now())?);
+        let state = shared.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (state, _) = shared.cvar.wait_timeout_while(state, wait, |s| !s.stop).unwrap_or_else(|e| e.into_inner());
+        if state.stop || pidfd_exited(session_pidfd) {
             return None;
         }
-        let rem = deadline - now;
+        drop(state);
+        let rem = deadline.checked_duration_since(Instant::now())?;
         if let Some(screen) = find_same_session_screen(name, session_pid, session_pidfd)
             && IpcConn::connect_verified_cancellable(&screen.olo_socket, session_pid, name, rem.min(Duration::from_secs(1)), Some(shared.stop_rd.raw())).is_ok()
         {
             return Some(screen);
         }
-        let now = Instant::now();
-        if now >= deadline {
-            return None;
-        }
-        let wait = RECONNECT_STEP.min(deadline - now);
-        let s = shared.state.lock().unwrap_or_else(|e| e.into_inner());
-        if s.stop {
-            return None;
-        }
-        let _ = shared.cvar.wait_timeout(s, wait);
     }
 }
 
@@ -1571,7 +1630,7 @@ fn stream_loop(name: &str) -> i32 {
             return 0;
         }
         Err(e) => {
-            let _ = olo_rex_link::screen_wire::write_server_msg(&mut io::stdout().lock(), &ServerMsg::ScreenGone { reason: format!("unsafe runtime directory: {e}") });
+            let _ = olo_rex_link::screen_wire::write_server_msg(&mut io::stdout().lock(), &ServerMsg::Warning { message: format!("couldn't verify screen {name}: {e}") });
             return 1;
         }
     };
@@ -1621,6 +1680,7 @@ fn stream_loop(name: &str) -> i32 {
         input_q: Mutex::new(InputQueue::new()),
         input_cvar: Condvar::new(),
         session_pid: initial.pid,
+        launch_token: initial.launch_token,
         screen_name: name.to_owned(),
         stats_on,
         t0: Instant::now(),
@@ -1641,9 +1701,13 @@ fn stream_loop(name: &str) -> i32 {
     let mut shot_conn: Option<IpcConn> = IpcConn::connect_verified_cancellable(&initial.olo_socket, initial.pid, name, hs_timeout, Some(shared.stop_rd.raw())).ok();
     let mut screen_dims = (initial.width, initial.height, initial.scale);
     let mut oversize_warned = false;
+    let (kind, path) = match capture_path.to_str() {
+        Some(text) => ("screenshot", json!(text)),
+        None => ("screenshot_bytes", json!(capture_path.as_os_str().as_encoded_bytes())),
+    };
     let shot_req = serde_json::to_vec(&json!({
-        "type": "screenshot",
-        "path": capture_path.display().to_string(),
+        "type": kind,
+        "path": path,
         "border": true,
         "pointer": true,
         "format": "rgba",
@@ -1746,9 +1810,12 @@ fn stream_loop(name: &str) -> i32 {
                 shared.trigger_stop();
                 break;
             }
-            // Finding 7: explicitly revoke control and remove `.control` on disk
-            // BEFORE emitting `Reconnecting` so host and pane agree control is off.
-            shared.revoke_control_sync("Compositor restarted; control released.");
+            if !shared.revoke_control_sync("Compositor restarted; control released.", dl) {
+                // The writer may still be sending the release reply.
+                // Cancel that write before waiting for the writer to exit.
+                shared.trigger_stop();
+                break;
+            }
             if !shared.send_server(&ServerMsg::Status(StreamStatus { message: "Reconnecting…".into(), reconnecting: true, error: false })) {
                 shared.trigger_stop();
                 break;
@@ -2038,6 +2105,26 @@ fn stream_loop(name: &str) -> i32 {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn a_stream_recognizes_its_sessions_compositor_with_a_non_utf8_name() {
+        const PARENT: &str = "OLO_TEST_STREAM_PARENT";
+        if let Ok(parent) = std::env::var(PARENT) {
+            let session = parent.parse().unwrap();
+            // Only the private child changes its process name. Both ends
+            // of its socket pair carry the child's real peer credentials.
+            let pid = std::process::id();
+            std::fs::write(format!("/proc/self/task/{pid}/comm"), b"app)\xffserver").unwrap();
+            let (socket, _other) = UnixStream::pair().unwrap();
+            verify_socket_peer(&socket, session, "qa").unwrap();
+            assert_eq!(verify_socket_peer(&socket, session, "other").unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+            return;
+        }
+        let mut child = tokio::process::Command::new(std::env::current_exe().unwrap());
+        child.args(["--exact", std::thread::current().name().unwrap()]).env_clear().env(PARENT, std::process::id().to_string()).env("OLO_SCREEN", "qa").kill_on_drop(true);
+        let status = tokio::time::timeout(Duration::from_secs(60), child.status()).await.expect("the compositor fixture hung").unwrap();
+        assert!(status.success(), "the compositor fixture exited with {status}");
+    }
+
     #[test]
     fn coalesces_consecutive_moves_preserving_order() {
         let mut events = vec![
@@ -2116,9 +2203,7 @@ mod tests {
         use std::os::unix::ffi::OsStrExt as _;
         use std::sync::mpsc;
 
-        let dir = PathBuf::from(format!("/var/tmp/olo-r2-w2-conn-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let (_fixture, dir) = crate::scratch::new("r2-w2-conn");
         let sock_path = dir.join("full.sock");
 
         // Bind AF_UNIX listener with backlog=1 and NEVER call accept().
@@ -2171,7 +2256,6 @@ mod tests {
         drop(lguard);
         drop(fillers);
         let _ = t.join();
-        let _ = std::fs::remove_dir_all(&dir);
 
         let (err_kind, elapsed) = outcome.expect("Finding 25: connect_verified_socket blocked past 600 ms on full AF_UNIX backlog!");
         assert!(err_kind.is_some(), "expected connect failure on full backlog");

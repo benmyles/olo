@@ -13,8 +13,9 @@
 //! - waits for the computer's built-in sound card (not USB, not only
 //!   HDMI or DisplayPort: `built_in`) and for udev to have finished with
 //!   it, which is when ALSA has put back its mixer as it last was
-//!   (alsactl, from 90-alsa-restore.rules): woken by inotify on udev's
-//!   database, 20 seconds at most;
+//!   (alsactl, from 90-alsa-restore.rules). It waits up to 20 seconds
+//!   for both the control and speaker devices, using inotify on
+//!   /run/udev/data and /dev/snd and their parents as needed.
 //! - plays nothing if anyone on the computer turned the start-up sound off
 //!   (Preferences ▸ Sound: each person's Olo settings, readable by root
 //!   at boot); else the chime the one who changed their settings last
@@ -45,6 +46,10 @@
 
 mod alsa;
 mod state;
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 use std::{
     path::Path,
@@ -174,7 +179,7 @@ fn boot() -> ExitCode {
         eprintln!("olo-chime: the start-up sound is turned off");
         return ExitCode::SUCCESS;
     };
-    let Some(card) = wait_for_card() else {
+    let Some(card) = wait_for_card(Path::new("/"), WAIT, boot_card) else {
         eprintln!("olo-chime: no built-in sound card came within {} seconds", WAIT.as_secs());
         return ExitCode::SUCCESS;
     };
@@ -316,30 +321,46 @@ fn plug(pcm: &str) -> String {
     }
 }
 
-/// Whether udev has finished with card `index`'s control device (its
-/// database entry is there: ALSA's state put back, which udev runs as it
-/// adds it).
-fn settled(index: u32) -> bool {
-    let Ok(dev) = std::fs::read_to_string(format!("/sys/class/sound/controlC{index}/dev")) else { return false };
-    Path::new("/run/udev/data").join(format!("c{}", dev.trim())).exists()
+/// Wait for both the control and the speakers before marking the attempt.
+/// The udev entry for the control alone says nothing about the playback PCM.
+fn boot_card(root: &Path) -> Option<Card> {
+    let card = built_in(&cards(root))?;
+    let index = card.index;
+    let dev = std::fs::read_to_string(root.join(format!("sys/class/sound/controlC{index}/dev"))).ok()?;
+    let (device, _) = card.speakers()?;
+    let devices = root.join("dev/snd");
+    (root.join("run/udev/data").join(format!("c{}", dev.trim())).exists() && devices.join(format!("controlC{index}")).exists() && devices.join(format!("pcmC{index}D{device}p")).exists())
+        .then_some(card)
 }
 
-/// The built-in card, once it's there and settled: looked for again each
-/// time udev's database changes (inotify), `WAIT` at most.
-fn wait_for_card() -> Option<Card> {
+/// A directory missing at boot can appear between a failed watch and
+/// watching its parent. Try it again with its parent already watched.
+fn watch(fd: i32, root: &Path, path: &Path) {
+    let Ok(dir) = std::ffi::CString::new(root.join(path).as_os_str().as_encoded_bytes()) else { return };
+    // SAFETY: fd belongs to the wait loop, and dir is a terminated path.
+    let add = || unsafe { libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_ONLYDIR) };
+    if add() < 0
+        && let Some(parent) = path.parent()
+    {
+        watch(fd, root, parent);
+        add();
+    }
+}
+
+/// Recheck on changes to udev's records or ALSA device nodes for up to `wait`.
+fn wait_for_card(root: &Path, wait: Duration, mut scan: impl FnMut(&Path) -> Option<Card>) -> Option<Card> {
     let start = Instant::now();
     // SAFETY: plain inotify calls on our own descriptor.
     let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
-    if fd >= 0 {
-        let dir = c"/run/udev/data";
-        // SAFETY: fd is ours, the path a C string.
-        unsafe { libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE) };
-    }
     let found = loop {
-        if let Some(c) = built_in(&cards(Path::new("/"))).filter(|c| settled(c.index)) {
+        if fd >= 0 {
+            watch(fd, root, Path::new("run/udev/data"));
+            watch(fd, root, Path::new("dev/snd"));
+        }
+        if let Some(c) = scan(root) {
             break Some(c);
         }
-        let left = WAIT.saturating_sub(start.elapsed());
+        let left = wait.saturating_sub(start.elapsed());
         if left.is_zero() || fd < 0 {
             break None;
         }
@@ -347,8 +368,9 @@ fn wait_for_card() -> Option<Card> {
         // SAFETY: one pollfd, ours.
         unsafe { libc::poll(&mut p, 1, left.as_millis().min(i32::MAX as u128) as i32) };
         let mut buf = [0u8; 4096];
-        // SAFETY: draining our own descriptor into buf.
-        while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+        // Check the deadline again after each batch, even if udev stays busy.
+        // SAFETY: fd is our nonblocking descriptor and buf is writable.
+        unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
     };
     if fd >= 0 {
         // SAFETY: ours.
@@ -365,12 +387,11 @@ fn wait_for_card() -> Option<Card> {
 fn choice(root: &Path) -> Option<StartupChime> {
     let mut latest: Option<(std::time::SystemTime, StartupChime)> = None;
     for home in state::homes(root) {
-        let path = home.join(".config/olo/app_server.json");
-        let Some(settings) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<olo_protocol::Settings>(&t).ok()) else { continue };
+        let Some((text, when)) = state::user_file(&home, c".config/olo/app_server.json") else { continue };
+        let Ok(settings) = serde_json::from_str::<olo_protocol::Settings>(&text) else { continue };
         if !settings.startup_sound {
             return None;
         }
-        let when = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
         if latest.is_none_or(|(t, _)| when > t) {
             latest = Some((when, settings.startup_chime));
         }
@@ -380,8 +401,6 @@ fn choice(root: &Path) -> Option<StartupChime> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     fn write(root: &Path, path: &str, text: &str) {
@@ -390,26 +409,99 @@ mod tests {
         std::fs::write(p, text).unwrap();
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let root = PathBuf::from(format!("/var/tmp/olo-chime-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        root
+    #[test]
+    fn a_control_record_alone_does_not_start_a_playback_attempt() {
+        let dir = crate::test_dir::new("chime-ready-");
+        let root = dir.path();
+        write(root, "proc/asound/cards", " 1 [sofsoundwire]: sof-soundwire - sof-soundwire\n");
+        write(root, "proc/asound/card1/pcm0p/info", "id: Jack Out (*)\n");
+        write(root, "sys/class/sound/controlC1/dev", "116:8\n");
+        write(root, "run/udev/data/c116:8", "");
+        write(root, "dev/snd/controlC1", "");
+        write(root, "dev/snd/pcmC1D0p", "");
+        assert!(boot_card(root).is_none(), "only the jack is listed so far");
+        write(root, "proc/asound/card1/pcm2p/info", "id: Speaker (*)\n");
+        assert!(boot_card(root).is_none(), "the jack is ready but the speakers are missing");
+        write(root, "dev/snd/pcmC1D2p", "");
+        assert_eq!(boot_card(root).unwrap().speakers().unwrap().0, 2);
+        std::fs::remove_file(root.join("dev/snd/controlC1")).unwrap();
+        assert!(boot_card(root).is_none(), "the control device went away");
+    }
+
+    #[test]
+    fn a_late_sound_directory_and_its_nodes_wake_the_boot_wait() {
+        let dir = crate::test_dir::new("chime-arrival-");
+        let root = dir.path();
+        write(root, "proc/asound/cards", " 1 [PCH]: HDA-Intel - HDA Intel PCH\n");
+        write(root, "proc/asound/card1/pcm0p/info", "id: ALC3287 Analog\n");
+        write(root, "sys/class/sound/controlC1/dev", "116:8\n");
+        write(root, "run/udev/data/c116:8", "");
+        std::fs::create_dir(root.join("dev")).unwrap();
+
+        // Each scan sees the next step in early boot. No more udev
+        // records arrive, so the directory and device nodes must wake it.
+        let mut step = 0;
+        let found = wait_for_card(root, Duration::from_secs(3), |root| {
+            let current = boot_card(root);
+            match step {
+                0 => std::fs::create_dir(root.join("dev/snd")).unwrap(),
+                1 => write(root, "dev/snd/controlC1", ""),
+                2 => write(root, "dev/snd/pcmC1D0p", ""),
+                _ => {}
+            }
+            step += 1;
+            current
+        });
+        assert_eq!(found.expect("the speaker device should wake the wait").id, "PCH");
     }
 
     /// Anyone's "off" is off; else the chime of the settings changed last;
     /// Olo's own with none.
     #[test]
     fn whose_choice() {
-        let root = scratch("choice");
+        let dir = crate::test_dir::new("chime-choice-");
+        let root = dir.path().to_owned();
         write(&root, "etc/passwd", "root:x:0:0:root:/root:/bin/bash\nben:x:1000:1000::/home/ben:/bin/brush\nsam:x:1001:1001::/home/sam:/bin/bash\n");
         assert_eq!(choice(&root), Some(StartupChime::Olo), "no settings");
         write(&root, "home/sam/.config/olo/app_server.json", r#"{"startup_chime":"swell"}"#);
         assert_eq!(choice(&root), Some(StartupChime::Swell));
+        std::fs::File::open(root.join("home/sam/.config/olo/app_server.json")).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
         write(&root, "home/ben/.config/olo/app_server.json", r#"{"startup_chime":"olo"}"#);
         assert_eq!(choice(&root), Some(StartupChime::Olo), "ben's changed last");
         write(&root, "home/sam/.config/olo/app_server.json", r#"{"startup_sound":false}"#);
         assert_eq!(choice(&root), None);
-        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn startup_ignores_a_link_or_oversized_settings_file() {
+        let dir = crate::test_dir::new("chime-files-");
+        let root = dir.path();
+        write(root, "etc/passwd", "sam:x:1001:1001::/home/sam:/bin/bash\n");
+        let off = r#"{"startup_sound":false}"#;
+        write(root, "elsewhere/settings", off);
+        let config = root.join("home/sam/.config/olo");
+        std::fs::create_dir_all(&config).unwrap();
+        let path = config.join("app_server.json");
+        std::os::unix::fs::symlink(root.join("elsewhere/settings"), &path).unwrap();
+        assert_eq!(choice(root), Some(StartupChime::Olo));
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, format!("{off}{}", " ".repeat(4 << 20))).unwrap();
+        assert_eq!(choice(root), Some(StartupChime::Olo));
+
+        std::fs::remove_file(&path).unwrap();
+        let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: name is a terminated path in the private test directory.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        let writer = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        let (answer, received) = std::sync::mpsc::channel();
+        std::thread::scope(|threads| {
+            threads.spawn(move || {
+                let _ = answer.send(choice(root));
+            });
+            let result = received.recv_timeout(Duration::from_secs(5));
+            drop(writer);
+            assert_eq!(result.expect("startup waited for a pipe writer"), Some(StartupChime::Olo));
+        });
     }
 
     #[test]

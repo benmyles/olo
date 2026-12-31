@@ -54,8 +54,8 @@ use helper::{FromHelper, Helper, ToHelper, Way};
 pub use hosted::HostedActivity;
 use hosted::{Browser, Route};
 use olo_kit::{
-    Bounds, Child, ClickEvent, ClipboardItem, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, LocalWindow, Menu, MenuBar, ParentElement as _, Pixels, ScrollHandle,
-    Styled as _, View, WindowCx, WindowHandle, WindowOptions, clipboard, div,
+    Child, ClickEvent, ClipboardItem, Cx, Element, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent, LocalWindow, Menu, MenuBar, ParentElement as _, ScrollHandle, Styled as _,
+    View, WindowCx, WindowHandle, WindowOptions, clipboard, div,
     instance::{self, Launch},
     metrics as m, px,
     search::{SearchEvent, SearchField, search_field},
@@ -79,11 +79,13 @@ const CONTENT_LEAST: f32 = 360.0;
 const MIN_WIDTH: f32 = 346.0;
 /// The least window height fits a horizontal third of the smallest screen.
 const MIN_HEIGHT: f32 = 220.0;
+const PROCESS_HINT: &str = "Search: name, command, user:, state:, kind:";
+const CONNECTION_HINT: &str = "Address, port, program or state";
 
 /// Whether the sidebar fits, and the width left for the section inside the window's insets.
-fn section_layout(window_width: f32) -> (bool, f32) {
+fn section_layout(window_width: f32, sidebar_width: f32) -> (bool, f32) {
     let width = window_width - 2.0 * m::WINDOW_INSET;
-    let beside = width - SIDEBAR_WIDTH - m::SPACING;
+    let beside = width - sidebar_width - m::SPACING;
     if beside >= CONTENT_LEAST { (true, beside) } else { (false, width) }
 }
 
@@ -269,9 +271,8 @@ pub enum Msg {
     /// Whether brush's suggestions are on, and olo-complete's account
     /// (None: not running), from `model_poller`.
     Model(bool, Option<Box<olo_complete::protocol::Stats>>),
-    /// What the palm model made of the touchpad's touches in the last
-    /// minute (`palms`, while the Inputs section shows).
-    Palms(palms::PalmStats),
+    /// Touches lifted since the last report while Inputs is open.
+    Palms(palms::Report),
 
     // A window's, to the app.
     /// The main window's settings changed: kept, and inspectors told.
@@ -670,9 +671,9 @@ fn act_all(route: Route, access: Access, actions: Vec<Action>, cx: &mut WindowCx
     }
     if !needs.is_empty() {
         let message = if one {
-            olo_kit::tr!("{} Activity Monitor can do it once you give it full access, with an administrator's password.", why)
+            olo_kit::tr!("{} Activity Monitor can do it once you give it full access, with an administrator’s password.", why)
         } else {
-            olo_kit::tr!("{} of them belong to someone else. Activity Monitor can act on those once you give it full access, with an administrator's password.", needs.len())
+            olo_kit::tr!("{} of them belong to someone else. Activity Monitor can act on those once you give it full access, with an administrator’s password.", needs.len())
         };
         open_alert(cx, "Activity Monitor", "authentication", &message, &["Cancel", "Get Full Access…"], move |choice, _| {
             if *choice == Some(1) {
@@ -733,6 +734,10 @@ pub type MadeFacets = ((u64, &'static str), Rc<Vec<olo_kit::search::Facet>>);
 pub struct Activity {
     route: Route,
     browser: Option<Browser>,
+    language: &'static str,
+    /// Keep the widest row in this language so fluctuating readings don't
+    /// move the graphs back and forth.
+    sidebar_width: f32,
     pub settings: Settings,
     control: sample::Control,
     pub sources: Vec<Source>,
@@ -758,11 +763,10 @@ pub struct Activity {
     /// menu, the buttons under it and the Process menu act on.
     pub selected: Vec<Id>,
     pub collapsed: HashSet<Id>,
+    /// Carry the selection and folds across a reload until the first
+    /// process list can confirm which processes are still running.
+    saved_processes: Option<String>,
     pub rows_cache: processes::RowsCache,
-    /// Where each tree row's triangle was drawn, for a press on it (kept
-    /// from frame to frame: a row drawn as it was isn't drawn again to
-    /// say).
-    pub triangles: Rc<std::cell::RefCell<HashMap<usize, Bounds<Pixels>>>>,
     /// The process list's filters, for the processes of a generation, in a language.
     pub facets: Option<MadeFacets>,
     pub reveal_selected: bool,
@@ -816,7 +820,7 @@ pub struct Activity {
 
 impl Activity {
     fn new(shared: Shared, control: sample::Control, sources: [Vec<Source>; 2], pollers: Pollers, cx: &mut Cx<Self>) -> Activity {
-        let search = search_field(cx, "Search: name, command, user:, state:, kind:");
+        let search = search_field(cx, PROCESS_HINT);
         let text = shared.settings.search.clone();
         search.update(cx, |s, cx| s.set_text(text, cx));
         cx.subscribe(&search, |a: &mut Activity, e: &SearchEvent, cx| {
@@ -826,7 +830,7 @@ impl Activity {
                 cx.invalidate();
             }
         });
-        let connections_search = text_field(cx, |f| f.name("Search").hint("Address, port, program or state"));
+        let connections_search = text_field(cx, |f| f.name("Search").hint(CONNECTION_HINT));
         cx.subscribe(&connections_search, |_: &mut Activity, e: &TextFieldEvent, cx| {
             if let TextFieldEvent::Changed = e {
                 cx.invalidate();
@@ -835,6 +839,8 @@ impl Activity {
         let mut a = Activity {
             route: shared.route,
             browser: None,
+            language: olo_kit::words::current().code,
+            sidebar_width: 0.,
             settings: shared.settings,
             control,
             sources: Vec::new(),
@@ -854,8 +860,8 @@ impl Activity {
             list: ListModel::new(true),
             selected: Vec::new(),
             collapsed: HashSet::new(),
+            saved_processes: None,
             rows_cache: Default::default(),
-            triangles: Default::default(),
             facets: None,
             reveal_selected: false,
             search,
@@ -1007,6 +1013,14 @@ impl Activity {
             }
         }
         if let Some(list) = s.processes {
+            if let Some(saved) = self.saved_processes.take()
+                && let Ok((selected, collapsed)) = serde_json::from_str::<(Vec<Id>, HashSet<Id>)>(&saved)
+            {
+                let live: HashSet<_> = list.iter().map(Proc::id).filter(|id| id.is_known()).collect();
+                self.collapsed = collapsed.intersection(&live).copied().collect();
+                self.selected = selected.into_iter().filter(|id| live.contains(id)).collect();
+                self.reveal_selected = !self.selected.is_empty();
+            }
             let top = |f: &dyn Fn(&Proc) -> f64| {
                 let mut v: Vec<(Id, String, f64)> = list.iter().map(|p| (p.id(), p.name.clone(), f(p))).filter(|(_, _, x)| *x > 0.0).collect();
                 v.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -1028,6 +1042,9 @@ impl Activity {
 
     /// Tell whoever measures what to measure.
     pub fn wants_changed(&mut self) {
+        if self.settings.section != Section::Inputs {
+            self.palm_stats = None;
+        }
         if self.example_data() || self.waiting_for_start() {
             return;
         }
@@ -1089,14 +1106,6 @@ impl Activity {
 
     pub fn act_all(&mut self, actions: Vec<Action>, cx: &mut Cx<Self>) {
         act_all(self.route, self.access, actions, cx);
-    }
-
-    /// The processes an action on the chosen ones reaches: those chosen
-    /// and still running, and in Tree, a collapsed one's children with
-    /// it (its row stands for them, but not for what a search hides).
-    pub fn chosen(&self) -> Vec<Id> {
-        let out = self.selected.iter().copied().filter(|&id| self.proc(id).is_some()).collect();
-        if self.settings.tree { processes::with_folded(self, out) } else { out }
     }
 
     /// The nice values of `ids` (those still running).
@@ -1283,9 +1292,7 @@ impl Activity {
             return self.tune(name, cx);
         }
         if let Some(ids) = ids("select:") {
-            processes::unfold_to(self, &ids);
-            self.selected = ids;
-            self.reveal_selected = true;
+            self.reveal_processes(ids, cx);
             return self.set_section(Section::Processes, cx);
         }
         let in_processes = self.settings.section == Section::Processes;
@@ -1358,8 +1365,15 @@ impl Activity {
         menus(&self.settings, &self.sections(), self.access, &chosen, &self.nices(&chosen), self.background(&chosen), false)
     }
 
-    /// The sidebar, each row with its figure now.
-    fn sidebar(&self, sections: &[Section], cx: &mut Cx<Self>) -> Element {
+    /// The sidebar and the width left for the selected section.
+    fn sidebar(&mut self, sections: &[Section], cx: &mut Cx<Self>) -> (Option<Element>, f32) {
+        use olo_kit::widgets::{scroll::SCROLL_BAR, sidebar};
+        let viewport = cx.viewport_size();
+        let window_width = f32::from(viewport.width);
+        let (fits, width) = section_layout(window_width, SIDEBAR_WIDTH);
+        if !fits {
+            return (None, width);
+        }
         let mut heading = None;
         let mut rows: Vec<Row> = Vec::new();
         let mut index_of: Vec<Option<Section>> = Vec::new();
@@ -1379,14 +1393,25 @@ impl Activity {
             rows.push(if value.is_empty() { row } else { row.value(value) });
             index_of.push(Some(*s));
         }
+        let widest = sidebar::width(&rows).max(self.sidebar_width);
+        self.sidebar_width = widest;
+        let menu = if self.browser.is_none() { m::MENU_BAR_HEIGHT } else { 0. };
+        let example = if self.example_data() { m::LABEL_ROW } else { 0. };
+        let height = f32::from(viewport.height) - m::SPACING - m::WINDOW_INSET - menu - example;
+        let side = SIDEBAR_WIDTH.max(widest + if sidebar::height(&rows) > height { SCROLL_BAR } else { 0. });
+        let (fits, width) = section_layout(window_width, side);
+        if !fits {
+            return (None, width);
+        }
         let chosen = index_of.iter().position(|s| *s == Some(self.settings.section)).unwrap_or(1);
-        Sidebar::new("activity-sections", rows, chosen)
+        let sidebar = Sidebar::new("activity-sections", rows, chosen)
             .on_choose(cx.listener(move |a: &mut Activity, i: &usize, cx| {
                 if let Some(Some(s)) = index_of.get(*i) {
                     a.set_section(*s, cx);
                 }
             }))
-            .build(cx)
+            .build(cx);
+        (Some(div().w(px(side)).h_full().flex_shrink_0().child(sidebar)), width)
     }
 }
 
@@ -1429,7 +1454,12 @@ impl View for Activity {
             Msg::Sample(s, from_helper) => return self.take_sample(*s, from_helper, cx),
             Msg::Supervisor(s) => self.supervisor = *s,
             Msg::Background(list) => self.background = list,
-            Msg::Palms(stats) => self.palm_stats = Some(stats),
+            Msg::Palms(report) => {
+                if self.settings.section != Section::Inputs || !self.palm_watch.accepts(&report) {
+                    return;
+                }
+                self.palm_stats.get_or_insert_default().add(report);
+            }
             Msg::Frames(displays, capture, pointer, touch, inputs) => {
                 // (Asked for the sidebar's rows alone while another
                 // section shows: drawn again only if a row's figure
@@ -1448,8 +1478,10 @@ impl View for Activity {
                 };
                 keep("pointer.hz".into(), pointer.reports_second as f64);
                 keep("touch.reports".into(), touch.reports_second as f64);
-                keep("touch.p50".into(), touch.latency_p50_us as f64 / 1000.0);
-                keep("touch.p99".into(), touch.latency_p99_us as f64 / 1000.0);
+                // A measured zero is valid. With no reports, both latency lines have a gap.
+                let latency = |us: u64| if touch.reports_minute == 0 { f64::NAN } else { us as f64 / 1000.0 };
+                keep("touch.p50".into(), latency(touch.latency_p50_us));
+                keep("touch.p99".into(), latency(touch.latency_p99_us));
                 keep("inputs.clicks".into(), inputs.clicks_minute as f64);
                 keep("inputs.scrolls".into(), inputs.scrolls_minute as f64);
                 keep("inputs.gestures".into(), inputs.gestures_minute as f64);
@@ -1524,19 +1556,33 @@ impl View for Activity {
             return None;
         }
         self.store_now();
-        Some(String::new())
+        self.saved_processes.clone().or_else(|| serde_json::to_string(&(&self.selected, &self.collapsed)).ok())
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         if let Some(start) = self.start_panel(cx) {
             return start;
         }
+        let language = olo_kit::words::current().code;
+        if self.language != language {
+            self.language = language;
+            self.sidebar_width = 0.;
+            self.search.update(cx, |s, cx| {
+                s.field().update(cx, |f, cx| {
+                    f.set_name(PROCESS_HINT, cx);
+                    f.set_hint(PROCESS_HINT, cx);
+                });
+            });
+            self.connections_search.update(cx, |f, cx| {
+                f.set_name("Search", cx);
+                f.set_hint(CONNECTION_HINT, cx);
+            });
+        }
         let (sections, available) = self.section_list();
         if !available && self.browser.is_none() {
             self.settings.section = Section::Overview;
         }
-        let bar = self.browser.is_none().then(|| MenuBar::of(self, cx, |v, _| v.menus()));
-        let (shows_sidebar, width) = section_layout(f32::from(cx.viewport_size().width));
+        let (sidebar, width) = self.sidebar(&sections, cx);
         let content = if self.sources.is_empty() {
             div().into_any_element()
         } else if !available && self.browser.is_some() {
@@ -1544,12 +1590,14 @@ impl View for Activity {
         } else if self.settings.section == Section::Processes {
             processes::view(self, width, cx)
         } else {
-            sections::view(self, self.settings.section, width, cx)
+            sections::view(self, self.settings.section, width, sidebar.is_some(), cx)
         };
+        // Build the Process menu after the list has updated its selection.
+        let bar = self.browser.is_none().then(|| MenuBar::of(self, cx, |v, _| v.menus()));
         let mut row = div().flex_1().min_h_0().flex().flex_row().gap(px(m::SPACING)).px(px(m::WINDOW_INSET)).pt(px(m::SPACING)).pb(px(m::WINDOW_INSET));
         let mut column = div().flex_1().min_w_0().h_full().flex().flex_col().gap(px(m::SPACING));
-        if shows_sidebar {
-            row = row.child(div().w(px(SIDEBAR_WIDTH)).h_full().flex_shrink_0().child(self.sidebar(&sections, cx)));
+        if let Some(sidebar) = sidebar {
+            row = row.child(sidebar);
         } else {
             let names = sections.iter().map(|s| s.name().into()).collect::<Vec<_>>();
             let at = sections.iter().position(|s| *s == self.settings.section).unwrap_or(0);
@@ -1738,7 +1786,12 @@ impl Hub {
         let Some(pollers) = self.pollers.take() else { return };
         let (shared, control, sources) = (self.shared.clone(), self.control.clone(), self.sources.clone());
         let options = WindowOptions::new("Activity Monitor", 900.0, 620.0).min_size(MIN_WIDTH, MIN_HEIGHT).keep_size("main");
-        self.main = Some(olo_kit::open_window(options, move |cx| Activity::new(shared, control, sources, pollers, cx)));
+        let saved = olo_kit::restored_state();
+        self.main = Some(olo_kit::open_window(options, move |cx| {
+            let mut activity = Activity::new(shared, control, sources, pollers, cx);
+            activity.saved_processes = saved;
+            activity
+        }));
     }
 
     fn to_main(&self, msg: Msg) {
@@ -1825,7 +1878,7 @@ impl Hub {
                 self.helper = Some(h);
                 self.set_access(Access::Asking);
             }
-            Err(e) => self.alert(olo_kit::tr!("Full access couldn't be asked for. {}", e)),
+            Err(e) => self.alert(olo_kit::tr!("Full access couldn’t be asked for. {}", e)),
         }
     }
 
@@ -2168,17 +2221,17 @@ mod layout_tests {
     #[test]
     fn sidebar_gives_way_before_the_section_gets_too_narrow() {
         let threshold = CONTENT_LEAST + SIDEBAR_WIDTH + m::SPACING + 2.0 * m::WINDOW_INSET;
-        assert_eq!(section_layout(threshold), (true, CONTENT_LEAST));
-        assert_eq!(section_layout(threshold - 1.0), (false, threshold - 1.0 - 2.0 * m::WINDOW_INSET));
-        assert_eq!(section_layout(417.0), (false, 385.0));
-        assert_eq!(section_layout(MIN_WIDTH), (false, MIN_WIDTH - 2.0 * m::WINDOW_INSET));
+        assert_eq!(section_layout(threshold, SIDEBAR_WIDTH), (true, CONTENT_LEAST));
+        assert_eq!(section_layout(threshold - 1.0, SIDEBAR_WIDTH), (false, threshold - 1.0 - 2.0 * m::WINDOW_INSET));
+        assert_eq!(section_layout(417.0, SIDEBAR_WIDTH), (false, 385.0));
+        assert_eq!(section_layout(MIN_WIDTH, SIDEBAR_WIDTH), (false, MIN_WIDTH - 2.0 * m::WINDOW_INSET));
     }
 
     #[test]
     fn sections_in_the_smallest_screens_tiles() {
         // The two five-point borders of a decorated tile are outside the client.
         for (frame, sidebar, section) in [(417.0, false, 375.0), (628.0, true, 398.0), (1264.0, true, 1034.0)] {
-            assert_eq!(section_layout(frame - 10.0), (sidebar, section));
+            assert_eq!(section_layout(frame - 10.0, SIDEBAR_WIDTH), (sidebar, section));
         }
     }
 }
@@ -2306,7 +2359,8 @@ mod background_tests {
         }
         // A file that can't be read is left alone, and that is said.
         std::fs::write(&path, "{").unwrap();
-        assert_eq!(chosen(true), Some(processes::Said::Unsaved));
+        let Some(processes::Said::Unsaved(message)) = chosen(true) else { panic!("missing damaged settings alert") };
+        assert!(message.contains("performance.json"), "{message}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
     }
 }

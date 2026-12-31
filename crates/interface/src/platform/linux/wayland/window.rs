@@ -1,4 +1,5 @@
 mod frames;
+mod opacity;
 
 use std::{
     cell::{Cell, Ref, RefCell, RefMut},
@@ -47,7 +48,7 @@ use crate::{WindowKind, scene::Scene};
 pub(crate) struct Callbacks {
     request_frame: Option<Box<dyn FnMut(RequestFrameOptions) -> bool>>,
     turn: Option<crate::platform::WheelTurn>,
-    input: Option<Box<dyn FnMut(PlatformInput, Option<u32>)>>,
+    input: Option<Box<dyn FnMut(PlatformInput, Option<crate::platform::PhysicalKey>)>>,
     active_status_change: Option<Box<dyn FnMut(bool)>>,
     hover_status_change: Option<Box<dyn FnMut(bool)>>,
     resize: Option<Box<dyn FnMut(Size<Pixels>, f32)>>,
@@ -116,6 +117,7 @@ pub struct WaylandWindowState {
     /// Its keys are all its own while it has the keyboard, as the
     /// compositor last said ([`WaylandWindowStatePtr::captures_keyboard`]).
     captures_keyboard: bool,
+    compose_alt: crate::platform::AltKeys,
     /// Olo: its scale's object and, for a dialog, the dialog's, destroyed
     /// with it (left alive, they name a surface or toplevel that's gone,
     /// whose id goes to something else: olo-wlproxy making them again
@@ -171,11 +173,7 @@ pub struct WaylandWindowState {
     fullscreen: bool,
     maximized: bool,
     tiling: Tiling,
-    /// Its own size, which it goes back to when a zoom or full screen
-    /// ends with no size given: the last size a floating configure
-    /// settled it at. A step of a resize by hand, or of a glide on its
-    /// way somewhere, says Resizing and isn't kept.
-    window_bounds: Bounds<Pixels>,
+    restore: RestoreSize,
     client: WaylandClientStatePtr,
     handle: WindowId,
     active: bool,
@@ -218,14 +216,17 @@ struct External {
     viewport: wp_viewport::WpViewport,
     /// Where it shows, in the window's logical pixels (None: hidden).
     place: Option<Bounds<i32>>,
+    /// Bind a control only when the picture first needs dimming.
+    opacity: Option<(u32, opacity::Control)>,
     /// The buffers made of the pictures that came (by id and size), the
     /// newest last: each is made once, the producer drawing into a few
     /// in turn.
     imported: Vec<(u64, u32, u32, wl_buffer::WlBuffer)>,
-    /// The picture to show.
-    shown: Option<crate::ExternalBuffer>,
+    /// A picture waiting for a place. Once attached, the wl_buffer
+    /// holds its release callback until the compositor lets it go.
+    pending: Option<crate::ExternalBuffer>,
     frames: frames::Frames,
-    /// `shown` is attached.
+    /// The surface has content, even if the compositor copied it already.
     attached: bool,
 }
 
@@ -234,27 +235,29 @@ struct External {
 const EXTERNAL_KEEP: usize = 6;
 
 impl External {
-    /// Attach `shown` (made into a buffer the first time) and commit.
+    /// Attach the pending picture, importing its buffer the first time.
     fn attach(&mut self, dmabuf: Option<&super::dmabuf::Dmabuf>, qh: &wayland_client::QueueHandle<WaylandClientStatePtr>) {
-        let Some(b) = self.shown.as_ref() else { return };
+        let Some(b) = self.pending.take() else { return };
         let made = self.imported.iter().find(|(id, w, h, _)| (*id, *w, *h) == (b.id, b.width, b.height)).map(|(.., buffer)| buffer.clone());
         let buffer = match made {
             Some(buffer) => buffer,
             None => {
-                let Some(params) = dmabuf.and_then(|dmabuf| dmabuf.params(b, qh, ())) else {
-                    return self.shown.take().unwrap().refuse();
+                let Some(params) = dmabuf.and_then(|dmabuf| dmabuf.params(&b, qh, ())) else {
+                    return b.refuse();
                 };
-                let release = crate::platform::linux::wayland::ExternalRelease { id: b.id, released: b.released.clone() };
-                let buffer = params.create_immed(b.width as i32, b.height as i32, b.fourcc, zwp_linux_buffer_params_v1::Flags::empty(), qh, release);
+                let buffer = params.create_immed(b.width as i32, b.height as i32, b.fourcc, zwp_linux_buffer_params_v1::Flags::empty(), qh, frames::Consumer::default());
                 params.destroy();
                 if self.imported.len() >= EXTERNAL_KEEP {
                     let (.., old) = self.imported.remove(0);
-                    old.destroy();
+                    frames::retire(old);
                 }
                 self.imported.push((b.id, b.width, b.height, buffer.clone()));
                 buffer
             }
         };
+        if !frames::hold_picture(&buffer, b) {
+            return;
+        }
         self.surface.attach(Some(&buffer), 0, 0);
         self.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
         self.surface.commit();
@@ -265,7 +268,7 @@ impl External {
         // A synchronized attachment may still be waiting for the parent
         // to draw. Commit the detach independently so even a skipped
         // parent frame lets the compositor return the old buffer.
-        if self.frames.has_attachment() {
+        if self.attached || self.frames.has_attachment() {
             self.sub.set_desync();
         }
         self.frames.hide();
@@ -277,17 +280,17 @@ impl External {
     }
 
     fn destroy(mut self) {
-        if self.frames.has_attachment() {
+        if self.attached || self.frames.has_attachment() {
             self.hide();
         }
         for (.., buffer) in self.imported {
-            buffer.destroy();
+            frames::retire(buffer);
         }
+        drop(self.opacity);
         self.viewport.destroy();
         self.sub.destroy();
         self.surface.destroy();
-        // (Its buffers' releases won't come now.)
-        if let Some(b) = self.shown {
+        if let Some(b) = self.pending {
             (b.released)(b.id);
         }
     }
@@ -499,7 +502,7 @@ impl WaylandWindowState {
         let region = g.compositor.create_region(&g.qh, ());
         surface.set_input_region(Some(&region));
         region.destroy();
-        self.externals.insert(key, External { surface, sub, viewport, place: None, imported: Vec::new(), shown: None, frames: frames::Frames::default(), attached: false });
+        self.externals.insert(key, External { surface, sub, viewport, place: None, opacity: None, imported: Vec::new(), pending: None, frames: frames::Frames::default(), attached: false });
         true
     }
 
@@ -548,6 +551,7 @@ impl WaylandWindowState {
             inhibitor: None,
             shortcuts_inhibitor: None,
             captures_keyboard: false,
+            compose_alt: Default::default(),
             fractional_scale: None,
             dialog: None,
             imported: None,
@@ -576,7 +580,7 @@ impl WaylandWindowState {
             fullscreen: false,
             maximized: false,
             tiling: Tiling::default(),
-            window_bounds: options.bounds,
+            restore: RestoreSize(options.bounds.size),
             in_progress_configure: None,
             resize_throttle: false,
             throttled_configure: None,
@@ -1124,6 +1128,49 @@ impl WaylandWindow {
 /// How a window is held: full screen, maximized, its tiled edges.
 type Held = (bool, bool, Tiling);
 
+/// The size to restore when the compositor leaves it to the window.
+struct RestoreSize(Size<Pixels>);
+
+impl RestoreSize {
+    fn configured(&mut self, before: Held, configure: &InProgressConfigure, inset: Pixels) -> Option<Size<Pixels>> {
+        if configure.maximized || configure.fullscreen {
+            return configure.size;
+        }
+        let (fullscreen, maximized, _) = before;
+        let size = match compute_outer_size(inset, configure.size, configure.tiling) {
+            None if fullscreen || maximized => Some(self.0),
+            size => size,
+        };
+        // A drag or a glide into a zoom can pass through many sizes.
+        // Keep only the size it settles at.
+        if let Some(size) = size.filter(|_| !configure.resizing) {
+            self.0 = size;
+        }
+        size
+    }
+
+    fn requested(&mut self, mut size: Size<Pixels>, current: Size<Pixels>, held: Held, resizing: bool) -> Option<Size<Pixels>> {
+        let (fullscreen, maximized, tiling) = held;
+        let held_w = maximized || fullscreen || tiling.left || tiling.right;
+        let held_h = maximized || fullscreen || tiling.top || tiling.bottom;
+        if held_w && held_h {
+            return None;
+        }
+        if held_w {
+            size.width = current.width;
+        }
+        if held_h {
+            size.height = current.height;
+        }
+        // A floating child can fit its contents without the compositor
+        // sending another configure. Keep that size for the next unzoom.
+        if !held_w && !held_h && !resizing {
+            self.0 = size;
+        }
+        Some(size)
+    }
+}
+
 /// The held state a configure saying `said` leaves, from `before`, and
 /// whether the looper is to be told it changed: none while the configure
 /// waits for the next frame (`throttled`: a resize by hand's, done then),
@@ -1551,9 +1598,6 @@ impl WaylandWindowStatePtr {
                 let mut state = self.state.borrow_mut();
 
                 if let Some(mut configure) = state.in_progress_configure.take() {
-                    // (Out of a zoom or full screen: back to its own size,
-                    // if the compositor leaves the size to it.)
-                    let let_go = (state.maximized && !configure.maximized) || (state.fullscreen && !configure.fullscreen);
                     // (How it's held, before: told again below if it
                     // changed with no new size to tell it with.)
                     let held_before = (state.fullscreen, state.maximized, state.tiling);
@@ -1589,26 +1633,9 @@ impl WaylandWindowStatePtr {
                     }
                     (state.fullscreen, state.maximized, state.tiling) = held_now;
                     state.suspended = configure.suspended;
-                    // window_bounds keeps the size to restore after zoom or fullscreen.
                     let size_before = state.bounds.size;
-                    if !configure.fullscreen && !configure.maximized {
-                        // (Olo: the size it was before being maximized or
-                        // full screen only if the compositor leaves it to
-                        // the window: app_server sends the one it is to
-                        // have, a tab's group's or its tile's.)
-                        configure.size = match compute_outer_size(state.inset(), configure.size, state.tiling) {
-                            None if let_go => Some(state.window_bounds.size),
-                            size => size,
-                        };
-                        // (Not a size on its way, which says Resizing: a
-                        // resize by hand settles at its last size when it
-                        // ends, and kept, a glide's steps into a zoom
-                        // would bring a window out of the zoom nearly at
-                        // the zoom's size.)
-                        if let Some(size) = configure.size.filter(|_| !configure.resizing) {
-                            state.window_bounds = Bounds { origin: Point::default(), size };
-                        }
-                    }
+                    let inset = state.inset();
+                    configure.size = state.restore.configured(held_before, &configure, inset);
                     drop(state);
                     if let Some(size) = configure.size {
                         self.resize(size);
@@ -2218,13 +2245,17 @@ impl WaylandWindowStatePtr {
         }
     }
 
+    pub(super) fn alt_composition(&self) -> crate::platform::AltKeys {
+        self.state.borrow().compose_alt
+    }
+
     pub fn handle_input(&self, input: PlatformInput) {
         // (What a key types when nothing takes it as a key is put in by
         // the window's looper, which knows what has the keyboard.)
         self.handle_input_with_keycode(input, None);
     }
 
-    pub(super) fn handle_input_with_keycode(&self, input: PlatformInput, keycode: Option<u32>) {
+    pub(super) fn handle_input_with_keycode(&self, input: PlatformInput, keycode: Option<crate::platform::PhysicalKey>) {
         if let Some(ref mut fun) = self.callbacks.borrow_mut().input {
             fun(input, keycode);
         }
@@ -2333,22 +2364,13 @@ impl PlatformWindow for WaylandWindow {
         size(px(d.width.0 as f32 / state.scale), px(d.height.0 as f32 / state.scale))
     }
 
-    fn resize(&mut self, mut size: Size<Pixels>) {
-        let mut state = self.borrow();
+    fn resize(&mut self, size: Size<Pixels>) {
+        let mut state = self.borrow_mut();
         let state_ptr = self.0.clone();
-        // Olo: the sides the compositor holds keep its size (a window
-        // maximized, zoomed, full screen or in a tile: xdg's states say
-        // which): an app resizing itself keeps those. A zoomed Terminal
-        // made its text bigger and showed a frame taller than its display.
-        let held_w = state.maximized || state.fullscreen || state.tiling.left || state.tiling.right;
-        let held_h = state.maximized || state.fullscreen || state.tiling.top || state.tiling.bottom;
-        if held_w {
-            size.width = state.bounds.size.width;
-        }
-        if held_h {
-            size.height = state.bounds.size.height;
-        }
-        if held_w && held_h {
+        let current = state.bounds.size;
+        let held = (state.fullscreen, state.maximized, state.tiling);
+        let resizing = state.resizing;
+        let Some(size) = state.restore.requested(size, current, held, resizing) else {
             // (A frame skipped for this resize (`Window::skip_present`) is
             // drawn now, at the size it has: else it never is, and a window
             // fitting what it shows, opened zoomed, never showed: Ben's
@@ -2357,7 +2379,7 @@ impl PlatformWindow for WaylandWindow {
             drop(state);
             executor.spawn(async move { state_ptr.schedule_frame() }).detach();
             return;
-        }
+        };
         // (Its geometry is told as its size changes: `set_geometry`.)
         // Olo: a window of fixed size its app resized (one that fits
         // what it shows) is fixed at its new size.
@@ -2379,7 +2401,7 @@ impl PlatformWindow for WaylandWindow {
         if state.acknowledged_first_configure && size != state.popup_placed {
             drop(state);
             self.0.place_popup(size);
-            state = self.borrow();
+            state = self.borrow_mut();
         }
 
         state
@@ -2429,8 +2451,9 @@ impl PlatformWindow for WaylandWindow {
             // (Olo: the token knows this window, whatever is asked for
             // before it comes: `Dispatch<XdgActivationTokenV1, ObjectId>`.)
             let token = activation.get_activation_token(&state.globals.qh, state.surface.id());
-            // The serial isn't exactly important here, since the activation is probably going to be rejected anyway.
-            let serial = state.client.get_serial(SerialKind::MousePress);
+            // A keyboard command can raise a window after focus changed.
+            // The last mouse press may predate the new keyboard focus.
+            let serial = state.client.latest_press();
             token.set_app_id(app_id);
             token.set_serial(serial, &state.globals.seat);
             token.set_surface(&state.surface);
@@ -2615,43 +2638,35 @@ impl PlatformWindow for WaylandWindow {
         state.surface.commit();
     }
 
-    fn place_externals(&self, places: &[(u64, Bounds<Pixels>)]) {
+    fn place_externals(&self, places: &[crate::ExternalPlacement]) {
         let mut state = self.borrow_mut();
         let state = &mut *state;
         for (key, e) in state.externals.iter_mut() {
-            if !places.iter().any(|(k, _)| k == key) {
+            if !places.iter().any(|p| p.key == *key) {
                 e.hide();
             }
         }
-        for (key, bounds) in places {
-            if !state.make_external(*key) {
+        for &crate::ExternalPlacement { key, bounds, opacity } in places {
+            if !state.make_external(key) {
                 return;
             }
             let place = Bounds::new(
                 crate::point(bounds.origin.x.0.round() as i32, bounds.origin.y.0.round() as i32),
                 crate::size(bounds.size.width.0.round().max(1.0) as i32, bounds.size.height.0.round().max(1.0) as i32),
             );
-            let e = state.externals.get_mut(key).unwrap();
-            if e.place == Some(place) {
+            let e = state.externals.get_mut(&key).unwrap();
+            if !e.place(place, opacity, |surface| opacity::Control::bind(&state.globals, surface)) {
                 continue;
             }
-            // Moved with the frame being drawn: synchronized until it's
-            // committed, so the two change together.
-            e.sub.set_sync();
-            e.sub.set_position(place.origin.x, place.origin.y);
-            e.viewport.set_destination(place.size.width, place.size.height);
-            e.place = Some(place);
             if e.frames.waiting() {
-                e.try_attach(&state.globals, state.surface.id(), *key);
+                e.try_attach(&state.globals, state.surface.id(), key);
                 if e.frames.waiting() {
                     e.surface.commit();
                 }
-            } else if e.attached || e.shown.is_none() {
-                e.surface.commit();
-            } else {
+            } else if e.pending.is_some() {
                 e.attach(state.globals.linux_dmabuf.as_ref(), &state.globals.qh);
             }
-            state.externals_synced.push(*key);
+            state.externals_synced.push(key);
         }
     }
 
@@ -2682,21 +2697,18 @@ impl PlatformWindow for WaylandWindow {
             return buffer.refuse();
         }
         let e = state.externals.get_mut(&key).unwrap();
-        // One never shown never will be now.
-        if let Some(old) = e.shown.take()
-            && !e.attached
+        if let Some(old) = e.pending.take()
             && old.id != buffer.id
         {
             (old.released)(old.id);
         }
-        e.shown = Some(buffer);
-        e.attached = false;
+        e.pending = Some(buffer);
         if e.place.is_some() {
             e.attach(state.globals.linux_dmabuf.as_ref(), &state.globals.qh);
         }
     }
 
-    fn set_drop_accept(&self, accept: Option<crate::DropAccept>) {
+    fn set_drop_accept(&self, accept: Option<crate::platform::DropTarget>) {
         let (client, surface) = {
             let state = self.borrow();
             (state.client.clone(), state.surface.id())
@@ -2715,6 +2727,10 @@ impl PlatformWindow for WaylandWindow {
             (false, Some(i)) => i.destroy(),
             (false, None) => {}
         }
+    }
+
+    fn set_alt_composition(&self, compose: crate::platform::AltKeys) {
+        self.borrow_mut().compose_alt = compose;
     }
 
     fn set_keyboard_capture(&self, on: bool) {
@@ -2789,7 +2805,7 @@ impl PlatformWindow for WaylandWindow {
         self.on_input_with_keycode(Box::new(move |input, _| callback(input)));
     }
 
-    fn on_input_with_keycode(&self, callback: Box<dyn FnMut(PlatformInput, Option<u32>)>) {
+    fn on_input_with_keycode(&self, callback: Box<dyn FnMut(PlatformInput, Option<crate::platform::PhysicalKey>)>) {
         self.0.callbacks.borrow_mut().input = Some(callback);
     }
 
@@ -2935,6 +2951,11 @@ impl PlatformWindow for WaylandWindow {
             state.client.clone()
         };
         client.update_ime_surrounding(&self.0);
+    }
+
+    fn stop_ime(&self) {
+        let client = self.borrow().client.clone();
+        client.stop_ime(&self.0);
     }
 
     fn set_text_input(&self, purpose: Option<crate::TextPurpose>) {
@@ -3303,6 +3324,30 @@ mod timer_tests {
 mod held_tests {
     use super::held_after;
     use crate::Tiling;
+
+    #[test]
+    fn a_child_restores_its_own_resize_after_zoom() {
+        use super::{InProgressConfigure, RestoreSize};
+        use crate::{px, size};
+
+        let initial = size(px(300.0), px(200.0));
+        let fitted = size(px(480.0), px(280.0));
+        let zoom = size(px(1280.0), px(800.0));
+        let floating = (false, false, Tiling::default());
+        let zoomed = (false, true, Tiling::default());
+        let mut restore = RestoreSize(initial);
+        // The child fits its contents. The compositor sends no configure
+        // until the user zooms it.
+        assert_eq!(restore.requested(fitted, initial, floating, false), Some(fitted));
+        let mut configure = InProgressConfigure { size: Some(zoom), fullscreen: false, maximized: true, resizing: false, tiling: Tiling::default(), suspended: false };
+        assert_eq!(restore.configured(floating, &configure, px(0.0)), Some(zoom));
+        assert_eq!(restore.requested(initial, zoom, zoomed, false), None);
+        configure.maximized = false;
+        configure.size = None;
+        assert_eq!(restore.configured(zoomed, &configure, px(0.0)), Some(fitted));
+        configure.size = Some(initial);
+        assert_eq!(restore.configured(zoomed, &configure, px(0.0)), Some(initial));
+    }
 
     /// A configure that tiles a window's edges at the size it has, held
     /// for the next frame during a resize by hand, leaves the held state

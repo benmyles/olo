@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod alt_tests;
 mod blade;
 mod keyboard;
 mod keystroke;
@@ -60,6 +62,18 @@ pub fn protocol_error() -> Option<String> {
 
 pub(crate) fn note_protocol_error(what: String) {
     *PROTOCOL_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(what);
+}
+
+static REDUCE_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Update the desktop motion preference. Returns true when a repaint is needed.
+pub fn set_reduce_motion(on: bool) -> bool {
+    REDUCE_MOTION.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+/// Whether to skip nonessential motion, as chosen in Preferences ▸ Appearance.
+pub fn reduce_motion() -> bool {
+    REDUCE_MOTION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Olo: whether touchpad swipes go with the fingers (the desktop's
@@ -320,6 +334,53 @@ pub struct ImeSurrounding {
     pub(crate) anchor: usize,
 }
 
+/// The Alt keys reported by the keyboard, or the sides a window wants
+/// to use for text. AltGr still follows the active keyboard layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AltKeys {
+    pub left: bool,
+    pub right: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PhysicalKey {
+    pub code: u32,
+    pub alt_as_text: bool,
+    pub terminal_command: Option<(bool, bool)>,
+}
+
+impl AltKeys {
+    pub fn from_enter(keys: &[u8]) -> Self {
+        let mut held = Self::default();
+        for code in keys.chunks_exact(4) {
+            held.update(u32::from_ne_bytes(code.try_into().unwrap()), true);
+        }
+        held
+    }
+
+    pub fn update(&mut self, code: u32, down: bool) {
+        match code {
+            56 => self.left = down,
+            100 => self.right = down,
+            _ => {}
+        }
+    }
+
+    pub fn key(self, code: u32, modifiers: Modifiers, compose: Self) -> PhysicalKey {
+        let alt_as_text = modifiers.alt
+            && !modifiers.control
+            && !modifiers.platform
+            && match (self.left, self.right) {
+                (true, false) => compose.left,
+                (false, true) => compose.right,
+                // When both are held or the side is unknown, keep Alt if
+                // either side is reserved for shortcuts.
+                _ => compose.left && compose.right,
+            };
+        PhysicalKey { code, alt_as_text, terminal_command: None }
+    }
+}
+
 pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn is_maximized(&self) -> bool;
     /// Olo: whether the pointer is in the window now, as the display
@@ -372,6 +433,7 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Olo: asks the compositor for the keys its shortcuts would take, or
     /// no longer (keyboard-shortcuts-inhibit).
     fn set_keyboard_capture(&self, _on: bool) {}
+    fn set_alt_composition(&self, _compose: AltKeys) {}
     /// Olo: whether it gets them now: it has the keyboard, and the
     /// compositor said that all of its keys are the window's own.
     fn captures_keyboard(&self) -> bool {
@@ -418,11 +480,9 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_input_region(&self, _region: Option<Vec<Bounds<Pixels>>>) {}
     /// Olo: where the window takes what's dragged over it now (None:
     /// nowhere), as its last frame found.
-    fn set_drop_accept(&self, _accept: Option<DropAccept>) {}
-    /// Olo: where each of the window's external pictures shows
-    /// ([`crate::Window::place_external`]), in the frame about to be
-    /// presented: those not listed are hidden. Called right before `draw`.
-    fn place_externals(&self, _places: &[(u64, Bounds<Pixels>)]) {}
+    fn set_drop_accept(&self, _accept: Option<DropTarget>) {}
+    /// Place the external pictures for this frame and hide any omitted ones.
+    fn place_externals(&self, _places: &[ExternalPlacement]) {}
     /// Where it was last told its external pictures show
     /// (`place_externals`): the headless window's, for tests.
     fn placed_externals(&self) -> Vec<(u64, Bounds<Pixels>)> {
@@ -460,7 +520,7 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn on_input(&self, callback: Box<dyn FnMut(PlatformInput)>);
     /// Supply the hardware key number when the display identifies the key.
-    fn on_input_with_keycode(&self, mut callback: Box<dyn FnMut(PlatformInput, Option<u32>)>) {
+    fn on_input_with_keycode(&self, mut callback: Box<dyn FnMut(PlatformInput, Option<PhysicalKey>)>) {
         self.on_input(Box::new(move |input| callback(input, None)));
     }
     fn on_active_status_change(&self, callback: Box<dyn FnMut(bool)>);
@@ -534,6 +594,8 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// (None: nothing does). The input method is told, and turned on for
     /// it or off.
     fn set_text_input(&self, _purpose: Option<crate::TextPurpose>) {}
+    /// The field ended a composition while keeping the keyboard.
+    fn stop_ime(&self) {}
     /// The current field can withdraw its offer when focus or privacy changes.
     fn update_ime_surrounding(&self, _context: Option<Arc<ImeSurrounding>>) {}
 
@@ -623,6 +685,14 @@ pub enum DragAction {
 mod frame;
 pub use frame::{ExternalFrame, ExternalMemory, FramePresentation};
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct ExternalPlacement {
+    pub key: u64,
+    pub bounds: Bounds<Pixels>,
+    /// The compositor's alpha multiplier. Full opacity is `u32::MAX`.
+    pub opacity: u32,
+}
+
 /// Olo: a picture in another program's GPU memory (a dmabuf: an Agent
 /// Screen's frame), shown in a window by the compositor itself, never
 /// copied ([`crate::Window::place_external`]).
@@ -673,6 +743,9 @@ impl std::fmt::Debug for ExternalBuffer {
 /// can have for the compositor to show them ([`crate::external_layouts`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExternalLayouts {
+    /// The connected compositor offers shared memory and no DMA-BUF
+    /// protocol. A failed query or an unsupported format leaves this false.
+    pub bitmap_only: bool,
     /// Their DRM format modifiers. Empty: such pictures can't be shown
     /// from the GPU.
     pub modifiers: Vec<u64>,
@@ -729,6 +802,14 @@ impl DropOffer {
     }
 }
 
+/// A view chooses its own action. An element with `on_drop` takes a
+/// copy of the file list or a named file sent by its contents.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DropTarget {
+    View(DropAccept),
+    Files(String),
+}
+
 /// Olo: where a window takes what is dragged over it, as a frame found
 /// ([`crate::Window::accept_drop`]): the part's name, the type, how.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -770,7 +851,46 @@ impl Dropped {
         if self.mime != "text/uri-list" {
             return Vec::new();
         }
-        String::from_utf8_lossy(&self.data).lines().filter(|l| !l.starts_with('#')).filter_map(|l| file_uri_path(l.trim())).collect()
+        local_uri_paths(&self.data).map(Iterator::collect).unwrap_or_default()
+    }
+}
+
+pub use olo_xdg::open::file_uri_path;
+
+/// In a `text/uri-list`, spaces and tabs before the line ending
+/// belong to the filename.
+pub(crate) fn uri_list_entries(list: &str) -> impl Iterator<Item = &str> {
+    list.lines().map(str::trim_start).filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
+fn local_uri_paths(list: &[u8]) -> std::result::Result<impl Iterator<Item = std::path::PathBuf> + '_, std::str::Utf8Error> {
+    // A path can contain any byte after percent decoding. A replacement
+    // character in the URI itself could name a different file.
+    Ok(uri_list_entries(std::str::from_utf8(list)?).filter_map(file_uri_path))
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::{DragAction, Dropped};
+    use std::path::PathBuf;
+
+    #[test]
+    fn dropped_files_keep_trailing_spaces_and_tabs() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let mut drop = Dropped {
+            target: String::new(),
+            mime: "text/uri-list".into(),
+            data: b"# Files\r\nfile:///Draft \r\nfile://elsewhere.invalid/Draft\r\n  FILE:/Draft%20 \t\nfile:///Draft".to_vec(),
+            action: DragAction::Copy,
+            position: Default::default(),
+            types: Vec::new(),
+            from_us: false,
+        };
+        assert_eq!(drop.paths(), ["/Draft ", "/Draft  \t", "/Draft"].map(PathBuf::from));
+        drop.data = b"file:///Draft%FF\n".to_vec();
+        assert_eq!(drop.paths()[0].as_os_str().as_bytes(), b"/Draft\xff");
+        drop.data = b"file:///Draft\xff\n".to_vec();
+        assert!(drop.paths().is_empty(), "invalid UTF-8 in a URI named a different file");
     }
 }
 
@@ -855,34 +975,6 @@ mod right_control_tests {
     }
 }
 
-/// Olo: the path on this computer a `file://` URI names, its %-escapes
-/// undone as bytes. None for a file on another computer (a host other
-/// than none or `localhost`), and for a URI that isn't a plain path: a
-/// `?` or `#` left unescaped, a broken escape, a NUL.
-pub fn file_uri_path(uri: &str) -> Option<std::path::PathBuf> {
-    use std::os::unix::ffi::OsStringExt as _;
-    let (host, path) = uri.strip_prefix("file://")?.split_once('/')?;
-    if !(host.is_empty() || host.eq_ignore_ascii_case("localhost")) || path.contains(['?', '#']) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(path.len() + 1);
-    out.push(b'/');
-    let mut bytes = path.bytes();
-    while let Some(b) = bytes.next() {
-        let b = if b == b'%' {
-            let mut digit = || (bytes.next()? as char).to_digit(16);
-            (digit()? * 16 + digit()?) as u8
-        } else {
-            b
-        };
-        if b == 0 {
-            return None;
-        }
-        out.push(b);
-    }
-    Some(std::ffi::OsString::from_vec(out).into())
-}
-
 /// This type is public so that our test macro can generate and use it, but it should not
 /// be considered part of our public API.
 #[doc(hidden)]
@@ -902,10 +994,14 @@ pub(crate) trait PlatformTextSystem: Send + Sync {
     /// holding the text system while it reads), so the first text in a
     /// face only the system has doesn't wait for it.
     fn preload_system_fonts(&self) {}
+    fn preload_fallbacks(&self, _primary: FontId, _chars: &[char]) {}
     fn all_font_names(&self) -> Vec<String>;
     fn monospaced_font_names(&self) -> Vec<String>;
     fn monospaced_font_styles(&self, family: &str) -> Result<crate::FontFamilyStyles>;
     fn font_id(&self, descriptor: &Font) -> Result<FontId>;
+    fn raster_face(&self, id: FontId, _raster: crate::FontRaster) -> FontId {
+        id
+    }
     fn font_metrics(&self, font_id: FontId) -> FontMetrics;
     fn typographic_bounds(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>>;
     fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>>;
@@ -1031,6 +1127,7 @@ impl PlatformTextSystem for NoopTextSystem {
         LineLayout {
             font_size,
             width: position,
+            bidi: None,
             ascent: font_size * (metrics.ascent / metrics.units_per_em as f32),
             descent: font_size * (metrics.descent / metrics.units_per_em as f32),
             runs,

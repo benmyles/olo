@@ -116,6 +116,7 @@ pub(crate) struct Picture {
     pub(crate) transient: bool,
     pub(crate) previews: Arc<std::collections::HashMap<String, Arc<olo_kit::RenderImage>>>,
     pub(crate) view: Arc<View>,
+    pub(crate) command_title: Option<Arc<str>>,
     pub(crate) state: Arc<Value>,
     pub(crate) events: Arc<BTreeSet<String>>,
     pub(crate) revision: String,
@@ -132,6 +133,7 @@ pub(crate) struct Worker {
     revision: String,
     events: Arc<BTreeSet<String>>,
     shown: Arc<View>,
+    command_title: Option<Arc<str>>,
     shown_size: (f32, f32),
     clock: i64,
     inspector: Option<Inspector>,
@@ -262,7 +264,7 @@ impl Request {
                     let display = Worker::display(self.size, &self.palette);
                     let vm = self.worker.insert(Worker::build(&self.options, self.id, Opening::Window, before, &self.stop, self.notify, display)?);
                     check(vm)?;
-                    ensure!(!self.stop.stop.load(Ordering::Relaxed), "Opening the window was cancelled.");
+                    ensure!(!self.stop.stop.load(Ordering::Relaxed), "Opening the window was canceled.");
                     start(vm)?;
                     (vm, false)
                 }
@@ -367,6 +369,16 @@ impl Request {
             if let Some((profile, app)) = &self.options.authoring {
                 vm.catalog.refresh(|language| Catalog::load(profile, app, &vm.revision, language));
             }
+            // The app and desktop can translate the same menu title differently.
+            // Keep its source caption with the frame that owns the callbacks.
+            let command_title = if self.options.foundation != crate::Foundation::None {
+                view.command_menu().map(|menu| {
+                    let title = menu.menu_caption();
+                    vm.command_title.as_ref().filter(|s| s.as_ref() == title).cloned().unwrap_or_else(|| Arc::from(title))
+                })
+            } else {
+                None
+            };
             vm.catalog.translate(&mut view, vm.vm.program());
             if self.options.embedded {
                 prepare_sample(&mut view.nodes);
@@ -383,6 +395,7 @@ impl Request {
                 }
                 probe = None;
             }
+            vm.command_title = command_title;
             vm.shown = Arc::new(view);
             vm.shown_size = (w, h);
             if !switching {
@@ -472,7 +485,7 @@ impl Worker {
             ensure!(registry.base(app)?.base == *base, "The installed app has changed. Close and reopen it.");
         }
         let build_span = started.map(|at| (at, crate::timing::monotonic_us()));
-        ensure!(!stop.stop.load(Ordering::Relaxed), "Opening the window was cancelled.");
+        ensure!(!stop.stop.load(Ordering::Relaxed), "Opening the window was canceled.");
         ensure!(before == options.revision()?, "The active revision changed while the window was opening.");
         let assets = Assets::new(options, before.as_deref(), vm.program(), stop.stop.clone());
         let revision = before.unwrap_or_else(|| format!("{:016x}", fingerprint([vm.program().source.as_bytes()])));
@@ -511,6 +524,7 @@ impl Worker {
             used_pending,
             sensitive: false,
             shown: Arc::default(),
+            command_title: None,
             shown_size: (0., 0.),
         }))
     }
@@ -553,6 +567,7 @@ impl Worker {
             transient,
             previews: Arc::new(previews),
             view: self.shown.clone(),
+            command_title: self.command_title.clone(),
             sensitive: self.sensitive,
             state,
             events: self.events.clone(),
@@ -563,7 +578,7 @@ impl Worker {
 
     // Cancelling a staged replacement leaves the current window running.
     fn check_opening(&self) -> Result<()> {
-        ensure!(!self.cancel.load(Ordering::Relaxed), "Opening the window was cancelled.");
+        ensure!(!self.cancel.load(Ordering::Relaxed), "Opening the window was canceled.");
         Ok(())
     }
 
@@ -1031,7 +1046,7 @@ mod tests {
             pending: Some(Arc::new(removed)),
         }
         .run();
-        assert_eq!(done.result.err().as_deref(), Some("Opening the window was cancelled."));
+        assert_eq!(done.result.err().as_deref(), Some("Opening the window was canceled."));
         assert!(!active.stop.load(Ordering::Relaxed));
         Ok(())
     }

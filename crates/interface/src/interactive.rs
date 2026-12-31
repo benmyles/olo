@@ -82,6 +82,10 @@ pub enum TouchPhase {
     Ended,
 }
 
+/// Olo counts consecutive Wayland presses this far apart as separate
+/// clicks. Keep a double-click target in place for this long.
+pub const DOUBLE_CLICK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(400);
+
 /// A mouse down event from the platform
 #[derive(Clone, Debug, Default)]
 pub struct MouseDownEvent {
@@ -557,6 +561,20 @@ pub enum FileDropEvent {
         /// Its bytes.
         data: Vec<u8>,
     },
+    /// The pointer was released. The bytes can arrive during a later drag.
+    #[doc(hidden)]
+    Receiving { position: Point<Pixels>, name: String, data: futures::future::Shared<futures::channel::oneshot::Receiver<std::sync::Arc<Vec<u8>>>> },
+}
+
+impl FileDropEvent {
+    /// Start a file transfer at the drop position. Dropping the sender
+    /// cancels this transfer without disturbing the next drag.
+    #[doc(hidden)]
+    pub fn receiving(position: Point<Pixels>, name: String) -> (Self, futures::channel::oneshot::Sender<std::sync::Arc<Vec<u8>>>) {
+        use futures::FutureExt as _;
+        let (send, data) = futures::channel::oneshot::channel();
+        (Self::Receiving { position, name, data: data.shared() }, send)
+    }
 }
 
 impl InputEvent for FileDropEvent {
@@ -575,6 +593,8 @@ pub enum PlatformInput {
     KeyUp(KeyUpEvent),
     /// The keyboard modifiers were changed.
     ModifiersChanged(ModifiersChangedEvent),
+    /// The desktop took a shortcut while this window awaited its second key.
+    CancelPendingKey,
     /// The mouse was pressed.
     MouseDown(MouseDownEvent),
     /// The mouse was released.

@@ -333,22 +333,42 @@ impl Banner {
 /// read it as an "Alert" named by its title, the whole of `detail` its
 /// value.
 pub fn alert_card(tone: Tone, title: impl Into<SharedString>, detail: impl Into<SharedString>, actions: Element) -> Element {
-    card(tone, title.into(), detail.into(), Some(actions))
+    card(tone, title.into(), detail.into(), Some(actions), None)
+}
+
+/// Keep the Save panel's buttons in view. A question may contain a
+/// whole path, longer than a tip can show. Let the text scroll then.
+pub(crate) fn panel_card(tone: Tone, title: SharedString, detail: SharedString, actions: Element, room: (f32, f32), scroll: &mut Option<olo_interface::ScrollHandle>) -> Element {
+    let width = (room.0 - 3.0 * m::SPACING - MARK).max(1.0);
+    let height = (room.1 - 2.0 * m::SPACING - 2.0 * m::TIGHT - m::CONTROL_HEIGHT).max(MARK);
+    let heading = StringView::new(title.clone()).bold(true).lines_at(width);
+    let paragraphs: f32 = detail.split("\n\n").map(|text| m::TIGHT + crate::tip::paragraph_height(text, width)).sum();
+    let overflow = if (heading as f32 * style::PLAIN_SIZE * style::LINE_HEIGHT).ceil() + paragraphs > height {
+        Some((scroll.get_or_insert_default().clone(), height))
+    } else {
+        *scroll = None;
+        None
+    };
+    card(tone, title, detail, Some(actions), overflow)
 }
 
 /// [`alert_card`] with nothing to press (an import stopped part-way, with
 /// no undo backup to show): no button row, its words ending a margin
 /// (`m::SPACING`) above its lower edge.
 pub fn alert_card_plain(tone: Tone, title: impl Into<SharedString>, detail: impl Into<SharedString>) -> Element {
-    card(tone, title.into(), detail.into(), None)
+    card(tone, title.into(), detail.into(), None, None)
 }
 
-fn card(tone: Tone, title: SharedString, detail: SharedString, actions: Option<Element>) -> Element {
+fn card(tone: Tone, title: SharedString, detail: SharedString, actions: Option<Element>, overflow: Option<(olo_interface::ScrollHandle, f32)>) -> Element {
     let (name, value) = (title.clone(), detail.clone());
     let back = canvas(move |g, b| {
         let p = theme::palette();
         style::fill_rect(g, b, style::c(tone.fill(&p)));
         style::frame_rect(g, b, tone.ink(&p));
+        // The mark shares the title's top inset. Wrapping the detail or
+        // adding a row of buttons below it leaves the mark in place.
+        let side = px(MARK + 2. * m::SPACING);
+        crate::review::band(g, Bounds::new(b.origin, olo_interface::size(side, side)));
         g.agent(agent::Node { role: "Alert", name: Some(name.clone()), value: Some(value.clone()), bounds: b, enabled: true, ..Default::default() });
     })
     .paint_key(style::key(("alert-card", tone, &title, &detail)))
@@ -365,7 +385,8 @@ fn card(tone: Tone, title: SharedString, detail: SharedString, actions: Option<E
     .flex_shrink_0();
     let p = theme::palette();
     let ink = style::c(tone.words_ink(&p));
-    let mut words = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0().child(StringView::new(title).bold(true).wrap(true).color(style::c(tone.title_ink(&p))));
+    let column = || div().flex().flex_col().gap(px(m::TIGHT)).min_w_0();
+    let mut words = column().child(StringView::new(title).bold(true).wrap(true).color(style::c(tone.title_ink(&p))));
     if detail.contains("\n\n") {
         for paragraph in detail.split("\n\n") {
             words = words.child(StringView::new(paragraph.to_string()).wrap(true).color(ink));
@@ -373,6 +394,11 @@ fn card(tone: Tone, title: SharedString, detail: SharedString, actions: Option<E
     } else {
         words = words.child(StringView::new(detail).wrap(true).color(ink));
     }
+    if let Some((scroll, height)) = overflow {
+        let text = super::ScrollView::new(&scroll).border(false).vertical_bar_gap(m::TIGHT).child(words.w_full());
+        words = column().child(div().w_full().h(px(height)).child(text));
+    }
+    words = words.flex_1();
     if let Some(actions) = actions {
         words = words.child(div().pt(px(m::TIGHT)).w_full().child(actions));
     }
@@ -443,7 +469,9 @@ pub fn countdown_box_about(
         }
         None => words.into_element(),
     };
-    let panel = div().relative().flex().flex_row().items_center().gap(px(m::LABEL_GAP)).child(back).child(words).child(stop);
+    // A program behind the countdown can act on a single mouse press.
+    use olo_interface::InteractiveElement as _;
+    let panel = div().relative().occlude().flex().flex_row().items_center().gap(px(m::LABEL_GAP)).child(back).child(words).child(stop);
     match row.filter(|r| *r >= 1.0) {
         // (The fewest rows that leave its parts 4 points at least above and below.)
         Some(row) => panel.px(px(m::TIGHT)).h(px(((parts + 8.0) / row).ceil() * row)).into_element(),
@@ -454,6 +482,71 @@ pub fn countdown_box_about(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pressing_stop_does_not_also_click_the_terminal() {
+        use crate::lint::{DRAWN_GUARD, Lint, drawn};
+        use olo_interface::{Cx, InteractiveElement as _, MouseButton, View};
+        use std::sync::mpsc;
+
+        struct Pane(mpsc::Sender<&'static str>);
+        impl View for Pane {
+            type Message = ();
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let (down, up, stop) = (self.0.clone(), self.0.clone(), self.0.clone());
+                let terminal = div().size_full().on_mouse_down(MouseButton::Left, move |_, _| down.send("press").unwrap()).on_mouse_up(MouseButton::Left, move |_, _| up.send("release").unwrap());
+                let timer = countdown_box(None, "Yes in 5 s".into(), "stop".into(), move |_, _| stop.send("stop").unwrap());
+                div().relative().size_full().child(terminal).child(div().absolute().top(px(8.)).right(px(8.)).child(timer))
+            }
+        }
+
+        let _lint = Lint::new();
+        let (tx, rx) = mpsc::channel();
+        let window = crate::open_window(crate::WindowOptions::new("Countdown", 460., 200.), move |_| Pane(tx));
+        let nodes = drawn(&window, |cx| crate::agent::tree(cx).nodes);
+        let stop = nodes.iter().find(|n| n.role == "Button").unwrap();
+        for at in [point(px(stop.x + stop.width / 2.), px(stop.y + stop.height / 2.)), point(px(15.), px(150.))] {
+            drawn(&window, move |cx| cx.headless_click(at)).recv_timeout(DRAWN_GUARD).unwrap();
+        }
+        drawn(&window, |_| ());
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["stop", "press", "release"]);
+        window.close();
+    }
+
+    #[test]
+    fn an_alerts_icon_is_judged_beside_the_words_above_its_actions() {
+        use crate::{
+            lint,
+            widgets::{Button, button_row},
+        };
+        use olo_interface::{Cx, View};
+        use olo_kit_base::layout_review::{Parts, review};
+
+        struct Warning;
+        impl View for Warning {
+            type Message = ();
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let actions = button_row().child(Button::new("OK"));
+                div().flex().flex_col().w_full().child(alert_card(Tone::Warning, "Temporary files", "The temporary folder setting was refused.", actions))
+            }
+        }
+
+        let _lint = lint::Lint::new();
+        let window = crate::open_window(crate::WindowOptions::new("Warning", 570., 160.), |_| Warning);
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            lint::drawn(&window, move |cx| cx.set_headless_scale(scale));
+            lint::until_drawn(&window, "the warning icon", move |_, cx| cx.scale_factor() == scale && icons::bitmap("warning", (MARK * scale).round() as u32).is_some());
+            let mut card = lint::drawn(&window, crate::review::drawn_parts);
+            let off = |p: &Parts| review(p, 570., 160., scale).into_iter().filter(|f| f.kind == "off-centre").count();
+            let normal = off(&card);
+            // Move only the icon in the recorded picture.
+            let icon = card.icons.iter_mut().find(|i| i.whole && i.rect.height() == MARK).expect("complete warning icon");
+            icon.rect.min.y += 4.;
+            icon.rect.max.y += 4.;
+            assert_eq!((normal, off(&card)), (0, 1), "warning icon at {scale}×");
+        }
+        window.close();
+    }
 
     /// A banner's words read on its own fill in every look the kit is checked in (light,
     /// dark, night), whatever its tone (a note's and a warning's, and every tone's set

@@ -35,6 +35,8 @@ fn main() {
         "crates/rex-link/Cargo.toml",
         "crates/pqc/src",
         "crates/pqc/Cargo.toml",
+        "crates/net/src",
+        "crates/net/Cargo.toml",
         "crates/agent-screen/src",
         "crates/agent-screen/Cargo.toml",
         "crates/agent-context/src",
@@ -46,6 +48,8 @@ fn main() {
         // code review, 2026-11-27.)
         "crates/screen-codec/src",
         "crates/screen-codec/Cargo.toml",
+        "crates/screen-runtime/src",
+        "crates/screen-runtime/Cargo.toml",
         "crates/files/src",
         "crates/files/Cargo.toml",
         "crates/rex-sync/src",

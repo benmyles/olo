@@ -365,8 +365,12 @@ fn what_scrolls_passes_its_scroll_bar() {
     arrow.rect = Rect::from_min_max(pos2(18.0, 200.0), pos2(32.0, 214.0));
     let mut clipped = check.clone();
     clipped.clip = Rect::from_min_max(pos2(16.0, 40.0), pos2(380.0, 199.5));
-    let p = Parts { controls: vec![clipped, arrow.clone()], ..Parts::default() };
+    let mut p = Parts { controls: vec![clipped, arrow.clone()], ..Parts::default() };
     assert_eq!(found(&p), 0, "a row scrolled to the bar");
+    crate::test_language::in_language("de", || {
+        p.controls[1].name = "Nach links scrollen".into();
+        assert_eq!(found(&p), 0, "the same scroll arrow in German");
+    });
     let p = Parts { controls: vec![check, arrow], ..Parts::default() };
     assert_eq!(found(&p), 1, "laid out against it");
 }
@@ -517,6 +521,28 @@ fn pieces_of_a_line_a_pixel_off_are_one_line() {
     assert_eq!(found(&p), 0, "one line");
     let p = Parts { texts: vec![piece("⇧", 100.0, 9.0, 47.0), piece(",", 113.7, 3.0, 44.0)], ..Parts::default() };
     assert_eq!(found(&p), 1, "another line, as near");
+}
+
+/// At 1.25× the seek bar's two inner bevels are five device pixels
+/// apart. Subtracting their point coordinates gives 3.9999847.
+#[test]
+fn a_four_point_gap_between_bevels_is_enough_at_fractional_scale() {
+    let scale = 1.25;
+    for vertical in [false, true] {
+        let line = |pixel: f32| {
+            let start = pixel / scale;
+            let end = start + 1. / scale;
+            let at = |x, y| if vertical { pos2(y, x) } else { pos2(x, y) };
+            Fill { rect: Rect::from_min_max(at(94.4, start), at(310.4, end)), cut: [false; 4], color: [0.; 4] }
+        };
+        let crowded = |apart: f32| {
+            let p = Parts { fills: vec![line(197.), line(198. + apart)], ..Parts::default() };
+            review(&p, 400., 400., scale).iter().any(|f| f.kind == "crowded-lines")
+        };
+        assert!(!crowded(5.), "five pixels are exactly four points");
+        assert!(crowded(4.), "a whole pixel too close");
+        assert!(crowded(4.75), "an unsnapped line is still too close");
+    }
 }
 
 /// Two long lines a few points apart are found; a thin level bar's

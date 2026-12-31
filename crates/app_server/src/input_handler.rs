@@ -9,7 +9,7 @@ use crate::{AnvilState, focus::PointerFocusTarget};
 #[cfg(feature = "udev")]
 use crate::udev::UdevData;
 #[cfg(feature = "udev")]
-use smithay::{backend::renderer::DebugFlags, input::tablet, reexports::wayland_server::Resource};
+use smithay::{backend::renderer::DebugFlags, input::tablet};
 
 use smithay::{
     backend::input::{
@@ -19,19 +19,18 @@ use smithay::{
     desktop::{WindowSurfaceType, layer_map_for_output, utils::under_from_surface_tree},
     input::{
         keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms as xkb},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle},
         pointer::{GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent},
         tablet::{TabletDescriptor, TabletSeatTrait},
         touch::{DownEvent, UpEvent},
     },
     output::Output,
-    reexports::{wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1, wayland_server::protocol::wl_pointer},
-    utils::{Logical, Point, SERIAL_COUNTER as SCOUNTER, Serial, Transform},
-    wayland::{
-        input_method::InputMethodSeat,
-        keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat,
-        shell::wlr_layer::{KeyboardInteractivity, Layer as WlrLayer},
+    reexports::{
+        wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1,
+        wayland_server::{Resource, protocol::wl_pointer},
     },
+    utils::{Logical, Point, SERIAL_COUNTER as SCOUNTER, Serial, Transform},
+    wayland::{input_method::InputMethodSeat, keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat, seat::WaylandFocus, shell::wlr_layer::Layer as WlrLayer},
 };
 
 use smithay::backend::input::AbsolutePositionEvent;
@@ -60,10 +59,7 @@ use smithay::{
     },
     input::pointer::RelativeMotionEvent,
     reexports::wayland_server::DisplayHandle,
-    wayland::{
-        pointer_constraints::{PointerConstraint, with_pointer_constraint},
-        seat::WaylandFocus,
-    },
+    wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint},
 };
 
 impl<BackendData: Backend> AnvilState<BackendData> {
@@ -301,7 +297,19 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// key first (`hyper`), whose keys then go where a keyboard's go
     /// (`typed_key`).
     fn physical_key(&mut self, key: u32, pressed: bool, time: InputTime) -> KeyAction {
+        // The keymap ignores a second press. A keyboard taking over a
+        // controller's key still has to take its release with it.
+        for (_, held) in &mut self.ipc.owned_input {
+            held.retain(|h| *h != crate::ipc::HeldInput::Key(key));
+        }
+        self.physical_key_from(key, pressed, time, None)
+    }
+
+    fn physical_key_from(&mut self, key: u32, pressed: bool, time: InputTime, remote: Option<u64>) -> KeyAction {
         let setting = self.settings.keyboard.profile.hyper;
+        if !self.remote.key_transition(remote, key, pressed, || self.keymap.is_held(&[key]) || self.hyper.held_key() == Some(key)) {
+            return KeyAction::None;
+        }
         if pressed && !self.hyper.held() && setting.key.code() == Some(key) {
             // The keymap hears nothing of the Hyper key alone: Super or
             // Control held for it would be a tap. (Its own tap is still
@@ -418,7 +426,26 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         let focus = app.as_deref().map_or(crate::keymap::Focus::Olo, |id| crate::keymap::Focus::of(id, &self.settings.keyboard.terminal_apps, &self.settings.keyboard.browser_apps));
         let now = std::time::Instant::now();
+        // The keymap forgets a forwarded prefix as it reads the next
+        // key. If the desktop takes that key, the window needs to hear
+        // about it before the next press reaches it.
+        let local = self.keymap.chord_waiting().is_none() && self.keymap.group_waits(now);
         let outs = self.keymap.feed(key, pressed, now, opts, focus);
+        if local
+            && outs.iter().any(|out| {
+                use crate::keymap::{Action, Out};
+                match out {
+                    Out::Action(Action::HintsAhead) => false,
+                    Out::Action(_) | Out::Recorded(_) | Out::Grabbed(_, true) => true,
+                    _ => false,
+                }
+            })
+        {
+            self.keymap.cancel_forwarded();
+            if let Some(surface) = focused.as_ref().and_then(|w| w.wl_surface()) {
+                crate::chord::cancel::send(&surface);
+            }
+        }
         // The first key of a group the window keeps for itself goes on to
         // the window, which then waits for the second. The guide goes
         // first, as it does when a group of the desktop's begins
@@ -477,13 +504,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.rescue.is_some() || self.lock.locked() || crate::desktop::greeter_session() {
             return false;
         }
-        let is_own = |surface: &crate::focus::WlSurface| {
-            own.is_some_and(|own| self.space.outputs().any(|o| layer_map_for_output(o).layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.namespace() == own)))
-        };
-        let exclusive = self.layer_shell_state.layer_surfaces().any(|layer| {
-            layer.with_cached_state(|data| data.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(data.layer, WlrLayer::Top | WlrLayer::Overlay)) && !is_own(layer.wl_surface())
-        });
-        if exclusive {
+        if self.exclusive_layers().any(|layer| Some(layer.namespace()) != own) {
             return false;
         }
         let Some(keyboard) = self.seat.get_keyboard() else { return true };
@@ -599,6 +620,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// Palette opened over the desktop.
     pub(crate) fn run_shortcut_at(&mut self, shortcut: olo_protocol::Shortcut, focused: Option<crate::shell::WindowElement>, output: Option<Output>) {
         use olo_protocol::Shortcut as S;
+        if matches!(shortcut, S::NextWorkspace | S::PreviousWorkspace | S::Workspace(_)) {
+            self.chose_window_or_workspace();
+        }
         // Another shortcut puts away the guide its own put up, before it
         // does anything (`snap`).
         if shortcut != S::ShowPlaces {
@@ -658,6 +682,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             // Resident: a second start hands --toggle to the running one.
             S::Palette => self.spawn_program("olo-palette", &["--toggle"]),
+            S::QuickTerminal => {
+                if self.settings.otalk_enabled() && self.rescue.is_none() && !self.lock.locked() && !crate::desktop::greeter_session() {
+                    self.spawn_program(olo_xdg::experimental::otalk_program(), &["open", "rex", "--quick-terminal"]);
+                }
+            }
             S::EmojiPicker => self.spawn_program("olo-emoji-picker", &["--toggle"]),
             S::Find => {
                 // Bring back an open Find window rather than stacking more.
@@ -1045,17 +1074,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// had the keyboard before, so nothing else can take the keyboard
     /// from it for longer than until the next key.
     pub(crate) fn keyboard_layer(&self) -> Option<smithay::desktop::LayerSurface> {
-        self.layer_shell_state.layer_surfaces().rev().find_map(|layer| {
-            let exclusive = layer.with_cached_state(|data| data.keyboard_interactivity == KeyboardInteractivity::Exclusive && (data.layer == WlrLayer::Top || data.layer == WlrLayer::Overlay));
-            if !exclusive {
-                return None;
-            }
-            let surface = self.space.outputs().find_map(|o| {
-                let map = layer_map_for_output(o);
-                map.layers().find(|l| l.layer_surface() == &layer).cloned()
-            });
-            surface.filter(crate::rescue::shows_layer)
-        })
+        self.exclusive_layers().next()
     }
 
     /// Whether a press or a move is in hand, which nothing asked for by
@@ -1258,15 +1277,32 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.felt.pressed(what, client.id(), || app, to_here, now);
     }
 
+    /// Only an input moving the pointer can tell a newly focused window
+    /// it was entered deliberately. Smithay can also enter a surface at
+    /// rest when a button release ends a grab.
+    fn input_motion(&mut self, pointer: &PointerHandle<Self>, under: Option<(PointerFocusTarget, Point<f64, Logical>)>, event: MotionEvent) {
+        let before = self.moving_pointer.replace(event.serial);
+        pointer.motion(self, under, &event);
+        self.moving_pointer = before;
+    }
+
     pub(crate) fn absolute_mouse_motion(&mut self, location: Point<f64, Logical>, time: InputTime) {
-        let action = self.entering_hot_corner(location);
         let pointer = self.pointer.clone();
         let under = self.surface_under(location);
-        pointer.motion(self, under, &MotionEvent { location, serial: SCOUNTER.next_serial(), time });
+        self.mouse_motion(&pointer, under, MotionEvent { location, serial: SCOUNTER.next_serial(), time });
+    }
+
+    /// Both absolute and relative devices can enter a waiting pointer
+    /// fence. Check the focus Smithay gave the move before firing a corner.
+    fn mouse_motion(&mut self, pointer: &PointerHandle<Self>, under: Option<(PointerFocusTarget, Point<f64, Logical>)>, event: MotionEvent) {
+        let location = event.location;
+        let action = self.entering_hot_corner(location);
+        self.input_motion(pointer, under, event);
         pointer.frame(self);
         self.overview_pointer();
         self.twitch_pointer();
         self.spring_pointer();
+        self.activate_pointer_constraint(pointer, location, None);
         self.finish_hot_corner(action);
     }
 
@@ -1580,7 +1616,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     // In front again, as any window clicked: what was over
                     // it (`shell::in_front_of_fullscreen`) goes behind,
                     // its own dialogs staying over it.
-                    self.space.raise_element(&window, true);
+                    let window = self.raise_with_alert(&window).unwrap_or(window);
+                    if !self.has_keyboard(&window) {
+                        self.chose_window_or_workspace();
+                    }
                     self.keep_children_above();
                     keyboard.set_focus(self, Some(window.into()), serial);
                     return;
@@ -1632,7 +1671,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                         _ => {}
                     }
                 }
-                self.space.raise_element(&window, true);
+                let window = self.raise_with_alert(&window).unwrap_or(window);
+                if !self.has_keyboard(&window) {
+                    self.chose_window_or_workspace();
+                }
                 self.keep_children_above();
                 keyboard.set_focus(self, Some(window.into()), serial);
                 return;
@@ -2020,7 +2062,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (On the touch screen's display: no clamping needed.)
         let under = self.surface_under(at);
         let pointer = self.pointer.clone();
-        pointer.motion(self, under, &MotionEvent { location: at, serial: SCOUNTER.next_serial(), time });
+        self.input_motion(&pointer, under, MotionEvent { location: at, serial: SCOUNTER.next_serial(), time });
         pointer.frame(self);
         self.overview_pointer();
         self.twitch_pointer();
@@ -2174,6 +2216,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 return;
             }
             if tp.slot == id {
+                // A helper lifting its last finger after losing control
+                // must not click a different target under the mouse.
+                let tap = tap && (tp.source != Source::Synthetic || self.pointer.current_location() == tp.at);
                 if !tp.pressed && tap {
                     self.pointer_button(TOUCH_POINTER_DEVICE, BTN_LEFT, wl_pointer::ButtonState::Pressed, time);
                 }
@@ -2355,6 +2400,23 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
+    pub(crate) fn cancel_owned_touches(&mut self, hand: &crate::swipe::Hand) {
+        let owns = |c: &Contact| c.owner.as_ref() == Some(hand);
+        if !self.touch_screens.has_contact(owns) {
+            return;
+        }
+        // Wayland cancel ends every native contact on the seat. When
+        // someone else still has a finger down, lift only ours.
+        if self.touch_screens.has_contact(|c| c.route == Route::Native && !owns(c)) {
+            let slots: Vec<_> = self.touch_screens.contacts().iter().filter(|c| c.route == Route::Native && owns(c)).map(|c| c.raw).collect();
+            for raw in slots {
+                self.touch_up(Source::Synthetic, raw, InputTime::now(), false);
+            }
+            self.touch_frame();
+        }
+        self.cancel_touch_contacts(owns);
+    }
+
     fn cancel_touch_contacts(&mut self, mut affected: impl FnMut(&Contact) -> bool) {
         let pointer = self.touch_screens.has_contact(|contact| contact.route == Route::Pointer && affected(contact));
         let native = self.touch_screens.has_contact(|contact| contact.route == Route::Native && affected(contact));
@@ -2449,7 +2511,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let _ = self.physical_key(held, false, InputTime::now());
         }
         for sent in self.asus_rows.remove(|| device.id()) {
-            self.keymap.command_used();
+            self.held_keys_used();
             let _ = self.physical_key(sent, false, InputTime::now());
         }
         if device.has_capability(DeviceCapability::TabletTool) {
@@ -2620,9 +2682,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let location = pointer.current_location();
         let under = self.surface_under(location);
         if under != pointer.current_focus_at() {
-            self.repointing = true;
             pointer.motion(self, under, &MotionEvent { location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
-            self.repointing = false;
             pointer.frame(self);
         }
         self.timings.phase("repoint", t);
@@ -2660,9 +2720,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let under = self.surface_under(pos);
         let pointer = self.pointer.clone();
         // (Not brought anywhere: its display went.)
-        self.repointing = true;
         pointer.motion(self, under, &MotionEvent { location: pos, serial: SCOUNTER.next_serial(), time: InputTime::now() });
-        self.repointing = false;
         pointer.frame(self);
     }
 
@@ -2687,11 +2745,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// (`insert::press_keys`): through the profile, its shortcuts too.
     pub(crate) fn press_physical(&mut self, keys: &[u32]) {
         let time = InputTime::now();
+        // The command palette can press Shift while a keyboard holds
+        // it. Give this chord a source of its own for the paired releases.
+        let source = Some(self.remote.new_source());
         for &k in keys {
-            let _ = self.physical_key(k, true, time);
+            let _ = self.physical_key_from(k, true, time, source);
         }
         for &k in keys.iter().rev() {
-            let _ = self.physical_key(k, false, time);
+            let _ = self.physical_key_from(k, false, time, source);
         }
     }
 
@@ -2705,6 +2766,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// [`Self::synthetic_input`] by `hand`: a swipe it begins is its own,
     /// which another hand's moves and lift leave alone (`swipe::Hand`).
     pub fn synthetic_input_by(&mut self, event: olo_protocol::SyntheticEvent, hand: crate::swipe::Hand) -> bool {
+        self.synthetic_input_from(event, hand, None)
+    }
+
+    pub(crate) fn synthetic_input_from(&mut self, event: olo_protocol::SyntheticEvent, hand: crate::swipe::Hand, remote: Option<u64>) -> bool {
         use olo_protocol::SyntheticEvent as S;
         // (A sensor's reading, not input: nothing wakes for it.)
         if let S::Presence { present, attentive } = event {
@@ -2714,6 +2779,18 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if !deliverable(&event, |window| crate::render::content_origin(&self.space, window).is_some()) {
             return false;
         }
+        // A repeated down belongs to the original finger. Don't let
+        // another controller turn a drag into a two-finger gesture.
+        let starting = if let S::Touch { slot, phase: olo_protocol::TouchPhase::Down, .. } = &event {
+            let raw = input::TouchSlot::from(Some(*slot));
+            let owner = matches!(hand, crate::swipe::Hand::Owner(_)).then(|| hand.clone());
+            if self.touch_screens.has_contact(|c| c.source == Source::Synthetic && (c.raw == raw || c.route == Route::Pointer && c.owner != owner)) {
+                return false;
+            }
+            Some((raw, owner))
+        } else {
+            None
+        };
         // As real input wakes the displays (`process_input_event`).
         let before = self.pointer.current_location();
         let pointing = matches!(event, S::Move { .. } | S::MoveBy { .. } | S::MoveOn { .. } | S::Scroll { .. } | S::Touch { .. });
@@ -2728,11 +2805,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if let Some(what) = counted {
             self.input_counts.note(what, std::time::Instant::now());
         }
-        if matches!(event, S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. }) {
-            self.power_activity();
-            self.synthetic_swipe(event, hand);
-        } else {
-            self.synthetic_input_inner(event);
+        self.power_activity();
+        self.deliver_synthetic(event, hand, remote);
+        if let Some((raw, owner)) = starting {
+            let Some(contact) = self.touch_screens.synthetic_contact(raw) else { return false };
+            contact.owner = owner;
         }
         if pointing {
             self.wake_under_pointer(before);
@@ -2742,9 +2819,19 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         true
     }
 
-    fn synthetic_input_inner(&mut self, event: olo_protocol::SyntheticEvent) {
+    /// Deliver the event without announcing activity. Releasing a disconnected
+    /// controller's input does not mean someone is back at the keyboard.
+    pub(crate) fn deliver_synthetic(&mut self, event: olo_protocol::SyntheticEvent, hand: crate::swipe::Hand, remote: Option<u64>) {
         use olo_protocol::SyntheticEvent as S;
-        self.power_activity();
+        if matches!(event, S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. }) {
+            self.synthetic_swipe(event, hand);
+        } else {
+            self.synthetic_input_inner(event, remote);
+        }
+    }
+
+    fn synthetic_input_inner(&mut self, event: olo_protocol::SyntheticEvent, remote: Option<u64>) {
+        use olo_protocol::SyntheticEvent as S;
         let serial = SCOUNTER.next_serial();
         let time = InputTime::now();
         let pointer = self.pointer.clone();
@@ -2754,28 +2841,28 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             S::MoveBy { dx, dy } => {
                 let from = pointer.current_location();
                 let to = self.kept_on_screens(from, from + Point::from((dx, dy)));
-                self.synthetic_input_inner(S::Move { x: to.x, y: to.y });
+                self.synthetic_input_inner(S::Move { x: to.x, y: to.y }, remote);
             }
             S::MoveOn { window, x, y } => {
                 if let Some(at) = crate::render::content_origin(&self.space, window) {
-                    self.synthetic_input_inner(S::Move { x: at.x as f64 + x, y: at.y as f64 + y });
+                    self.synthetic_input_inner(S::Move { x: at.x as f64 + x, y: at.y as f64 + y }, remote);
                 }
             }
             // (Where the pointer is over `window`: `Request::Synthetic`
             // looked before it came here.)
-            S::ButtonOn { button, pressed, .. } => self.synthetic_input_inner(S::Button { button, pressed }),
+            S::ButtonOn { button, pressed, .. } => self.synthetic_input_inner(S::Button { button, pressed }, remote),
             // (Taken in `synthetic_input_by`, with whose they are:
             // `swipe::synthetic_swipe`.)
             S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. } => {}
             S::Keysym { keysym, pressed } => {
                 let _ = (serial, time, pointer);
-                self.keysym_input(keysym, pressed);
+                self.keysym_input(keysym, pressed, remote);
             }
             S::Move { x, y } => {
                 let pos: Point<f64, Logical> = (x, y).into();
                 self.pointer_moved();
                 let under = self.surface_under(pos);
-                pointer.motion(self, under, &MotionEvent { location: pos, serial, time });
+                self.input_motion(&pointer, under, MotionEvent { location: pos, serial, time });
                 pointer.frame(self);
                 self.overview_pointer();
                 self.twitch_pointer();
@@ -2783,7 +2870,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             S::Button { button, pressed } => {
                 let state = if pressed { wl_pointer::ButtonState::Pressed } else { wl_pointer::ButtonState::Released };
-                self.pointer_button(SYNTHETIC_DEVICE, button, state, time);
+                let device = remote.map(crate::remote::pointer_id);
+                self.pointer_button(device.as_deref().unwrap_or(SYNTHETIC_DEVICE), button, state, time);
             }
             // (A synthetic power key: a headless session's, for tests,
             // which never restarts the computer; the session's is dropped.)
@@ -2794,7 +2882,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             S::Key { key, pressed } => {
                 let _ = serial;
-                let action = self.physical_key(key, pressed, time);
+                let action = self.physical_key_from(key, pressed, time, remote);
                 if let KeyAction::Quit = action {
                     self.process_common_key_action(action);
                 }
@@ -2899,6 +2987,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// a taken chord's release, Twitcher) goes where `physical_key` sends
     /// it; the keys themselves the seat lets go of.
     pub(crate) fn release_every_key(&mut self) {
+        self.remote.forget_keys();
         self.hyper.reset();
         self.rescue_chord.reset();
         for out in self.keymap.reset() {
@@ -2993,7 +3082,7 @@ impl AnvilState<UdevData> {
                         let location = (x, y).into();
                         let pointer = self.pointer.clone();
                         let under = self.surface_under(location);
-                        pointer.motion(self, under, &MotionEvent { location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
+                        self.input_motion(&pointer, under, MotionEvent { location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
                         pointer.frame(self);
                     }
                 }
@@ -3017,9 +3106,7 @@ impl AnvilState<UdevData> {
                         let pointer = self.pointer.clone();
                         let under = self.surface_under(pointer_location);
                         // (The windows put back under a still pointer.)
-                        self.repointing = true;
                         pointer.motion(self, under, &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
-                        self.repointing = false;
                         pointer.frame(self);
                         self.backend_data.reset_buffers(&output);
                     }
@@ -3044,9 +3131,7 @@ impl AnvilState<UdevData> {
                         let pointer = self.pointer.clone();
                         let under = self.surface_under(pointer_location);
                         // (The windows put back under a still pointer.)
-                        self.repointing = true;
                         pointer.motion(self, under, &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: InputTime::now() });
-                        self.repointing = false;
                         pointer.frame(self);
                         self.backend_data.reset_buffers(&output);
                     }
@@ -3212,27 +3297,7 @@ impl AnvilState<UdevData> {
         // this motion (a window just entered gets the pointer with this
         // motion, not the next).
         self.pointer_track.note(std::time::Duration::from_micros(evt.time().micros()), pointer_location);
-        let action = self.entering_hot_corner(pointer_location);
-        pointer.motion(self, new_under.clone(), &MotionEvent { location: pointer_location, serial, time: evt.time() });
-        pointer.frame(self);
-        self.overview_pointer();
-        self.twitch_pointer();
-        self.spring_pointer();
-
-        // If pointer is now in a constraint region, activate it
-        // TODO Anywhere else pointer is moved needs to do this
-        if let Some((under, surface_location)) = new_under.and_then(|(target, loc)| Some((target.wl_surface()?.into_owned(), loc))) {
-            with_pointer_constraint(&under, &pointer, |constraint| match constraint {
-                Some(constraint) if !constraint.is_active() => {
-                    let point = (pointer_location - surface_location).to_i32_round();
-                    if constraint.region().is_none_or(|region| region.contains(point)) {
-                        constraint.activate();
-                    }
-                }
-                _ => {}
-            });
-        }
-        self.finish_hot_corner(action);
+        self.mouse_motion(&pointer, new_under, MotionEvent { location: pointer_location, serial, time: evt.time() });
     }
 
     fn on_pointer_move_absolute<B: InputBackend>(&mut self, _dh: &DisplayHandle, evt: B::PointerMotionAbsoluteEvent) {
@@ -3263,7 +3328,7 @@ impl AnvilState<UdevData> {
             let tool = tablet_seat.get_tool(&evt.tool());
             let time = InputTime::now();
 
-            pointer.motion(self, under.clone(), &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time });
+            self.input_motion(&pointer, under.clone(), MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time });
 
             if let Some(tool) = tool {
                 let frame = tablet::tool::AxisFrame {
@@ -3297,7 +3362,7 @@ impl AnvilState<UdevData> {
             let tablet = tablet_seat.get_tablet(&TabletDescriptor::from(&evt.device()));
             let tool = tablet_seat.get_tool(&tool).unwrap_or_else(|| tablet_seat.add_wp_tool(self, dh, &tool));
 
-            pointer.motion(self, under.clone(), &MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: evt.time() });
+            self.input_motion(&pointer, under.clone(), MotionEvent { location: pointer_location, serial: SCOUNTER.next_serial(), time: evt.time() });
             pointer.frame(self);
 
             if let Some(tablet) = tablet {

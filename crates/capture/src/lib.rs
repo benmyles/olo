@@ -94,9 +94,7 @@ impl State {
     fn window(&self, id: u64, app_id: &str, title: &str) -> Option<&Toplevel> {
         if id != 0 {
             let wanted = format!("olo-{id}");
-            if let Some(window) = self.toplevels.iter().find(|t| t.identifier == wanted) {
-                return Some(window);
-            }
+            return self.toplevels.iter().find(|t| t.identifier == wanted);
         }
         if app_id.is_empty() && title.is_empty() {
             return None;
@@ -266,8 +264,9 @@ pub enum Source {
     /// The output with this name (the first one if None).
     Output(Option<String>),
     /// A window by its Olo id (`olo-ID` in the foreign-toplevel list).
-    /// If the id is missing, the app id and title together must identify
-    /// exactly one window. Leave both empty to require the exact id.
+    /// A nonzero id must match exactly, even if the window has closed.
+    /// After a reload, [`Capture::again`] uses zero to look up a window
+    /// by its app id and title. Together they must identify one window.
     Window { id: u64, app_id: String, title: String },
     /// Another display's app_server's first screen, by its Wayland
     /// display (an agent screen's `wayland-9`): shared into a call from
@@ -277,6 +276,17 @@ pub enum Source {
     /// first if None): what it shows while it shows there, and that
     /// workspace's windows as they are while it shows another.
     Workspace { output: Option<String>, index: u32 },
+}
+
+impl Source {
+    /// A window that was ambiguous before a reload cannot be matched
+    /// safely, even if only one such window has returned so far.
+    pub fn check_retry(&self) -> Result<(), String> {
+        if matches!(self, Source::Window { id: 0, app_id, title } if app_id.is_empty() && title.is_empty()) {
+            return Err("the shared window could not be identified. Choose the window again".into());
+        }
+        Ok(())
+    }
 }
 
 impl Capture {
@@ -295,11 +305,7 @@ impl Capture {
             c.asked = source.clone();
             return Ok(c);
         }
-        // A retry can't distinguish windows that shared a title before
-        // reload. Don't open a Wayland connection on every attempt.
-        if matches!(source, Source::Window { id: 0, app_id, title } if app_id.is_empty() && title.is_empty()) {
-            return Err("the shared window could not be identified".into());
-        }
+        source.check_retry()?;
         let conn = connect(display).map_err(|e| format!("can't reach app_server: {e}"))?;
         Self::on_connection(conn, source, cursor)
     }
@@ -483,6 +489,17 @@ impl Capture {
     /// second reader, showed nothing.) A frame asked for and not come is
     /// let go; the size may have changed meanwhile (`size`).
     pub fn anew(&mut self) -> Result<(), String> {
+        self.begin_anew()?;
+        while self.awaiting_constraints() {
+            self.queue.blocking_dispatch(&mut self.state).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Start a fresh capture of the same source. While
+    /// [`Self::awaiting_constraints`] is true, call [`Self::poll`] on
+    /// display events and wait to request a frame.
+    pub fn begin_anew(&mut self) -> Result<(), String> {
         if self.state.stopped {
             return Ok(());
         }
@@ -497,12 +514,14 @@ impl Capture {
         self.session = session;
         self.state.session = Some(wayland_client::Proxy::id(&self.session));
         self.state.constraints_done = false;
-        while !self.state.constraints_done && !self.state.stopped {
-            self.queue.blocking_dispatch(&mut self.state).map_err(|e| e.to_string())?;
-        }
-        // (Its own buffer, drawn whole by the new session.)
+        // The new session draws the whole buffer on its first frame.
         self.fresh = true;
-        Ok(())
+        self.queue.flush().map_err(|e| e.to_string())
+    }
+
+    /// The new capture still needs its first buffer size and formats.
+    pub fn awaiting_constraints(&self) -> bool {
+        !self.state.constraints_done && !self.state.stopped
     }
 
     /// Follow the pointer apart from the picture (a cursor session: the
@@ -1265,6 +1284,7 @@ mod tests {
         assert!(back.window(id, &app_id, &title).is_none(), "two windows match after reload");
         assert!(back.window(2, &app_id, &title).is_none());
         back.toplevels.pop();
+        assert!(back.window(4, &app_id, &title).is_none(), "the window chosen in the picker closed before Share");
         assert_eq!(back.window(id, &app_id, &title).unwrap().identifier, "olo-3");
     }
 
@@ -1272,11 +1292,13 @@ mod tests {
     fn a_reload_never_shares_the_other_window_while_the_chosen_one_is_returning() {
         let (mut cap, _server) = capture();
         cap.state.toplevels = vec![draft(&cap, 1), draft(&cap, 2)];
+        assert!(cap.again().check_retry().is_err());
         let Source::Window { id, app_id, title } = cap.again() else { unreachable!() };
         let back = State { toplevels: vec![draft(&cap, 3)], ..Default::default() };
         assert!(back.window(id, &app_id, &title).is_none(), "only the other window has come back");
 
         cap.state.toplevels[1].title = "Revised".into();
+        cap.again().check_retry().unwrap();
         let Source::Window { id, app_id, title } = cap.again() else { unreachable!() };
         assert_eq!((id, app_id.as_str(), title.as_str()), (0, "notes", "Revised"));
     }
@@ -1297,6 +1319,32 @@ mod tests {
                 assert_eq!(cap.size(), Some((640, 400)));
             }
         }
+    }
+
+    #[test]
+    fn a_redraw_can_be_canceled_while_the_display_is_quiet() {
+        use super::session_v1::Event;
+        let (mut cap, server) = capture();
+        let (done, stop) = std::sync::mpsc::channel::<()>();
+        // Close our socket even if the caller blocks waiting for the display.
+        let guard = std::thread::spawn(move || {
+            let _ = stop.recv_timeout(std::time::Duration::from_secs(5));
+            drop(server);
+        });
+
+        cap.request().unwrap();
+        let old = cap.session.clone();
+        cap.begin_anew().expect("waited for a silent display to answer");
+        assert!(!cap.waiting(), "the old frame still owns the buffer");
+        let qh = cap.queue.handle();
+        State::event(&mut cap.state, &old, Event::Done, &(), &cap.conn, &qh);
+        assert!(cap.awaiting_constraints(), "accepted the previous session's answer");
+        State::event(&mut cap.state, &cap.session, Event::Done, &(), &cap.conn, &qh);
+        assert!(!cap.awaiting_constraints());
+        cap.request().unwrap();
+        assert!(cap.waiting());
+        drop(done);
+        guard.join().unwrap();
     }
 
     #[test]

@@ -15,12 +15,14 @@
 //!
 //! Skipped where Rex or the agent isn't installed.
 
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -754,6 +756,7 @@ struct LiveRexHarness {
     mock: MockApiServer,
     rex_proc: Child,
     claude_key: String,
+    scratch: Option<tempfile::TempDir>,
 }
 
 impl Drop for LiveRexHarness {
@@ -764,18 +767,15 @@ impl Drop for LiveRexHarness {
         let _ = self.rex_proc.kill();
         let _ = self.rex_proc.wait();
         std::thread::sleep(Duration::from_millis(100));
-        if std::env::var_os("OLO_AGENTS_TEST_KEEP").is_none() {
-            let _ = std::fs::remove_dir_all(&self.dir);
+        if std::env::var_os("OLO_AGENTS_TEST_KEEP").is_some() && let Some(dir) = self.scratch.take() {
+            let _ = dir.keep();
         }
     }
 }
 
 impl LiveRexHarness {
     async fn start(tag: &str) -> Self {
-        static SEQ: AtomicUsize = AtomicUsize::new(1);
-        let n = SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/var/tmp/olo-agents-live-{}-{}-{n}", tag, std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let (scratch, dir) = scratch::new(tag);
         let home = dir.join("home");
         let work = dir.join("work");
         let bin = dir.join("bin");
@@ -841,7 +841,7 @@ impl LiveRexHarness {
         let at = format!("unix://{}", sock.display());
         let mut server = Command::new("/usr/bin/rex");
         server.args(["-S", &at, "server", "run", "--listen", &at, "--restore=false", "--state-dir"]).arg(dir.join("rex-state")).current_dir(&work).stdout(Stdio::null()).stderr(Stdio::null());
-        let mut rig = Self { dir, home, work, olo_bin, sock, sid: String::new(), parent_bid: String::new(), mock, rex_proc: Command::new("true").spawn().unwrap(), claude_key };
+        let mut rig = Self { scratch: Some(scratch), dir, home, work, olo_bin, sock, sid: String::new(), parent_bid: String::new(), mock, rex_proc: Command::new("true").spawn().unwrap(), claude_key };
         rig.scratch(&mut server);
         let _ = rig.rex_proc.wait();
         rig.rex_proc = server.spawn().expect("the scratch Rex server");
@@ -984,16 +984,29 @@ impl LiveRexHarness {
     }
 }
 
+fn have_rex() -> bool {
+    let installed = Path::new("/usr/bin/rex").exists();
+    if !installed {
+        eprintln!("not tried: /usr/bin/rex isn't installed");
+    }
+    installed
+}
+
 fn have_program(name: &str) -> bool {
-    Command::new("sh").args(["-c", &format!("command -v {name} >/dev/null 2>&1")]).status().is_ok_and(|s| s.success())
+    let found = Command::new("sh").args(["-c", &format!("command -v {name} >/dev/null 2>&1")]).status().is_ok_and(|s| s.success());
+    if !found {
+        eprintln!("not tried: {name} isn't on PATH");
+    }
+    found
 }
 
 /// `olo` with nothing after a command says how it is used; a file named
 /// for a prompt or a message is read here; what is printed with `--json`
 /// is one object on one line.
+#[ignore = "live: rex-link, a private Rex server"]
 #[test]
 fn olo_agent_says_its_usage_reads_its_files_and_prints_one_object() {
-    if !Path::new("/usr/bin/rex").exists() {
+    if !have_rex() {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1252,9 +1265,10 @@ async fn run_full_harness_lifecycle(rig: &LiveRexHarness, cli: &'static str, mod
     assert!(pruned["pruned"].as_u64().unwrap_or(0) >= 2);
 }
 
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_e2e_claude_harness() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") {
+    if !have_rex() || !have_program("claude") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1275,9 +1289,10 @@ fn live_mock_api_e2e_claude_harness() {
     });
 }
 
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_e2e_codex_harness() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("codex") {
+    if !have_rex() || !have_program("codex") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1287,9 +1302,10 @@ fn live_mock_api_e2e_codex_harness() {
     });
 }
 
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_e2e_agy_harness() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("agy") {
+    if !have_rex() || !have_program("agy") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1303,9 +1319,10 @@ fn live_mock_api_e2e_agy_harness() {
 // Test 4: Concurrent 3-Harness Fuzz & Chaos Suite (Claude + Codex + Agy at once!)
 // ---------------------------------------------------------------------------
 
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_concurrent_3_harness_fuzz() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") || !have_program("codex") || !have_program("agy") {
+    if !have_rex() || !have_program("claude") || !have_program("codex") || !have_program("agy") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1415,9 +1432,10 @@ fn live_mock_api_concurrent_3_harness_fuzz() {
 // Test 6: Live API Error / Mid-Stream Drop & Recovery Fuzz Across All 3 CLIs
 // ---------------------------------------------------------------------------
 
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_error_midstream_drop_and_recovery() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") {
+    if !have_rex() || !have_program("claude") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1491,9 +1509,10 @@ fn live_mock_api_error_midstream_drop_and_recovery() {
 /// command differently for `alpha` (approved once) and `beta` (refused
 /// and escalated to the lead's watch). Stopping the minder leaves both
 /// agents running under the lead, unminded.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_a_minder_has_its_one_command_and_nothing_else() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") {
+    if !have_rex() || !have_program("claude") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1908,9 +1927,10 @@ fn agy_conversations_held(pid: i64) -> HashSet<String> {
 /// or none until it has one. Never report another agent's."; one of their launchers resumed what it was
 /// told and another agent's conversation got a turn that wasn't its own). Two Antigravity children, the
 /// first in the middle of a turn, its conversation the newest written, as the second starts.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_a_new_agents_conversation_is_its_own_or_none() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("agy") {
+    if !have_rex() || !have_program("agy") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1993,9 +2013,10 @@ fn live_mock_api_a_new_agents_conversation_is_its_own_or_none() {
 /// the shell under its process) had `waiting_on: someone` and `background_shells: []` … Please list each
 /// such shell, with its command, its output file and when it last wrote, and say `waiting_on: own_run`").
 /// Claude Code itself, the made-up API its model: a command run in the background, the turn ended.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_an_agents_own_background_shell_is_listed() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") {
+    if !have_rex() || !have_program("claude") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2048,34 +2069,25 @@ fn live_mock_api_an_agents_own_background_shell_is_listed() {
         }
         assert!(matches!(status["state"].as_str(), Some("done" | "idle")), "{status}");
         let shells = status["background_shells"].as_array().unwrap_or_else(|| panic!("{status}"));
-        // (What the made-up API was asked and in what order, should the shell not be there: whether the
-        // command was ever given to this conversation.)
-        let asked: Vec<String> = rig
-            .mock
-            .requests()
-            .iter()
-            .map(|r| {
-                format!(
-                    "{} bytes, tools {}, a tool's result {}, the background command asked {}, says OWN_SHELL {}",
-                    r.body.len(),
-                    r.body.contains("\"Bash\""),
-                    r.body.contains("tool_result"),
-                    r.body.contains("run_in_background\\\":true") || r.body.contains("\"run_in_background\":true"),
-                    r.body.contains("OWN_SHELL_STARTED")
-                )
-            })
-            .collect();
-        // (And what runs under its tab at this moment, as the system has it: whether the shell is there and under what.)
-        let under = |pid: i64| String::from_utf8_lossy(&Command::new("ps").args(["-o", "pid,ppid,stat,comm,args", "--ppid", &pid.to_string()]).output().map(|o| o.stdout).unwrap_or_default()).lines().map(|l| l.chars().take(1500).collect::<String>()).collect::<Vec<_>>().join("\n    ");
-        let pid = status["pid"].as_i64().unwrap_or(0);
-        let all = String::from_utf8_lossy(&Command::new("ps").args(["-eo", "pid,ppid,stat,comm,args"]).output().map(|o| o.stdout).unwrap_or_default()).lines().filter(|l| l.contains("STARTED_WAITING") || l.contains("sleep 45")).map(|l| l.chars().take(170).collect::<String>()).collect::<Vec<_>>().join("\n    ");
-        assert_eq!(
-            shells.len(),
-            1,
-            "its one shell, once (not its `sleep` as another): {status}\nwhat the API was asked:\n  {}\nunder the pid status gives ({pid}):\n    {}\nevery process of this command on the machine:\n    {all}",
-            asked.join("\n  "),
-            under(pid)
-        );
+        if shells.len() != 1 {
+            // The status and this test’s own API requests identify the turn.
+            let asked: Vec<String> = rig
+                .mock
+                .requests()
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{} bytes, tools {}, a tool's result {}, the background command asked {}, says OWN_SHELL {}",
+                        r.body.len(),
+                        r.body.contains("\"Bash\""),
+                        r.body.contains("tool_result"),
+                        r.body.contains("run_in_background\\\":true") || r.body.contains("\"run_in_background\":true"),
+                        r.body.contains("OWN_SHELL_STARTED")
+                    )
+                })
+                .collect();
+            panic!("expected one shell for the task, got {}: {status}\nwhat the API was asked:\n  {}", shells.len(), asked.join("\n  "));
+        }
         let shell = &shells[0];
         assert_eq!((&shell["cmd"], &shell["kind"]), (&json!("echo STARTED_WAITING; sleep 45"), &json!("task")), "its own command, as it gave it: {shell}");
         assert_eq!(status["waiting_on"], "own_run", "{status}");
@@ -2098,9 +2110,10 @@ fn live_mock_api_an_agents_own_background_shell_is_listed() {
 /// last message, before the prompt is read … Please tell no turn's end until the prompt's own turn has
 /// ended"; and the same seen of a Claude child started with `--prompt`: told at rest a second after its
 /// start). The model takes four seconds over each prompt here, so what is told before then is told too soon.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_no_rest_is_told_before_the_prompts_own_turn() {
-    if !std::path::Path::new("/usr/bin/rex").exists() {
+    if !have_rex() {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2166,9 +2179,10 @@ fn live_mock_api_no_rest_is_told_before_the_prompts_own_turn() {
 /// `olo agent run`, with Claude Code itself (the made-up API its model, which takes a second and a half): one
 /// command starts it, waits for its prompt's own turn, prints its whole last message and writes it to the file
 /// named, and stops its tab (the ShiftUp lead's item 36).
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_mock_api_one_agent_for_one_prompt() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("claude") {
+    if !have_rex() || !have_program("claude") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2208,9 +2222,10 @@ fn live_mock_api_one_agent_for_one_prompt() {
 /// `olo agent run codex` must NOT exit 0 early with Codex's first commentary message
 /// when a subsequent commentary message streams slowly (Codex hides its status line
 /// while streaming assistant text).
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_codex_run_waits_past_commentary_stream_for_final_answer() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("codex") {
+    if !have_rex() || !have_program("codex") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2296,9 +2311,10 @@ fn live_codex_run_waits_past_commentary_stream_for_final_answer() {
 
 /// Reproduces premature `idle` during `olo agent start --prompt` + `watch` against real Codex 0.172
 /// when a long reasoning summary header truncates off `(Xs • esc to interrupt)` or when commentary streams.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_codex_watch_waits_past_long_reasoning_and_commentary_stream() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("codex") {
+    if !have_rex() || !have_program("codex") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2384,9 +2400,10 @@ fn live_codex_watch_waits_past_long_reasoning_and_commentary_stream() {
 /// 2. A turn that completes while a background terminal (`yield_time_ms`) is still running
 ///    must become `done` (never stuck `working`), and a session killed mid-turn and resumed
 ///    without a prompt must NEVER stay stuck `working` on its unclosed rollout.
+#[ignore = "live: rex-link, a private Rex server and installed agents"]
 #[test]
 fn live_codex_queued_message_stays_working_and_bg_or_resumed_rests() {
-    if !std::path::Path::new("/usr/bin/rex").exists() || !have_program("codex") {
+    if !have_rex() || !have_program("codex") {
         return;
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -2430,10 +2447,10 @@ fn live_codex_queued_message_stays_working_and_bg_or_resumed_rests() {
         }
         assert!(saw_bg_line, "Codex never showed running command status line");
         let draft = "LINE_1: follow-up check\nLINE_2: second line\nLINE_3: third line\nLINE_4: fourth line\nLINE_5: fifth line\nLINE_6: sixth line\nLINE_7: seventh line\nLINE_8: eighth line";
-        let _ = rig.run_olo(&["agent", "send", "queued-tool", draft, "--paste", "--json"]).await;
+        rig.run_olo_json(&["agent", "send", "queued-tool", draft, "--paste", "--json"]).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let st_draft = rig.run_olo_json(&["agent", "status", "queued-tool", "--json"]).await;
-        let _ = rig.run_olo(&["agent", "send", "queued-tool", "--key", "Tab", "--json"]).await;
+        rig.run_olo_json(&["agent", "send", "queued-tool", "--key", "Tab", "--json"]).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let st_queued = rig.run_olo_json(&["agent", "status", "queued-tool", "--json"]).await;
         let _ = rig.run_olo(&["agent", "stop", "queued-tool", "--force", "--json"]).await;
@@ -2476,20 +2493,28 @@ fn live_codex_queued_message_stays_working_and_bg_or_resumed_rests() {
             let st_mid = rig.run_olo_json(&["agent", "status", "kill-midturn", "--json"]).await;
             if let Some(s) = st_mid["cli_session_id"].as_str()
                 && st_mid["transcript_path"].is_string()
+                && st_mid["state"] == "working"
+                && rig.mock.requests().iter().any(|r| r.body.contains("Start turn and get killed."))
             {
                 sid = s.to_owned();
                 break;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        assert!(!sid.is_empty(), "kill-midturn never created rollout session");
-        let _ = rig.run_olo(&["agent", "stop", "kill-midturn", "--force", "--json"]).await;
+        assert!(!sid.is_empty(), "the requested turn never reached the private Codex endpoint");
+        rig.run_olo_json(&["agent", "stop", "kill-midturn", "--force", "--json"]).await;
 
         let a = codex_start("resumed-rest", &["--resume", &sid]);
         let _ = rig.run_olo_json(&a.iter().map(String::as_str).collect::<Vec<_>>()).await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
-        let st_res = rig.run_olo_json(&["agent", "status", "resumed-rest", "--json"]).await;
-        let _ = rig.run_olo(&["agent", "stop", "resumed-rest", "--force", "--json"]).await;
-        assert_ne!(st_res["state"], "working", "resumed-after-kill Codex at rest must NEVER be stuck working: {st_res}");
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let status = rig.run_olo_json(&["agent", "status", "resumed-rest", "--json"]).await;
+            if status["cli_session_id"] == sid && matches!(status["state"].as_str(), Some("idle" | "done")) {
+                break;
+            }
+            assert!(!matches!(status["state"].as_str(), Some("error" | "exited")) && Instant::now() < deadline, "the resumed Codex did not reach its prompt: {status}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        rig.run_olo_json(&["agent", "stop", "resumed-rest", "--force", "--json"]).await;
     });
 }

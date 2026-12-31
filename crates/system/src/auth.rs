@@ -690,6 +690,9 @@ mod tests {
     /// the password the module was asked for, one that refuses.
     #[test]
     fn conversation_with_private_services() {
+        if !crate::test_isolated::here(conversation_with_private_services) {
+            return;
+        }
         let scratch = crate::test_dir::new("pam-");
         let dir = scratch.path();
         std::fs::write(dir.join("allow"), "auth required pam_permit.so\naccount required pam_permit.so\n").unwrap();
@@ -794,6 +797,16 @@ mod tests {
             // Locked out, the right password refused is no wrong password
             // (a device's count went up for it).
             assert_eq!(wrong("lockout", "open sesame"), Some(false), "the lockout counted as a wrong password");
+            // With silent set, the same private tally produces no
+            // lockout notice. Count the refusal like any other one
+            // after a password prompt, without disclosing the lock.
+            let mut quiet = rules;
+            quiet[0].push_str(" silent");
+            quiet.push(permit);
+            service("quiet-lockout", &quiet);
+            let refused = attempt("quiet-lockout", Some(dir), &user, Typed::Password("open sesame"), &mut Nobody).unwrap_err();
+            assert!(refused.wrong_password);
+            assert_eq!(refused.error.shown("Incorrect password"), "Incorrect password");
         }
     }
 
@@ -818,13 +831,16 @@ mod tests {
     /// a login that begins with a code can be begun with one.
     #[test]
     fn each_question_gets_its_own_answer() {
+        if !crate::test_isolated::here(each_question_gets_its_own_answer) {
+            return;
+        }
         const RIGHT: &str = "open sesame";
         let scratch = crate::test_dir::new("pam-asks-");
         let dir = scratch.path();
         // (Cargo's `examples` folder is beside one of those this program is in.)
         let program = std::env::current_exe().unwrap();
         let module = program.ancestors().map(|folder| folder.join("examples/libpam_asks_system.so")).find(|module| module.exists());
-        let module = module.expect("the module isn't built: test the whole package (jato cargo test -p olo-system)");
+        let module = module.expect("Run `jato dev test -p olo-system` to build the PAM test module with the tests.");
         let script = dir.join("check.sh");
         std::fs::write(&script, format!("#!/bin/sh\nread -r p\n[ \"$p\" = \"{RIGHT}\" ]\n")).unwrap();
         std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();

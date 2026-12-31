@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// Said where a client keeps no sign-in.
-const NO_SIGN_IN: &str = "There’s no sign-in there: sign in first.";
+const NO_SIGN_IN: &str = /* words */ "There’s no sign-in there: sign in first.";
 
 /// A sign-in found, with what it says about its account.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,16 +111,14 @@ fn open_beneath(base: &Path, path: &Path) -> std::io::Result<Option<std::fs::Fil
     }
 }
 
-/// The file at `path`, if there is one: a sign-in's, so a plain file of a
-/// sign-in's size. Opened without waiting (a pipe or a device put there
-/// can't hold the reader, and with it Cancel and the wait's end) and read
-/// no further than that size. A link is followed only `Within::Anywhere`
+/// Open a regular file without waiting. A pipe or device must not hold
+/// up Cancel. A link is followed only `Within::Anywhere`
 /// (the person's own client's files, which a dotfiles folder may hold
 /// as links; never in a sign-in's private directory, where one is
 /// planted).
-fn bytes(path: &Path, within: Within) -> Result<Option<Vec<u8>>, String> {
-    use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
-    let couldnt = |e: std::io::Error| format!("Couldn’t read {}: {e}", path.display());
+fn plain_file(path: &Path, within: Within) -> Result<Option<std::fs::File>, String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let couldnt = |e: std::io::Error| format!(/* words */ "Couldn’t read {}: {e}", path.display());
     let file = match within {
         Within::Anywhere => match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path) {
             Ok(f) => f,
@@ -134,12 +132,24 @@ fn bytes(path: &Path, within: Within) -> Result<Option<Vec<u8>>, String> {
         },
     };
     if !file.metadata().map_err(couldnt)?.is_file() {
-        return Err(format!("{} isn’t a file.", path.display()));
+        return Err(format!(/* words */ "{} isn’t a file.", path.display()));
     }
+    Ok(Some(file))
+}
+
+/// Check a newly created entry without reading a file still being written.
+pub(crate) fn check_created_file(dir: &Path, path: &Path) -> Result<(), String> {
+    plain_file(path, Within::Private(dir)).map(drop)
+}
+
+fn bytes(path: &Path, within: Within) -> Result<Option<Vec<u8>>, String> {
+    use std::io::Read as _;
+    let Some(file) = plain_file(path, within)? else { return Ok(None) };
+    let couldnt = |e: std::io::Error| format!(/* words */ "Couldn’t read {}: {e}", path.display());
     let mut b = Vec::new();
     file.take(MAX_SIGN_IN + 1).read_to_end(&mut b).map_err(couldnt)?;
     if b.len() as u64 > MAX_SIGN_IN {
-        return Err(format!("{} is too big to be a sign-in.", path.display()));
+        return Err(format!(/* words */ "{} is too big to be a sign-in.", path.display()));
     }
     Ok(Some(b))
 }
@@ -149,7 +159,7 @@ fn bytes(path: &Path, within: Within) -> Result<Option<Vec<u8>>, String> {
 /// review, 2026-11-28, #11).
 fn read(path: &Path, within: Within) -> Result<Value, Unread> {
     let bytes = bytes(path, within).map_err(Unread::File)?.filter(|b| !b.is_empty()).ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
-    serde_json::from_slice(&bytes).map_err(|_| Unread::NotYet(format!("{} isn’t a sign-in this version understands.", path.display())))
+    serde_json::from_slice(&bytes).map_err(|_| Unread::NotYet(format!(/* words */ "{} isn’t a sign-in this version understands.", path.display())))
 }
 
 /// Why a sign-in wasn't read.
@@ -187,16 +197,20 @@ impl Unread {
 
 /// What `path` beneath the private directory `dir` holds, if it's a plain
 /// file of no more than `most` bytes, opened as a separate sign-in's are
-/// ([`open_beneath`]: no link followed, no wait).
-pub(crate) fn read_beneath(dir: &Path, path: &Path, most: usize) -> Option<Vec<u8>> {
+/// ([`open_beneath`]: no link followed, no wait). Only a missing entry
+/// returns None. An unreadable marker tells us nothing about its owner.
+pub(crate) fn read_beneath(dir: &Path, path: &Path, most: usize) -> std::io::Result<Option<Vec<u8>>> {
     use std::io::Read as _;
-    let file = open_beneath(dir, path).ok()??;
-    if !file.metadata().ok()?.is_file() {
-        return None;
+    let Some(file) = open_beneath(dir, path)? else { return Ok(None) };
+    if !file.metadata()?.is_file() {
+        return Err(std::io::ErrorKind::InvalidData.into());
     }
     let mut b = Vec::new();
-    file.take(most as u64 + 1).read_to_end(&mut b).ok()?;
-    (b.len() <= most).then_some(b)
+    file.take(most as u64 + 1).read_to_end(&mut b)?;
+    if b.len() > most {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(Some(b))
 }
 
 /// Claude Code's sign-in in `dir` (its config directory), its account's
@@ -208,7 +222,7 @@ pub(crate) fn read_beneath(dir: &Path, path: &Path, most: usize) -> Option<Vec<u
 fn read_claude_with(dir: &Path, home_meta: Option<&Path>, within: Within) -> Result<Found, Unread> {
     let v = read(&dir.join(".credentials.json"), within)?;
     let o = &v["claudeAiOauth"];
-    let access = o["accessToken"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never("Claude Code is signed in with an API key, not a subscription.".to_owned()))?;
+    let access = o["accessToken"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never(/* words */ "Claude Code is signed in with an API key, not a subscription.".to_owned()))?;
     // Its account details, read as its sign-in is: a plain file, of a
     // sign-in's size, opened without waiting (this computer's own through
     // a link, as a dotfiles folder keeps them; a separate sign-in's, as a
@@ -245,7 +259,7 @@ pub fn read_codex(dir: &Path) -> Result<Found, String> {
 fn read_codex_with(dir: &Path, within: Within) -> Result<Found, Unread> {
     let v = read(&dir.join("auth.json"), within)?;
     let t = &v["tokens"];
-    let access = t["access_token"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never("Codex is signed in with an API key, not ChatGPT.".to_owned()))?;
+    let access = t["access_token"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Unread::Never(/* words */ "Codex is signed in with an API key, not ChatGPT.".to_owned()))?;
     let claims = t["id_token"].as_str().and_then(jwt_claims).unwrap_or(Value::Null);
     let auth = &claims["https://api.openai.com/auth"];
     Ok(Found {
@@ -314,7 +328,7 @@ struct Asked {
 /// expiry, …}, "auth_method", "id_token_email"}`). `kept` names where it
 /// was, for what's said when it can't be read.
 pub fn parse_agy_token(bytes: &[u8], kept: &str) -> Result<Found, String> {
-    let v: Value = serde_json::from_slice(bytes).map_err(|_| format!("{kept} isn’t a sign-in this version understands."))?;
+    let v: Value = serde_json::from_slice(bytes).map_err(|_| format!(/* words */ "{kept} isn’t a sign-in this version understands."))?;
     let t = &v["token"];
     let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
     let access = text(&t["access_token"]).ok_or("Antigravity has no OAuth access token there: sign in first.")?;
@@ -340,7 +354,7 @@ fn read_agy_with(dir: &Path, within: Within) -> Result<Found, Unread> {
     let bytes = bytes(&path, within).map_err(Unread::File)?.filter(|b| !b.is_empty()).ok_or_else(|| Unread::NotYet(NO_SIGN_IN.to_owned()))?;
     // (One half written isn't JSON: looked at again. One whole without
     // an access token isn't one the pool can use.)
-    serde_json::from_slice::<Value>(&bytes).map_err(|_| Unread::NotYet(format!("{} isn’t a sign-in this version understands.", path.display())))?;
+    serde_json::from_slice::<Value>(&bytes).map_err(|_| Unread::NotYet(format!(/* words */ "{} isn’t a sign-in this version understands.", path.display())))?;
     parse_agy_token(&bytes, &path.display().to_string()).map_err(Unread::Never)
 }
 
@@ -677,7 +691,7 @@ fn prepare_sign_in_with(p: Provider, dir: &Path, proxy_port: u16, exe: &Path, ag
     // (The pool serves Claude Code and Codex: there is no Antigravity
     // sign-in to begin.)
     if !p.is_served() {
-        return Err(format!("Token Manager doesn’t serve {}.", p.client()));
+        return Err(format!(/* words */ "Token Manager doesn’t serve {}.", p.client()));
     }
     let agy = match p {
         Provider::Antigravity => Some(agy().ok_or("Antigravity’s agy isn’t installed here (on your PATH or in ~/.local/bin).")?),

@@ -13,7 +13,7 @@ run alongside Rex.
 
 This guide describes Armada's commands. Follow the current project's
 rules for who may use them. When developing Olo itself, follow the
-checkout's `CLAUDE.md`. The lead uses at most eight concurrent native
+checkout's `CLAUDE.md`. The lead uses at most 16 concurrent native
 subagents in the current harness. Keep one checkout and leave
 Rust commands, larger tests, staging and local commits to the lead.
 Do not start extra Armada agents to work on Olo.
@@ -135,13 +135,13 @@ so the next run receives a handover. Kind defaults and the caller's
 limits still apply. Keep `--parent` for a child. Use `oa agent set` or
 `oa assist` for smaller edits.
 ```bash
-oa project list                                            # Name, id, how many run, lead, accent colour (where one has one), folder (an agent sees its own; a lead every one, another's without its folder)
+oa project list                                            # Name, id, how many run, lead, accent color (where one has one), folder (an agent sees its own; a lead every one, another's without its folder)
 oa project create NAME --folder DIR [--make-folder] [--accent COLOUR]   # Its id said; --make-folder makes DIR
 oa project rename <TREE_ID> NAME
 oa project folder <TREE_ID> DIR [--make-folder]            # Agents already running stay where they are
 oa project accent <TREE_ID> teal|purple|pink|none
 ```
-`oa project accent TREE teal|purple|pink|none` sets or clears a project's accent colour on the host. `oa project list` shows it as `accent=teal`, and `--json` as `"accent"`. A person or the project's named lead can change it, unless that lead is a fork. Everyone who opens the project sees it: a chip before the project's name and a strip under the window's menu bar.
+`oa project accent TREE teal|purple|pink|none` sets or clears a project's accent color on the host. `oa project list` shows it as `accent=teal`, and `--json` as `"accent"`. A person or the project's named lead can change it, unless that lead is a fork. Everyone who opens the project sees it: a chip before the project's name and a strip under the window's menu bar.
 On a host updated from before projects, the tree the app made for terminals opened with no project (`terminals`) is the project "Terminals" while it holds terminals, and gone once it holds nothing (its events stay for retention). Updated from a release before v2026.12.07, whose runs the update ends, its terminals go with their shells, and the tree with the last.
 
 ### Persistent Agent Trees & Lifecycle
@@ -269,17 +269,21 @@ oa last <TREE_ID> <HANDLE>                           # its latest turn's last wo
 ```
 - **No HANDLE**: every agent below you (a person: every agent of the tree).
 - **What it gives** (`--for`, all three unless said):
-  - `turn`: a turn ended (`agent_idle`, `agent_done`), with its last words whole, as its
-    harness's record gives them, up to 262,144 characters (`words_from: "record"`). Words
-    read off its screen instead say `words_from: "screen"`: its last lines, 2,048
-    characters at most, maybe not its whole answer (Pi's and a command's always; Claude
-    Code's, Codex's or Antigravity's where its record had none of the turn).
-  - `asking`: a box it stands on, with the tool, its input whole and its choices, and the
-    `oa approve …` / `oa answer …` line that answers it (`approval_needed`,
-    `question_needed`); or a call auto mode's check refused (`auto_mode_refused`, the
-    first of its turn: the tool, the call and why, then a line: how many this turn, the
-    latest, and that you can't approve it). A refusal has no box: see "What an agent's
-    auto mode does" below.
+  - `turn` reports `agent_idle` or `agent_done`. The initial prompt can
+    report idle before the agent answers. After a restart, it can still
+    show the previous answer. If your message is still waiting, wait again.
+    `words_from: "record"` gives up to 262,144 characters from the
+    transcript, including Pi's. `words_from: "screen"` gives up to 2,048
+    characters from the terminal and can omit part of the reply.
+  - `asking` reports an approval request (`approval_needed`) or a question
+    (`question_needed`). Use the choices shown with `oa approve` or
+    `oa answer`. When a question has a `dialog` field, a person must
+    choose in the terminal. This includes Pi's question about trusting
+    a project folder. Messages wait until the menu closes.
+    `auto_mode_refused` reports the first call auto mode refused in
+    a turn, why it was refused, and the latest count and call.
+    You can't approve a refusal. See "What an agent's auto mode
+    does" below.
   - `exit`: its run ended (`agent_exited`, its code), or it can't go on: signed out, out
     of quota, its words filtered (`state_changed` into one of those), or not the
     conversation it resumed (`resume_mismatch`).
@@ -339,7 +343,7 @@ oa send <TREE_ID> --tag builders --pin "Use the sample orders in fixtures/orders
 # it set itself, or one on an agent below it, never a person's, nor its lead's on itself; a
 # person any. A reminder is never given as the harness's own command, a "/" line too.
 # `give` gives one now; --now and the words in either order; words that begin "--" in a
-# file (--file PATH). (`oa send --pin` and `oa inbox --unpin` still work, under the same
+# file (--file PATH). (`oa send --pin` and `oa inbox unpin` still work, under the same
 # rules.)
 oa reminder add <TREE_ID> <HANDLE> ("Use sample orders." | --file PATH) [--now]
 oa reminder list <TREE_ID> <HANDLE> [--json]
@@ -396,8 +400,11 @@ oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 # a person reads it in the app, beside their message bar and in Activity, and nothing is
 # typed into any terminal; an agent is given it as a message, "[Reply from the agent
 # TREE/HANDLE to your message ID, …]". ID is the id in the message's line, or its beginning.
-# You can answer only a message given to you. There is no answer line under a reply, a
-# reminder, Keep It Going, a pin press or comment, the daemon's own notices or news.
+# You can answer messages sent to you, including ones you find with `oa wait` while
+# working. Reading one with `oa inbox TREE HANDLE --id ID` leaves it queued. Once you
+# reply, Armada skips that message at the next prompt. A person's slash command still
+# needs to reach the prompt. Replies, reminders, Keep It Going, pin presses or comments,
+# the daemon's own notices and news have no answer line.
 # If your turn ends with a person's message unanswered, the daemon tells you once. If your
 # next turn ends with no reply either, the app shows that turn's last words under the
 # message, marked "last words in its terminal". A person can answer those words: you are
@@ -560,15 +567,15 @@ oa slot set build 1 --tree <TREE_ID>                       # your project's own:
 ```
 A slot's places are how many may hold it at once, each place one heavy thing (one build, one test run, one machine). Any agent may change a slot's size, yours too (`oa slot set NAME PLACES`, 1 to 1000; a name of 1 to 64 letters, digits, `-`, `_` and `.`), and every tree is told (`slot_set`: from what to what, and who). Choose PLACES by the host's processors and memory over what one holder uses (a build that takes eight processors and 6 GiB, on a host of 64 and 128 GiB: eight); `build` starts at one place for two processors, but no more than one for 4 GiB. Lowered below what is held, its holders keep their places and nobody new enters till fewer hold.
 
-- **A flag a verb doesn't take is refused** (exit 2), and named, as is a word too many: a misspelt `--timout` never waits an hour unread.
+- **A flag a verb doesn't take is refused** (exit 2), and named, as is a word too many: a misspelled `--timout` never waits an hour unread.
 - **In turn, all at once, in the order asked.** `--places N` waits until N places are free together and takes them together, never some now and the rest later. Requests are served strictly in the order they were asked: one asking for 4 at the head of the queue holds everyone behind it, even while a place stands free, so a big request is never starved by small ones. More places than the slot has is refused at once, and so is one waiting when its slot is made smaller than it asks (it is taken off the queue, and the next goes in). `oa slot list` shows a holder once for each place it holds: the host's slots and your tree's own, a holder of your tree by its handle (`b-1:4242`, its process), another tree's with its tree (`api/b-1:4242`), a person's as `@NAME:PID`, a job's by its id.
 - **Held as long as the command runs, and no longer.** The places are held by `oa`'s connection to the daemon: when `oa` ends (the command ends, `oa` is killed, even by SIGKILL), its places go to the next in turn at once. One killed while it waits never takes a place. `oa` passes SIGTERM on to the command, and SIGINT, SIGQUIT and SIGHUP where a process sent them (`kill -INT`, `timeout -s INT`); a terminal's Ctrl-C, Ctrl-\ and hang-up reach the command from the terminal itself and aren't passed twice. If `oa` dies, the kernel sends SIGTERM to the command itself: not to what it started, and not to a program that changes user (`sudo`), for whom the kernel drops it. Don't background `oa slot exec` and let it go: it holds its places until it ends.
 - **A slot must exist.** `--slot biuld` is refused with the slots there are. A project's own slot (`oa slot set NAME N --tree TREE`: any of its agents', told in that project alone, a read-only fork refused) is taken before the host's of the same name: at most N of the project's agents at once, within the host's. A job, and a slot of a project's own, are a project's, as agents are: in a name that is no project each is refused (`no_project`, saying how a person makes one).
-- **On a terminal of its own.** A job runs on a terminal the daemon keeps (`TERM=xterm-256color`, 120 × 40 until a person's window shows it, then that window's size; `PAGER`, `GIT_PAGER` and `SYSTEMD_PAGER` are `cat`), so it colours and draws progress as at a prompt, and **a program that would ask does ask** (a confirmation, a password: git, ssh, sudo and apt, which failed at once with no terminal, now wait for an answer). Give a command nobody will answer its no-questions flags (`GIT_TERMINAL_PROMPT=0`, `ssh -o BatchMode=yes`, `sudo -n`, `apt-get -y`), or `--no-tty`. What you read of it is text all the same: `oa job log`, its last lines and its end come without escapes, a line it drew again as it last stood. Read it with `oa job log`: its log's file (an `--out NAME` too) holds its terminal's bytes, as a person's pane shows them (each line ending CR LF, colours and lines drawn again in it). Use `--no-tty` for a program that behaves differently on a terminal or one you'd rather have fail than wait for an answer. It gets no input and writes directly to its log. Only a person's `--no-tty` job can outlive a daemon stop or crash. A person sees it live in the app's Jobs view (Status ▸ Jobs: the jobs newest first, those running or waiting above, several selected at once to cancel, run again or archive; a slot or lock chosen under the list says who holds it, a job or someone's own command), and types there once they unlock it.
+- **On a terminal of its own.** A job runs on a terminal the daemon keeps (`TERM=xterm-256color`, 120 × 40 until a person's window shows it, then that window's size; `PAGER`, `GIT_PAGER` and `SYSTEMD_PAGER` are `cat`), so it colors and draws progress as at a prompt, and **a program that would ask does ask** (a confirmation, a password: git, ssh, sudo and apt, which failed at once with no terminal, now wait for an answer). Give a command nobody will answer its no-questions flags (`GIT_TERMINAL_PROMPT=0`, `ssh -o BatchMode=yes`, `sudo -n`, `apt-get -y`), or `--no-tty`. What you read of it is text all the same: `oa job log`, its last lines and its end come without escapes, a line it drew again as it last stood. Read it with `oa job log`: its log's file (an `--out NAME` too) holds its terminal's bytes, as a person's pane shows them (each line ending CR LF, colors and lines drawn again in it). Use `--no-tty` for a program that behaves differently on a terminal or one you'd rather have fail than wait for an answer. It gets no input and writes directly to its log. Only a person's `--no-tty` job can outlive a daemon stop or crash. A person sees it live in the app's Jobs view (Status ▸ Jobs: the jobs newest first, those running or waiting above, several selected at once to cancel, run again or archive; a slot or lock chosen under the list says who holds it, a job or someone's own command), and types there once they unlock it.
 - **A job asking.** One on a terminal that has written nothing for 30 s and is reading its terminal is said to be **asking**: you are told once (`[Olo Agent Armada: a job you asked for may be waiting for an answer; …]`, with its last lines), `oa job wait` answers at once with **123** and how to answer, and a person sees it in Activity. Answer with `oa job input JOB_ID TEXT` (Enter is pressed after it; `--file F` for an answer that shouldn't be on a command line, `--no-enter` for none; answered, it asks no longer, and `oa job wait` waits again; a question it asks next is asking again), interrupt it with `--key ctrl-c`, or cancel it. Its asker, the agents above it and the project's lead may type at it; what is typed is recorded as who and how much, never what. A terminal reading a line it doesn't show (echo off: a password, whoever asks: sudo, ssh, su, `read -s`) is asking too. It says "may be": the look can't see a program that isn't this account's to look at reading with echo on (sudo is setuid: its `/proc/PID/syscall` is not readable by the account, nor is what it runs: a question asked there with echo on is never called asking; its password prompt is, by its echo), one that waits in `epoll`, another word size. Give a command its answers up front (`--yes`, `-y`, a config) where it takes them.
 - **Following a log.** `oa job log JOB_ID --follow` resumes after a daemon update and returns the job's exit code. `--tail N` limits only the initial output. If the new daemon cannot find the job, check the host and the id with `oa job list TREE --all`.
 - **Its log's ceiling.** A job on a terminal keeps at most 64 MiB of its output: past it, its newest 4 MiB are kept, and its log says how much wasn't. `--no-tty` keeps all.
-- **Exit codes** (`oa job wait`, `oa slot exec`, `oa lock exec`, `oa job log --follow`): the command's own code; 128+N when a signal ended it (143 for SIGTERM); **123** may be waiting at its terminal for an answer (`oa job wait`: above); **124** still running or waiting when `--timeout` was up; **125** cancelled (`oa job show` says by whom); **1** it couldn't start, or a slot or lock was refused. `oa job wait` on several ids waits for all of them and exits with the first that didn't succeed. A job that can't start (its folder isn't there, its program isn't on its PATH) is refused as `oa job run` is asked, in words.
+- **Exit codes** (`oa job wait`, `oa slot exec`, `oa lock exec`, `oa job log --follow`): the command's own code; 128+N when a signal ended it (143 for SIGTERM); **123** may be waiting at its terminal for an answer (`oa job wait`: above); **124** still running or waiting when `--timeout` was up; **125** canceled (`oa job show` says by whom); **1** it couldn't start, or a slot or lock was refused. `oa job wait` on several ids waits for all of them and exits with the first that didn't succeed. A job that can't start (its folder isn't there, its program isn't on its PATH) is refused as `oa job run` is asked, in words.
 - **Its end, told to you.** When a job you asked for ends, it comes to you once, as a message does, under a line of Olo Agent Armada's own (`[Olo Agent Armada: a job you asked for has ended; id …]`): how it ended (`Job \`suite\` (01J…) failed (exit 3), after 212 s.`), its last lines and its log (`oa job log 01J…`). `--quiet` asks for none (you'll `oa job wait` it yourself). A person's job tells nobody, nor does a command's (a shell: see "A plain program" above), nor a job of yours a person ran again (Run Again in the app, `oa job rerun`: it runs in your sandbox and environment as they are now, still yours, `oa job show` saying who ran it again and of which job); its end is theirs, in Activity. Its `job_finished` event is in the tree's events either way.
 - **Its log.** An agent's job log is in its own folder (`…/agents/ID/jobs/`); `--out NAME` names the file, a name alone (a path is refused, with where the name would go). `oa job log` takes escapes and progress bars out of it unless `--raw`; the file of a job on a terminal holds the terminal's bytes, for a person's pane, so read it with `oa job log`.
 - **Who reads what.** Any agent of a tree sees how its jobs stand (`oa job list`, `oa job show`, `oa watch`'s `job_started` and `job_finished`). A job's command, folder, log, last lines and why it couldn't start are for the agent that asked for it, the agents above that agent, and the tree's lead (as a screen is); others see them blank, in its events too. You cancel your own jobs and those below you; the lead any of its tree's.
@@ -647,7 +654,13 @@ stands now (`answered`, "answered by sam", `removed`, `running again`). What is 
 is listed however long ago it was asked. `--kind message` lists every message: people's, agents'
 replies to them, and those between agents, which only this kind lists. A person's request is recorded as theirs; yours never is,
 whatever handle your envelope names.
-You read it too (an agent has no marks: nothing in your list is "new"):
+People and the project lead can read the whole project. You can read your own activity
+and that of agents below you. If you reuse an agent's handle, its file, job and pin
+details stay with the original agent ID. If Armada has only the old handle, you can
+read those details while you hold that handle. Your parent gets no access from the
+name alone. The same rule applies to job details in `oa watch`.
+Agents have no read marks, so nothing in your list is marked "new".
+
 ```bash
 oa activity <TREE_ID>                       # newest first: the lead sees the tree's, you yours and your agents'
 oa activity <TREE_ID> --kind wants --kind job --json   # file, pin, wants, agent, job, message, people
@@ -731,7 +744,7 @@ oa pin thread resolve|reopen|read <TREE_ID> standup
 ```
 Its owner, the lead or a person sets a pin's look and resolves it; only the lead or a person
 places pins and keeps the bands. `--emphasis` is `strong`, `standard` or `quiet`; `--hue` is
-`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `gray` or `none`, a chip of colour
+`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `gray` or `none`, a chip of color
 before the title for a pin of one subject, never a status; `--density` is `compact` or
 `standard`.
 
@@ -1064,7 +1077,7 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `divider` | a line; `label`: small words at its left |
 | `section` | `id`, `title`, `count` (words at its right, "2 of 5"), `children`: blocks under a heading with a latch that folds them; `"collapsed": true` starts it folded. With no `id` it has no latch. Its fold is kept by its id (Folding, below); `mark` (`done`, `doing`, `waiting` or `todo`): a mark before its title (any other word draws none, and `oa pin set` says so); `detail`: one line under its title, shown folded and open |
 | `steps` | `items`: `[{"text", "state", "who", "since", "detail"}]`, `state` one of `todo`, `doing`, `done`, `blocked`, `skipped`, `failed`, each with its mark and, to agents, its word; `since` a time as `time` takes it. Over them a bar of how many are done ("3 of 7 done, 1 skipped": a skipped step counts), `label` its name, `"bar": false` none. An item's `value` and `max` give it a bar, as a `list` item's; `show` and `id` as a `list`'s. 60 shown; `empty`: what to say of none |
-| `callout` | `level` (`note`, `warning`, `failure` or `done`), `title`, `text`: the app's banner among the blocks, its words wrapped whole. For what the person must not miss; one a pin, not one a line. `"quiet": true` draws a note instead: a rule in the level's colour at its left, no fill, as often as the pin needs |
+| `callout` | `level` (`note`, `warning`, `failure` or `done`), `title`, `text`: the app's banner among the blocks, its words wrapped whole. For what the person must not miss; one a pin, not one a line. `"quiet": true` draws a note instead: a rule in the level's color at its left, no fill, as often as the pin needs |
 | `time` | `at` (ms or seconds since 1970, or ISO 8601: `2026-12-09T14:02:00Z`), `label`: said as "3 min ago", "yesterday at 2:02 PM", and said again by itself as the clock moves; its exact time in its tip. Set it once: don't set the data each minute to age it |
 | `facts` | `rows`: `[{"key", "value"}]`, or an object (its keys then in the order of their letters): keys set right in a column of their own, a third of the pin at most, a key over its value in a narrow pin; 50 shown; `empty`; `"columns": 2`: two columns where the pin has 260 points for them |
 | `field` | `id`, `label`, `placeholder`, `value`, `keep`: one line of text, emptied once a press sends its words (`"keep": true` keeps them) |
@@ -1174,7 +1187,7 @@ oa vault check-signing TREE ITEM ROLE OWNER/REPO TAG PIN   # check this run's gr
 oa vault sign TREE ITEM ROLE OWNER/REPO TAG PIN            # read the CRX digest or release manifest on stdin
 # With Ask Before Signing, a person has up to 90 seconds to approve this signature in Vault.
 # check-signing never asks. Both commands need a grant for this run, repository and release tag.
-# If the person declines or the request expires or is cancelled, stop and tell your lead. Never answer it yourself.
+# If the person declines or the request expires or is canceled, stop and tell your lead. Never answer it yourself.
 oa vault share <TREE_ID> <ITEM_ID>... --for 1h              # a person shares items for an hour; --off stops sharing
 
 # Providers (Token Manager on/off per harness + Direct Account Sign-In; auto-restarts & resumes live agents)
@@ -1242,10 +1255,11 @@ oa agy status --json
 oa agy login                                               # Prints Google OAuth URL, prompts for authorization code
 # (Or from the desktop app: Providers tab -> per-harness Token Manager toggles & Switch… buttons, or Armada → Sign In / Change Antigravity Account…)
 
-# Agent Screens on the host: real, headless Olo desktops (Olo's Agent Screens), each a session of
-# its own drawn in software, with Chrome. The person sets them up once from the app's Agent Screens
-# tab, watches a screen live there and can take it over (your actions are then refused until they
-# hand it back: wait with `olo-screen wait NAME --free`).
+# Start a screen in your own run. If the host has no separate bundle,
+# Armada can use Olo Desktop's tools when they keep each agent's screens separate.
+# For setup or a live view, open the project's Agent Screens tab.
+# Wait for the person to hand control back with `olo-screen wait NAME --free`.
+# Leave the account screens in the standalone Agent Screens app alone.
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign billing                 # one for an agent below you, in its run
 oa screen list --json                                      # each screen you may act on, with its screen_id
@@ -1254,7 +1268,11 @@ oa screen vault <NAME> --json                              # its agent's project
 oa screen fill <NAME> <ITEM_ID> [username|password] --window <ID> --name "Password"
 oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password" --window <ID> --match "PasswordInput:Password"   # a person's, on the host
 oa screen stop <SCREEN>...                                 # if one stop fails, oa tries the rest
-# Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
+# See the olo-screens skill and `olo-screen --help`.
+# If Agent Screens became available after you started, your PATH may lack olo-screen.
+# Use the program from the installation the host reports. The separate bundle uses
+# "$HOME/.local/share/olo/desktop/bin/olo-screen" or "$OLO_HOST_DESKTOP/bin/olo-screen".
+# If Olo Desktop supplies the tools, use "$HOME/.local/bin/olo-screen".
 olo-screen run qa-chrome olo-chrome https://staging.example.com
 olo-screen tree qa-chrome                                  # what is on it, as text: read this first
 olo-screen click qa-chrome --role Button --name "Sign in"
@@ -1269,7 +1287,7 @@ sends no requests.
 
 A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its run** (their
 state in its own folder, `OLO_SCREENS_STATE`) and are its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
-counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen
+counts against its `max_screens`. A screen is never given to another agent afterward (`oa screen
 assign` is refused): start one for it instead.
 > Run `oa vault list` to see this project's shared items. A person may give you a Vault reference: one line that names an item, a field, a website, an attachment or an SSH key, and ends with the `oa` command that reads it. Run that command. An item's command lists it with `--outline`, which reads no secret. Then read the field you need with `--field KEY`. Each website is a field (`website`, `website_2`). An attachment's command saves it to a new file with `--out NAME`. If two attachments have the same name, use the ID that `--outline` lists. An attachment holds up to 8 MB. You can remove items you added. People can use all items and change sharing. On hosts with the Vault service, the service keeps the database and keys in its own account and logs reads, fills and signatures. Older hosts share the whole project Vault. Use `--password-stdin` to add a password. Read it at the point of use and keep it out of commands, files and messages.
 > Never import a release key on a host with a legacy Vault. It cannot keep the key out of SSH. Set up the Vault service first.

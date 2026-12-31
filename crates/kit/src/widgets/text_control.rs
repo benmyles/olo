@@ -17,6 +17,7 @@ pub struct TextControl {
     /// (As the field stood when its owner's `body` ran: an owner that
     /// turns its field off or on says so, `cx.notify()`.)
     enabled: bool,
+    active: bool,
     label: Option<SharedString>,
     divider: Option<f32>,
     width: Option<f32>,
@@ -31,7 +32,7 @@ impl TextControl {
         // the text box and add in the menu next to it.
         let scale = cx.scale_factor();
         let inset = (m::TEXT_INSET * scale).round() / scale;
-        TextControl { field: field.downgrade(), holds: field.element(), enabled: field.read(cx).enabled(), label: None, divider: None, width: None, error: false, inset }
+        TextControl { field: field.downgrade(), holds: field.element(), enabled: field.read(cx).enabled(), active: cx.is_window_active(), label: None, divider: None, width: None, error: false, inset }
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -99,7 +100,7 @@ impl IntoElement for TextControl {
                 .inset_0(),
             );
         }
-        let (field, error) = (self.field, self.error);
+        let (field, error, active) = (self.field, self.error, self.active);
         // The well: drawn again, alone, when the keyboard comes to its
         // field or leaves it.
         let well = control_canvas(move |g, b, state| {
@@ -109,7 +110,8 @@ impl IntoElement for TextControl {
             crate::review::frame(g, b);
             style::fill_rect(g, style::inset(g, b, 2.0), fill);
             let wrong = style::c(olo_theme::readable(p.failure, p.panel_background, 3.0));
-            let ring = if error && enabled { Some(wrong) } else { state.focused.then(|| style::c(p.keyboard_navigation)) };
+            let focused = active && state.focused;
+            let ring = if error && enabled { Some(wrong) } else { focused.then(|| style::c(p.keyboard_navigation)) };
             g.with_element_opacity((!enabled).then_some(super::control::DISABLED_OPACITY), |g| style::sunken_ringed(g, b, &p, ring));
             // Wrong and with the keyboard: both of the well's lines in the
             // error's red, a ring two lines (points, in whole device pixels)
@@ -121,11 +123,11 @@ impl IntoElement for TextControl {
             // (Drawn inside the ring as well, three lines more, it was a
             // heavy red box that ate the words' room: Opus's and Neon's
             // looks, 2026-11-29.)
-            if error && enabled && state.focused {
+            if error && enabled && focused {
                 style::frame_rect(g, b, wrong);
             }
         })
-        .paint_key(enabled as u64 | (error as u64) << 1)
+        .paint_key(enabled as u64 | (error as u64) << 1 | (active as u64) << 2)
         .focus_within()
         .absolute()
         .left(px(divider.unwrap_or(0.0)))
@@ -138,6 +140,13 @@ impl IntoElement for TextControl {
             }
         })
         .child(div().absolute().left(px(self.inset)).right(px(self.inset)).top(px(0.0)).bottom(px(0.0)).child(self.holds));
+        let well = match self.label {
+            Some(label) => {
+                let name = crate::words::label_name(&label);
+                well.agent_field_label(if name == label.as_str() { label } else { name.to_owned().into() })
+            }
+            None => well,
+        };
         row.child(well)
     }
 }
@@ -146,6 +155,43 @@ impl IntoElement for TextControl {
 mod tests {
     use super::*;
     use crate::{Cx, View, WindowOptions, lint, open_window, review, widgets::MenuField};
+
+    #[test]
+    fn a_field_inherits_its_current_label_and_keeps_its_own_name_and_privacy() {
+        struct Form {
+            label: &'static str,
+            address: Child<TextField>,
+            password: Child<TextField>,
+        }
+        impl View for Form {
+            type Message = ();
+
+            fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+                div().flex().flex_col().child(TextControl::new(cx, &self.address).label(self.label)).child(TextControl::new(cx, &self.password).label("Key"))
+            }
+        }
+        let _lint = lint::Lint::new();
+        let window = open_window(WindowOptions::new("Form", 320., 144.), |cx| Form {
+            label: "Origin:",
+            address: cx.new_view(|_| TextField::new().with_text("Canberra")),
+            password: cx.new_view(|_| TextField::new().name("Vault key").password(true).secret(true).with_text("sample key")),
+        });
+        let check = |label| {
+            let nodes = lint::drawn(&window, |cx| crate::agent::tree(cx).nodes);
+            let fields: Vec<_> = nodes.iter().filter(|n| n.role.ends_with("Input")).map(|n| (n.role.as_str(), n.name.as_deref(), n.value.as_deref())).collect();
+            assert_eq!(fields, [("TextInput", Some(label), Some("Canberra")), ("PasswordInput", Some("Vault key"), None)]);
+        };
+        check("Origin");
+        window.update(|form, cx| {
+            form.label = "Destination";
+            form.password.update(cx, |field, cx| field.set_password(false, cx));
+            cx.invalidate();
+        });
+        check("Destination");
+        window.update(|form, cx| form.address.update(cx, |field, cx| field.set_unlabelled(true, cx)));
+        assert!(lint::drawn(&window, |cx| crate::agent::tree(cx).nodes.iter().all(|n| n.role != "TextInput")));
+        window.close();
+    }
 
     struct Save(Child<TextField>);
     impl View for Save {

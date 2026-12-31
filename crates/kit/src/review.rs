@@ -247,7 +247,16 @@ pub fn container(g: &mut Painter, b: Bounds<Pixels>) {
 pub fn holding_box(g: &mut Painter, b: Bounds<Pixels>) {
     let (frame, holder) = (g.lineage().first().copied(), g.lineage().get(1).copied());
     with_parts(g, |parts, clip| {
-        if let Some(r) = shown(b, clip) {
+        // A short pane can lose all its height to the bottom inset.
+        // Keep its top edge for the rows it holds, even when none fit.
+        // A normal pane scrolled out of sight still drops out.
+        let mut rect = kb(b);
+        let collapsed = rect.height() <= 0.0;
+        if collapsed {
+            rect.max.y = rect.min.y;
+        }
+        let r = rect.intersect(clip);
+        if r.is_positive() || (collapsed && r.width() > 0.0 && r.height() == 0.0) {
             if let (Some(frame), Some(holder)) = (frame, holder) {
                 parts.holders.push((parts.containers.len(), holder, frame));
             }
@@ -284,6 +293,18 @@ pub fn frame(g: &mut Painter, b: Bounds<Pixels>) {
     with_parts(g, |parts, clip| {
         if let Some(r) = shown(b, clip) {
             parts.frames.push(r);
+        }
+    });
+}
+
+/// Record the separator itself so a field border cannot start a section.
+pub(crate) fn separator(g: &mut Painter, b: Bounds<Pixels>) {
+    if !recording(g) {
+        return;
+    }
+    with_parts(g, |parts, clip| {
+        if let Some(r) = shown(b, clip) {
+            parts.separators.push(r);
         }
     });
 }
@@ -523,6 +544,51 @@ mod tests {
         for (name, value) in [("Preview", "80"), ("Details", "150")] {
             assert!(tree[0].1.iter().any(|n| n.role == "Splitter" && n.name.as_deref() == Some(name) && n.value.as_deref() == Some(value)));
         }
+    }
+
+    #[test]
+    fn review_checks_row_spacing_within_each_ruled_section() {
+        use crate::{
+            metrics as m, px,
+            widgets::{StringView, heading, separator},
+        };
+
+        struct Form;
+        impl View for Form {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let title = |label: &'static str, height, gap| div().flex().flex_row().items_center().h(px(height)).gap(px(gap)).child(heading(label)).child(div().flex_1().child(separator()));
+                // Power leaves a larger gap before the next heading.
+                // Default Apps uses a shorter heading above its fields.
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(m::STACK))
+                    .child(title("Battery", m::CONTROL_HEIGHT, m::SPACING))
+                    .child(div().mb(px(m::SPACING - m::STACK)).child(StringView::new("No battery")))
+                    .child(title("When Idle", m::CONTROL_HEIGHT, m::SPACING))
+                    .child(StringView::new("Turn off displays"))
+                    .child(StringView::new("Sleep"))
+                    .child(title("Add a Kind", m::SMALL_BUTTON_HEIGHT, m::STACK))
+                    .child(StringView::new("Name:"))
+                    .child(StringView::new("Extensions:"))
+                    .child(StringView::new("Opens in:"))
+                    .child(div().mt(px(2.)).child(StringView::new("Extra row")))
+            }
+        }
+
+        let _lint = crate::lint::Lint::new();
+        let window = open_window(WindowOptions::new("Form", 360., 380.), |_| Form);
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            crate::lint::drawn(&window, move |cx| cx.set_headless_scale(scale));
+            crate::lint::until_drawn(&window, "the scaled form", move |_, cx| cx.scale_factor() == scale);
+            let found = crate::lint::drawn(&window, |cx| review_window(cx, false).0.findings);
+            let gaps = found.iter().filter(|f| f.kind == "uneven-rows").collect::<Vec<_>>();
+            assert_eq!(gaps.len(), 1, "{scale}×: {gaps:?}");
+            assert!(gaps[0].text.contains("Extra row"), "{scale}×: {gaps:?}");
+        }
+        window.close();
     }
 
     #[test]

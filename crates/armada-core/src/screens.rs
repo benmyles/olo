@@ -2,9 +2,9 @@
 //!
 //! A screen is one of Olo's real Agent Screens: a headless Olo session of its own on the
 //! host, drawn in software, that an agent runs a graphical app or a browser on and a
-//! person watches and can take over. Olo's release is under the account
-//! (`~/.local/share/olo/desktop`, put there from the app's Agent Screens tab), and its
-//! `olo-screen` is what starts, stops, lists and types into screens. The daemon runs that
+//! person watches and can take over. The separate host bundle or the account's Olo
+//! Desktop supplies `olo-screen`. It starts, stops, lists and types into screens.
+//! The daemon runs that
 //! program and nothing of its own: it adds whose a screen is (the agent it was started
 //! for: the tree's vault fills into it, and an agent has no more of them than its policy
 //! allows), kept in the database by the screen's name.
@@ -39,6 +39,8 @@ use crate::engine::{ArmadaEngine, activity::Actor};
 /// How long a listing answers for: what asks for the screens several times in one request
 /// (a vault's sync of each) runs the host's program once.
 const LISTED_FOR: Duration = Duration::from_millis(800);
+
+const MISSING_SCREEN_TOOLS: &str = "Agent Screens aren’t set up on this host. Open the Agent Screens tab in Olo Agent Armada to check availability.";
 
 /// A running screen and the compositor it must replace.
 pub(crate) struct ScreenReload {
@@ -258,9 +260,14 @@ struct ToolCaps {
 
 /// Inspect `program` (`desktop/bin/olo-screen`) once for the markers we depend on.
 fn inspect_program(program: &Path) -> Option<ToolCaps> {
-    let bytes = std::fs::read(program).ok()?;
-    let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
-    Some(ToolCaps { guarded_fill: has(GUARDED_FILL), isolates_agent_screens: has(ISOLATES_AGENT_SCREENS) })
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(program).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let found = olo_screen_runtime::program_markers(&file, &[(0, meta.len())], &[GUARDED_FILL, ISOLATES_AGENT_SCREENS]).ok()?;
+    Some(ToolCaps { guarded_fill: found[0], isolates_agent_screens: found[1] })
 }
 
 /// Installed `(tag, version)` metadata under `prefix/share/olo` (`release.json` + `version`).
@@ -396,9 +403,17 @@ struct ListedFor {
     entries: std::collections::HashMap<(PathBuf, PathBuf), AgentScreenCacheEntry>,
 }
 
+pub(crate) struct ScreenInstallation {
+    pub installed: bool,
+    pub isolates: bool,
+    pub desktop_managed: bool,
+    pub release: InstalledRelease,
+}
+
 pub struct ScreenManager {
     db: Arc<Db>,
-    /// Where Olo is on this host, for its screens.
+    home: PathBuf,
+    /// Only the separate host bundle can be installed or updated by Armada.
     prefix: PathBuf,
     /// The runtime folder the host's screens are kept in ([`runtime_dir`]).
     runtime: PathBuf,
@@ -406,8 +421,7 @@ pub struct ScreenManager {
     /// Per-run `list_for` cache keyed by `(run_dir, screens_state_dir)`, validated by
     /// lightweight directory mtime stamps and cleared on mutations or inotify events.
     listed_for: Mutex<ListedFor>,
-    /// What the installed `olo-screen` supports, cached by `(len, modified)`.
-    tool_caps: Mutex<Option<((u64, std::time::SystemTime), ToolCaps)>>,
+    tool_caps: Mutex<Option<(crate::host_sync::FileStamp, ToolCaps)>>,
 }
 
 #[derive(Default)]
@@ -568,6 +582,7 @@ fn listed_screen(s: &serde_json::Value) -> Option<RemoteScreenInfo> {
         height: s["height"].as_u64().unwrap_or(0) as u32,
         scale_pct: (s["scale"].as_f64().unwrap_or(1.0) * 100.0).round() as u32,
         running: s["state"].as_str() == Some("running"),
+        restart_limit_reached: s["state"] == "stopped" && s["restart_limit_reached"] == true,
         assigned_agent: None,
         active_app: None,
         pid: s["pid"].as_u64().map(|pid| pid as u32),
@@ -616,29 +631,37 @@ pub(crate) fn desktop_prefix(home: &Path) -> PathBuf {
 }
 
 pub(crate) fn default_desktop_prefix(home: &Path) -> PathBuf {
-    home.join(".local/share/olo/desktop")
+    olo_screen_runtime::managed_prefix(home)
 }
 
 /// Whether Agent Screens are set up on this host for the account of home `home` and new
 /// enough to keep each agent's screens in its own folder ([`ScreenManager::bin_dir`]'s test,
 /// with no manager).
 pub fn set_up(home: &Path) -> bool {
-    let program = desktop_prefix(home).join("bin/olo-screen");
+    let managed = desktop_prefix(home);
+    let prefix = olo_screen_runtime::desktop(home, &managed).unwrap_or(managed);
+    let program = prefix.join("bin/olo-screen");
     program.is_file() && inspect_program(&program).is_some_and(|caps| caps.isolates_agent_screens)
 }
 
 impl ScreenManager {
     /// Screens in `runtime` using the desktop installed under the given home.
     pub fn new(db: Arc<Db>, home_dir: &Path, runtime: PathBuf) -> Self {
-        Self::with_prefix(db, default_desktop_prefix(home_dir), runtime)
+        Self::with_prefix(db, home_dir, default_desktop_prefix(home_dir), runtime)
     }
 
-    pub(crate) fn with_prefix(db: Arc<Db>, prefix: PathBuf, runtime: PathBuf) -> Self {
-        Self { db, prefix, runtime, listed: Mutex::new(ListedScreens::default()), listed_for: Mutex::new(ListedFor::default()), tool_caps: Mutex::new(None) }
+    pub(crate) fn with_prefix(db: Arc<Db>, home: &Path, prefix: PathBuf, runtime: PathBuf) -> Self {
+        Self { db, home: home.to_owned(), prefix, runtime, listed: Mutex::new(ListedScreens::default()), listed_for: Mutex::new(ListedFor::default()), tool_caps: Mutex::new(None) }
+    }
+
+    fn runtime_prefix(&self) -> PathBuf {
+        olo_screen_runtime::desktop(&self.home, &self.prefix)
+            .filter(|prefix| self.caps_for(&prefix.join("bin/olo-screen")).is_some_and(|caps| caps.isolates_agent_screens))
+            .unwrap_or_else(|| self.prefix.clone())
     }
 
     fn program(&self) -> PathBuf {
-        self.prefix.join("bin/olo-screen")
+        self.runtime_prefix().join("bin/olo-screen")
     }
 
     /// Prefix where Olo's Agent Screens bundle lives (`~/.local/share/olo/desktop` or `OLO_HOST_DESKTOP`).
@@ -646,7 +669,7 @@ impl ScreenManager {
         &self.prefix
     }
 
-    /// Whether `bin/olo-screen` exists under [`Self::prefix`].
+    /// Whether the active installation supplies a screen tool.
     pub fn installed(&self) -> bool {
         self.program().is_file()
     }
@@ -656,8 +679,13 @@ impl ScreenManager {
         std::fs::symlink_metadata(self.program()).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
     }
 
-    pub(crate) fn installed_meta(&self) -> InstalledRelease {
-        installed_release(&self.prefix)
+    /// Check one location for the tool, isolation, ownership and release.
+    pub(crate) fn installation(&self) -> ScreenInstallation {
+        let prefix = self.runtime_prefix();
+        let program = prefix.join("bin/olo-screen");
+        let installed = program.is_file();
+        let isolates = installed && self.caps_for(&program).is_some_and(|caps| caps.isolates_agent_screens);
+        ScreenInstallation { installed, isolates, desktop_managed: prefix != self.prefix, release: installed_release(&prefix) }
     }
 
     /// Drop cached listings and capability probes (for example after an Agent Screens update).
@@ -677,25 +705,31 @@ impl ScreenManager {
     /// Plain-words refusal when an installed `olo-screen` predates per-agent screen
     /// isolation, or `None` when it is absent or current.
     pub fn stale_installed(&self) -> Option<String> {
-        (self.program().is_file() && !self.isolates_agent_screens()).then(|| self.stale_agent_screens_refusal())
+        let program = self.program();
+        (program.is_file() && !self.caps_for(&program).is_some_and(|caps| caps.isolates_agent_screens)).then(|| self.stale_agent_screens_refusal())
     }
 
     /// Check that Agent Screens are installed and new enough to keep each agent's screens
     /// in its own folder, returning the plain-words refusal otherwise.
     pub fn require_agent_screens(&self) -> Result<(), String> {
-        if !self.program().is_file() {
-            return Err("Agent Screens aren’t set up on this host yet: open Olo Agent Armada’s Agent Screens tab and choose Set Up Agent Screens.".into());
+        self.agent_program().map(|_| ())
+    }
+
+    fn agent_program(&self) -> Result<PathBuf, String> {
+        let program = self.program();
+        if !program.is_file() {
+            return Err(MISSING_SCREEN_TOOLS.into());
         }
-        if !self.isolates_agent_screens() {
+        if !self.caps_for(&program).is_some_and(|caps| caps.isolates_agent_screens) {
             return Err(self.stale_agent_screens_refusal());
         }
-        Ok(())
+        Ok(program)
     }
 
     /// Plain-words refusal when the installed Olo on this host predates per-agent screen
     /// isolation and would read and write the account's folder instead.
     pub fn stale_agent_screens_refusal(&self) -> String {
-        match installed_release_name(&self.prefix) {
+        match installed_release_name(&self.runtime_prefix()) {
             Some(ver) => format!("Olo on this host ({ver}) keeps every agent's screens in the account's folder: press Update in Olo Agent Armada (or Agent Screens \u{25b8} Update)"),
             None => "Olo on this host keeps every agent's screens in the account's folder: press Update in Olo Agent Armada (or Agent Screens \u{25b8} Update)".into(),
         }
@@ -705,7 +739,7 @@ impl ScreenManager {
     /// on a screen: `olo-chrome`); none until Agent Screens are set up here with a build
     /// that keeps each agent's screens in its own folder.
     pub fn bin_dir(&self) -> Option<PathBuf> {
-        (self.program().is_file() && self.isolates_agent_screens()).then(|| self.prefix.join("bin"))
+        self.agent_program().ok()?.parent().map(Path::to_owned)
     }
 
     /// The runtime folder the host's screens are kept in, for what the daemon runs (an
@@ -719,10 +753,10 @@ impl ScreenManager {
     fn tool(&self, args: &[&str]) -> Result<Command, String> {
         let program = self.program();
         if !program.is_file() {
-            return Err("Agent Screens aren’t set up on this host yet: open Olo Agent Armada’s Agent Screens tab and choose Set Up Agent Screens.".into());
+            return Err(MISSING_SCREEN_TOOLS.into());
         }
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let path = std::env::join_paths(std::iter::once(self.prefix.join("bin")).chain(std::env::split_paths(&path))).unwrap_or(path);
+        let path = std::env::join_paths(std::iter::once(program.parent().expect("olo-screen has a bin directory").to_owned()).chain(std::env::split_paths(&path))).unwrap_or(path);
         // (Nothing of the daemon's goes with it, a screen it starts living on: `fds::command`.)
         let mut tool = olo_armada_proto::fds::command(program);
         tool.args(args).env("PATH", path).env("XDG_RUNTIME_DIR", &self.runtime).env_remove("OLO_SCREENS_STATE").env_remove("OLO_SCREENS_STATE_FOR").stdin(Stdio::null());
@@ -776,10 +810,8 @@ impl ScreenManager {
         };
         let asked = Instant::now();
         let owned = self.db.list_screens().unwrap_or_default();
-        let answered = match self.tool(&["list"]).and_then(|mut tool| tool.output().map_err(|e| e.to_string())) {
-            Ok(out) if out.status.success() => parse_screen_list(&out.stdout),
-            _ => None,
-        };
+        let answered =
+            self.tool(&["list"]).ok().and_then(|mut tool| crate::host_sync::run_command_bounded(&mut tool, Duration::from_secs(5), 4 * 1024 * 1024)).and_then(|bytes| parse_screen_list(&bytes));
         let mut listed = self.listed.lock().unwrap_or_else(|e| e.into_inner());
         if generation < listed.watermark {
             return match &listed.verified {
@@ -824,11 +856,10 @@ impl ScreenManager {
     }
 
     fn call_for(&self, ctx: &AgentRunScreens<'_>, args: &[&str], stdin: Option<&str>) -> Result<SuperviseAnswer, String> {
-        self.require_agent_screens()?;
-        let program = self.program();
+        let program = self.agent_program()?;
         let mut argv = vec![program.to_string_lossy().into_owned()];
         argv.extend(args.iter().map(|a| (*a).to_owned()));
-        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", program.parent().expect("olo-screen has a bin directory").display());
         let mut env = vec![("XDG_RUNTIME_DIR".to_owned(), ctx.run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
         env.extend(ctx.screens_env.iter().cloned());
         ctx.supervisor.run(&argv, &env, stdin, Duration::from_secs(60))
@@ -849,7 +880,7 @@ impl ScreenManager {
         }
         let mut argv = vec![program.to_string_lossy().into_owned(), "screen".to_owned()];
         argv.extend(args.iter().cloned());
-        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.runtime_prefix().join("bin").display());
         let mut env = vec![("XDG_RUNTIME_DIR".to_owned(), ctx.run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
         env.extend(ctx.screens_env.iter().cloned());
         Ok((argv, env))
@@ -980,18 +1011,23 @@ impl ScreenManager {
         Ok(info)
     }
 
-    /// Capabilities of the host's installed `olo-screen`, cached by `(len, modified)`.
+    /// Capabilities of the installed `olo-screen`.
     fn tool_caps(&self) -> Option<ToolCaps> {
-        let program = self.program();
-        let meta = std::fs::metadata(&program).ok()?;
-        let key = (meta.len(), meta.modified().ok()?);
+        self.caps_for(&self.program())
+    }
+
+    fn caps_for(&self, program: &Path) -> Option<ToolCaps> {
+        let key = crate::host_sync::FileStamp::read(program)?;
         let mut known = self.tool_caps.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((of, caps)) = &*known
             && *of == key
         {
             return Some(*caps);
         }
-        let caps = inspect_program(&program)?;
+        let caps = inspect_program(program)?;
+        if crate::host_sync::FileStamp::read(program) != Some(key) {
+            return None;
+        }
         *known = Some((key, caps));
         Some(caps)
     }
@@ -1067,264 +1103,4 @@ impl ScreenManager {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    #[test]
-    fn issue209_session_start_accepts_non_utf8_process_name() {
-        let mut stat = b"123 (name)\xff left) S".to_vec();
-        for _ in 0..18 {
-            stat.extend_from_slice(b" 0");
-        }
-        stat.extend_from_slice(b" 123456 789");
-        assert_eq!(session_start_from_stat(&stat), Some(123456));
-    }
-
-    #[test]
-    fn issue209_prefix_child_accepts_relative_tmpdir() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::create_dir(root.path().join("scratch")).unwrap();
-        let child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "screens::tests::issue209_test_engine_ignores_inherited_screen_prefix", "--nocapture"])
-            .current_dir(root.path())
-            .env("TMPDIR", "scratch")
-            .env_remove("OLO_TEST_SCREEN_PREFIX_CHILD")
-            .env_remove("OLO_TEST_SCREEN_PREFIX_ROOT")
-            .env_remove("OLO_HOST_DESKTOP")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&child.stdout);
-        assert!(child.status.success() && stdout.contains("1 passed;"), "the prefix test failed under relative TMPDIR:\n{stdout}\n{}", String::from_utf8_lossy(&child.stderr));
-    }
-
-    #[test]
-    fn issue209_test_engine_ignores_inherited_screen_prefix() {
-        const MARKER: &str = "OLO_TEST_SCREEN_PREFIX_CHILD";
-        const ROOT: &str = "OLO_TEST_SCREEN_PREFIX_ROOT";
-        const NAME: &str = "screens::tests::issue209_test_engine_ignores_inherited_screen_prefix";
-        const CHECKED: &str = "private screen prefix checked";
-        let args = ["--exact", NAME, "--nocapture"];
-        if let Some(parent) = std::env::var_os(MARKER) {
-            // SAFETY: getppid takes no arguments and only reads our parent PID.
-            let parent_pid = unsafe { libc::getppid() };
-            assert_eq!(parent.to_str().and_then(|pid| pid.parse::<i32>().ok()), Some(parent_pid));
-            assert_eq!(std::env::args_os().skip(1).collect::<Vec<_>>(), args.map(std::ffi::OsString::from));
-            let root = PathBuf::from(std::env::var_os(ROOT).unwrap()).canonicalize().unwrap();
-            assert_eq!(std::env::current_dir().unwrap().canonicalize().unwrap(), root);
-            assert!(root.starts_with(std::env::temp_dir().canonicalize().unwrap()));
-            let inherited = root.join("inherited");
-            assert_eq!(PathBuf::from(std::env::var_os("OLO_HOST_DESKTOP").unwrap()).canonicalize().unwrap(), inherited);
-            assert_eq!(std::fs::read(inherited.join("bin/olo-screen")).unwrap(), b"sentinel");
-            let home = root.join("home");
-            let engine = ArmadaEngine::open_in(root.join("state"), root.join("daemon.sock"), home.clone(), "dana".into(), root.join("run")).unwrap();
-            assert_eq!(engine.screens.prefix(), home.join(".local/share/olo/desktop"), "test engine chose the inherited screen prefix");
-            stand_in_olo(&home);
-            assert!(engine.screens.list_checked(true).is_some());
-            assert_eq!(std::fs::read(inherited.join("bin/olo-screen")).unwrap(), b"sentinel");
-            println!("{CHECKED}");
-            return;
-        }
-        let scratch = std::env::temp_dir().canonicalize().unwrap();
-        let dir = tempfile::tempdir_in(&scratch).unwrap();
-        let root = dir.path().canonicalize().unwrap();
-        let inherited = root.join("inherited");
-        std::fs::create_dir_all(inherited.join("bin")).unwrap();
-        let inherited = inherited.canonicalize().unwrap();
-        std::fs::write(inherited.join("bin/olo-screen"), b"sentinel").unwrap();
-        let child = Command::new(std::env::current_exe().unwrap())
-            .args(args)
-            .current_dir(&root)
-            .env(MARKER, std::process::id().to_string())
-            .env(ROOT, &root)
-            .env("TMPDIR", &scratch)
-            .env("OLO_HOST_DESKTOP", &inherited)
-            .output()
-            .unwrap();
-        assert_eq!(std::fs::read(inherited.join("bin/olo-screen")).unwrap(), b"sentinel");
-        let stdout = String::from_utf8_lossy(&child.stdout);
-        assert!(
-            child.status.success() && stdout.contains("1 passed;") && stdout.contains(CHECKED),
-            "the isolated prefix child did not check its fixture:\n{stdout}\n{}",
-            String::from_utf8_lossy(&child.stderr)
-        );
-    }
-
-    /// Retry `ETXTBSY` when spawning a freshly copied binary alongside other
-    /// test threads whose `fork()` can briefly inherit the copy's write fd.
-    fn spawn_copied(cmd: &mut Command) -> std::process::Child {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        loop {
-            match cmd.spawn() {
-                Ok(child) => return child,
-                Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(e) => panic!("spawn copied binary: {e}"),
-            }
-        }
-    }
-
-    #[test]
-    fn issue209_stopped_compositor_wait_is_an_interrupted_update() {
-        let dir = tempfile::tempdir().unwrap();
-        let engine = ArmadaEngine::open_in(dir.path().join("state"), dir.path().join("armada.sock"), dir.path().join("home"), "dana".into(), dir.path().join("run")).unwrap();
-        let bin = engine.screens.prefix().join("bin");
-        assert_eq!(bin, dir.path().join("home/.local/share/olo/desktop/bin"));
-        std::fs::create_dir_all(&bin).unwrap();
-        let session = bin.join("olo-session");
-        let compositor = bin.join("olo-app-server");
-        let ready = dir.path().join("ready");
-        let heard = dir.path().join("hup");
-        std::fs::copy("/bin/sh", &session).unwrap();
-        std::fs::copy("/usr/bin/sleep", &compositor).unwrap();
-        let mut child = spawn_copied(
-            Command::new(&session)
-                .args(["-c", "\"$1\" 20 & child=$!; trap 'printf hup > \"$2\"' HUP; trap 'kill \"$child\"; wait \"$child\"; exit 0' TERM; printf ready > \"$3\"; while kill -0 \"$child\" 2>/dev/null; do wait \"$child\" || :; done", "fixture"])
-                .arg(&compositor)
-                .arg(&heard)
-                .arg(&ready)
-                .env("XDG_RUNTIME_DIR", engine.screens.runtime())
-                .env("OLO_SCREEN", "qa"),
-        );
-        let pid = child.id();
-        let bin = bin.canonicalize().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while (!ready.is_file() || display_server(pid, &bin).is_none()) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let screen = RemoteScreenInfo { screen_id: "qa".into(), pid: Some(pid), running: true, ..Default::default() };
-        let captured = ScreenSession::capture(&screen, engine.screens.runtime(), &bin);
-        let replacement = bin.join("new-compositor");
-        std::fs::copy("/usr/bin/sleep", &replacement).unwrap();
-        std::fs::rename(replacement, &compositor).unwrap();
-        let stop = AtomicBool::new(false);
-        let (result, heard_hup) = std::thread::scope(|scope| {
-            let stopper = scope.spawn(|| {
-                let deadline = Instant::now() + Duration::from_secs(5);
-                while !heard.is_file() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let heard_hup = heard.is_file();
-                std::thread::sleep(Duration::from_millis(250));
-                stop.store(true, Ordering::SeqCst);
-                heard_hup
-            });
-            let result = engine.finish_screens_update("fixture", &Actor::default(), "v2026.12.10", vec![ScreenReload { screen, session: captured }], &stop);
-            (result, stopper.join().unwrap())
-        });
-        // SAFETY: this is the child spawned by the fixture above.
-        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
-        let _ = child.wait();
-        assert!(heard_hup, "the pinned session never received its reload signal");
-        assert_eq!(result, None, "an interrupted reload was credited as completed");
-        assert_eq!(engine.finish_screens_update("fixture", &Actor::default(), "v2026.12.10", Vec::new(), &stop), None);
-        stop.store(false, Ordering::SeqCst);
-        assert_eq!(engine.finish_screens_update("fixture", &Actor::default(), "v2026.12.10", Vec::new(), &stop), Some(0));
-    }
-
-    #[test]
-    fn issue209_session_name_follows_the_legacy_executable() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join("bin");
-        std::fs::create_dir(&bin).unwrap();
-        let legacy = bin.join("tabula-session");
-        let current = bin.join("olo-session");
-        let compositor = bin.join("olo-app-server");
-        std::fs::copy("/bin/sh", &legacy).unwrap();
-        std::fs::copy("/bin/sh", &current).unwrap();
-        std::fs::copy("/usr/bin/sleep", &compositor).unwrap();
-        let capture = |program: &Path, preferred: &str, inherited: &str| {
-            let mut child = spawn_copied(
-                Command::new(program)
-                    .args(["-c", "\"$1\" 15 & child=$!; trap 'kill \"$child\"; wait \"$child\"; exit 0' TERM; wait \"$child\"", "fixture"])
-                    .arg(&compositor)
-                    .env("XDG_RUNTIME_DIR", dir.path())
-                    .env("TABULA_SCREEN", preferred)
-                    .env("OLO_SCREEN", inherited),
-            );
-            let pid = child.id();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            let bin = bin.canonicalize().unwrap();
-            while display_server(pid, &bin).is_none() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            let screen = RemoteScreenInfo { screen_id: "qa".into(), pid: Some(pid), running: true, ..Default::default() };
-            let found = ScreenSession::capture(&screen, dir.path(), &bin).is_some();
-            // SAFETY: this is the child spawned above, still ours until it is waited for.
-            unsafe { libc::kill(pid as i32, libc::SIGTERM) };
-            let _ = child.wait();
-            found
-        };
-        assert!(capture(&current, "other", "qa"));
-        assert!(capture(&legacy, "qa", "other"), "the pinned legacy session was omitted");
-    }
-
-    /// No new run's sockets go in a login's runtime folder, lingering or not: not one the
-    /// build before handed over, nor one the daemon was given, nor one reached by a link;
-    /// those runs go in the state's own folder. A runtime folder that is no login's (a
-    /// service's) is used where it is the account's alone; a folder the last build handed
-    /// over there too. (The logins' folder is the test's own, in place of `/run/user`.)
-    #[test]
-    fn no_new_run_is_put_in_a_logins_folder() {
-        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        let dir = crate::engine::tests::TestDir::make("olo-roots-", "", usize::MAX, None);
-        let (logins, service, state) = (dir.join("user"), dir.join("service"), dir.join("state"));
-        let login = logins.join("1002");
-        for d in [&login.join("olo-armada"), &service.join("olo-armada"), &state] {
-            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
-        }
-        let into_login = dir.join("link");
-        std::os::unix::fs::symlink(&login, &into_login).unwrap();
-        let own = state.join("run");
-        let root = |handed: Option<&Path>, given: &Path| agents_root_in(&state, handed, Some(given.to_path_buf()), &logins);
-
-        assert_eq!(root(None, &login), own, "given a login's folder");
-        assert_eq!(root(Some(&login.join("olo-armada")), &login), own, "handed one in a login's folder");
-        assert_eq!(root(None, &into_login), own, "given a link into a login's folder");
-        assert_eq!(root(None, &service), service.join("olo-armada"));
-        assert_eq!(root(Some(&service.join("olo-armada")), &login), service.join("olo-armada"));
-        // (A service's folder open to others: not the account's alone.)
-        std::fs::set_permissions(&service, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(root(None, &service), own);
-    }
-
-    /// A stand-in for Olo on a host, under `home`: an `olo-screen` that keeps its screens
-    /// as files beside it, answers `list` as the real one does, and writes what it is
-    /// told to type, and how it was told, where a test can read it.
-    pub(crate) fn stand_in_olo(home: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
-        let bin = home.join(".local/share/olo/desktop/bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        let kept = home.join("screens-kept");
-        std::fs::create_dir_all(&kept).unwrap();
-        let script = format!(
-            r#"#!/bin/sh
-# (olo-screen type NAME --stdin and OLO_SCREENS_STATE: the words the daemon looks for.)
-kept="${{OLO_SCREENS_STATE:-{kept}}}"
-mkdir -p "$kept"
-case "$1" in
-  list)
-    printf '['; sep=''
-    for f in "$kept"/*.state; do
-      [ -e "$f" ] || continue
-      name=$(basename "$f" .state)
-      printf '%s{{"name":"%s","state":"%s","width":1280,"height":800,"scale":1.0,"title":null}}' "$sep" "$name" "$(cat "$f")"; sep=','
-    done
-    printf ']\n';;
-  start) echo running > "$kept/$2.state"; printf '{{"name":"%s"}}\n' "$2";;
-  stop) [ -e "$kept/$2.state" ] || {{ echo "no screen $2" >&2; exit 1; }}; echo stopped > "$kept/$2.state";;
-  run) shift; echo "$@" >> "$kept/ran";;
-  type)
-    echo "$@" >> "$kept/argv"
-    [ "$3" = "--stdin" ] && cat > "$kept/$2.typed";;
-  *) exit 2;;
-esac
-"#,
-            kept = kept.display()
-        );
-        let program = bin.join("olo-screen");
-        std::fs::write(&program, script).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        kept
-    }
-}
+pub(crate) mod tests;

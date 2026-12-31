@@ -57,6 +57,12 @@ type Handler = Rc<dyn Fn(&ClickEvent, &mut WindowCx)>;
 /// room for (`alert`'s).
 pub const DEFAULT_RING: f32 = 3.0;
 
+/// Round the width once. At 1.5× rounding the two outer edges separately
+/// can give the button four pixels on one side and five on the other.
+fn default_ring(scale: f32) -> Pixels {
+    px((DEFAULT_RING * scale).round() / scale)
+}
+
 #[derive(Clone, Hash, PartialEq)]
 enum ButtonMark {
     Check,
@@ -446,7 +452,7 @@ impl IntoElement for Button {
             None => c.into_element(),
         };
         // (The default one by its ring: `DEFAULT_RING`.)
-        if face.default { element.mx(px(DEFAULT_RING)) } else { element }
+        if face.default { element.mx(default_ring(olo_interface::scale_factor())) } else { element }
     }
 }
 
@@ -579,6 +585,8 @@ pub enum Glyph {
     /// pane made small): a line at the glyph's foot, level with a
     /// close ×'s beside it.
     Minimize,
+    /// Copy to the clipboard.
+    Copy,
     /// Split what it is set against, side by side.
     SplitRight,
     /// Split it, one above the other.
@@ -695,6 +703,7 @@ impl IntoElement for GlyphButton {
                 Glyph::Plus => style::plus_mark(g, center, GLYPH_PLUS, 1.0, ink),
                 Glyph::Close => style::close_mark(g, center, 7.0, ink),
                 Glyph::Minimize => style::minimize_mark(g, center, 8.0, ink),
+                Glyph::Copy => style::copy_mark(g, center, ink),
                 Glyph::SplitRight => style::split_mark(g, center, false, ink),
                 Glyph::SplitDown => style::split_mark(g, center, true, ink),
             }
@@ -730,6 +739,10 @@ impl IntoElement for GlyphButton {
                     f(&ClickEvent::Keyboard(KeyboardClickEvent { bounds: cx.listener_bounds(), ..Default::default() }), cx);
                 }
             });
+        } else if self.enabled {
+            // An ordinary × has no Tab stop to keep the keyboard in
+            // the field, as when dismissing a reply in Armada.
+            element = element.keeps_focus();
         }
         let element = crate::tip::on(element, self.id, self.name);
         if self.flush { element.ml(px(-glyph_inset(glyph))) } else { element }
@@ -827,6 +840,7 @@ pub fn glyph_inset(glyph: Glyph) -> f32 {
         Glyph::Plus => GLYPH_PLUS,
         Glyph::Close => 7.0,
         Glyph::Minimize => 8.0,
+        Glyph::Copy => 10.0,
         Glyph::SplitRight | Glyph::SplitDown => 11.0,
     };
     ((GLYPH_BUTTON.0 - mark) / 2.0).floor()
@@ -1170,7 +1184,7 @@ fn paint_button(
         // (highlight) role in dark, so it is the highest-contrast edge in
         // the button row in both looks": Opus 5.5, 2026-11-24; Gemini 4
         // Neon on the Move window's, 2026-11-25).
-        let ring = px(DEFAULT_RING);
+        let ring = default_ring(g.scale_factor());
         let outer = style::snap(g, Bounds::from_corners(point(r.left() - ring, r.top() - ring), point(r.right() + ring, r.bottom() + ring)));
         crate::review::frame(g, outer);
         style::fill_rect(g, outer, fade(style::shade(&p, bg, 1.06)));
@@ -1283,7 +1297,7 @@ fn paint_button(
 /// label centred over it, in the control's text colour, and over what's
 /// filled in white or black, whichever reads better over all of the fill
 /// (its top and its darker bottom).
-fn paint_working(g: &mut Painter, r: Bounds<Pixels>, label: &str, done: Option<f32>, font_size: f32) {
+fn paint_working(g: &mut Painter, r: Bounds<Pixels>, label: &SharedString, done: Option<f32>, font_size: f32) {
     let p = theme::palette();
     let filled = match done {
         Some(f) => super::status::level_bar(g, r, f, None, &p),
@@ -1310,15 +1324,27 @@ fn paint_working(g: &mut Painter, r: Bounds<Pixels>, label: &str, done: Option<f
     let on_fill = ink_over_fill(p.status_bar);
     let c = r.center();
     let font = style::ui_font(FontWeight::NORMAL);
-    let rest = [Bounds::from_corners(r.origin, point(filled.left(), r.bottom())), Bounds::from_corners(point(filled.right(), r.top()), r.bottom_right())];
-    for part in rest.into_iter().filter(|b| b.size.width > px(0.0)) {
-        g.with_content_mask(Some(olo_interface::ContentMask { bounds: part }), |g| {
-            style::label(g, c.x, c.y, style::Align::Center, label.to_string(), font_size, font.clone(), style::c(p.control_text));
+    let left = Bounds::from_corners(r.origin, point(filled.left(), r.bottom()));
+    let right = Bounds::from_corners(point(filled.right(), r.top()), r.bottom_right());
+    // The progress boundary changes the ink halfway through one label.
+    // Check the whole label against the button and its parent's clip.
+    let mut caption = None;
+    crate::review::unrecorded(g, |g| {
+        g.without_cut_notes(|g| {
+            for (part, color) in [(left, p.control_text), (right, p.control_text), (filled, on_fill)] {
+                if part.size.width > px(0.) {
+                    caption = Some(g.with_content_mask(Some(olo_interface::ContentMask { bounds: part }), |g| {
+                        style::label(g, c.x, c.y, style::Align::Center, label.clone(), font_size, font.clone(), style::c(color))
+                    }));
+                }
+            }
         });
-    }
-    if filled.size.width > px(0.0) {
-        g.with_content_mask(Some(olo_interface::ContentMask { bounds: filled }), |g| {
-            style::label(g, c.x, c.y, style::Align::Center, label.to_string(), font_size, font.clone(), style::c(on_fill));
+    });
+    if let Some(bounds) = caption {
+        g.with_content_mask(Some(olo_interface::ContentMask { bounds: r }), |g| {
+            let baseline = style::baseline_at(g, c.y, font_size);
+            crate::review::text(g, bounds, baseline, label, font_size);
+            style::note_if_clipped(g, label.clone(), bounds);
         });
     }
 }
@@ -1399,7 +1425,7 @@ fn mark_well(g: &mut Painter, r: Bounds<Pixels>, p: &olo_theme::Palette, pressed
         style::c(p.panel_background)
     };
     style::fill_rect(g, r, fill);
-    let ring = (!enabled && p.is_dark()).then(|| style::disabled_text(p));
+    let ring = (!enabled).then(|| style::disabled_text(p));
     style::well(g, r, p.check_well(), ring);
 }
 
@@ -1500,6 +1526,20 @@ impl CheckBox {
     }
 }
 
+// The mark has its own disabled frame. Keep the label at the same
+// opacity as a disabled button on light backgrounds.
+fn check_label(p: &olo_theme::Palette, enabled: bool) -> olo_interface::Hsla {
+    if enabled {
+        style::c(p.panel_text)
+    } else if p.is_dark() {
+        style::disabled_text(p)
+    } else {
+        let mut ink = style::c(p.panel_text);
+        ink.a *= olo_interface::DISABLED_OPACITY;
+        ink
+    }
+}
+
 /// A check box's mark, its well's left at `left`, beside a label whose
 /// capitals' middle is `caps`, as it stands in `s`: its well's bounds.
 fn check_mark_at(g: &mut Painter, left: Pixels, caps: Pixels, p: &olo_theme::Palette, s: ControlState, checked: bool, mixed: bool) -> Bounds<Pixels> {
@@ -1530,17 +1570,7 @@ impl CheckBox {
         // (One line as tall as the box unwrapped, its words where they'd be.)
         let pad = ((self.height - line) / 2.0).max(0.0);
         let (checked, mixed, enabled) = (self.checked, self.mixed, self.enabled);
-        // (As the control's own label is drawn: faded with it, or, in a dark
-        // look that dims what can't be used itself, the disabled words' grey.)
-        let ink = match (enabled, dims_itself()) {
-            (true, _) => style::c(p.panel_text),
-            (false, true) => style::disabled_text(&p),
-            (false, false) => {
-                let mut ink = style::c(p.panel_text);
-                ink.a *= olo_interface::DISABLED_OPACITY;
-                ink
-            }
-        };
+        let ink = check_label(&p, enabled);
         let words = super::StringView::new(self.label.clone()).wrap(true).unlabelled().color(ink);
         let mut c = control(self.id.clone(), m::MARK_SIZE, self.height, move |g, r, s| {
             let p = theme::palette();
@@ -1556,7 +1586,7 @@ impl CheckBox {
         .enabled(enabled)
         .focusable()
         .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
-        if !enabled && dims_itself() {
+        if !enabled {
             c = c.unfaded();
         }
         if let Some(f) = self.on_toggle {
@@ -1595,8 +1625,9 @@ impl IntoElement for CheckBox {
                 }
                 return;
             }
-            let color = if s.enabled { style::c(p.panel_text) } else { style::disabled_text(&p) };
-            let text = style::label(g, well.right() + px(gap), r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
+            let color = check_label(&p, s.enabled);
+            let left = r.left() + g.left_padding();
+            let text = style::label(g, left, r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
             if s.focused {
                 focus_underline(g, text, &p);
             }
@@ -1605,25 +1636,27 @@ impl IntoElement for CheckBox {
         .enabled(self.enabled)
         .focusable()
         .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
-        // (Not enabled in a dark look, it draws its own dimness, its
-        // frame, mark and label in the disabled words' grey, a step under
-        // the secondary text's as a dimmed button's label is: faded whole,
-        // its label stood level with the secondary notes beside it, "Match
-        // the disabled checkbox text contrast to the window's disabled
-        // button text", Gemini 4 Neon's look at Preferences, 2026-11-28.)
-        if !self.enabled && dims_itself() {
+        // Fading the whole box on white paper lost the bottom and
+        // right edges of the frame on Doctor's cards.
+        if !self.enabled {
             c = c.unfaded();
         }
         if let Some(f) = self.on_toggle {
             let next = mixed || !checked;
             c = c.on_click(move |_, cx| f(&next, cx));
         }
+        // Let layout place the label and its description from the same
+        // edge. Adding the gap to a rounded mark can cost a pixel.
+        let mark = |control: super::control::Control| {
+            let element = control.into_element();
+            if mark_only { element } else { element.pl(px(m::MARK_SIZE + gap)) }
+        };
         match self.tip {
-            Some(text) if self.enabled => c.tip(text).into_element(),
+            Some(text) if self.enabled => mark(c.tip(text)),
             // (What isn't enabled hears nothing of the pointer, its coming
             // and going neither: its tip is its place's, around it.)
-            Some(text) => crate::tip::on(div().flex_shrink_0().child(c.into_element()), format!("tip-{}", self.id), text),
-            None => c.into_element(),
+            Some(text) => crate::tip::on(div().flex_shrink_0().child(mark(c)), format!("tip-{}", self.id), text),
+            None => mark(c),
         }
     }
 }
@@ -1931,7 +1964,8 @@ impl IntoElement for RadioButton {
                 }
             }
             let color = off(style::c(p.panel_text));
-            let text = style::label(g, r.left() + px(Self::LABEL_INSET), r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
+            let left = r.left() + g.left_padding();
+            let text = style::label(g, left, r.center().y, style::Align::Left, label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
             if s.focused {
                 focus_underline(g, text, &p);
             }
@@ -1946,7 +1980,202 @@ impl IntoElement for RadioButton {
         if let Some(f) = self.on_select {
             c = c.on_click(move |_, cx| f(&(), cx));
         }
-        c.into_element()
+        c.into_element().pl(px(Self::LABEL_INSET))
+    }
+}
+
+#[cfg(test)]
+mod ring_tests {
+    use super::Button;
+    use crate::{Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div, lint, px};
+
+    #[test]
+    fn check_and_radio_labels_start_on_the_same_pixel_as_their_descriptions() {
+        use super::{CheckBox, RadioButton};
+
+        // Include odd origins. An 18-point label inset occupies half a
+        // device pixel past a whole number at 1.25 and 1.75.
+        const ROWS: [(f32, &str, &str); 5] = [
+            (12., "Check one", "First description"),
+            (13., "Check two", "Second description"),
+            (14., "Check three", "Third description"),
+            (15., "Check four", "Fourth description"),
+            (14., "Wide gap", "Custom description"),
+        ];
+        struct Marks;
+        impl View for Marks {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let mut form = div().size_full().flex().flex_col();
+                for (x, name, note) in ROWS {
+                    let check = CheckBox::new(name, true);
+                    let check = if name == "Wide gap" { check.label_gap(10.) } else { check };
+                    form = form.child(div().pl(px(x)).child(check.description(note)));
+                    form = form.child(div().pl(px(x)).child(RadioButton::new(format!("Radio {name}"), false).note(format!("Radio {note}"))));
+                }
+                form
+            }
+        }
+
+        let _lint = lint::Lint::new();
+        let window = crate::open_window(WindowOptions::new("Marks", 353., 507.), |_| Marks);
+        let mut errors = Vec::new();
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            lint::drawn(&window, move |cx| cx.set_headless_scale(scale));
+            lint::until_drawn(&window, "the scaled controls", move |_, cx| cx.scale_factor() == scale);
+            let (ink, nodes) = lint::drawn(&window, |cx| (crate::review::drawn_text(cx), cx.agent_nodes()));
+            for (x, name, note) in ROWS {
+                for prefix in ["", "Radio "] {
+                    let name = format!("{prefix}{name}");
+                    let note = format!("{prefix}{note}");
+                    let actual = ink.iter().find(|t| t.label == name).expect("painted label").left;
+                    let label = nodes.iter().find(|n| n.name.as_ref().is_some_and(|s| s.as_ref() == note.as_str())).expect("description");
+                    let text = f32::from(label.bounds.left());
+                    if (actual - text).abs() > 0.01 {
+                        errors.push((scale, x, name, actual, text, (actual * scale).round(), (text * scale).round()));
+                    }
+                }
+            }
+        }
+        window.close();
+        assert!(errors.is_empty(), "(scale, offset, label, caption/description points, caption/description pixels): {errors:?}");
+    }
+
+    #[test]
+    fn a_check_boxs_clipped_label_follows_its_column_when_its_mark_stays_put() {
+        use super::CheckBox;
+        use olo_interface::IntoElement as _;
+
+        struct Row(f32);
+        impl View for Row {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let check = CheckBox::new("Open on startup", true).into_element().w(px(168.));
+                div().size_full().pl(px(self.0)).child(div().w(px(54.)).overflow_hidden().child(check))
+            }
+        }
+
+        // The clipped label's tip follows the kept drawing. A fresh
+        // layout review would draw it again and hide a stale position.
+        let edges = |cx: &mut olo_interface::WindowCx| {
+            let x = |left| (f32::from(left) * cx.scale_factor()).round() as i32;
+            let mark = cx.agent_nodes().into_iter().find(|n| n.role == "CheckBox").expect("check box");
+            let (label, _) = cx.cut_texts().into_iter().find(|(_, text)| text.as_ref() == "Open on startup").expect("clipped label");
+            (x(mark.bounds.left()), x(label.left()))
+        };
+        let _lint = lint::Lint::new();
+        let window = crate::open_window(WindowOptions::new("Marks", 231., 100.), |_| Row(14.25));
+        lint::drawn(&window, |cx| cx.set_headless_scale(1.25));
+        lint::until_drawn(&window, "the scaled row", |_, cx| cx.scale_factor() == 1.25);
+        let before = lint::drawn(&window, edges);
+        lint::drawn(&window, |cx| {
+            cx.update_main_view(|row: &mut Row, _| row.0 = 14.5).unwrap();
+            cx.invalidate_main_view();
+        });
+        let after = lint::drawn(&window, edges);
+        window.close();
+        assert_eq!((before, after), ((18, 40), (18, 41)));
+    }
+
+    #[test]
+    fn a_working_button_reports_its_whole_label_unless_the_row_clips_it() {
+        struct Rows;
+        impl View for Rows {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let row = |width, name| div().flex().w(px(width)).overflow_hidden().child(Button::new(name).working(Some(0.42)));
+                div().size_full().flex().flex_col().child(row(180., "Export Video…")).child(row(50., "Export Audio…"))
+            }
+        }
+
+        let _lint = lint::Lint::new();
+        let window = crate::open_window(WindowOptions::new("Export", 200., 80.), |_| Rows);
+        let parts = lint::drawn(&window, crate::review::drawn_parts);
+        window.close();
+        let captions: Vec<_> = parts.texts.iter().map(|text| text.label.as_str()).collect();
+        assert_eq!(captions, ["Export Video…"]);
+        let clipped: Vec<_> = parts.cut_texts.iter().map(|text| text.label.as_str()).collect();
+        assert_eq!(clipped, ["Export Audio…"]);
+    }
+
+    #[test]
+    fn a_disabled_check_box_keeps_its_frame_on_paper() {
+        use super::CheckBox;
+        use crate::{style, theme};
+
+        struct Card;
+        impl View for Card {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let paper = style::c(theme::palette().document_background);
+                div().size_full().bg(paper).p(px(8.)).child(CheckBox::new("Update", false).mark_only().enabled(false))
+            }
+        }
+
+        let _lint = lint::Lint::new();
+        let original = theme::palette();
+        theme::set_palette(lint::looks()[0].1.clone());
+        let window = crate::open_window(WindowOptions::new("Card", 96., 48.), |_| Card);
+        let fills = lint::drawn(&window, crate::review::drawn_fills);
+        let nodes = lint::nodes(&window);
+        window.close();
+        let ink = style::disabled_text(&theme::palette());
+        theme::set_palette(original);
+
+        // The bottom and right edges faded into Doctor's white cards.
+        let mark = nodes.iter().find(|n| n.role == "CheckBox").unwrap();
+        let x = mark.x + mark.width / 2.;
+        let y = mark.y + mark.height / 2.;
+        let ring = fills.iter().filter(|f| f.color == [ink.h, ink.s, ink.l, ink.a]).map(|f| f.rect);
+        let mut horizontal = ring.clone().filter(|r| r.left() < x && x < r.right());
+        let mut vertical = ring.filter(|r| r.top() < y && y < r.bottom());
+        assert!(horizontal.clone().any(|r| r.bottom() < y) && horizontal.any(|r| r.top() > y), "top and bottom of the disabled frame");
+        assert!(vertical.clone().any(|r| r.right() < x) && vertical.any(|r| r.left() > x), "left and right of the disabled frame");
+    }
+
+    #[test]
+    fn a_default_button_keeps_its_whole_ring_at_the_edge_of_a_row() {
+        struct Rows;
+        impl View for Rows {
+            type Message = ();
+
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                let row = |width| div().flex().items_center().justify_end().w(px(width)).h(px(56.)).child(Button::new("Show Display").default(true));
+                div().size_full().pl(px(8.)).flex().flex_col().children([160., 251., 300.].into_iter().flat_map(|w| [row(w), row(w).overflow_hidden()]))
+            }
+        }
+
+        let _lint = lint::Lint::new();
+        let window = crate::open_window(WindowOptions::new("Default buttons", 320., 340.), |_| Rows);
+        let mut failures = Vec::new();
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            lint::drawn(&window, move |cx| cx.set_headless_scale(scale));
+            lint::until_drawn(&window, "the new button scale", move |_, cx| cx.scale_factor() == scale);
+            let rings = lint::on(&window, move |cx| {
+                let mut frames = crate::review::drawn_parts(cx).frames;
+                frames.sort_by(|a, b| a.top().total_cmp(&b.top()));
+                let faces = cx.agent_nodes().into_iter().filter(|n| n.role == "Button");
+                faces
+                    .zip(frames)
+                    .map(|(node, ring)| {
+                        let face = node.bounds;
+                        [f32::from(face.left()) - ring.left(), ring.right() - f32::from(face.right()), f32::from(face.top()) - ring.top(), ring.bottom() - f32::from(face.bottom())]
+                            .map(|width| (width * scale).round() as i32)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap();
+            assert_eq!(rings.len(), 6);
+            if rings[0][0] <= 0 || !rings.iter().flatten().all(|&n| n == rings[0][0]) {
+                failures.push((scale, rings));
+            }
+        }
+        window.close();
+        assert!(failures.is_empty(), "ring widths [left, right, top, bottom] in pixels before and after clipping the row: {failures:?}");
     }
 }
 

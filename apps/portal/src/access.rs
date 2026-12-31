@@ -30,7 +30,7 @@ const ICON: &str = "security";
 const COLUMN: f32 = WIDTH - ALERT_TEXT_X - m::WINDOW_INSET;
 
 /// A choice the dialog offers: with no options, yes or no.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Choice {
     pub id: String,
     pub label: String,
@@ -47,6 +47,8 @@ pub struct Ask {
     pub body: String,
     pub deny: String,
     pub grant: String,
+    /// RemoteDesktop asks for control without sharing a screen.
+    pub remote_control: bool,
     pub icon: String,
     pub choices: Vec<Choice>,
     /// The answer: the choices made, if granted (None: denied).
@@ -94,6 +96,7 @@ impl Access {
             body,
             deny: string(&options, "deny_label"),
             grant: string(&options, "grant_label"),
+            remote_control: false,
             icon: string(&options, "icon"),
             choices,
             reply: tx,
@@ -115,6 +118,7 @@ pub struct Dialog {
     body: String,
     deny: String,
     grant: String,
+    remote_control: bool,
     icon: String,
     /// The icon shown, when there's no picture.
     named: &'static str,
@@ -169,6 +173,7 @@ impl Dialog {
             body: ask.body,
             deny: ask.deny,
             grant: ask.grant,
+            remote_control: ask.remote_control,
             named: icon(&ask.icon),
             icon: ask.icon,
             choices: ask.choices,
@@ -179,6 +184,9 @@ impl Dialog {
 
     /// Answered: granted with the choices made, or denied; the window goes.
     fn finish(&mut self, granted: bool, cx: &mut Cx<Self>) {
+        if granted && self.remote_control && !ui::can_grant(cx) {
+            return;
+        }
         let made = granted.then(|| {
             self.choices
                 .iter()
@@ -248,11 +256,10 @@ impl View for Dialog {
                 ));
             }
         }
-        let deny = if self.deny.is_empty() { "Deny".to_owned() } else { self.deny.clone() };
-        let grant = if self.grant.is_empty() { "Allow".to_owned() } else { self.grant.clone() };
-        let no = Button::new(deny).on_click(cx.listener(|d: &mut Dialog, _: &ClickEvent, cx| d.finish(false, cx)));
-        // (Return grants: the default button. Escape denies.)
-        let yes = Button::new(grant).default(true).on_click(cx.listener(|d: &mut Dialog, _: &ClickEvent, cx| d.finish(true, cx)));
+        let deny = if self.deny.is_empty() { olo_kit::words::tr("Deny").to_owned() } else { self.deny.clone() };
+        let grant = if self.grant.is_empty() { olo_kit::words::tr("Allow").to_owned() } else { self.grant.clone() };
+        let no = Button::new(deny).default(self.remote_control).on_click(cx.listener(|d: &mut Dialog, _: &ClickEvent, cx| d.finish(false, cx)));
+        let yes = Button::new(grant).default(!self.remote_control).enabled(!self.remote_control || ui::can_grant(cx)).on_click(cx.listener(|d: &mut Dialog, _: &ClickEvent, cx| d.finish(true, cx)));
         div()
             .size_full()
             .on_window_key_down(cx.listener(|d: &mut Dialog, e: &KeyDownEvent, cx| {
@@ -269,6 +276,31 @@ mod tests {
     use super::*;
     use olo_kit::lint::{Lint, assert_clean};
 
+    #[test]
+    fn permission_buttons_translate_only_the_portals_defaults() {
+        crate::test_language::in_language("de", || {
+            let mut lint = Lint::new();
+            for (deny, grant, expected) in [("", "", ["Ablehnen", "Erlauben"]), ("Deny", "Allow", ["Deny", "Allow"])] {
+                let ask = move || Ask {
+                    request: String::new(),
+                    parent: String::new(),
+                    title: "Studio".into(),
+                    subtitle: String::new(),
+                    body: String::new(),
+                    deny: deny.into(),
+                    grant: grant.into(),
+                    remote_control: false,
+                    icon: String::new(),
+                    choices: Vec::new(),
+                    reply: async_channel::bounded(1).0,
+                };
+                let shown = lint.trees(&window(&ask()), move |_| Dialog::new(ask()));
+                let buttons: Vec<_> = shown[0].1.iter().filter(|n| n.role == "Button").filter_map(|n| n.name.as_deref()).collect();
+                assert_eq!(buttons, expected);
+            }
+        });
+    }
+
     /// The question is read whole however long the app's name is: it takes
     /// a second line, and the dialog is as much taller, so that nothing
     /// under it is crowded or cut.
@@ -284,6 +316,7 @@ mod tests {
             body: "To stop it, click the sharing icon in Deskbar and choose Stop Remote Control.".into(),
             deny: "Don’t Allow".into(),
             grant: "Allow".into(),
+            remote_control: true,
             icon: "display".into(),
             choices: Vec::new(),
             reply: async_channel::bounded(1).0,
