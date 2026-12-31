@@ -14663,6 +14663,8 @@ Play sound on the other device
 The connected device didn’t ask for sound when it connected.
 The connection couldn’t be changed.
 Share the clipboard’s text
+Show smoother motion
+Up to 60 pictures a second instead of 30, using more processor and network.
 Keep this computer awake while Remote Desktop is on
 Every connection also needs your account password, at the lock screen or the login screen.
 A new password could not be made.

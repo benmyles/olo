@@ -44456,6 +44456,12 @@ Não foi possível alterar a conexão.
 Share the clipboard’s text
 Compartilhar o texto da área de transferência
 
+Show smoother motion
+Mostrar movimentos com mais fluidez
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+Até 60 imagens por segundo em vez de 30, usando mais processador e rede.
+
 Keep this computer awake while Remote Desktop is on
 Manter este computador ativo enquanto a área de trabalho remota estiver ativada
 

@@ -654,8 +654,8 @@ mod tests {
     async fn a_late_reply_cannot_cross_a_change_in_clipboard_sharing() {
         let mut link = Link::open(true);
         link.copy_there(&[UNICODE], UNICODE);
-        link.session.follow(false, false);
-        link.session.follow(false, true);
+        link.session.follow(false, false, false);
+        link.session.follow(false, true, false);
         assert_eq!(link.reply(OwnedFormatDataResponse::new_unicode_string("old")), None);
         link.copy_there(&[UNICODE], UNICODE);
         link.session.locked.send_replace(true);
@@ -754,7 +754,7 @@ mod tests {
         link.copy_there(&[UNICODE], UNICODE);
         assert_eq!(link.reply(OwnedFormatDataResponse::new_unicode_string("device")).as_deref(), Some("device"));
         link.copy_here("desktop");
-        link.session.follow(false, false);
+        link.session.follow(false, false, false);
         for format in [UNICODE, TEXT] {
             link.paste_there(format, OwnedFormatDataResponse::new_error()).await;
             link.announce(&[format]);

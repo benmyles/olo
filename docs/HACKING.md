@@ -21276,7 +21276,8 @@ certificate would change the fingerprint every device saved.
   the session signed in to gives that session back at once, and never
   shows it.
 - **Pictures.** The capture thread asks for a frame of `REMOTE-1` only
-  when the screen changed, at most 30 times a second, and only while
+  when the screen changed, at most 30 times a second (60 with
+  `Settings::smooth`), and only while
   fewer than two frames (or the device's own window, if smaller) are
   taken and not yet acknowledged: the one waiting, the one being coded
   and those sent. A still screen sends another picture only on request.
@@ -21470,8 +21471,11 @@ certificate would change the fingerprint every device saved.
   service publishes, else the SHA-256 of the certificate's DER, as the service
   gives it. The address is the Tailscale name while Tailscale is
   ticked, else the address of the first network ticked and here.
-  “Play sound on the other device” and “Share the clipboard's text” sit
-  under To Connect, and change the session of a device connected now.
+  “Play sound on the other device”, “Share the clipboard's text” and
+  “Show smoother motion” sit under To Connect, and change the session of
+  a device connected now. Smoother motion (`Settings::smooth`, off
+  unless chosen) lets the service send up to 60 pictures a second, not
+  30; its tip says what that costs.
   Sound ticked for a device that didn't ask for it (`takes_sound`) says
   “The connected device didn’t ask for sound when it connected.” While
   `REMOTE-1` is among the displays, Preferences ▸ Keyboard says “The

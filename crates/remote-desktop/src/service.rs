@@ -1120,7 +1120,7 @@ impl Service {
             self.keys = None;
         }
         if let Some(c) = &self.current {
-            c.session.follow(self.settings.sound, self.settings.clipboard);
+            c.session.follow(self.settings.sound, self.settings.clipboard, self.settings.smooth);
         }
         self.apply().await;
     }
@@ -1861,7 +1861,7 @@ impl Service {
         session.set_device(Device { name: name.clone(), network: net::label(&network) });
         // (Its boxes as they are now: they may have changed while it was at
         // the password.)
-        session.follow(self.settings.sound, self.settings.clipboard);
+        session.follow(self.settings.sound, self.settings.clipboard, self.settings.smooth);
         let since = now();
         let takes_sound = *session.sound_at.borrow() == SoundAt::Device;
         let connected = Connected { id, name: name.clone(), address: peer.ip().to_string(), network: network.clone(), since, speakers_silent: *session.speakers_silent.borrow(), takes_sound };

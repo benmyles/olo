@@ -43996,6 +43996,12 @@ The connection couldn’t be changed.
 Share the clipboard’s text
 クリップボードのテキストを共有
 
+Show smoother motion
+動きをより滑らかに表示
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+1秒あたり30枚ではなく最大60枚の画像を表示します。プロセッサーとネットワークの使用量が増えます。
+
 Keep this computer awake while Remote Desktop is on
 リモートデスクトップがオンの間、このコンピューターをスリープさせない
 

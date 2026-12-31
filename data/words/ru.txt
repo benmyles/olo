@@ -45376,6 +45376,12 @@ The connection couldn’t be changed.
 Share the clipboard’s text
 Общий текст буфера обмена
 
+Show smoother motion
+Показывать движение плавнее
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+До 60 кадров в секунду вместо 30, с большей нагрузкой на процессор и сеть.
+
 Keep this computer awake while Remote Desktop is on
 Не давать компьютеру засыпать, пока включён удалённый рабочий стол
 

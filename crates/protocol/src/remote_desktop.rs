@@ -236,11 +236,13 @@ pub struct Settings {
     pub clipboard: bool,
     /// “Keep this computer awake while Remote Desktop is on”.
     pub keep_awake: bool,
+    /// “Show smoother motion”: up to 60 pictures a second, not 30.
+    pub smooth: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { enabled: false, networks: None, before_sign_in: false, sound: true, clipboard: true, keep_awake: true }
+        Settings { enabled: false, networks: None, before_sign_in: false, sound: true, clipboard: true, keep_awake: true, smooth: false }
     }
 }
 

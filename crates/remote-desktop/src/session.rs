@@ -8,7 +8,10 @@ use std::{
         unix::net::UnixStream,
     },
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::AtomicBool},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering::SeqCst},
+    },
 };
 
 use ironrdp_server::ServerEvent;
@@ -68,6 +71,8 @@ pub struct Session {
     /// (both channels are offered to every device, ticked or not).
     pub sound: watch::Sender<bool>,
     pub clipboard: watch::Sender<bool>,
+    /// Up to 60 pictures a second, not 30.
+    pub smooth: AtomicBool,
     /// The computer's speakers are silent now, as the sound handler has
     /// made them (design 4.12): the service publishes it for the panel's
     /// “In use” line.
@@ -139,6 +144,7 @@ impl Session {
             device: Mutex::new(device),
             sound: watch::channel(sound).0,
             clipboard: watch::channel(clipboard).0,
+            smooth: AtomicBool::new(false),
             speakers_silent: watch::channel(false).0,
             attach: Mutex::new(None),
             place: watch::channel(Place::Nowhere).0,
@@ -184,7 +190,8 @@ impl Session {
     }
 
     /// Follow Preferences' boxes for this connection, as they change.
-    pub fn follow(&self, sound: bool, clipboard: bool) {
+    pub fn follow(&self, sound: bool, clipboard: bool, smooth: bool) {
+        self.smooth.store(smooth, SeqCst);
         self.sound.send_if_modified(|s| std::mem::replace(s, sound) != sound);
         self.clipboard.send_if_modified(|c| std::mem::replace(c, clipboard) != clipboard);
     }

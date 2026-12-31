@@ -5,7 +5,7 @@
 //!
 //! Three parts, each waiting on what it needs and nothing else: the
 //! capture thread asks for a frame when the screen has changed, no more
-//! than [`FPS`] a second and only while fewer than [`IN_FLIGHT`] frames
+//! than [`fps`] a second and only while fewer than [`IN_FLIGHT`] frames
 //! are taken and not yet acknowledged by the device (waiting to be coded,
 //! being coded, or sent); the coding thread takes the newest frame, and
 //! codes it only once the device's window has room for it, so every frame
@@ -44,6 +44,8 @@ use crate::{
 
 /// Frames a second, at most.
 const FPS: u32 = 30;
+/// The same where the person asked for smoother motion.
+const FPS_SMOOTH: u32 = 60;
 /// Frames sent and not yet acknowledged by the device, at most: what
 /// keeps a slow link from filling with old pictures.
 const IN_FLIGHT: usize = 2;
@@ -612,12 +614,16 @@ fn capture(session: &Session, gfx: Option<&GfxServerHandle>, tx: &mpsc::Sender<D
     capture_screen(session, gfx, tx, capture)
 }
 
+/// Frames a second, at most, as the person has it set now.
+fn fps(session: &Session) -> u32 {
+    if session.smooth.load(SeqCst) { FPS_SMOOTH } else { FPS }
+}
+
 fn capture_screen(session: &Session, gfx: Option<&GfxServerHandle>, tx: &mpsc::Sender<DisplayUpdate>, mut capture: Capture) -> Result<(), String> {
     use std::os::fd::AsRawFd as _;
 
     let following = capture.follow_cursor().is_ok();
     let conn = capture.fd()?;
-    let every = Duration::from_secs(1) / FPS;
     let mut asked_at: Option<Instant> = None;
     let mut pointer = Pointer::default();
     let mut redraw = false;
@@ -657,6 +663,7 @@ fn capture_screen(session: &Session, gfx: Option<&GfxServerHandle>, tx: &mpsc::S
             };
             let (in_flight, most) = window(gfx);
             let most = if most == 0 { IN_FLIGHT } else { IN_FLIGHT.min(most) };
+            let every = Duration::from_secs(1) / fps(session);
             let due = asked_at.map_or(Duration::ZERO, |a| (a + every).saturating_duration_since(Instant::now()));
             if busy || in_flight + usize::from(coding) >= most {
                 wait(conn.as_raw_fd(), session.wake.fd(), None);
@@ -820,6 +827,7 @@ fn code(session: &Session, gfx: Option<&GfxServerHandle>, tx: &mpsc::Sender<Disp
     // other to take its place).
     let mut again = false;
     let mut key = false;
+    let mut encoder_fps = 0;
     loop {
         // The newest frame; while EGFX isn't ready yet, it's held.
         let (frame, seen) = {
@@ -869,8 +877,10 @@ fn code(session: &Session, gfx: Option<&GfxServerHandle>, tx: &mpsc::Sender<Disp
                 }
                 continue;
             }
-            if encoder.as_ref().is_none_or(|e| e.size() != (w, h)) {
-                encoder = Some(olo_video::Encoder::for_remote_desktop(w, h, FPS)?);
+            let fps = fps(session);
+            if encoder.as_ref().is_none_or(|e| e.size() != (w, h)) || encoder_fps != fps {
+                encoder = Some(olo_video::Encoder::for_remote_desktop(w, h, fps)?);
+                encoder_fps = fps;
             }
             let codec = encoder.as_mut().unwrap();
             if std::mem::take(&mut key) {
@@ -1023,6 +1033,19 @@ mod tests {
 
     fn session() -> Arc<Session> {
         Session::new(rd::Device { name: "Display test".into(), network: "Ethernet".into() }, false, false).unwrap()
+    }
+
+    /// Smoother motion is a choice: 30 pictures a second without it, 60
+    /// with it, from the next picture on.
+    #[test]
+    fn smoother_motion_follows_the_settings() {
+        let session = session();
+        assert!(!rd::Settings::default().smooth);
+        assert_eq!(fps(&session), 30);
+        session.follow(false, false, true);
+        assert_eq!(fps(&session), 60);
+        session.follow(false, false, false);
+        assert_eq!(fps(&session), 30);
     }
 
     #[tokio::test]
