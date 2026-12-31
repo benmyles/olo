@@ -934,7 +934,7 @@ pub(crate) mod tests {
             assert!(marker().exists(), "a restore took a live connection's sound");
             assert_eq!(audio::Streams::open().unwrap().default_output().unwrap(), OUTPUT);
 
-            session.follow(false, false);
+            session.follow(false, false, false);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
             let back = speakers.clone();
             until("the speakers the default again", move |s| s.default_output().unwrap() == back && s.output(OUTPUT).unwrap().is_none());
@@ -1017,7 +1017,7 @@ pub(crate) mod tests {
             let still_wanted = waiting.await.expect("hit the hang guard waiting for sound to reach the device");
 
             // (Nothing awaited in between: the sound thread hasn't heard.)
-            session.follow(false, false);
+            session.follow(false, false, false);
             assert!(!still_wanted(), "a wave recorded before the box was unticked was still to be sent");
             drop(music);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
@@ -1053,7 +1053,7 @@ pub(crate) mod tests {
 
             drop(pinned);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to be silent once the stream ended").unwrap();
-            session.follow(false, false);
+            session.follow(false, false, false);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
             let back = speakers.clone();
             until("the speakers the default again", move |s| s.default_output().unwrap() == back && s.output(OUTPUT).unwrap().is_none());
@@ -1088,7 +1088,7 @@ pub(crate) mod tests {
             drop(other);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| *s)).await.expect("hit the hang guard waiting for the room to go silent once the sound was given back").unwrap();
             assert!(marker().exists());
-            session.follow(false, false);
+            session.follow(false, false, false);
             tokio::time::timeout(HANG_GUARD, silent.wait_for(|s| !*s)).await.expect("hit the hang guard waiting for the sound to come back").unwrap();
             until("Remote Desktop's output gone", |s| s.output(OUTPUT).unwrap().is_none());
             assert!(!marker().exists());

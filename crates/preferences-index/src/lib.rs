@@ -315,6 +315,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "remote-desktop", tab: "", group: "To Connect", name: "New Password…", role: "Button" },
     Setting { panel: "remote-desktop", tab: "", group: "", name: "Play sound on the other device", role: "CheckBox" },
     Setting { panel: "remote-desktop", tab: "", group: "", name: "Share the clipboard’s text", role: "CheckBox" },
+    Setting { panel: "remote-desktop", tab: "", group: "", name: "Show smoother motion", role: "CheckBox" },
     Setting { panel: "remote-desktop", tab: "", group: "Listen On", name: "Tailscale", role: "CheckBox" },
     Setting { panel: "remote-desktop", tab: "", group: "Listen On", name: "Ethernet", role: "CheckBox" },
     Setting { panel: "remote-desktop", tab: "", group: "", name: "Allow connections before sign-in", role: "CheckBox" },

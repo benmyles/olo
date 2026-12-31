@@ -44444,6 +44444,12 @@ Impossibile modificare la connessione.
 Share the clipboard’s text
 Condividi il testo degli appunti
 
+Show smoother motion
+Mostra movimenti più fluidi
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+Fino a 60 immagini al secondo invece di 30, usando di più processore e rete.
+
 Keep this computer awake while Remote Desktop is on
 Tieni attivo questo computer finché il desktop remoto è attivo
 

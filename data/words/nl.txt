@@ -44444,6 +44444,12 @@ De verbinding wijzigen is mislukt.
 Share the clipboard’s text
 Tekst van het klembord delen
 
+Show smoother motion
+Bewegingen vloeiender tonen
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+Tot 60 beelden per seconde in plaats van 30, met meer gebruik van processor en netwerk.
+
 Keep this computer awake while Remote Desktop is on
 Deze computer wakker houden zolang extern bureaublad aan staat
 

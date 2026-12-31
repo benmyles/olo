@@ -1174,11 +1174,12 @@ fn option(link: &'static Link, label: &'static str, on: bool, editable: bool, se
     })
 }
 
-/// What a connection carries, under To Connect: sound and the
-/// clipboard's text, each followed at once by the device connected (the
-/// service changes both in its session). Sound turned on reaches a device
-/// that asked for it to stay at the computer, or for none, only when it
-/// connects again: then the box says the device didn't ask for it.
+/// What a connection carries, under To Connect: sound, the clipboard's
+/// text and how smooth motion is, each followed at once by the device
+/// connected (the service changes them in its session). Sound turned on
+/// reaches a device that asked for it to stay at the computer, or for
+/// none, only when it connects again: then the box says the device didn't
+/// ask for it.
 fn carried(ui: &mut Ui, link: &'static Link, settings: &Settings, device: Option<&rd::Connected>, editable: bool) {
     let options = ui.collect(|ui| {
         ui.add_mark(option(link, "Play sound on the other device", settings.sound, editable, |s, on| s.sound = on));
@@ -1186,6 +1187,8 @@ fn carried(ui: &mut Ui, link: &'static Link, settings: &Settings, device: Option
             ui.note("The connected device didn’t ask for sound when it connected.");
         }
         ui.add_mark(option(link, "Share the clipboard’s text", settings.clipboard, editable, |s, on| s.clipboard = on));
+        let smooth = option(link, "Show smoother motion", settings.smooth, editable, |s, on| s.smooth = on);
+        ui.add_mark(smooth.tip("Up to 60 pictures a second instead of 30, using more processor and network."));
     });
     ui.add(div().flex().flex_col().gap(px(m::STACK)).children(options));
 }
@@ -1419,7 +1422,10 @@ fn recent_connections(ui: &mut Ui, st: &mut State, recent: &Recent, published: &
         }
     })
     .empty_text("No device has connected yet.");
-    ui.add(div().h(px(list_height(RECENT_ROWS, m::LIST_ROW, true))).flex_shrink_0().child(list));
+    // (The device connected has its own panel at the top, and the list
+    // gives it a row: the window has to fit the smallest screen.)
+    let shown = RECENT_ROWS - usize::from(published.connected.is_some());
+    ui.add(div().h(px(list_height(shown, m::LIST_ROW, true))).flex_shrink_0().child(list));
 }
 
 #[cfg(test)]

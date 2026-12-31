@@ -43984,6 +43984,12 @@ The connection couldn’t be changed.
 Share the clipboard’s text
 共享剪贴板文本
 
+Show smoother motion
+更流畅地显示动态画面
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+每秒最多 60 帧，而不是 30 帧，会占用更多处理器和网络资源。
+
 Keep this computer awake while Remote Desktop is on
 远程桌面开启时让这台电脑保持唤醒
 

@@ -43984,6 +43984,12 @@ The connection couldn’t be changed.
 Share the clipboard’s text
 클립보드 텍스트 공유
 
+Show smoother motion
+움직임을 더 부드럽게 표시
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+초당 30장 대신 최대 60장의 화면을 표시하며, 프로세서와 네트워크를 더 많이 사용합니다.
+
 Keep this computer awake while Remote Desktop is on
 원격 데스크톱이 켜져 있는 동안 이 컴퓨터를 깨어 있게 유지
 

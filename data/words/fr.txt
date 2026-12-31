@@ -44444,6 +44444,12 @@ La connexion n’a pas pu être modifiée.
 Share the clipboard’s text
 Partager le texte du presse-papiers
 
+Show smoother motion
+Afficher les mouvements plus fluidement
+
+Up to 60 pictures a second instead of 30, using more processor and network.
+Jusqu’à 60 images par seconde au lieu de 30, en sollicitant davantage le processeur et le réseau.
+
 Keep this computer awake while Remote Desktop is on
 Garder cet ordinateur éveillé tant que le bureau à distance est activé
 
