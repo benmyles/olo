@@ -19303,7 +19303,10 @@ starts the module currently selected in Preferences without a desktop
 picture. If that fails, the lock screen stays up. Stopping the saver
 cancels a queued capture or withdraws a picture already in progress
 or saved. Each launch in this server gets a new picture name
-(`olo-saver-desktop-DISPLAY-N.png`). A start that the lock comes
+(`olo-saver-desktop-DISPLAY-N.png`). The picture is of the pointer's
+display, and only that one shows it (`--desktop-of`). The others play
+with the plain desktop color: until 2026-12-31 every display showed it,
+so what was open on a laptop came up on the projector beside it. A start that the lock comes
 with, with no delay, takes no picture.
 app_server hides the pointer while it runs (`saver::shown_cursor`, in
 every backend and in screenshots): the saver's own `CursorIcon::None`
