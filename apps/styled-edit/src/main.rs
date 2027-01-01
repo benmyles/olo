@@ -2271,6 +2271,15 @@ impl View for DocView {
             .flex()
             .flex_col()
             .on_drop(cx.listener(|d: &mut DocView, paths: &ExternalPaths, cx| d.dropped(paths.paths().to_vec(), cx)))
+            // Present's other key: F5, as in Viewer.
+            .on_key_down(cx.listener(|d: &mut DocView, e: &KeyDownEvent, cx| {
+                if d.may_run("present") && olo_kit::keys::presses_another("present", &e.keystroke) {
+                    if !e.is_held {
+                        d.run("present", cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }))
             .child(bar)
             .children(top)
             .child(

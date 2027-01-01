@@ -23651,6 +23651,8 @@ offer).
   display, and on the other the presenter view with the current slide,
   the next one, the titles after it, the notes, a timer and the clock.
   View ▸ Present is ⌥⌘P and F5, Present from Current Slide ⇧F5.
+  A menu bar takes only a command's first key, so Viewer and StyledEdit
+  ask `olo_kit::keys::presses_another` for F5, which clickers send.
   `olo-viewer --present FILE [--slide N] [--on DISPLAY]
   [--window | --unattended] [--slide-level N] [--minutes N]
   [--advance SECONDS] [--light | --dark]` starts one too,

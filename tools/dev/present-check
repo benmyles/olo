@@ -4,10 +4,10 @@ slides on one, the notes on the other, and never the notes in the room.
 
   present-check [talk | unattended] [--keep]
 
-Dev builds (`jato build -p app_server -p olo-session -p olo-viewer`). In a
-session of its own (a new name each run, a scratch home and talk under
-/var/tmp, removed after; --keep leaves both for a look), after each step
-the windows are read back. Neither part named: both, side by side.
+Dev builds (`jato build -p app_server -p olo-session -p olo-viewer -p
+olo-styled-edit`). In a session of its own (a new name each run, a
+scratch home and talk under /var/tmp, removed after; --keep leaves both
+for a look), after each step the windows are read back. Neither part named: both, side by side.
 
 A talk:
 
@@ -22,6 +22,8 @@ A talk:
   and coming back it takes them again, however short it was away;
 - a font chosen in a talk is remembered for documents that name none;
 - a second document presented ends the first talk;
+- F5 in the document starts one, from Viewer and from StyledEdit, with a
+  Mac's keys too, where Present's first key is another;
 - a talk in windows, for a call, stays in them where they were put, when
   it is reloaded and when a display comes or goes, and can fill the
   displays and leave them again;
@@ -63,7 +65,7 @@ spec.loader.exec_module(ts)
 PART = next((a for a in sys.argv[1:] if a in ("talk", "unattended")), None)
 NAME = f"present-check-{PART}-{os.getpid()}"
 DIR = f"/var/tmp/olo-present-check-{PART}-{os.getpid()}"
-HOME, TALK, OTHER, UNSPLIT, NAMED = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md", DIR + "/Named.md"
+HOME, TALK, OTHER, UNSPLIT, NAMED, NOTES = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md", DIR + "/Named.md", DIR + "/Notes.md"
 # The speaker's display (the one Viewer's window opens on: neither is a
 # laptop's own) and the room's.
 HERE_IS, ROOM = "HEADLESS-1", "HEADLESS-2"
@@ -293,7 +295,7 @@ def unattended():
 def talk():
     global HERE_IS, ROOM
     os.makedirs(HOME)
-    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE), (NAMED, OWN_FONT)):
+    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE), (NAMED, OWN_FONT), (NOTES, WORDS)):
         with open(path, "w") as f:
             f.write(words)
     started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
@@ -346,6 +348,16 @@ def talk():
     check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))
     key("escape")
     check("Escape ends the talk", lambda: (places("Other.md"), presenting(), awake()), ((None, None), None, 0))
+    key("f5")
+    check("F5 in Viewer starts one", lambda: places("Other.md"), (ROOM, HERE_IS))
+    key("escape")
+    check("Escape ends it", lambda: places("Other.md"), (None, None))
+    run("run", NAME, "olo-styled-edit", NOTES)
+    check("StyledEdit opens a document", lambda: windows().get("Notes.md", {}).get("focused"), True)
+    key("f5")
+    check("F5 in StyledEdit starts one in Viewer", lambda: places("Notes.md"), (ROOM, HERE_IS))
+    key("escape")
+    check("Escape ends that one", lambda: places("Notes.md"), (None, None))
 
     present(TALK, "--window")
     check("in windows: both, and neither fills a display", lambda: (len(framed()), places()), (2, (None, None)))

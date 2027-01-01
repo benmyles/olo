@@ -2458,6 +2458,14 @@ impl Doc {
     }
 
     fn keys(&mut self, e: &KeyDownEvent, cx: &mut Cx<Self>) {
+        // A clicker's start button sends F5 whatever the keyboard.
+        if !self.shared.look && self.presents(cx) && olo_kit::keys::presses_another("present", &e.keystroke) {
+            if !e.is_held {
+                self.run("present", cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         let key = e.keystroke.key.as_str();
         let plain = !e.keystroke.modifiers.modified();
         // A video or a sound: `>` a speed faster, `<` slower.
