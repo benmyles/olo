@@ -593,8 +593,22 @@ pub fn menus(settings: &Settings, sections: &[Section], access: Access, ids: &[I
         }
         view = view.checked(settings.section == *s);
     }
-    let view =
-        view.separator().item("Processes as a Tree", "tree").checked(settings.tree).item("Smooth Scrolling Graphs", "smooth").checked(settings.smooth).separator().submenu(span).submenu(interval);
+    // (An inspector shows no tree to fold.)
+    let folds = !inspected && settings.tree && settings.section == Section::Processes;
+    let view = view
+        .separator()
+        .item("Processes as a Tree", "tree")
+        .checked(settings.tree)
+        .item("Collapse All", "collapse-all")
+        .enabled(folds)
+        .item("Expand All", "expand-all")
+        .enabled(folds)
+        .separator()
+        .item("Smooth Scrolling Graphs", "smooth")
+        .checked(settings.smooth)
+        .separator()
+        .submenu(span)
+        .submenu(interval);
     let any = !ids.is_empty();
     let mut process = Menu::new("Process")
         .item("Inspect", "inspect-process")
@@ -1316,6 +1330,7 @@ impl Activity {
                 self.settings.tree = !self.settings.tree;
                 self.store();
             }
+            "collapse-all" | "expand-all" if in_processes && self.settings.tree => processes::fold_all(self, command == "collapse-all"),
             "smooth" => {
                 self.settings.smooth = !self.settings.smooth;
                 self.store();

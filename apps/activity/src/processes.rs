@@ -280,6 +280,17 @@ fn sorted_rows(app: &Activity, folded: &mut HashMap<Id, Vec<Id>>) -> Vec<RowRef>
     out
 }
 
+/// Closes every process that has children, at every depth and whatever
+/// the search hides, or opens them all.
+pub fn fold_all(app: &mut Activity, close: bool) {
+    app.collapsed.clear();
+    if close {
+        let parents: HashSet<i32> = app.processes.iter().filter(|p| p.ppid != p.pid).map(|p| p.ppid).collect();
+        app.collapsed.extend(app.processes.iter().filter(|p| parents.contains(&p.pid)).map(|p| p.id()));
+    }
+    app.rows_cache.key = None;
+}
+
 /// "1:02:03" of CPU time.
 fn cpu_time(s: f64) -> String {
     let t = s.max(0.0);

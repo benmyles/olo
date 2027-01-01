@@ -26853,7 +26853,8 @@ scrolled to (`Editor::view`), through a reload.
 Everything the machine is doing, in sections down a `Sidebar` (each row
 with its figure now): Overview (cards of CPU, memory, network, disks,
 GPU and the battery or the hottest sensor, each a way into its section,
-and the busiest processes), Processes, Supervisor (what the supervisor
+and the busiest processes), Processes (a list, or a tree that View ▸
+Collapse All and Expand All close and open), Supervisor (what the supervisor
 does, below: on or off, each finding as a card with its evidence and
 Inspect, Stop Process and Ignore This Process, what it lowered, what it
 did lately), CPU (by kind of time, each core
@@ -27016,8 +27017,9 @@ Processes chooses several the usual way (⇧-click a range, ⌘-click one
 more, ⌘A all shown, ⇧ with the arrows): `Activity::selected` holds their
 pids, following them as rows move, each leaving as its row leaves the
 list (quit, filtered out), so an action never reaches a process not
-shown chosen; in Tree a collapsed row stands for everything under it
-(`chosen_pids`). The row menu, right-clicked on a chosen row, acts on
+shown chosen; in Tree a collapsed row stands for what opening it would
+show (`chosen`), so not for what a search hides, and a link to a process
+opens those above it. The row menu, right-clicked on a chosen row, acts on
 all of them ("Quit 3 Processes", Force Quit with one alert naming them:
 "Force 3 processes to quit (sleep ×3)?", Send Signal, Priority checked
 where all agree, Show Programs in Tracker each program once, Copy
