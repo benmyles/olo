@@ -5,6 +5,16 @@
 //! drawn again, alone, when the picture comes
 //! (`Painter::paint_unfinished`).
 //!
+//! Two kinds of picture leave that order. The one a person chose and
+//! waits to see is made before anything else that waits, on a second
+//! thread that makes only those ([`fitted_first`]: a viewer's picture,
+//! chosen in its grid while the grid's small pictures are still on
+//! their way). And a picture that may
+//! be shown next can be asked for ahead ([`fitted_ahead`]: the pictures
+//! the grid has in view, before one is chosen). Those are made when
+//! nothing shown waits, and one a drawing then asks for takes its turn
+//! among what's waited for.
+//!
 //! A notification's picture is another matter ([`covering`], [`carried`]:
 //! the card of Deskbar's Inbox): its file is whatever its sender named,
 //! so it is read only as the very file the notification came with
@@ -13,15 +23,15 @@
 //! it is looked at on the thread that draws.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock, mpsc},
+    sync::{Arc, Once},
     time::SystemTime,
 };
 
 use olo_interface::{DragImage, Painter, RenderImage};
 use olo_protocol::notifications::FileId;
-use olo_sync::Mutex;
+use olo_sync::{Condvar, Mutex};
 
 /// A file, the size asked for, and when the file last changed. A height
 /// of 0: no bigger than the width on a side ([`thumbnail`]); else fitted
@@ -46,41 +56,153 @@ enum Job {
     Note(NoteKey),
 }
 
-/// The worker's queue (the worker starts with the first picture asked
-/// for).
-fn loader() -> &'static Mutex<mpsc::Sender<Job>> {
-    static LOADER: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
-    LOADER.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<Job>();
-        let _ = std::thread::Builder::new().name("pictures".into()).spawn(move || {
-            for job in rx {
-                let key = match job {
-                    Job::File(key) => key,
-                    Job::Note(key) => {
-                        let made = make_covering(&key.0, key.1, (key.2, key.3));
-                        NOTES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key, NoteSlot::Ready(made));
-                        olo_interface::all_windows(|cx| cx.repaint_unfinished());
-                        continue;
-                    }
-                };
-                let img = if key.2 == 0 { make(&key.0, key.1) } else { make_fitted(&key.0, (key.1, key.2)) };
-                CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key.clone(), Slot::Ready(img));
-                // What was drawn without it is drawn again, and what
-                // waits to hand it on is told.
-                olo_interface::all_windows(|cx| cx.repaint_unfinished());
-                let waiting: Vec<Again> = {
-                    let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
-                    let (mine, rest) = std::mem::take(&mut *w).into_iter().partition(|(k, _)| *k == key);
-                    *w = rest;
-                    mine.into_iter().map(|(_, again)| again).collect()
-                };
-                for again in waiting {
-                    again();
-                }
-            }
+/// What the worker has to make: what a person chose and waits to see
+/// ([`fitted_first`]), the last asked for first; then what a drawing or
+/// a view waits for, in the order asked for; and after all of that what
+/// was asked for ahead ([`fitted_ahead`]).
+struct Queue {
+    first: VecDeque<Key>,
+    waited: VecDeque<Job>,
+    ahead: VecDeque<Key>,
+}
+
+/// Taken alone, or inside [`CACHE`]'s lock (never the other way round).
+static QUEUE: Mutex<Queue> = Mutex::new(Queue { first: VecDeque::new(), waited: VecDeque::new(), ahead: VecDeque::new() });
+/// Something was put in [`QUEUE`].
+static ASKED: Condvar = Condvar::new();
+
+/// How many pictures asked for ahead wait at most. A grid has a few
+/// dozen in view; scrolled on, the ones asked for first give way.
+const AHEAD_MOST: usize = 32;
+
+impl Queue {
+    /// What to make now.
+    fn next(&mut self) -> Option<Job> {
+        self.first.pop_front().map(Job::File).or_else(|| self.waited.pop_front()).or_else(|| self.ahead.pop_front().map(Job::File))
+    }
+
+    /// `key` is made before anything else that waits.
+    fn ask_first(&mut self, key: Key) {
+        self.first.push_front(key);
+    }
+
+    /// A person waits to see `key` now: wherever it waits, it is made
+    /// before anything else that does.
+    fn make_first(&mut self, key: &Key) {
+        let is = |job: &Job| matches!(job, Job::File(k) if k == key);
+        let waits = self.first.iter().position(|k| k == key).and_then(|at| self.first.remove(at));
+        let waits = waits.or_else(|| self.ahead.iter().position(|k| k == key).and_then(|at| self.ahead.remove(at)));
+        let waits = waits.or_else(|| match self.waited.iter().position(is).and_then(|at| self.waited.remove(at)) {
+            Some(Job::File(key)) => Some(key),
+            _ => None,
         });
-        Mutex::new(tx)
-    })
+        if let Some(key) = waits {
+            self.first.push_front(key);
+        }
+    }
+
+    /// `key` is asked for ahead. Returns what gives way to it and is not
+    /// made: the same file asked for at another size (its place resized
+    /// since: only the last size is made), and the oldest over
+    /// [`AHEAD_MOST`].
+    fn ask_ahead(&mut self, key: Key) -> Vec<Key> {
+        let mut gone = Vec::new();
+        self.ahead.retain(|k| {
+            let same_file = k.0 == key.0;
+            if same_file {
+                gone.push(k.clone());
+            }
+            !same_file
+        });
+        self.ahead.push_back(key);
+        while self.ahead.len() > AHEAD_MOST {
+            gone.extend(self.ahead.pop_front());
+        }
+        gone
+    }
+
+    /// A drawing waits for `key` now: asked for ahead and not yet made,
+    /// it takes its turn among what's waited for.
+    fn wait_for(&mut self, key: &Key) {
+        if let Some(key) = self.ahead.iter().position(|k| k == key).and_then(|at| self.ahead.remove(at)) {
+            self.waited.push_back(Job::File(key));
+        }
+    }
+}
+
+/// Has the worker make `job` in its turn.
+fn ask(job: Job) {
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner()).waited.push_back(job);
+    wake(false);
+}
+
+/// When a picture a drawing asks for is made, among what waits.
+#[derive(Clone, Copy)]
+enum Turn {
+    /// Before anything else ([`fitted_first`]).
+    First,
+    /// After what was asked for before it.
+    Its,
+}
+
+/// Tells the workers the queue has something. The first picture asked
+/// for starts the worker that makes everything, and the first a person
+/// chose ([`fitted_first`]) starts a second that makes only those: what
+/// a person waits to see then waits for no picture being made, a small
+/// one or one asked for ahead. Both wait on [`ASKED`] when there is
+/// nothing of theirs.
+fn wake(first: bool) {
+    static STARTED: Once = Once::new();
+    static STARTED_FIRST: Once = Once::new();
+    STARTED.call_once(|| {
+        let _ = std::thread::Builder::new().name("pictures".into()).spawn(|| work(false));
+    });
+    if first {
+        STARTED_FIRST.call_once(|| {
+            let _ = std::thread::Builder::new().name("pictures-first".into()).spawn(|| work(true));
+        });
+    }
+    ASKED.notify_all();
+}
+
+/// A worker: makes what the queue has, one picture at a time, for as
+/// long as the program runs. `only_first`: only what a person chose.
+fn work(only_first: bool) {
+    loop {
+        let job = {
+            let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                let job = if only_first { queue.first.pop_front().map(Job::File) } else { queue.next() };
+                if let Some(job) = job {
+                    break job;
+                }
+                queue = ASKED.wait(queue).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        let key = match job {
+            Job::File(key) => key,
+            Job::Note(key) => {
+                let made = make_covering(&key.0, key.1, (key.2, key.3));
+                NOTES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key, NoteSlot::Ready(made));
+                olo_interface::all_windows(|cx| cx.repaint_unfinished());
+                continue;
+            }
+        };
+        let img = if key.2 == 0 { make(&key.0, key.1) } else { make_fitted(&key.0, (key.1, key.2)) };
+        CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key.clone(), Slot::Ready(img));
+        // What was drawn without it is drawn again, and what
+        // waits to hand it on is told.
+        olo_interface::all_windows(|cx| cx.repaint_unfinished());
+        let waiting: Vec<Again> = {
+            let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+            let (mine, rest) = std::mem::take(&mut *w).into_iter().partition(|(k, _)| *k == key);
+            *w = rest;
+            mine.into_iter().map(|(_, again)| again).collect()
+        };
+        for again in waiting {
+            again();
+        }
+    }
 }
 
 /// The picture at `path` no bigger than `px` pixels on a side, its shape
@@ -98,7 +220,7 @@ fn make(path: &Path, px: u32) -> Option<Arc<RenderImage>> {
 /// `g` is painting: None while it's made (the drawing is made again
 /// when it has been), or if it isn't a picture that can be read.
 pub fn thumbnail(g: &mut Painter, path: &Path, px: u32) -> Option<Arc<RenderImage>> {
-    get(g, path, (px, 0))
+    get(g, path, (px, 0), Turn::Its)
 }
 
 /// [`thumbnail`] for a view that hands its pictures on as it says what
@@ -125,7 +247,7 @@ pub fn thumbnail_soon(path: &Path, px: u32, again: impl FnOnce() + Send + 'stati
         map.insert(key.clone(), Slot::Loading);
         WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((key.clone(), Box::new(again)));
     }
-    let _ = loader().lock().unwrap_or_else(|e| e.into_inner()).send(Job::File(key));
+    ask(Job::File(key));
     None
 }
 
@@ -136,7 +258,68 @@ pub fn thumbnail_soon(path: &Path, px: u32, again: impl FnOnce() + Send + 'stati
 /// picture) keeps clean edges. None while it's made (the drawing is made
 /// again when it has been), or if it isn't a picture that can be read.
 pub fn fitted(g: &mut Painter, path: &Path, place: (u32, u32)) -> Option<Arc<RenderImage>> {
-    get(g, path, (place.0.max(1), place.1.max(1)))
+    get(g, path, (place.0.max(1), place.1.max(1)), Turn::Its)
+}
+
+/// [`fitted`] for the one picture a person chose and waits to see (a
+/// viewer's, chosen in its grid): made before anything else that waits,
+/// the last asked for first. A grid's small pictures on their way, and
+/// the sizes a window being resized has passed through, are made after
+/// it, on a thread that makes nothing else, so a choice waits for no
+/// other picture. One that already waits, in its turn or ahead
+/// ([`fitted_ahead`]), moves to the front.
+pub fn fitted_first(g: &mut Painter, path: &Path, place: (u32, u32)) -> Option<Arc<RenderImage>> {
+    get(g, path, (place.0.max(1), place.1.max(1)), Turn::First)
+}
+
+/// [`fitted`] for a picture that may be shown next and isn't yet (a
+/// viewer's grid has it in view): made when the worker has nothing a
+/// drawing or a view waits for, so asking costs what's on the screen
+/// nothing but the one picture being made at the time. None while it
+/// waits or is made, and `again` is called once it has been, on the
+/// pictures' thread, as [`thumbnail_soon`]'s is. A drawing that asks
+/// for it meanwhile ([`fitted`], the same place) gets it in its turn
+/// among what's waited for.
+///
+/// What's asked for ahead and not made yet gives way: a file asked for
+/// again at another size is made at the last one only, and no more than
+/// a few dozen wait, the first asked for dropped. `again` isn't called
+/// for one that gave way: ask again each time it comes into view.
+///
+/// The pictures made are kept as [`fitted`]'s are: a few dozen, by the
+/// file and size. Whoever asks ahead holds what it's handed for as long
+/// as it means to show it at once.
+pub fn fitted_ahead(path: &Path, place: (u32, u32), again: impl FnOnce() + Send + 'static) -> Option<Arc<RenderImage>> {
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let key: Key = (path.to_owned(), place.0.max(1), place.1.max(1), mtime);
+    // (What gave way is dropped outside the locks: it's the asker's code.)
+    let _gave_way: Vec<(Key, Again)> = {
+        let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let map = c.get_or_insert_with(HashMap::new);
+        match map.get(&key) {
+            Some(Slot::Ready(img)) => return img.clone(),
+            Some(Slot::Loading) => {
+                WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((key, Box::new(again)));
+                return None;
+            }
+            None => {}
+        }
+        if map.len() > 64 {
+            map.retain(|_, s| matches!(s, Slot::Loading));
+        }
+        map.insert(key.clone(), Slot::Loading);
+        let gone = QUEUE.lock().unwrap_or_else(|e| e.into_inner()).ask_ahead(key.clone());
+        for key in &gone {
+            map.remove(key);
+        }
+        let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        let (theirs, rest) = std::mem::take(&mut *w).into_iter().partition(|(k, _)| gone.contains(k));
+        *w = rest;
+        w.push((key, Box::new(again)));
+        theirs
+    };
+    wake(false);
+    None
 }
 
 /// [`fitted`]'s picture, made.
@@ -216,7 +399,7 @@ pub fn resampled_opaque(rgba: &[u8], from: (u32, u32), to: (u32, u32)) -> Option
     resampled_inner(rgba, from, to, true)
 }
 
-fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32)) -> Option<Arc<RenderImage>> {
+fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32), turn: Turn) -> Option<Arc<RenderImage>> {
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let key: Key = (path.to_owned(), w, h, mtime);
     {
@@ -225,6 +408,17 @@ fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32)) -> Option<Arc<RenderIma
         match map.get(&key) {
             Some(Slot::Ready(img)) => return img.clone(),
             Some(Slot::Loading) => {
+                // (Asked for ahead: it's waited for now.)
+                let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                match turn {
+                    Turn::First => queue.make_first(&key),
+                    Turn::Its => queue.wait_for(&key),
+                }
+                drop(queue);
+                // (One moved to the front has a worker of its own to wake.)
+                if matches!(turn, Turn::First) {
+                    wake(true);
+                }
                 g.paint_unfinished();
                 return None;
             }
@@ -237,7 +431,13 @@ fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32)) -> Option<Arc<RenderIma
         map.insert(key.clone(), Slot::Loading);
     }
     g.paint_unfinished();
-    let _ = loader().lock().unwrap_or_else(|e| e.into_inner()).send(Job::File(key));
+    match turn {
+        Turn::First => {
+            QUEUE.lock().unwrap_or_else(|e| e.into_inner()).ask_first(key);
+            wake(true);
+        }
+        Turn::Its => ask(Job::File(key)),
+    }
     None
 }
 
@@ -370,7 +570,7 @@ pub fn covering(g: &mut Painter, path: &Path, id: FileId, place: (u32, u32)) -> 
         map.insert(key.clone(), NoteSlot::Loading);
     }
     g.paint_unfinished();
-    let _ = loader().lock().unwrap_or_else(|e| e.into_inner()).send(Job::Note(key));
+    ask(Job::Note(key));
     Small::Soon
 }
 
@@ -442,5 +642,143 @@ mod tests {
         std::fs::rename(&path, dir.path().join("trashed.png")).unwrap();
         image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 255, 0, 255])).save(&path).unwrap();
         assert!(make_covering(&path, id, (40, 40)).is_none());
+    }
+
+    fn key(name: &str, wide: u32) -> Key {
+        (PathBuf::from(name), wide, 100, None)
+    }
+
+    fn files(queue: &mut Queue) -> Vec<(String, u32)> {
+        std::iter::from_fn(|| queue.next())
+            .map(|job| match job {
+                Job::File(key) => (key.0.display().to_string(), key.1),
+                Job::Note(_) => unreachable!("no test asks for a notification's"),
+            })
+            .collect()
+    }
+
+    fn queue() -> Queue {
+        Queue { first: VecDeque::new(), waited: VecDeque::new(), ahead: VecDeque::new() }
+    }
+
+    /// The picture a person chose is made before a grid's small pictures
+    /// that were asked for earlier, and before what was asked for ahead:
+    /// chosen while those were on their way, it waited behind every one
+    /// (a viewer just opened). The last chosen comes first, and one that
+    /// already waits in another line moves to the front.
+    #[test]
+    fn what_a_person_chose_is_made_first() {
+        let mut queue = queue();
+        queue.waited.push_back(Job::File(key("small-1", 128)));
+        queue.waited.push_back(Job::File(key("small-2", 128)));
+        queue.ask_ahead(key("ahead-1", 200));
+        queue.ask_ahead(key("ahead-2", 200));
+        queue.ask_first(key("chosen-1", 200));
+        queue.ask_first(key("chosen-2", 200));
+        // (Asked for again by its drawing, and one nobody asked for.)
+        queue.make_first(&key("chosen-2", 200));
+        queue.make_first(&key("nobody's", 200));
+        queue.make_first(&key("ahead-2", 200));
+        queue.make_first(&key("small-2", 128));
+        assert_eq!(files(&mut queue), [("small-2".into(), 128), ("ahead-2".into(), 200), ("chosen-2".into(), 200), ("chosen-1".into(), 200), ("small-1".into(), 128), ("ahead-1".into(), 200)]);
+    }
+
+    /// What's asked for ahead costs what a drawing waits for nothing:
+    /// it's made after all of that, whichever was asked for first. A
+    /// viewer that asks for its grid's pictures ahead would else keep the
+    /// picture the person chose waiting behind them.
+    #[test]
+    fn what_is_waited_for_is_made_before_what_was_asked_for_ahead() {
+        let mut queue = queue();
+        assert!(queue.ask_ahead(key("ahead-1", 200)).is_empty());
+        assert!(queue.ask_ahead(key("ahead-2", 200)).is_empty());
+        queue.waited.push_back(Job::File(key("shown-1", 200)));
+        queue.waited.push_back(Job::File(key("shown-2", 200)));
+        assert_eq!(files(&mut queue), [("shown-1".into(), 200), ("shown-2".into(), 200), ("ahead-1".into(), 200), ("ahead-2".into(), 200)]);
+    }
+
+    /// A picture asked for ahead that a drawing then asks for (the
+    /// person chose it) is waited for from then on: after what was
+    /// waited for before it, and before the others asked for ahead.
+    #[test]
+    fn a_picture_asked_for_ahead_takes_its_turn_once_a_drawing_waits_for_it() {
+        let mut queue = queue();
+        for name in ["ahead-1", "ahead-2", "ahead-3"] {
+            queue.ask_ahead(key(name, 200));
+        }
+        queue.waited.push_back(Job::File(key("shown", 200)));
+        queue.wait_for(&key("ahead-3", 200));
+        // (One nobody asked for ahead, or at another size: nothing moves.)
+        queue.wait_for(&key("ahead-2", 300));
+        assert_eq!(files(&mut queue), [("shown".into(), 200), ("ahead-3".into(), 200), ("ahead-1".into(), 200), ("ahead-2".into(), 200)]);
+    }
+
+    /// A window resized asks for each picture again at every size it
+    /// passes through: only the last is made. And a long grid scrolled
+    /// from end to end leaves no more than [`AHEAD_MOST`] waiting, the
+    /// last asked for.
+    #[test]
+    fn what_is_asked_for_ahead_gives_way() {
+        let mut queue = queue();
+        assert!(queue.ask_ahead(key("a", 200)).is_empty());
+        assert!(queue.ask_ahead(key("b", 200)).is_empty());
+        assert_eq!(queue.ask_ahead(key("a", 210)), [key("a", 200)]);
+        assert_eq!(queue.ask_ahead(key("a", 220)), [key("a", 210)]);
+        assert_eq!(files(&mut queue), [("b".into(), 200), ("a".into(), 220)]);
+
+        let mut gone = Vec::new();
+        for n in 0..AHEAD_MOST + 3 {
+            gone.extend(queue.ask_ahead(key(&format!("file-{n}"), 200)));
+        }
+        assert_eq!(gone, [key("file-0", 200), key("file-1", 200), key("file-2", 200)]);
+        assert_eq!(files(&mut queue).len(), AHEAD_MOST);
+    }
+
+    /// Asked for ahead with no drawing and no window: the picture is
+    /// made, fitted whole within the place, the asker is told on the
+    /// pictures' thread, and asking again hands it over. One that gave
+    /// way (asked for again at another size before it was made) is never
+    /// told and its place in the store is free again.
+    #[test]
+    fn a_picture_asked_for_ahead_is_made_and_its_asker_told() {
+        let dir = crate::test_dir::new("kit-ahead-");
+        let path = dir.path().join("wide.png");
+        image::RgbaImage::from_pixel(400, 100, image::Rgba([255, 0, 0, 255])).save(&path).unwrap();
+        let (told, hears) = std::sync::mpsc::channel();
+        let tell = told.clone();
+        assert!(fitted_ahead(&path, (200, 200), move || tell.send(()).unwrap()).is_none());
+        hears.recv_timeout(std::time::Duration::from_secs(30)).expect("told once made");
+        let made = fitted_ahead(&path, (200, 200), || panic!("made already")).expect("made");
+        assert_eq!(made.size(0), olo_interface::size(olo_interface::DevicePixels(200), olo_interface::DevicePixels(50)));
+
+        // (The worker is held where it tells a first asker, while a
+        // second picture gives way.)
+        let other = dir.path().join("other.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 255, 255])).save(&other).unwrap();
+        let (go, held) = std::sync::mpsc::channel::<()>();
+        let tell = told.clone();
+        assert!(
+            fitted_ahead(&other, (64, 64), move || {
+                tell.send(()).unwrap();
+                let _ = held.recv_timeout(std::time::Duration::from_secs(30));
+            })
+            .is_none()
+        );
+        hears.recv_timeout(std::time::Duration::from_secs(30)).expect("the worker is held");
+        let gave_way = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let was_told = gave_way.clone();
+        assert!(fitted_ahead(&path, (300, 300), move || was_told.store(true, std::sync::atomic::Ordering::SeqCst)).is_none());
+        assert!(fitted_ahead(&path, (310, 310), move || told.send(()).unwrap()).is_none());
+        let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        {
+            let cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            let map = cache.as_ref().unwrap();
+            assert!(!map.contains_key(&(path.clone(), 300, 300, mtime)));
+            assert!(matches!(map.get(&(path.clone(), 310, 310, mtime)), Some(Slot::Loading)));
+        }
+        go.send(()).unwrap();
+        hears.recv_timeout(std::time::Duration::from_secs(30)).expect("the last size is made");
+        assert!(!gave_way.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(fitted_ahead(&path, (310, 310), || {}).is_some());
     }
 }
