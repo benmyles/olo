@@ -1046,6 +1046,12 @@ struct LaunchPlace {
     workspace: u32,
 }
 
+/// How many bytes of events app_server keeps for a program that isn't
+/// reading them, beyond what its socket holds, before it ends the
+/// connection. libwayland keeps 4 KiB. olo-wlproxy can leave more than
+/// that unread while it is busy with another program's replay.
+const UNREAD_EVENTS: usize = 1 << 20;
+
 const LAUNCH_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 const MAX_LAUNCH_TOKENS: usize = 64;
 
@@ -1940,6 +1946,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
     ) -> Result<Self, String> {
         xkbcommon::loaded().map_err(|why| format!("Cannot set up the keyboard. {why}"))?;
         let dh = display.handle();
+        dh.backend_handle().set_default_max_buffer_size(UNREAD_EVENTS);
 
         let clock = Clock::new();
 
